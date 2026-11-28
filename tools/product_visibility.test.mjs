@@ -112,9 +112,12 @@ test('saved Plant setup survives visibility projection byte-for-byte', () => {
 
 test('generated public home and contact offer only active products', async () => {
   const home = main(await html('index.html')), contact = main(await html('contact/index.html'))
-  assert.equal((home.match(/class="product-story"/g)??[]).length, 3)
+  assert.equal((home.match(/class="product-story"/g)??[]).length, 1)
+  assert.match(home, /class="product-story" id="shop"/)
+  assert.doesNotMatch(home, /class="product-story" id="(?:website|ecommerce)"/)
   assert.doesNotMatch(home, /Plant|all four|href="[^\"]*(?:\/plant\/|product=plant)/)
-  assert.deepEqual([...contact.matchAll(/<option value="([^"]+)">/g)].map(m=>m[1]), ['guide','shop','ecommerce','website'])
+  assert.match(contact, /<input type="hidden" name="product" value="guide"/)
+  assert.doesNotMatch(contact, /<option value="(?:guide|shop|ecommerce|website)">/)
   for (const product of activeProductContracts(manifest)) {
     const page = main(await html(product.id+'/index.html'))
     const fullPage = await html(product.id+'/index.html')

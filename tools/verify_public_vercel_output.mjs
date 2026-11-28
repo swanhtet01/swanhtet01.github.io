@@ -117,8 +117,8 @@ const sharedRequired = [
   '.skip-link { position: fixed; z-index: 60; top: 12px; left: 12px; min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; padding: 10px 14px; border-radius: 10px; background: var(--ink); color: #ffffff; font-size: 13px; font-weight: 720; text-decoration: none; transform: translateY(-160%); }',
   '.skip-link:focus { transform: translateY(0); }',
   'aria-label="SuperMega home"',
-  '<span class="brand-mark" aria-hidden="true">&gt;_</span>',
-  '<span class="brand-name">SUPERMEGA</span>',
+  '<span class="brand-name">SuperMega</span>',
+  '<nav class="nav" aria-label="Primary navigation">',
   '<a class="button compact header-cta" href="https://app.supermega.dev/login">Login</a>',
   '<script src="/vercel-insights.js"></script>',
   'href="/privacy/">Privacy</a>',
@@ -187,6 +187,11 @@ for (const [route, page] of pages) {
   for (const marker of encodingCorruption) {
     if (page.html.includes(marker)) fail('public_copy_encoding_corrupt', { route })
   }
+  for (const path of ['/shop/', '/contact/']) {
+    if (!page.html.includes(`href="${path}"`)) fail('shared_primary_navigation_missing', { route, path })
+  }
+  const expectedCurrent = route === '/shop/' ? 'href="/shop/" aria-current="page"' : route === '/contact/' ? 'href="/contact/" aria-current="page"' : null
+  if (expectedCurrent && !page.html.includes(expectedCurrent)) fail('primary_navigation_current_page_missing', { route })
   if (/\b(?:USD|MMK)\b|\$\s*\d|\d[\d,]*\s*(?:MMK|kyat)/i.test(page.html)) fail('public_price_present', { route })
   if (/target\s*=\s*["']?_blank/i.test(page.html) || page.html.includes('window.open(')) fail('new_tab_navigation_present', { route })
   if (page.html.includes('href="/solutions/"') || page.html.includes('href="/trust/"')) fail('retired_public_navigation_present', { route })
@@ -272,9 +277,9 @@ if (publicObservability.indexOf("window.si('beforeSend'") > publicObservability.
 if (/(?:conversion|contact-form|customer|email|payment|proof_|window\.va\('event')/i.test(publicObservability)) fail('public_observability_private_or_custom_event_surface')
 
 const home = pages.get('/')?.html || ''
-const expectedHomeDescription = 'Sales and stock, business websites, and customer requests. Shop, Sites and Commerce for your business.'
+const expectedHomeDescription = 'SuperMega builds business software. Shop is its customer-facing product. Shop is in development and pilot access is not open yet.'
 if (homePage?.file !== 'index.html') fail('home_manifest_entry_invalid')
-if (homePage.title !== 'SuperMega | Business tools for Myanmar') fail('home_manifest_title_drift')
+if (homePage.title !== 'SuperMega | Business software') fail('home_manifest_title_drift')
 if (homePage.description !== expectedHomeDescription) fail('home_manifest_description_source_drift')
 for (const staleToken of [
   '<title>SuperMega | Four products</title>',
@@ -285,9 +290,15 @@ for (const staleToken of [
   if (home.includes(staleToken)) fail('stale_home_metadata_present', { token: staleToken })
 }
 if (/\.brand-name\s*\{[^}]*display\s*:\s*none/i.test(home)) fail('mobile_brand_name_hidden')
-for (const token of ['Your business.<br>Working together.', 'id="products"', 'class="platform-image"', 'href="https://app.supermega.dev/login"']) {
+for (const token of ['SuperMega builds business software.', 'Shop is our customer-facing product.', 'Shop is in development. Pilot access is not open yet.', 'id="products"', 'id="shop"', 'class="platform-image"', 'href="https://app.supermega.dev/login"']) {
   if (!home.includes(token)) fail('homepage_contract_missing', { token })
 }
+if (home.includes('id="website"') || home.includes('id="ecommerce"')) fail('homepage_internal_product_pitch_present')
+if (home.includes('Sites is managed internally') || home.includes('Commerce is managed internally')) fail('homepage_internal_product_pitch_present')
+for (const token of ['Manage sales and stock. Publish your website. Take orders online.', 'Turn your catalog into orders.', 'A website that works for you.']) {
+  if (home.includes(token)) fail('homepage_unqualified_product_claim_present', { token })
+}
+if (home.includes('class="feature-line"')) fail('homepage_feature_availability_claim_present')
 for (const retiredToken of [
   'Four focused products',
   'Pick one product and try the working sample.',
@@ -300,8 +311,8 @@ for (const retiredToken of [
 }
 for (const product of publicProducts) {
   if (home.includes(`href="${product.appRoute}"`)) fail('direct_product_route_remains_primary', { product: product.id })
-  if (countOccurrences(home, `id="${product.id}"`) !== 1) fail('product_story_missing', { product: product.id })
 }
+if (countOccurrences(home, 'id="shop"') !== 1) fail('homepage_shop_story_missing')
 for (const internalLabel of ['SuperMega HQ', 'One next action for the company', 'Owners, evidence, review, and release', 'Gated R&amp;D']) {
   if (home.includes(internalLabel)) fail('internal_system_exposed_on_public_home', { internalLabel })
 }
@@ -312,17 +323,36 @@ if (home.includes('Commerce and Production carry real records and actions.')) fa
 // Navigation is shared across all marketing pages: skip, home, Login, Contact, Privacy.
 for (const [route, html] of [['/', home], ...publicProducts.map(product => [`/${product.id}/`, pages.get(`/${product.id}/`).html])]) {
   const body = html.slice(html.indexOf('<body'))
-  if ((body.match(/<a\b/g) || []).length !== 5) fail('marketing_link_surface_drift', { route })
+  if ((body.match(/<a\b/g) || []).length !== 7) fail('marketing_link_surface_drift', { route })
   if (countOccurrences(body, 'href="https://app.supermega.dev/login"') !== 1) fail('single_login_missing', { route })
-  if (!body.includes('class="platform-image"') || !body.includes('class="feature-line"')) fail('product_visual_missing', { route })
+  if (!body.includes('class="platform-image"')) fail('product_visual_missing', { route })
+  if (route === '/shop/') {
+    for (const token of ['alt="Illustrative Shop stock screen showing sample product availability and reorder levels"', 'Shop is in development.', 'illustrative interface images with sample records', 'not live Shop activity', 'Pilot access is not open yet.']) {
+      if (!body.includes(token)) fail('shop_development_disclosure_missing', { route, token })
+    }
+    if (body.includes('class="feature-line"')) fail('shop_status_feature_line_present', { route })
+  } else if (route === '/') {
+    for (const token of ['SuperMega builds business software.', 'Shop is our customer-facing product.', 'Shop is in development. Pilot access is not open yet.']) {
+      if (!body.includes(token)) fail('homepage_status_copy_missing', { route, token })
+    }
+    if (body.includes('id="website"') || body.includes('id="ecommerce"')) fail('homepage_internal_product_pitch_present', { route })
+    if (body.includes('class="feature-line"')) fail('homepage_feature_availability_claim_present', { route })
+  } else if (!body.includes('class="feature-line"')) fail('product_visual_missing', { route })
   for (const token of ['Request assisted setup', 'Open Shop', 'Open Ecommerce', 'Open Website', 'Profit Control', 'Choose shop type', 'theme-toggle', 'Start guided trial']) {
     if (body.includes(token)) fail('retired_acquisition_surface', { route, token })
   }
 }
 
 const contact = pages.get('/contact/')?.html || ''
-for (const token of ['data-contact-form', 'action="/api/contact-submissions"', 'name="name"', 'name="email"', 'name="company"', 'name="product"', 'value="shop"', 'value="website"', 'value="ecommerce"', 'name="template"', 'name="goal"', 'name="idempotency_key"', 'name="proof_contract"', 'name="proof_version"', 'name="proof_digest"', 'name="proof_product"', 'name="proof_template"', 'name="proof_readiness"', 'name="proof_sources"', 'name="proof_behavior"', 'name="proof_decisions"', 'proof_outcome', 'proof_outcome_digest', 'proof_outcome_accepted', 'name="proof_raw_records"', 'class="contact-honeypot" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" inert', 'x-idempotency-key', 'rate_limited', 'trial_proof_invalid', 'Tell us what your business needs.', 'What to include', 'scope, price and timing', 'Include your products or services, location and contact details.', '<input type="hidden" name="template" maxlength="120"', '>Send message</button>', '>Shop<', '>Sites<', '>Commerce<', 'We use your email to reply about this request.', 'Reply email', 'data-contact-heading', 'data-contact-lede', 'data-contact-copy-heading', 'data-contact-copy', 'data-trial-proof', 'Attached request details', 'Request summary', 'it does not verify a managed account.', 'digest-bound aggregate summary', 'location.hash.slice(1)', `${JSON.stringify(['guide', ...publicProducts.map(product => product.id)])}.includes(requestedProduct||'')`, "handoff.get('company')", "handoff.get('goal')", "history.replaceState(null,'',location.pathname+location.search)", "heading.textContent='Finish your '+productName+' request.'", 'Add your contact details, review your brief, and send.', 'An aggregate summary is attached. Raw business records and account details are not included.', 'Your brief will be sent with your contact details.', 'Request summary attached for review. Nothing has been sent.', 'Attached summary removed. Review the updated request before sending.', 'Your brief is ready. Nothing has been sent.', 'Request received:', 'Keep this for follow-up.', 'Too many requests from this connection. Please wait ten minutes and try again.', 'We could not confirm receipt. Your details are still here.', 'receipt_unconfirmed', 'Promise.race', 'controller.abort()', 'clearTimeout(deadline)']) {
+for (const token of ['data-contact-form', 'action="/api/contact-submissions"', 'name="name"', 'name="email"', 'name="company"', 'name="product"', 'name="template"', 'name="goal"', 'name="idempotency_key"', 'name="proof_contract"', 'name="proof_version"', 'name="proof_digest"', 'name="proof_product"', 'name="proof_template"', 'name="proof_readiness"', 'name="proof_sources"', 'name="proof_behavior"', 'name="proof_decisions"', 'proof_outcome', 'proof_outcome_digest', 'proof_outcome_accepted', 'name="proof_raw_records"', 'class="contact-honeypot" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" inert', 'x-idempotency-key', 'rate_limited', 'trial_proof_invalid', 'Tell us what your business needs.', 'scope, price and timing', '<input type="hidden" name="template" maxlength="120"', '>Send message</button>', 'We use your email to reply about this request.', 'data-contact-heading', 'data-contact-lede', 'data-contact-copy-heading', 'data-contact-copy', 'data-trial-proof', 'Request summary', 'it does not verify a managed account.', 'digest-bound aggregate summary', 'location.hash.slice(1)', `${JSON.stringify(['guide', ...publicProducts.map(product => product.id)])}.includes(requestedProduct||'')`, "handoff.get('company')", "handoff.get('goal')", "history.replaceState(null,'',location.pathname+location.search)", "heading.textContent='Finish your '+productName+' request.'", 'Add your contact details, review your brief, and send.', 'An aggregate summary is attached. Raw business records and account details are not included.', 'Your brief will be sent with your contact details.', 'Request summary attached for review. Nothing has been sent.', 'Attached summary removed. Review the updated request before sending.', 'Your brief is ready. Nothing has been sent.', 'Request received:', 'Keep this for follow-up.', 'Too many requests from this connection. Please wait ten minutes and try again.', 'We could not confirm receipt. Your details are still here.', 'receipt_unconfirmed', 'Promise.race', 'controller.abort()', 'clearTimeout(deadline)']) {
   if (!contact.includes(token)) fail('contact_contract_missing', { token })
+}
+const contactSurface = contact.slice(contact.indexOf('<main class="frame contact-page"'), contact.indexOf('</main>') + '</main>'.length)
+for (const token of ['<label>Name<input name="name"', '<label>Email<input name="email"', '<label class="wide">Company<input name="company"', '<label class="wide">Message<textarea name="goal"', '<input type="hidden" name="product" value="guide"', 'We use your email to reply about this request.']) {
+  if (!contactSurface.includes(token)) fail('contact_simple_form_field_missing', { token })
+}
+for (const token of ['<select', 'Choose a service', 'What would you like us to prepare?', 'Brief tips', 'Attached request details', 'trial-proof-summary', 'data-contact-service', 'data-contact-brief']) {
+  if (contactSurface.includes(token)) fail('contact_simple_form_clutter_present', { token })
 }
 for (const token of ['Template, if known', '>Send workflow</button>', "body.request_id||'confirmed'"]) {
   if (contact.includes(token)) fail('retired_contact_contract_present', { token })

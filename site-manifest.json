@@ -995,14 +995,14 @@
     {
       "route": "/",
       "file": "index.html",
-      "title": "SuperMega | Business tools for Myanmar",
-      "description": "Sales and stock, business websites, and customer requests. Shop, Sites and Commerce for your business."
+      "title": "SuperMega | Business software",
+      "description": "SuperMega builds business software. Shop is its customer-facing product. Shop is in development and pilot access is not open yet."
     },
     {
       "route": "/shop/",
       "file": "shop/index.html",
-      "title": "Shop | Sales and stock | SuperMega",
-      "description": "Keep sales, orders and stock together. See product availability, track orders and manage replenishment with SuperMega Shop.",
+      "title": "Shop | In development | SuperMega",
+      "description": "Shop is in development. This page shows illustrative interface images and sample records, not live Shop activity. Pilot access is not open yet.",
       "productId": "shop",
       "liveGate": "post-release"
     },

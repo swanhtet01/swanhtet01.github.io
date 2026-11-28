@@ -89,7 +89,15 @@ for (const page of landingPages) {
   check(schema['@context'] === 'https://schema.org' && schema['@type'] === 'Product' && schema.name === product.name && schema.url === canonical && schema.description === description, `landing_structured_data:${page.route}`)
   check(html.includes('<meta name="robots" content="index,follow" />'), `landing_indexable:${page.route}`)
   check((html.match(/<h1>/g) || []).length === 1, `landing_single_headline:${page.route}`)
-  check(html.includes('class="platform-image"') && html.includes('class="feature-line"'), `landing_interface_and_features:${page.route}`)
+  check(html.includes('class="platform-image"'), `landing_interface:${page.route}`)
+  if (page.route === '/shop/') {
+    for (const disclosure of ['alt="Illustrative Shop stock screen showing sample product availability and reorder levels"', 'Shop is in development.', 'illustrative interface images with sample records', 'not live Shop activity', 'Pilot access is not open yet.']) {
+      check(html.includes(disclosure), `landing_shop_development_disclosure:${disclosure}`)
+    }
+    check(!html.includes('class="feature-line"'), 'landing_shop_has_no_feature_line')
+  } else {
+    check(html.includes('class="feature-line"'), `landing_interface_and_features:${page.route}`)
+  }
   check(countOccurrences(html, 'href="https://app.supermega.dev/login"') === 1, `landing_single_login:${page.route}`)
   check(!html.includes('Request assisted setup') && !html.includes('id="first-loop"'), `landing_no_setup_funnel:${page.route}`)
   for (const unsupportedClaim of ['AI may help prepare drafts', 'AI assisted', 'Ranked next actions', 'approved AI context']) {
@@ -156,6 +164,16 @@ for (const token of ['Site measurement', 'seven public page paths', 'removes que
 }
 
 const contact = readStatic('contact/index.html')
+const contactSurface = contact.slice(contact.indexOf('<main class="frame contact-page"'), contact.indexOf('</main>') + '</main>'.length)
+for (const field of ['<label>Name<input name="name"', '<label>Email<input name="email"', '<label class="wide">Company<input name="company"', '<label class="wide">Message<textarea name="goal"', '<input type="hidden" name="product" value="guide"']) {
+  check(contactSurface.includes(field), `contact_simple_form_field:${field}`)
+}
+for (const removed of ['<select', 'Choose a service', 'What would you like us to prepare?', 'Brief tips', 'Attached request details', 'trial-proof-summary', 'data-contact-service', 'data-contact-brief']) {
+  check(!contactSurface.includes(removed), `contact_simple_form_no_clutter:${removed}`)
+}
+for (const retained of ['name="template"', 'name="idempotency_key"', 'name="proof_contract"', 'name="proof_context_contract"', 'class="contact-honeypot" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" inert', 'We use your email to reply about this request.', 'data-form-status aria-live="polite"']) {
+  check(contactSurface.includes(retained), `contact_simple_form_retains_control:${retained}`)
+}
 for (const token of ['Request received:', 'Keep this reference.', 'Next: review of scope, price and timing.']) {
   check(contact.includes(token), `contact_confirmed_receipt_guidance:${token}`)
 }
@@ -166,9 +184,9 @@ for (const token of ['No action is needed now.', 'SuperMega will review your bri
 // Homepage links each product to its landing page without replacing the guided sample CTA.
 const home = readStatic('index.html')
 const homePage = manifest.pages.find((page) => page.route === '/')
-const expectedHomeDescription = 'Sales and stock, business websites, and customer requests. Shop, Sites and Commerce for your business.'
+const expectedHomeDescription = 'SuperMega builds business software. Shop is its customer-facing product. Shop is in development and pilot access is not open yet.'
 check(homePage?.file === 'index.html', 'home_manifest_entry_exact')
-check(homePage?.title === 'SuperMega | Business tools for Myanmar', 'home_manifest_business_title_exact')
+check(homePage?.title === 'SuperMega | Business software', 'home_manifest_business_title_exact')
 check(homePage?.description === expectedHomeDescription, 'home_manifest_description_derived_from_supported_copy')
 for (const token of [
   `<title>${homePage.title}</title>`,
@@ -188,6 +206,21 @@ for (const staleToken of [
 }
 const shopLanding = readStatic('shop/index.html')
 const shopProduct = manifest.customerProducts.find(product => product.id === 'shop')
+for (const [route, html] of [['/', home], ['/shop/', shopLanding], ['/contact/', contact]]) {
+  const header = html.match(/<header class="site-header">([\s\S]*?)<\/header>/)?.[0] || ''
+  check(header.includes('<span class="brand-name">SuperMega</span>'), `shared_company_wordmark:${route}`)
+  check(header.includes('<nav class="nav" aria-label="Primary navigation">'), `shared_primary_navigation:${route}`)
+  check(header.includes('<a class="nav-link" href="/shop/"'), `shared_shop_navigation:${route}`)
+  check(header.includes('<a class="nav-link" href="/contact/"'), `shared_contact_navigation:${route}`)
+  check(header.includes('href="https://app.supermega.dev/login">Login</a>'), `shared_login_navigation:${route}`)
+}
+check(home.includes('SuperMega builds business software.'), 'company_homepage_positioning')
+check(home.includes('Shop is our customer-facing product.'), 'homepage_shop_is_only_customer_product')
+check(home.includes('Shop is in development. Pilot access is not open yet.'), 'homepage_shop_status')
+check(!home.includes('id="website"') && !home.includes('id="ecommerce"'), 'homepage_internal_routes_not_customer_offerings')
+check(!home.includes('Sites is managed internally') && !home.includes('Commerce is managed internally'), 'homepage_no_internal_product_pitches')
+check(!home.includes('Manage sales and stock. Publish your website. Take orders online.'), 'homepage_old_availability_lede_absent')
+check(!home.includes('class="feature-line"'), 'homepage_no_unqualified_feature_bullets')
 for (const [route, html] of [['/', home], ...activeIds.map(id => [`/${id}/`, readStatic(`${id}/index.html`)])]) {
   const body = html.slice(html.indexOf('<body')).replace(/<script[\s\S]*?<\/script>/g, '')
   check(countOccurrences(body, 'href="https://app.supermega.dev/login"') === 1, `one_login:${route}`)
@@ -197,7 +230,8 @@ for (const [route, html] of [['/', home], ...activeIds.map(id => [`/${id}/`, rea
   }
   check(!/href="https:\/\/app\.supermega\.dev\/(?!login")/.test(body), `no_app_detours:${route}`)
 }
-for (const id of activeIds) check(home.includes(`id="${id}"`), `home_product_story:${id}`)
+check(home.includes('id="shop"'), 'homepage_shop_story_present')
+for (const id of ['website', 'ecommerce']) check(!home.includes(`id="${id}"`), `homepage_internal_story_absent:${id}`)
 for (const filename of ['platform-stock.jpg', 'platform-pages.jpg', 'platform-catalog.jpg']) {
   const image = readFileSync(resolve(staticDir, 'images', filename))
   check(image.subarray(0, 3).equals(Buffer.from([255,216,255])), `screenshot_jpeg:${filename}`)
@@ -316,7 +350,7 @@ check(/<lastmod>\d{4}-\d{2}-\d{2}<\/lastmod>/.test(sitemap), 'sitemap_lastmod_fo
 check(readStatic('robots.txt').includes('Sitemap: https://supermega.dev/sitemap.xml'), 'robots_references_sitemap')
 
 
-check((home.match(/class="product-story"/g) || []).length === activeIds.length, 'home_one_card_per_active_product')
+check((home.match(/class="product-story"/g) || []).length === 1, 'home_single_shop_product_story')
 check(home.includes('Myanmar Text'), 'home_myanmar_language_and_font_fallback')
 for (const id of activeIds) {
   const html = readStatic(`${id}/index.html`)
