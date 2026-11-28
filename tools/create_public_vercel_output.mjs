@@ -416,6 +416,21 @@ const sharedStyle = `
   .platform-image {margin:0;padding:24px;background:#f1f0fb;border:1px solid #dedbf4;border-radius:24px;overflow:hidden}
   .platform-image img {width:100%;height:auto;display:block;border-radius:12px;box-shadow:0 16px 48px rgba(28,26,48,.08)}
   .platform-image figcaption {padding:16px 0 0;color:#615f73;font-size:12px}
+  .shop-sample-visual.platform-image { padding: 28px; background: var(--panel-solid); }
+  .shop-sample-head { display:flex; align-items:center; justify-content:space-between; gap:16px; margin-bottom:20px; }
+  .shop-sample-head strong { display:block; font-size:18px; }
+  .shop-sample-head span, .shop-sample-head small { color:var(--muted); font-size:12px; }
+  .shop-sample-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; margin:0; padding:0; list-style:none; }
+  .shop-sample-card { min-width:0; display:grid; grid-template-columns:68px minmax(0,1fr); gap:14px; align-items:center; border:1px solid var(--line); border-radius:var(--radius); padding:16px; background:var(--panel-soft); }
+  .shop-sample-art-wrap { width:68px; height:76px; display:grid; place-items:center; border-radius:12px; background:var(--panel-solid); color:var(--green); }
+  .shop-sample-art { width:58px; height:58px; display:block; }
+  .shop-sample-card h3 { margin:0; font-size:15px; line-height:1.35; }
+  .shop-sample-head h2 { margin:0; font-size:18px; line-height:1.35; }
+  .shop-sample-card p { margin:4px 0 10px; color:var(--muted); font-size:12px; }
+  .shop-sample-count { display:flex; align-items:baseline; justify-content:space-between; gap:8px; border-top:1px solid var(--line); padding-top:8px; }
+  .shop-sample-count span { color:var(--quiet); font-size:10px; }
+  .shop-sample-count strong { font-size:13px; white-space:nowrap; }
+  .shop-sample-visual figcaption { padding-top:18px; }
   .product-story {padding:80px 0;border-top:1px solid var(--line)}
   .story-heading {display:grid;grid-template-columns:1fr 1fr;gap:48px;align-items:end;margin-bottom:32px}
   .story-heading h2 {font-size:clamp(32px,4vw,52px);letter-spacing:-.045em;line-height:1.12;margin:12px 0 0}
@@ -423,6 +438,8 @@ const sharedStyle = `
   .feature-line {display:flex;flex-wrap:wrap;gap:12px 30px;list-style:none;padding:24px 0 0;margin:0;font-size:14px;color:#49465f}
   .platform-note {padding:36px 0 80px;max-width:700px;font-size:24px;line-height:1.5;letter-spacing:-.025em}
   .site-header {background:#fff}
+  @media(max-width:900px){.shop-sample-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+  @media(max-width:560px){.shop-sample-grid{grid-template-columns:1fr}.shop-sample-visual.platform-image{padding:16px}.shop-sample-card{grid-template-columns:64px minmax(0,1fr);padding:12px}}
   @media(max-width:760px){.editorial-hero{padding:64px 0 40px}.editorial-hero .lede{font-size:18px}.story-heading{grid-template-columns:1fr;gap:18px}.product-story{padding:48px 0}.platform-image{padding:10px;border-radius:14px}.platform-image img{border-radius:8px}.feature-line{gap:12px 20px}}
 
 `
@@ -529,25 +546,27 @@ assert(typeof homePage.title === 'string' && homePage.title.includes('SuperMega'
 assert(typeof homePage.description === 'string' && homePage.description.length >= 40, 'home_page_description_invalid')
 
 const stories = {
- shop: {title:'Shop is in development.', body:'These are illustrative interface images with sample records, not live Shop activity. Pilot access is not open yet.', image:'platform-stock.jpg', alt:'Illustrative Shop stock screen showing sample product availability and reorder levels', features:[]},
+ shop: {title:'Shop is in development.', body:'Explore sample products and on-hand counts in a clear, responsive view. The catalog is illustrative, not live inventory.', image:'platform-stock.jpg', alt:'Illustrative Shop stock screen showing sample product availability and reorder levels', features:[]},
  website: {title:'A website that works for you.', body:'Manage your pages, services and inquiries without rebuilding your website.', image:'platform-pages.jpg', alt:'Page editor with page paths and content checks', features:['Page editing','Search metadata','Inquiry inbox']},
  ecommerce: {title:'Turn your catalog into orders.', body:'Browse products and send an order. Your team confirms each order and payment. Arrange delivery with your customer. Manage stock in Shop.', image:'platform-catalog.jpg', alt:'Catalog with product cards, prices and cart controls', features:['Product catalog','Cart and requests','Order follow-through']},
 }
 function productStory(id, standalone = false, story = stories[id]) {
  const item=story, label=publicProducts.find(product=>product.id===id).name
- return `<section class="product-story" id="${id}">${standalone ? '' : `<div class="story-heading"><div><span class="eyebrow">${label}</span><h2>${item.title}</h2></div>${item.body ? `<p>${item.body}</p>` : ''}</div>`}<figure class="platform-image"><img src="/images/${item.image}" alt="${item.alt}" width="${id === 'ecommerce' ? 940 : 960}" height="${id === 'website' ? 430 : id === 'ecommerce' ? 370 : 350}" loading="lazy" /><figcaption>${label} interface &middot; illustrative records</figcaption></figure>${item.features.length ? `<ul class="feature-line">${item.features.map(f=>`<li>${f}</li>`).join('')}</ul>` : ''}</section>`
+ const shopVisual = `<figure class="platform-image shop-sample-visual" aria-label="Illustrative sample catalog"><div class="shop-sample-head"><div><h2>Shop sample catalog</h2><small>Products and on-hand counts</small></div><span>Sample data</span></div><ul class="shop-sample-grid"><li class="shop-sample-card"><div class="shop-sample-art-wrap"><svg class="shop-sample-art" viewBox="0 0 72 72" aria-hidden="true" focusable="false"><path d="M20 15 27 9h18l7 6 5 43H15l5-43Z" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/><path d="M27 9v9h18V9M21 31h30M24 37h24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/><path d="M28 51c2-6 12-6 14 0" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg></div><div><h3>Jasmine rice</h3><p>1 kg bag</p><div class="shop-sample-count"><span>On hand · sample</span><strong>24 bags</strong></div></div></li><li class="shop-sample-card"><div class="shop-sample-art-wrap"><svg class="shop-sample-art" viewBox="0 0 72 72" aria-hidden="true" focusable="false"><path d="M29 9h14v9l5 5v35a5 5 0 0 1-5 5H29a5 5 0 0 1-5-5V23l5-5V9Z" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/><path d="M29 9h14M24 33h24M28 41h16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/><path d="M30 51h12" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/></svg></div><div><h3>Cooking oil</h3><p>1 L bottle</p><div class="shop-sample-count"><span>On hand · sample</span><strong>11 bottles</strong></div></div></li><li class="shop-sample-card"><div class="shop-sample-art-wrap"><svg class="shop-sample-art" viewBox="0 0 72 72" aria-hidden="true" focusable="false"><path d="M19 17 27 11h18l8 6 3 41H16l3-41Z" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/><path d="M27 11v9h18v-9M23 32h26M25 39h22M28 47h16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/><path d="M31 56c2-5 8-5 10 0" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg></div><div><h3>Green tea</h3><p>20 bags</p><div class="shop-sample-count"><span>On hand · sample</span><strong>8 boxes</strong></div></div></li></ul><figcaption>Fictional products and counts; not live inventory.</figcaption></figure>`
+ const visual = id === 'shop' ? shopVisual : `<figure class="platform-image"><img src="/images/${item.image}" alt="${item.alt}" width="${id === 'ecommerce' ? 940 : 960}" height="${id === 'website' ? 430 : id === 'ecommerce' ? 370 : 350}" loading="lazy" /><figcaption>${label} interface &middot; illustrative records</figcaption></figure>`
+ return `<section class="product-story" id="${id}">${standalone ? '' : `<div class="story-heading"><div><span class="eyebrow">${label}</span><h2>${item.title}</h2></div>${item.body ? `<p>${item.body}</p>` : ''}</div>`}${visual}${item.features.length ? `<ul class="feature-line">${item.features.map(f=>`<li>${f}</li>`).join('')}</ul>` : ''}</section>`
 }
-const homeShopStory = {...stories.shop, title:'Shop', body:'', features:[]}
+const homeShopStory = {...stories.shop, title:'Shop sample catalog', body:'', features:[]}
 const homeHtml = documentHtml({route:'/',title:homePage.title,description:homePage.description,
  schema:{'@type':'Organization',name:'SuperMega',url:canonical('/'),description:homePage.description},
- content:`<main class="frame" id="content"><section class="editorial-hero"><span class="eyebrow">SuperMega</span><h1>SuperMega builds business software.</h1><p class="lede">Shop is our customer-facing product.</p><p class="home-status">Shop is in development. Pilot access is not open yet.</p></section><div id="products">${productStory('shop', false, homeShopStory)}</div></main>`,
+ content:`<main class="frame" id="content"><section class="editorial-hero"><span class="eyebrow">SuperMega</span><h1>SuperMega builds business software.</h1><p class="lede">Explore Shop’s sample catalog with clear item names and on-hand counts.</p><p class="home-status">Shop is in development. Pilot access is not open yet.</p></section><div id="products">${productStory('shop', true, homeShopStory)}</div></main>`,
 })
 
 function productLandingHtml(product,page) {
  const description=page.description||product.description
  return documentHtml({route:page.route,title:page.title,description,shareImage:`/og-card-${product.id}.png`,
  schema:{'@type':'Product',name:product.name,description,url:canonical(page.route)},
- content:`<main class="frame" id="content"><section class="editorial-hero"><span class="eyebrow">SuperMega / ${escapeHtml(product.name)}</span><h1>${stories[product.id].title}</h1><p class="lede">${stories[product.id].body}</p></section>${productStory(product.id, true)}<p class="platform-note">Part of the SuperMega platform.</p></main>`})
+ content:`<main class="frame" id="content"><section class="editorial-hero"><span class="eyebrow">SuperMega / ${escapeHtml(product.name)}</span><h1>${stories[product.id].title}</h1><p class="lede">${stories[product.id].body}</p>${product.id === 'shop' ? '<p class="home-status">Pilot access is not open yet.</p>' : ''}</section>${productStory(product.id, true)}<p class="platform-note">Part of the SuperMega platform.</p></main>`})
 }
 
 const contactScript = `<script>(function(){

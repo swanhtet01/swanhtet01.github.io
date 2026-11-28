@@ -289,9 +289,10 @@ for (const staleToken of [
   if (home.includes(staleToken)) fail('stale_home_metadata_present', { token: staleToken })
 }
 if (/\.brand-name\s*\{[^}]*display\s*:\s*none/i.test(home)) fail('mobile_brand_name_hidden')
-for (const token of ['SuperMega builds business software.', 'Shop is our customer-facing product.', 'Shop is in development. Pilot access is not open yet.', 'id="products"', 'id="shop"', 'class="platform-image"']) {
+for (const token of ['SuperMega builds business software.', 'Explore Shop’s sample catalog with clear item names and on-hand counts.', 'Shop is in development. Pilot access is not open yet.', 'id="products"', 'id="shop"']) {
   if (!home.includes(token)) fail('homepage_contract_missing', { token })
 }
+if (!home.includes('class="platform-image"') && !home.includes('class="platform-image shop-sample-visual"')) fail('homepage_contract_missing', { token: 'Shop sample catalog visual' })
 if (home.includes('id="website"') || home.includes('id="ecommerce"')) fail('homepage_internal_product_pitch_present')
 if (home.includes('Sites is managed internally') || home.includes('Commerce is managed internally')) fail('homepage_internal_product_pitch_present')
 for (const token of ['Manage sales and stock. Publish your website. Take orders online.', 'Turn your catalog into orders.', 'A website that works for you.']) {
@@ -324,14 +325,15 @@ for (const [route, html] of [['/', home], ...publicProducts.map(product => [`/${
   const body = html.slice(html.indexOf('<body'))
   if ((body.match(/<a\b/g) || []).length !== 6) fail('marketing_link_surface_drift', { route })
   if (countOccurrences(body, 'href="https://app.supermega.dev/login"') !== 0) fail('unavailable_login_exposed', { route })
-  if (!body.includes('class="platform-image"')) fail('product_visual_missing', { route })
+  if (!body.includes('class="platform-image"') && !body.includes('class="platform-image shop-sample-visual"')) fail('product_visual_missing', { route })
   if (route === '/shop/') {
-    for (const token of ['alt="Illustrative Shop stock screen showing sample product availability and reorder levels"', 'Shop is in development.', 'illustrative interface images with sample records', 'not live Shop activity', 'Pilot access is not open yet.']) {
+    for (const token of ['Shop is in development.', 'sample products and on-hand counts', 'Pilot access is not open yet.', 'Fictional products and counts; not live inventory.', 'Jasmine rice', 'Cooking oil', 'Green tea']) {
       if (!body.includes(token)) fail('shop_development_disclosure_missing', { route, token })
     }
+    if (countOccurrences(body, 'class="shop-sample-art"') !== 3) fail('shop_first_party_illustration_count_invalid', { route })
     if (body.includes('class="feature-line"')) fail('shop_status_feature_line_present', { route })
   } else if (route === '/') {
-    for (const token of ['SuperMega builds business software.', 'Shop is our customer-facing product.', 'Shop is in development. Pilot access is not open yet.']) {
+    for (const token of ['SuperMega builds business software.', 'Explore Shop’s sample catalog with clear item names and on-hand counts.', 'Shop is in development. Pilot access is not open yet.']) {
       if (!body.includes(token)) fail('homepage_status_copy_missing', { route, token })
     }
     if (body.includes('id="website"') || body.includes('id="ecommerce"')) fail('homepage_internal_product_pitch_present', { route })

@@ -89,11 +89,19 @@ for (const page of landingPages) {
   check(schema['@context'] === 'https://schema.org' && schema['@type'] === 'Product' && schema.name === product.name && schema.url === canonical && schema.description === description, `landing_structured_data:${page.route}`)
   check(html.includes('<meta name="robots" content="index,follow" />'), `landing_indexable:${page.route}`)
   check((html.match(/<h1>/g) || []).length === 1, `landing_single_headline:${page.route}`)
-  check(html.includes('class="platform-image"'), `landing_interface:${page.route}`)
+  check(html.includes('class="platform-image"') || html.includes('class="platform-image shop-sample-visual"'), `landing_interface:${page.route}`)
   if (page.route === '/shop/') {
-    for (const disclosure of ['alt="Illustrative Shop stock screen showing sample product availability and reorder levels"', 'Shop is in development.', 'illustrative interface images with sample records', 'not live Shop activity', 'Pilot access is not open yet.']) {
+    for (const disclosure of ['Shop is in development.', 'sample products and on-hand counts', 'Pilot access is not open yet.', 'Fictional products and counts; not live inventory.']) {
       check(html.includes(disclosure), `landing_shop_development_disclosure:${disclosure}`)
     }
+    for (const product of ['Jasmine rice', 'Cooking oil', 'Green tea']) {
+      check(html.includes(product), `landing_shop_sample_product:${product}`)
+    }
+    check((html.match(/class="shop-sample-art"/g) || []).length === 3, 'landing_shop_has_three_first_party_vector_illustrations')
+    check(html.includes('aria-label="Illustrative sample catalog"') && html.includes('class="shop-sample-grid"'), 'landing_shop_sample_visual_is_labeled')
+    check(!html.includes('/images/platform-stock.jpg'), 'landing_shop_does_not_scale_old_stock_image')
+    check(html.includes('Part of the SuperMega platform.'), 'landing_shop_retains_platform_context')
+    check((html.match(/<h[1-6]\b/g) || []).join(',') === '<h1,<h2,<h3,<h3,<h3', 'landing_shop_heading_order')
     check(!html.includes('class="feature-line"'), 'landing_shop_has_no_feature_line')
   } else {
     check(html.includes('class="feature-line"'), `landing_interface_and_features:${page.route}`)
@@ -215,7 +223,7 @@ for (const [route, html] of [['/', home], ['/shop/', shopLanding], ['/contact/',
   check(!header.includes('https://app.supermega.dev/login'), `shared_unavailable_login_hidden:${route}`)
 }
 check(home.includes('SuperMega builds business software.'), 'company_homepage_positioning')
-check(home.includes('Shop is our customer-facing product.'), 'homepage_shop_is_only_customer_product')
+check(home.includes('Explore Shop’s sample catalog with clear item names and on-hand counts.'), 'homepage_shop_sample_catalog_copy')
 check(home.includes('Shop is in development. Pilot access is not open yet.'), 'homepage_shop_status')
 check(!home.includes('id="website"') && !home.includes('id="ecommerce"'), 'homepage_internal_routes_not_customer_offerings')
 check(!home.includes('Sites is managed internally') && !home.includes('Commerce is managed internally'), 'homepage_no_internal_product_pitches')
