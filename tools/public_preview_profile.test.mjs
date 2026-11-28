@@ -8,17 +8,17 @@ const app = { origin: 'https://megaos-123456789-swanhtet01s-projects.vercel.app'
   projectId: 'prj_1GAMPH8qlSAXno5BhO1wkYx1jkGG', deploymentId: 'dpl_12345678', commit }
 const policy = previewProfile({ profile: 'isolated-pair', expectedCommit: commit, appBinding: JSON.stringify(app) })
 const products = ['shop', 'website', 'ecommerce', 'plant'].map(id => ({ id }))
-const html = `<a href="${app.origin}/login">Login</a>`
+const html = '<a href="/shop/">Shop</a><a href="/contact/">Contact</a><a href="/privacy/">Privacy</a>'
 test('requires explicit profile, exact SHA and app binding', () => {
   for (const input of [{}, { profile: 'isolated-pair', expectedCommit: commit },
     { profile: 'isolated-pair', expectedCommit: 'main' }, { profile: 'unknown', expectedCommit: commit }]) assert.throws(() => previewProfile(input))
   assert.throws(() => previewProfile({ profile: 'isolated-pair', expectedCommit: commit, appBinding: JSON.stringify({ ...app, commit: 'b'.repeat(40) }) }))
 })
-test('paired active actions exclude Plant and production escapes', () => {
+test('paired public pages keep unavailable account access closed', () => {
   assert.equal(validatePreviewLinks(html, policy, products).activeProducts.length, 3)
-  for (const wrong of [html.replace('/login', '/shop/?tab=counter'), html.replace(app.origin, 'https://app.supermega.dev'),
+  for (const wrong of [html + `<a href="${app.origin}/login">Login</a>`, html + `<a href="${app.origin}/shop/">Shop</a>`,
     html + '<a href="/plant/">Plant</a>', html + '<a href="/settings/?product=production">Setup</a>',
-    html.replace(app.origin, 'https://other.vercel.app')]) assert.throws(() => validatePreviewLinks(wrong, policy, products))
+    html + '<a href="https://other.vercel.app/shop/">Other</a>']) assert.throws(() => validatePreviewLinks(wrong, policy, products))
 })
 test('isolated contact cannot accept while production contract still requires acceptance', () => {
   const contact = { service: 'supermega-contact', status: 'attention', accepting: false,
@@ -48,25 +48,26 @@ test('rejects extra escape links even when all good actions remain', () => {
   }
 })
 test('all-page mode permits informational tombstone but not a retired tool action', () => {
-  const options = { requireActions: false, publicOrigin: 'https://public-preview.example' }
+  const options = { publicOrigin: 'https://public-preview.example' }
   validatePreviewLinks('<h1>Plant retained records</h1><a href="/#products">View current products</a>', policy, products, options)
   assert.throws(() => validatePreviewLinks(`<a href="${app.origin}/plant/">Open retained workspace</a>`, policy, products, options))
   validatePreviewLinks('<a href="mailto:swanhtet@supermega.dev">Contact</a>', policy, products, options)
 })
 
 
-test('public site rejects product pickers, setup routes and duplicate Login actions', () => {
+test('public site rejects product pickers, setup routes and app access links', () => {
   for (const suffix of ['/?choose=1', '/shop/?tab=today', '/settings/?product=website', '/login?product=shop', '/login']) {
     assert.throws(() => validatePreviewLinks(html + `<a href="${app.origin}${suffix}">Open</a>`, policy, products))
   }
-  assert.throws(() => validatePreviewLinks('<h1>Products</h1>', policy, products), /action_missing/)
+  assert.doesNotThrow(() => validatePreviewLinks('<h1>Products</h1>', policy, products))
 })
 
-test('current generated pages bind to one isolated Login without production escapes', () => {
+test('current generated pages keep app login private while retaining paired identity', () => {
   for (const path of ['index.html', 'shop/index.html', 'website/index.html', 'ecommerce/index.html', 'contact/index.html', 'privacy/index.html']) {
     const source = readFileSync(new URL(`../.vercel/output/static/${path}`, import.meta.url), 'utf8')
     const bound = bindPreviewNavigation(source, app)
     assert.equal(validatePreviewLinks(bound, policy, products, { publicOrigin: 'https://public-preview.example' }).pairedOrigin, app.origin)
+    assert.doesNotMatch(bound, /href="https:\/\/app\.supermega\.dev\//)
     assert.ok(!bound.includes('href="https://app.supermega.dev/'))
   }
 })

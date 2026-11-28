@@ -58,13 +58,11 @@ for (const token of ['validatePreviewLinks(homepage, policy, manifest.customerPr
   'validatePreviewLinks(html, policy, manifest.customerProducts,']) {
   requireToken(previewVerifier, token, 'preview_navigation_consumer_missing')
 }
-for (const token of ['public_preview_action_missing', 'public_preview_app_route_invalid',
-  'public_preview_production_escape', 'public_preview_retired_entry',
-  "const appPaths = new Set(['/login'])"]) {
+for (const token of ['public_preview_app_link_unavailable', 'public_preview_production_escape',
+  'public_preview_retired_entry']) {
   requireToken(previewProfile, token, 'preview_navigation_policy_missing')
 }
-for (const token of ['guided_product_route_missing', 'guided_product_label_wrong',
-  'homepage_shop_action_missing', 'retired_shop_action_present', 'landing_contact_route_missing',
+for (const token of ['homepage_shop_action_missing', 'retired_shop_action_present', 'landing_contact_route_missing',
   'retired_product_marketed', 'retired_product_boundary_missing',
   'interface_image_reference_missing', 'interface_image_http_error',
   'interface_image_content_type_wrong', 'interface_image_invalid', 'interface_image_release_mismatch']) {

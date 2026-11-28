@@ -119,7 +119,6 @@ const sharedRequired = [
   'aria-label="SuperMega home"',
   '<span class="brand-name">SuperMega</span>',
   '<nav class="nav" aria-label="Primary navigation">',
-  '<a class="button compact header-cta" href="https://app.supermega.dev/login">Login</a>',
   '<script src="/vercel-insights.js"></script>',
   'href="/privacy/">Privacy</a>',
   '--bg-raised: #f1f1fb;',
@@ -290,7 +289,7 @@ for (const staleToken of [
   if (home.includes(staleToken)) fail('stale_home_metadata_present', { token: staleToken })
 }
 if (/\.brand-name\s*\{[^}]*display\s*:\s*none/i.test(home)) fail('mobile_brand_name_hidden')
-for (const token of ['SuperMega builds business software.', 'Shop is our customer-facing product.', 'Shop is in development. Pilot access is not open yet.', 'id="products"', 'id="shop"', 'class="platform-image"', 'href="https://app.supermega.dev/login"']) {
+for (const token of ['SuperMega builds business software.', 'Shop is our customer-facing product.', 'Shop is in development. Pilot access is not open yet.', 'id="products"', 'id="shop"', 'class="platform-image"']) {
   if (!home.includes(token)) fail('homepage_contract_missing', { token })
 }
 if (home.includes('id="website"') || home.includes('id="ecommerce"')) fail('homepage_internal_product_pitch_present')
@@ -320,11 +319,11 @@ for (const retiredLabel of ['>Open Commerce<', '>Open Production<']) {
   if (home.includes(retiredLabel)) fail('ambiguous_demo_cta_present', { retiredLabel })
 }
 if (home.includes('Commerce and Production carry real records and actions.')) fail('unsupported_live_record_claim_present')
-// Navigation is shared across all marketing pages: skip, home, Login, Contact, Privacy.
+// Navigation is shared across all marketing pages: skip, home, Shop, Contact, Privacy.
 for (const [route, html] of [['/', home], ...publicProducts.map(product => [`/${product.id}/`, pages.get(`/${product.id}/`).html])]) {
   const body = html.slice(html.indexOf('<body'))
-  if ((body.match(/<a\b/g) || []).length !== 7) fail('marketing_link_surface_drift', { route })
-  if (countOccurrences(body, 'href="https://app.supermega.dev/login"') !== 1) fail('single_login_missing', { route })
+  if ((body.match(/<a\b/g) || []).length !== 6) fail('marketing_link_surface_drift', { route })
+  if (countOccurrences(body, 'href="https://app.supermega.dev/login"') !== 0) fail('unavailable_login_exposed', { route })
   if (!body.includes('class="platform-image"')) fail('product_visual_missing', { route })
   if (route === '/shop/') {
     for (const token of ['alt="Illustrative Shop stock screen showing sample product availability and reorder levels"', 'Shop is in development.', 'illustrative interface images with sample records', 'not live Shop activity', 'Pilot access is not open yet.']) {

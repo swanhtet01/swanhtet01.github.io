@@ -433,7 +433,7 @@ function brandHtml() {
 
 function headerHtml(route) {
   const current = path => route === path ? ' aria-current="page"' : ''
-  return `<header class="site-header"><div class="frame header-inner">${brandHtml()}<nav class="nav" aria-label="Primary navigation"><a class="nav-link" href="/shop/"${current('/shop/')}>Shop</a><a class="nav-link" href="/contact/"${current('/contact/')}>Contact</a></nav><a class="button compact header-cta" href="https://app.supermega.dev/login">Login</a></div></header>`
+  return `<header class="site-header"><div class="frame header-inner">${brandHtml()}<nav class="nav" aria-label="Primary navigation"><a class="nav-link" href="/shop/"${current('/shop/')}>Shop</a><a class="nav-link" href="/contact/"${current('/contact/')}>Contact</a></nav></div></header>`
 }
 
 function footerHtml(route) {

@@ -98,7 +98,7 @@ for (const page of landingPages) {
   } else {
     check(html.includes('class="feature-line"'), `landing_interface_and_features:${page.route}`)
   }
-  check(countOccurrences(html, 'href="https://app.supermega.dev/login"') === 1, `landing_single_login:${page.route}`)
+  check(!html.includes('href="https://app.supermega.dev/login"'), `landing_unavailable_login_hidden:${page.route}`)
   check(!html.includes('Request assisted setup') && !html.includes('id="first-loop"'), `landing_no_setup_funnel:${page.route}`)
   for (const unsupportedClaim of ['AI may help prepare drafts', 'AI assisted', 'Ranked next actions', 'approved AI context']) {
     check(!html.includes(unsupportedClaim), `landing_unverified_ai_offer_absent:${page.route}:${unsupportedClaim}`)
@@ -212,7 +212,7 @@ for (const [route, html] of [['/', home], ['/shop/', shopLanding], ['/contact/',
   check(header.includes('<nav class="nav" aria-label="Primary navigation">'), `shared_primary_navigation:${route}`)
   check(header.includes('<a class="nav-link" href="/shop/"'), `shared_shop_navigation:${route}`)
   check(header.includes('<a class="nav-link" href="/contact/"'), `shared_contact_navigation:${route}`)
-  check(header.includes('href="https://app.supermega.dev/login">Login</a>'), `shared_login_navigation:${route}`)
+  check(!header.includes('https://app.supermega.dev/login'), `shared_unavailable_login_hidden:${route}`)
 }
 check(home.includes('SuperMega builds business software.'), 'company_homepage_positioning')
 check(home.includes('Shop is our customer-facing product.'), 'homepage_shop_is_only_customer_product')
@@ -223,12 +223,12 @@ check(!home.includes('Manage sales and stock. Publish your website. Take orders 
 check(!home.includes('class="feature-line"'), 'homepage_no_unqualified_feature_bullets')
 for (const [route, html] of [['/', home], ...activeIds.map(id => [`/${id}/`, readStatic(`${id}/index.html`)])]) {
   const body = html.slice(html.indexOf('<body')).replace(/<script[\s\S]*?<\/script>/g, '')
-  check(countOccurrences(body, 'href="https://app.supermega.dev/login"') === 1, `one_login:${route}`)
+  check(countOccurrences(body, 'href="https://app.supermega.dev/login"') === 0, `no_unavailable_login:${route}`)
   check(!/<button\b/.test(body), `no_extra_buttons:${route}`)
   for (const forbidden of ['Open Shop', 'Open Ecommerce', 'Open Website', 'Profit Control', 'Choose shop type', 'Request assisted setup', 'trial', 'preview', 'demo', 'theme-toggle', 'dark mode']) {
     check(!body.toLowerCase().includes(forbidden.toLowerCase()), `no_clutter:${route}:${forbidden}`)
   }
-  check(!/href="https:\/\/app\.supermega\.dev\/(?!login")/.test(body), `no_app_detours:${route}`)
+  check(!/href="https:\/\/app\.supermega\.dev\//.test(body), `no_app_detours:${route}`)
 }
 check(home.includes('id="shop"'), 'homepage_shop_story_present')
 for (const id of ['website', 'ecommerce']) check(!home.includes(`id="${id}"`), `homepage_internal_story_absent:${id}`)
@@ -302,7 +302,7 @@ for (const productId of ['website', 'ecommerce']) {
   const html = readStatic(`${productId}/index.html`)
   check(publicFirstJobDoors(html).length === 0, `${productId}_sample_doors_removed`)
   check(!html.includes('https://app.supermega.dev/settings/?'), `${productId}_no_local_setup_detour`)
-  check(html.includes('https://app.supermega.dev/login'), `${productId}_connected_login`)
+  check(!html.includes('https://app.supermega.dev/login'), `${productId}_unavailable_login_hidden`)
 }
 
 const productOnboardingSource = readFileSync(resolve(root, 'showroom', 'src', 'core', 'ProductOnboardingPage.tsx'), 'utf8')

@@ -78,12 +78,12 @@ async function readPage(route) {
     assert(response.headers.get(name) === value, 'page_security_header_wrong', { route, name, expected: value, actual: response.headers.get(name) })
   }
   const html = await response.text()
+  assert(!html.includes('href="https://app.supermega.dev/login"'), 'unavailable_login_exposed', { route })
   for (const token of [
     `meta name="supermega-brand-version" content="${manifest.brand.version}"`,
     `meta name="supermega-context-version" content="${manifest.contextVersion}"`,
     'aria-label="SuperMega home"',
     '<span class="brand-mark" aria-hidden="true">&gt;_</span>',
-    'href="https://app.supermega.dev/login">Login</a>',
     'href="/privacy/">Privacy</a>',
   ]) assert(html.includes(token), 'page_shared_contract_missing', { route, token })
   const contactRouteToken = 'href="/contact/">Contact</a>'
@@ -128,7 +128,7 @@ async function verifyOnce() {
   const pageResults = await Promise.all(manifest.pages.map(async (page) => readPageOrPending(page, pendingRoutes)))
   const pages = new Map(pageResults)
   assert(pages.get('/')?.includes('Your business.<br>Working together.'), 'homepage_headline_wrong')
-  assert(pages.get('/')?.includes('href="https://app.supermega.dev/login">Login</a>'), 'homepage_product_cta_missing')
+  assert(!pages.get('/')?.includes('href="https://app.supermega.dev/login"'), 'unavailable_login_exposed')
   assert(pages.get('/')?.includes('id="products"'), 'product_portfolio_missing')
   const homepage = pages.get('/') || ''
   for (const token of ['class="platform-image"', 'id="website"', 'id="ecommerce"']) {
@@ -138,15 +138,11 @@ async function verifyOnce() {
   const shopAction = `href="${shop.primaryCta.url}">${shop.primaryCta.label}</a>`
   assert(homepage.includes('id="shop"'), 'homepage_shop_action_missing')
   for (const product of publicProducts) {
-    const guidedSampleRoute = 'https://app.supermega.dev/login'
-    assert(homepage.includes(`href="${guidedSampleRoute}"`), 'guided_product_route_missing', { product: product.id, guidedSampleRoute })
-    const guidedLabel = 'Login'
-    assert(homepage.includes(`href="${guidedSampleRoute}">${guidedLabel}</a>`), 'guided_product_label_wrong', { product: product.id })
     const landingRoute = `/${product.id}/`
     const landing = pages.get(landingRoute)
     if (pendingRoutes.has(landingRoute) || landing == null) continue
     assert(landing.includes('class="platform-image"'), 'landing_headline_missing', { product: product.id })
-    assert(landing.includes(`href="${guidedSampleRoute}"`), 'landing_guided_product_route_missing', { product: product.id })
+    assert(!landing.includes('href="https://app.supermega.dev/login"'), 'landing_unavailable_login_exposed', { product: product.id })
     assert(!landing.includes(shopAction), 'retired_shop_action_present')
     assert(landing.includes('href="/contact/">Contact</a>'), 'landing_contact_route_missing', { product: product.id })
     assert(homepage.includes(`id="${product.id}"`), 'landing_route_link_missing_on_home', { product: product.id })

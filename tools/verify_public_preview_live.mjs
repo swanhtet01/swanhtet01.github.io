@@ -56,7 +56,7 @@ function get(path) {
 
 for (const page of manifest.pages) {
   const html = get(page.route)
-  validatePreviewLinks(html, policy, manifest.customerProducts, { ...linkOptions, requireActions: false })
+  validatePreviewLinks(html, policy, manifest.customerProducts, linkOptions)
   for (const token of [
     `meta name="supermega-brand-version" content="${manifest.brand.version}"`,
     `meta name="supermega-context-version" content="${manifest.contextVersion}"`,
