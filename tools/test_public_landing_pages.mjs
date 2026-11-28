@@ -1,5 +1,6 @@
 import { managedPortalEntryPath, managedAccountRequestUrl } from '../showroom/src/core/account-routes.ts'
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { runInNewContext } from 'node:vm'
@@ -10,6 +11,7 @@ import { activeProductContracts } from '../showroom/src/core/product-visibility.
 
 const root = process.cwd()
 const staticDir = resolve(root, '.vercel', 'output', 'static')
+const checkoutCredits = readFileSync(resolve(root, 'tools/public-assets/native-shop-checkout/README.md'), 'utf8')
 const manifest = JSON.parse(readFileSync(resolve(root, 'site-manifest.json'), 'utf8'))
 const activeIds = activeProductContracts(manifest).map(product => product.id)
 const discoverablePages = manifest.pages.filter(page => !page.productId || activeIds.includes(page.productId))
@@ -89,19 +91,17 @@ for (const page of landingPages) {
   check(schema['@context'] === 'https://schema.org' && schema['@type'] === 'Product' && schema.name === product.name && schema.url === canonical && schema.description === description, `landing_structured_data:${page.route}`)
   check(html.includes('<meta name="robots" content="index,follow" />'), `landing_indexable:${page.route}`)
   check((html.match(/<h1>/g) || []).length === 1, `landing_single_headline:${page.route}`)
-  check(html.includes('class="platform-image"') || html.includes('class="platform-image shop-sample-visual"'), `landing_interface:${page.route}`)
+  check(html.includes('class="platform-image"') || html.includes('class="platform-image shop-checkout-visual"'), `landing_interface:${page.route}`)
   if (page.route === '/shop/') {
-    for (const disclosure of ['Shop is in development.', 'sample products and on-hand counts', 'Pilot access is not open yet.', 'Fictional products and counts; not live inventory.']) {
+    for (const disclosure of ['Shop is in development.', 'product list and sample sale summary', 'Pilot access is not open yet.', 'Illustrative screen with sample grocery records, prices and counts. No sale or payment is processed here.']) {
       check(html.includes(disclosure), `landing_shop_development_disclosure:${disclosure}`)
     }
-    for (const product of ['Jasmine rice', 'Cooking oil', 'Green tea']) {
-      check(html.includes(product), `landing_shop_sample_product:${product}`)
+    for (const image of ['shop-checkout-390-en.png', 'shop-checkout-820-en.png', 'shop-checkout-1200-en.png']) {
+      check(html.includes(`/images/${image}`), `landing_shop_uses_native_checkout_render:${image}`)
     }
-    check((html.match(/class="shop-sample-art"/g) || []).length === 3, 'landing_shop_has_three_first_party_vector_illustrations')
-    check(html.includes('aria-label="Illustrative sample catalog"') && html.includes('class="shop-sample-grid"'), 'landing_shop_sample_visual_is_labeled')
+    check(html.includes('aria-label="Illustrative Shop checkout screen"') && html.includes('alt="Shop checkout screen showing grocery products, a sample sale total and payment choices"'), 'landing_shop_actual_workflow_visual_is_labeled')
     check(!html.includes('/images/platform-stock.jpg'), 'landing_shop_does_not_scale_old_stock_image')
     check(html.includes('Part of the SuperMega platform.'), 'landing_shop_retains_platform_context')
-    check((html.match(/<h[1-6]\b/g) || []).join(',') === '<h1,<h2,<h3,<h3,<h3', 'landing_shop_heading_order')
     check(!html.includes('class="feature-line"'), 'landing_shop_has_no_feature_line')
   } else {
     check(html.includes('class="feature-line"'), `landing_interface_and_features:${page.route}`)
@@ -223,7 +223,7 @@ for (const [route, html] of [['/', home], ['/shop/', shopLanding], ['/contact/',
   check(!header.includes('https://app.supermega.dev/login'), `shared_unavailable_login_hidden:${route}`)
 }
 check(home.includes('SuperMega builds business software.'), 'company_homepage_positioning')
-check(home.includes('Explore Shop’s sample catalog with clear item names and on-hand counts.'), 'homepage_shop_sample_catalog_copy')
+check(home.includes('See a sample Shop product list beside a sale summary.'), 'homepage_shop_sale_summary_copy')
 check(home.includes('Shop is in development. Pilot access is not open yet.'), 'homepage_shop_status')
 check(!home.includes('id="website"') && !home.includes('id="ecommerce"'), 'homepage_internal_routes_not_customer_offerings')
 check(!home.includes('Sites is managed internally') && !home.includes('Commerce is managed internally'), 'homepage_no_internal_product_pitches')
@@ -240,11 +240,30 @@ for (const [route, html] of [['/', home], ...activeIds.map(id => [`/${id}/`, rea
 }
 check(home.includes('id="shop"'), 'homepage_shop_story_present')
 for (const id of ['website', 'ecommerce']) check(!home.includes(`id="${id}"`), `homepage_internal_story_absent:${id}`)
-for (const filename of ['platform-stock.jpg', 'platform-pages.jpg', 'platform-catalog.jpg']) {
+for (const filename of ['platform-pages.jpg', 'platform-catalog.jpg']) {
   const image = readFileSync(resolve(staticDir, 'images', filename))
   check(image.subarray(0, 3).equals(Buffer.from([255,216,255])), `screenshot_jpeg:${filename}`)
   check(image.length > 10000, `screenshot_not_empty:${filename}`)
 }
+for (const [filename, dimensions, sha256] of [
+  ['shop-checkout-390-en.png', [390, 844], '4ac85b9bbbeb9bd05b30f1e86501bffb04a83a998d09607d978ab4d7bd4baf20'],
+  ['shop-checkout-820-en.png', [820, 1000], '13bc517a8601cae077ed41722e4f12356ea9d358528aa629b27c15d686f72e41'],
+  ['shop-checkout-1200-en.png', [1200, 900], 'c773b8bc6f6ba9d51292829dbfac2e0b940d80aa46776279b37bfea485364402'],
+]) {
+  const image = readFileSync(resolve(staticDir, 'images', filename))
+  check(image.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])), `shop_checkout_png:${filename}`)
+  check(image.readUInt32BE(16) === dimensions[0] && image.readUInt32BE(20) === dimensions[1], `shop_checkout_dimensions:${filename}`)
+  check(image.length > 40000, `shop_checkout_not_empty:${filename}`)
+  check(createHash('sha256').update(image).digest('hex') === sha256, `shop_checkout_asset_sha256:${filename}`)
+  check(checkoutCredits.includes(sha256), `shop_checkout_asset_hash_documented:${filename}`)
+}
+for (const sourceHash of [
+  '73d51b6e4f878cfc8cb258e04893b931775e79a54870772daf49ba185fb12bb9',
+  '2a6bd2e7bbadc87853604216b6c7e2e3e7fe38a899295da455cba606edfd8405',
+  '4de1eb5c433f10867327d8b6303bfc45635028e8c0eb416f167f10ddf3dbdf08',
+  'ea7ad3bc36734e3f6ae76f6f0fa891bc7688c9dc948559f6299bb701e5396035',
+  '2972c978b0ea9bd05164161184cd53f44335df49bec8767cede7c3e3e8d4e2f2',
+]) check(checkoutCredits.includes(sourceHash), `shop_photo_source_hash_documented:${sourceHash}`)
 const shopTemplates = validateShopBusinessTemplates()
 const shopTemplateIds = shopTemplates.map((template) => template.id)
 const publicShopTemplateIds = [...shopLanding.matchAll(/<a class="trade-card" href="https:\/\/app\.supermega\.dev\/shop\/\?template=([a-z0-9-]+)">/g)]
