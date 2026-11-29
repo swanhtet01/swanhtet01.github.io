@@ -437,6 +437,7 @@ const sharedStyle = `
   .home-next-step .home-status { margin:14px 0 18px; }
   .home-actions { display:flex; align-items:center; flex-wrap:wrap; gap:12px 20px; }
   .home-contact { min-height:44px; display:inline-flex; align-items:center; color:var(--ink); font-weight:700; text-underline-offset:4px; }
+  @media(min-width:761px){.home-shell > main{display:flex;flex-direction:column}.home-shell > main > .home-identity{flex:1;align-content:center;padding-block:56px}}
   @media(max-width:900px){.home-identity{grid-template-columns:1fr;gap:32px;padding:88px 0 64px}.home-identity h1{font-size:clamp(42px,7vw,64px)}.home-next-step{max-width:620px;border-left:0;border-top:1px solid var(--line-strong);padding:20px 0 0}}
   html[lang="my"] .editorial-hero h1, html[lang="my"] .page-hero h1 { font-size: clamp(30px, 4vw, 46px); line-height: 1.4; letter-spacing: 0; }
   .editorial-hero .lede {max-width:610px;font-size:21px;line-height:1.6;color:var(--muted)}
@@ -485,6 +486,7 @@ const sharedStyle = `
   @media(max-width:760px){.header-inner{gap:8px}.header-actions{gap:2px}.locale-switch{margin-left:2px}.nav{gap:0}.nav-link{padding-inline:7px;font-size:12px}.editorial-hero{padding:64px 0 40px}.editorial-hero .lede{font-size:18px}.story-heading{grid-template-columns:1fr;gap:18px}.product-story{padding:48px 0}.platform-image{padding:10px;border-radius:14px}.platform-image img{border-radius:8px}.feature-line{gap:12px 20px}}
   @media(max-width:420px){.header-inner{flex-wrap:wrap;padding-block:8px}.header-actions{width:100%;justify-content:space-between}.nav-link{padding-inline:9px}.locale-switch{margin-left:auto}}
   @media(max-width:760px){.shop-page-hero{grid-template-columns:1fr;gap:22px;padding:32px 0 28px}.shop-page-hero h1{font-size:clamp(36px,8vw,46px);line-height:1.13;letter-spacing:-.025em}.shop-page-hero .lede{font-size:17px;margin-top:12px}.shop-page-hero .home-status{margin-top:12px}.shop-scope{padding:18px 0 42px}.shop-scope-heading{display:block}.shop-scope-grid{grid-template-columns:1fr;gap:8px}.shop-scope-card{min-height:72px;padding:13px 16px}.shop-scope-card h3{margin-top:10px;font-size:18px}.shop-my-visual{border-radius:18px;padding:22px}.shop-my-focus-list li{min-height:68px;grid-template-columns:42px minmax(0,1fr);gap:12px;padding:10px}}
+  @media(min-width:761px) and (max-width:900px){.shop-page-hero{grid-template-columns:1fr;gap:32px}}
   @media(max-width:760px){.home-identity{padding:64px 0 48px;gap:28px}.home-identity h1{font-size:clamp(36px,9vw,48px);line-height:1.12;letter-spacing:-.035em}.home-next-step{padding-top:18px}}
 
 `

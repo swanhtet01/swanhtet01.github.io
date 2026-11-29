@@ -126,6 +126,7 @@ for (const page of landingPages) {
       check(html.includes(`/images/${image}`), `landing_shop_uses_native_checkout_render:${image}`)
     }
     check(html.includes('<source media="(max-width: 560px)" srcset="/images/shop-checkout-390-sale-sheet-en.png"'), 'landing_shop_phone_capture_centers_sale_sheet')
+    check(html.includes('@media(min-width:761px) and (max-width:900px){.shop-page-hero{grid-template-columns:1fr;gap:32px}}'), 'landing_shop_tablet_proof_uses_full_width')
     check(html.includes('aria-label="Illustrative Shop checkout screen"') && html.includes('alt="Shop checkout screen showing grocery products, a sample sale total and payment choices"'), 'landing_shop_actual_workflow_visual_is_labeled')
     check(!html.includes('/images/platform-stock.jpg'), 'landing_shop_does_not_scale_old_stock_image')
     check(html.includes('<a class="button primary" href="#shop-focus">Explore Shop</a>'), 'landing_shop_has_workflow_next_step')
