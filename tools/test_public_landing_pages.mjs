@@ -435,7 +435,8 @@ const localizedShop = readStatic('my/shop/index.html')
 const localizedContact = readStatic('my/contact/index.html')
 const localizedPrivacy = readStatic('my/privacy/index.html')
 check(localizedHome.includes('SuperMega သည် လုပ်ငန်းသုံးဆော့ဖ်ဝဲများကို ဖန်တီးနေပါသည်။'), 'localized_home_positioning')
-check(localizedShop.includes('အက်ပ်မျက်နှာပြင်ပုံသည် အင်္ဂလိပ်ဘာသာဖြစ်ပြီး'), 'localized_screenshot_language_disclosure')
+check(!localizedShop.includes('/images/shop-checkout-') && !localizedShop.includes('အက်ပ်မျက်နှာပြင်ပုံသည် အင်္ဂလိပ်ဘာသာဖြစ်ပြီး')
+  && localizedShop.includes('စာသားဖြင့်သာ ဖော်ပြထားပါသည်') && !localizedShop.includes('id="shop"'), 'localized_shop_is_text_only_and_does_not_show_english_screenshot')
 for (const token of ['လုပ်ငန်းအတွက် လိုအပ်သည့်အချက်အလက်ကိုသာ စုဆောင်းပြီး', 'SuperMega က သင့်မေးမြန်းချက်ကို ပြန်လည်ဖြေကြားနိုင်ရန်', 'Vercel Web Analytics က စာမျက်နှာကြည့်ရှုမှု စုစုပေါင်းကို', 'မေးမြန်းချက်အနှစ်ချုပ်တွင် ကန့်သတ်ထားသော အသင့်ဖြစ်မှု']) {
   check(localizedPrivacy.includes(token), `localized_privacy_copy:${token}`)
 }
