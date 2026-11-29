@@ -130,7 +130,7 @@ for (const page of landingPages) {
     check(!html.includes('/images/platform-stock.jpg'), 'landing_shop_does_not_scale_old_stock_image')
     check(html.includes('<a class="button primary" href="#shop-focus">Explore Shop</a>'), 'landing_shop_has_workflow_next_step')
     check(html.includes('.shop-my-focus-list { display:grid; gap:12px;'), 'landing_shop_myanmar_focus_card_layout')
-    check(html.includes('<a class="shop-contact-link" href="/contact/">Contact SuperMega</a>'), 'landing_shop_has_contact_path')
+    check(html.includes('<a class="shop-contact-link" href="/contact/?product=shop">Contact SuperMega</a>'), 'landing_shop_has_contact_path')
     check(html.indexOf('class="shop-hero-proof"') < html.indexOf('class="shop-scope"'), 'landing_shop_proof_precedes_workflow_detail')
     check(html.includes('loading="eager" fetchpriority="high"'), 'landing_shop_hero_proof_loads_eagerly')
     check(html.indexOf('class="shop-hero-copy"') < html.indexOf('class="shop-hero-proof"')

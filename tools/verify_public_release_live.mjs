@@ -147,7 +147,8 @@ async function verifyOnce() {
     assert(!landing.includes(shopAction), 'retired_shop_action_present')
     assert(landing.includes('Pilot access is not open yet.'), 'landing_status_missing', { product: product.id })
     if (product.id === 'shop') {
-      assert(landing.includes('<a class="shop-contact-link" href="/contact/">Contact SuperMega</a>'), 'landing_contact_route_missing', { product: product.id })
+      assert(landing.includes('<a class="shop-contact-link" href="/contact/?product=shop">Contact SuperMega</a>'),
+        'landing_contact_route_missing', { product: product.id })
     }
   }
   for (const product of manifest.customerProducts.filter(product => !publicProducts.includes(product))) {
