@@ -62,6 +62,53 @@ export function validatePreviewLinks(html, policy, products, options = {}) {
   return { activeProducts: active.map(product => product.id), pairedOrigin: origin }
 }
 
+function visibleText(html) {
+  return String(html || '')
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, ' ')
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style\s*>/gi, ' ')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&#(\d+);/g, (_, value) => String.fromCodePoint(Number(value)))
+    .replace(/&#x([\da-f]+);/gi, (_, value) => String.fromCodePoint(parseInt(value, 16)))
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+function mainParts(html, route) {
+  const main = String(html || '').match(/<main\b[^>]*>([\s\S]*?)<\/main\s*>/i)
+  if (!main) throw new Error(`public_preview_main_missing:${route}`)
+  const heading = main[1].match(/<h1\b[^>]*>([\s\S]*?)<\/h1\s*>/i)
+  if (!heading) throw new Error(`public_preview_heading_missing:${route}`)
+  return {
+    heading: visibleText(heading[1]),
+    body: visibleText(main[1].replace(heading[0], ' ')),
+  }
+}
+
+const MYANMAR_SCRIPT = /[\u1000-\u109f\ua9e0-\ua9ff\uaa60-\uaa7f]/g
+
+export function validatePreviewLocaleContent(englishHtml, myanmarHtml, myanmarRoute) {
+  if (typeof myanmarRoute !== 'string' || !myanmarRoute.startsWith('/my/')) {
+    throw new Error('public_preview_myanmar_route_required')
+  }
+  const english = mainParts(englishHtml, myanmarRoute)
+  const myanmar = mainParts(myanmarHtml, myanmarRoute)
+  if (!MYANMAR_SCRIPT.test(myanmar.heading)) throw new Error(`public_preview_myanmar_heading_missing:${myanmarRoute}`)
+  MYANMAR_SCRIPT.lastIndex = 0
+  if (english.body.toLocaleLowerCase() === myanmar.body.toLocaleLowerCase()) {
+    throw new Error(`public_preview_myanmar_body_matches_english:${myanmarRoute}`)
+  }
+  const meaningfulCharacters = [...myanmar.body.matchAll(MYANMAR_SCRIPT)].length
+  MYANMAR_SCRIPT.lastIndex = 0
+  if (meaningfulCharacters < 20) throw new Error(`public_preview_myanmar_content_missing:${myanmarRoute}`)
+  return { route: myanmarRoute, myanmarCharacters: meaningfulCharacters }
+}
+
 export function validatePreviewDeployment(deployment, { origin, projectId, deploymentId, commit }) {
   if (!deployment || deployment.id !== deploymentId || deployment.projectId !== projectId
     || `https://${deployment.url}` !== origin || deployment.readyState !== 'READY'

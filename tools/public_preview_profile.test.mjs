@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
 import { bindPreviewNavigation } from './public_preview_navigation.mjs'
-import { previewProfile, validatePreviewContact, validatePreviewLinks, validatePreviewDeployment } from './public_preview_profile.mjs'
+import { previewProfile, validatePreviewContact, validatePreviewLinks, validatePreviewLocaleContent, validatePreviewDeployment } from './public_preview_profile.mjs'
 const commit = 'a'.repeat(40)
 const app = { origin: 'https://megaos-123456789-swanhtet01s-projects.vercel.app',
   projectId: 'prj_1GAMPH8qlSAXno5BhO1wkYx1jkGG', deploymentId: 'dpl_12345678', commit }
@@ -90,6 +90,22 @@ test('public-only preview checks localized public links and rejects internal rou
   for (const href of ['/website/', '/ecommerce/', '/plant/', 'https://app.supermega.dev/login']) {
     assert.throws(() => validatePreviewLinks(localized + `<a href="${href}">Internal</a>`, publicPolicy, products), undefined, href)
   }
+})
+
+test('public-only preview requires distinct Burmese headings and meaningful Myanmar main copy', () => {
+  const english = '<main><h1>Shop for local stores</h1><p>Shop is being developed for counter sales and stock checks.</p></main>'
+  const myanmar = '<main><h1>ဆိုင်ကောင်တာအတွက် Shop</h1><p>ဆိုင်ကောင်တာအရောင်းနှင့် လက်ကျန်စာရင်းစစ်ဆေးရန် Shop ကို ဖွံ့ဖြိုးတည်ဆောက်နေပါသည်။</p></main>'
+  assert.equal(validatePreviewLocaleContent(english, myanmar, '/my/shop/').route, '/my/shop/')
+  assert.throws(() => validatePreviewLocaleContent(english, english, '/my/shop/'), /myanmar_heading_missing/)
+  const headingOnly = myanmar.replace(/<p>[\s\S]*<\/p>/, '<p>Shop is being developed for counter sales and stock checks.</p>')
+  assert.throws(() => validatePreviewLocaleContent(english, headingOnly, '/my/shop/'), /myanmar_body_matches_english/)
+})
+
+test('public-only live verifier compares each configured English and Myanmar page pair', () => {
+  const source = readFileSync(new URL('./verify_public_preview_live.mjs', import.meta.url), 'utf8')
+  assert.match(source, /const verifiedPages = new Map\(\)/)
+  assert.match(source, /verifiedPages\.set\(route, html\)/)
+  assert.match(source, /validatePreviewLocaleContent\(verifiedPages\.get\(pair\.englishRoute\), verifiedPages\.get\(pair\.myanmarRoute\), pair\.myanmarRoute\)/)
 })
 
 test('public-only preview provider identity must match exact project deployment and commit', () => {

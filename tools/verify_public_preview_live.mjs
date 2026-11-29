@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
-import { previewProfile, validatePreviewContact, validatePreviewLinks, validatePreviewDeployment } from './public_preview_profile.mjs'
+import { previewProfile, validatePreviewContact, validatePreviewLinks, validatePreviewLocaleContent, validatePreviewDeployment } from './public_preview_profile.mjs'
 import { validateShopBusinessTemplates } from '../showroom/src/products/shop/business-templates.ts'
 
 const manifest = JSON.parse(await readFile(new URL('../site-manifest.json', import.meta.url), 'utf8'))
@@ -62,8 +62,10 @@ function get(path) {
 const routeList = publicOnlyPreview
   ? manifest.publicLocaleRoutes.filter(pair => !pair.noindex).flatMap(pair => [pair.englishRoute, pair.myanmarRoute])
   : manifest.pages.map(page => page.route)
+const verifiedPages = new Map()
 for (const route of routeList) {
   const html = get(route)
+  verifiedPages.set(route, html)
   validatePreviewLinks(html, policy, manifest.customerProducts, linkOptions)
   for (const token of [
     `meta name="supermega-brand-version" content="${manifest.brand.version}"`,
@@ -74,6 +76,11 @@ for (const route of routeList) {
   }
   for (const retired of manifest.retiredPublicNames) {
     if (html.toLowerCase().includes(retired.toLowerCase())) throw new Error(`retired_context_preview:${route}:${retired}`)
+  }
+}
+if (publicOnlyPreview) {
+  for (const pair of manifest.publicLocaleRoutes.filter(pair => !pair.noindex)) {
+    validatePreviewLocaleContent(verifiedPages.get(pair.englishRoute), verifiedPages.get(pair.myanmarRoute), pair.myanmarRoute)
   }
 }
 

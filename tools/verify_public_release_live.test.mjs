@@ -45,6 +45,8 @@ globalThis.fetch=async input=>{
  if(mode==='missing-assisted') html=html.replaceAll('>Contact</a>','>REMOVED</a>');
  if(mode==='plant-marketing'&&u.pathname==='/') html+='<a href="/plant/">Plant</a>';
  if(mode==='plant-indexed'&&u.pathname==='/plant/') html=html.replace('noindex,nofollow','index,follow');
+ if(mode==='website-indexed'&&u.pathname==='/website/') html=html.replace('noindex,nofollow','index,follow');
+ if(mode==='website-product-schema'&&u.pathname==='/website/') html+='<script type="application/ld+json">{"@type":"Product","name":"Sites"}</script>';
  return new Response(html,{headers});
 };
 `
@@ -76,6 +78,7 @@ for (const [mutation, failure] of [
   ['missing-offer', 'landing_headline_missing'], ['missing-action', 'homepage_shop_action_missing'],
   ['missing-guided', 'unavailable_login_exposed'], ['missing-assisted', 'page_contact_route_missing'],
   ['plant-marketing', 'internal_product_link_marketed'], ['plant-indexed', 'retired_product_boundary_missing'],
+  ['website-indexed', 'retired_product_boundary_missing'], ['website-product-schema', 'retired_product_boundary_missing'],
   ['wrong-commit', 'release_commit_wrong'], ['contact-down', 'contact_not_accepting'],
   ['old-redirect', 'redirect_destination_wrong'],
   ['pilot-pitch', 'retired_managed_pilot_pitch_present'], ['missing-source', 'contact_trial_proof_contract_missing'],
