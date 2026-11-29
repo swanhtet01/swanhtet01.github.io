@@ -442,7 +442,11 @@ for (const pair of localePairs.filter(pair => !pair.noindex)) {
   if (/<meta name="description" content="[^"]{20,}" \/>/.test(html) === false) fail('localized_description_missing', { route: pair.myanmarRoute })
 }
 const localizedShop = readStatic('my/shop/index.html')
-if (!localizedShop.includes('အက်ပ်မျက်နှာပြင်ပုံသည် အင်္ဂလိပ်ဘာသာဖြစ်ပြီး') || !localizedShop.includes('ဤနေရာတွင် အရောင်း သို့မဟုတ် ငွေပေးချေမှု မလုပ်ဆောင်ပါ။')) fail('localized_shop_disclosure_missing')
+if (!localizedShop.includes('ဤစာမျက်နှာသည် နမူနာမှတ်တမ်းများကို အသုံးပြုထားသော ကုန်ပစ္စည်းစာရင်းနှင့် အရောင်းအနှစ်ချုပ်ကို စာသားဖြင့်သာ ဖော်ပြထားပါသည်။')
+  || !localizedShop.includes('အက်ပ်မျက်နှာပြင်ပုံ သို့မဟုတ် Shop ၏ တကယ့်လုပ်ဆောင်မှုကို မပြထားပါ။')) fail('localized_shop_disclosure_missing')
+const localizedShopBody = localizedShop.match(/<main\b[\s\S]*?<\/main>/)?.[0] || ''
+if (['shop-checkout-390-en.png', 'shop-checkout-820-en.png', 'shop-checkout-1200-en.png'].some(asset => localizedShop.includes(asset))
+  || /<(?:img|picture|source|figure)\b/i.test(localizedShopBody)) fail('localized_shop_english_screenshot_present')
 const localizedContact = readStatic('my/contact/index.html')
 for (const token of ['name="product"', 'name="template"', 'name="idempotency_key"', 'name="proof_contract"', 'data-contact-form', 'data-form-status']) {
   if (!localizedContact.includes(token)) fail('localized_contact_machine_contract_missing', { token })
