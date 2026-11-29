@@ -8,6 +8,7 @@ import { runInNewContext } from 'node:vm'
 import { validatePlantBusinessTemplates } from '../showroom/src/products/plant/business-templates.ts'
 import { validateShopBusinessTemplates } from '../showroom/src/products/shop/business-templates.ts'
 import { activeProductContracts } from '../showroom/src/core/product-visibility.ts'
+import { MY_PUBLIC_COPY } from './public_site_locales.mjs'
 
 const root = process.cwd()
 const staticDir = resolve(root, '.vercel', 'output', 'static')
@@ -29,6 +30,7 @@ function check(condition, label) {
 }
 
 check(Array.isArray(discoverableIds) && discoverableIds.join(',') === 'shop', 'public_discovery_shop_only')
+check(new Set(MY_PUBLIC_COPY.map(([english]) => english)).size === MY_PUBLIC_COPY.length, 'locale_copy_keys_unique')
 
 function countOccurrences(source, token) {
   return source.split(token).length - 1
@@ -37,6 +39,8 @@ function countOccurrences(source, token) {
 const landingPages = manifest.pages.filter((page) => page.productId)
 check(landingPages.map((page) => page.route).join(',') === '/shop/,/plant/,/website/,/ecommerce/', 'landing_route_set')
 check(countOccurrences(publicGeneratorSource, skipLinkTouchTargetCss) === 1, 'landing_skip_link_touch_target_source_contract')
+check(publicGeneratorSource.includes('.locale-switch a { min-width: 40px; min-height: 44px;')
+  && publicGeneratorSource.includes('.locale-switch a:focus-visible, .nav-link:focus-visible'), 'locale_switch_target_and_focus_source_contract')
 check(publicGeneratorSource.includes('--blue: #5b4ee8;') && publicGeneratorSource.includes('background:#f1f0fb;border:1px solid #dedbf4;'), 'landing_indigo_visual_system_source_contract')
 check(!publicGeneratorSource.includes('#edf4f0') && !publicGeneratorSource.includes('#dce8e1'), 'landing_legacy_green_frames_removed')
 
@@ -56,6 +60,7 @@ for (const page of landingPages) {
   check(page.liveGate === 'post-release', `landing_live_gate_declared:${page.route}`)
 }
 check(config.routes.at(-1)?.dest === '/404.html' && config.routes.at(-1)?.status === 404, 'not_found_fallback_last')
+check(config.routes.some((route) => route.src === '^/my(?:/.*)?$' && route.status === 404 && route.dest === '/my/404.html'), 'myanmar_not_found_fallback')
 const notFound = readStatic('404.html')
 check(notFound.includes('Return to the SuperMega homepage to find Shop or contact information.'), 'not_found_uses_current_product_scope')
 check(!notFound.includes('Find Shop, Sites and Commerce on the home page.'), 'not_found_legacy_product_pitch_absent')
@@ -187,7 +192,7 @@ for (const [hostname, protocol] of [['preview.vercel.app', 'https:'], ['supermeg
   check(execution.appended.length === 0 && execution.window.vaq === undefined && execution.window.siq === undefined, `public_observability_non_production_inert:${protocol}//${hostname}`)
 }
 const privacy = readStatic('privacy/index.html')
-for (const token of ['Site measurement', 'seven public page paths', 'removes query strings and fragments', 'SuperMega supplies no custom or conversion event', 'Vercel may add a timestamp, referrer', 'Source code or a reachable script does not prove that provider telemetry was observed.']) {
+for (const token of ['Site measurement', 'seven English page paths and four Burmese public counterparts', 'removes query strings and fragments', 'SuperMega supplies no custom or conversion event', 'Vercel may add a timestamp, referrer', 'Source code or a reachable script does not prove that provider telemetry was observed.']) {
   check(privacy.includes(token), `public_observability_privacy_disclosure:${token}`)
 }
 
@@ -387,7 +392,8 @@ check(homeSchema['@context'] === 'https://schema.org'
 
 // Sitemap covers every public route exactly once with a well-formed lastmod.
 const sitemap = readStatic('sitemap.xml')
-check((sitemap.match(/<url>/g) || []).length === discoverablePages.length, 'sitemap_url_count')
+const localizedDiscoverable = manifest.publicLocaleRoutes.filter((pair) => !pair.noindex && discoverablePages.some((page) => page.route === pair.englishRoute))
+check((sitemap.match(/<url>/g) || []).length === discoverablePages.length + localizedDiscoverable.length, 'sitemap_url_count')
 for (const id of ['plant', 'website', 'ecommerce']) {
   check(!sitemap.includes(`<loc>https://supermega.dev/${id}/</loc>`), `product_not_discoverable:${id}`)
 }
@@ -395,8 +401,56 @@ for (const page of discoverablePages) {
   const canonical = new URL(page.route, `${manifest.release.productionDomain}/`).href
   check(sitemap.includes(`<loc>${canonical}</loc>`), `sitemap_route:${page.route}`)
 }
+for (const pair of localizedDiscoverable) {
+  const canonical = new URL(pair.myanmarRoute, `${manifest.release.productionDomain}/`).href
+  check(sitemap.includes(`<loc>${canonical}</loc>`), `sitemap_localized_route:${pair.myanmarRoute}`)
+}
+check(!sitemap.includes('/my/404.html') && !sitemap.includes('/my/plant/'), 'localized_sitemap_excludes_noindex_and_retained_routes')
 check(/<lastmod>\d{4}-\d{2}-\d{2}<\/lastmod>/.test(sitemap), 'sitemap_lastmod_format')
 check(readStatic('robots.txt').includes('Sitemap: https://supermega.dev/sitemap.xml'), 'robots_references_sitemap')
+
+// Burmese pages share machine contracts while localizing visible copy and route metadata.
+for (const pair of manifest.publicLocaleRoutes) {
+  const html = readStatic(pair.myanmarFile)
+  check(html.startsWith('<!doctype html>\n<html lang="my">'), `localized_document_language:${pair.myanmarRoute}`)
+  if (pair.noindex) {
+    check(html.includes('name="robots" content="noindex,nofollow"'), 'localized_404_noindex')
+    continue
+  }
+  const canonical = new URL(pair.myanmarRoute, `${manifest.release.productionDomain}/`).href
+  const englishCanonical = new URL(pair.englishRoute, `${manifest.release.productionDomain}/`).href
+  check(html.includes(`<link rel="canonical" href="${canonical}" />`), `localized_canonical:${pair.myanmarRoute}`)
+  check(html.includes(`<link rel="alternate" hreflang="en" href="${englishCanonical}" />`), `localized_alternate_en:${pair.myanmarRoute}`)
+  check(html.includes(`<link rel="alternate" hreflang="my" href="${canonical}" />`), `localized_alternate_my:${pair.myanmarRoute}`)
+  const localeSwitch = html.match(/<nav class="locale-switch"[\s\S]*?<\/nav>/)?.[0] || ''
+  check(localeSwitch.includes(`href="${pair.englishRoute}" lang="en" hreflang="en"`)
+    && localeSwitch.includes(`href="${pair.myanmarRoute}" lang="my" hreflang="my"`), `locale_switch_pair:${pair.myanmarRoute}`)
+  const localizedNav = html.match(/<nav class="nav"[\s\S]*?<\/nav>/)?.[0] || ''
+  check(localizedNav.includes('href="/my/shop/"') && localizedNav.includes('href="/my/contact/"'), `localized_primary_nav:${pair.myanmarRoute}`)
+  check(html.includes('aria-current="page"'), `localized_current_route:${pair.myanmarRoute}`)
+  check(!localizedNav.includes('href="/shop/"') && !localizedNav.includes('href="/contact/"'), `localized_internal_links_stay_local:${pair.myanmarRoute}`)
+}
+const localizedHome = readStatic('my/index.html')
+const localizedShop = readStatic('my/shop/index.html')
+const localizedContact = readStatic('my/contact/index.html')
+const localizedPrivacy = readStatic('my/privacy/index.html')
+check(localizedHome.includes('SuperMega သည် လုပ်ငန်းသုံးဆော့ဖ်ဝဲများကို ဖန်တီးနေပါသည်။'), 'localized_home_positioning')
+check(localizedShop.includes('အက်ပ်မျက်နှာပြင်ပုံသည် အင်္ဂလိပ်ဘာသာဖြစ်ပြီး'), 'localized_screenshot_language_disclosure')
+for (const token of ['လုပ်ငန်းအတွက် လိုအပ်သည့်အချက်အလက်ကိုသာ စုဆောင်းပြီး', 'SuperMega က သင့်မေးမြန်းချက်ကို ပြန်လည်ဖြေကြားနိုင်ရန်', 'Vercel Web Analytics က စာမျက်နှာကြည့်ရှုမှု စုစုပေါင်းကို', 'မေးမြန်းချက်အနှစ်ချုပ်တွင် ကန့်သတ်ထားသော အသင့်ဖြစ်မှု']) {
+  check(localizedPrivacy.includes(token), `localized_privacy_copy:${token}`)
+}
+check(!localizedPrivacy.includes('Collect what the work requires.') && !localizedPrivacy.includes('The public site uses the details you choose'), 'localized_privacy_english_copy_absent')
+check(!localizedPrivacy.includes('သင့်မေးမြန်းချက်ကို ဖြည့်ပါ။'), 'localized_privacy_no_unrelated_fragment_replacement')
+check(localizedPrivacy.includes('လွတ်လပ်စွာ ရေးသားထားသော စာသား') && !localizedPrivacy.includes('အခမဲ့စာသား'), 'localized_privacy_free_form_text_meaning')
+for (const token of ['name="product" value="guide"', 'name="template"', 'name="idempotency_key"', 'name="proof_contract"', 'data-contact-form', 'data-form-status']) {
+  check(localizedContact.includes(token), `localized_contact_machine_contract:${token}`)
+}
+check(localizedContact.includes('မှန်ကန်သော အီးမေးလ်လိပ်စာကို ထည့်ပါ။'), 'localized_native_email_validation_message')
+check(localizedContact.includes('ဤအကွက်တွင် အချက်အလက်ဖြည့်ပါ။'), 'localized_required_validation_message')
+for (const token of ['သင့်မေးမြန်းချက်အနှစ်ချုပ်ကို ပူးတွဲထားပါသည်။', 'နောက်ထပ်မေးမြန်းချက် ပို့ရန်', 'ဤဘရောက်ဇာမှ ပူးတွဲထားသည်။', 'နောက်ဆက်တွဲအတွက် ဤအချက်ကို သိမ်းထားပါ။']) {
+  check(localizedContact.includes(token), `localized_contact_dynamic_state:${token}`)
+}
+check(localizedContact.includes('။ ဤရည်ညွှန်းနံပါတ်ကို သိမ်းထားပါ။') && !localizedContact.includes('. ဤရည်ညွှန်းနံပါတ်ကို သိမ်းထားပါ။'), 'localized_receipt_sentence_punctuation')
 
 
 check((home.match(/class="product-story"/g) || []).length === 1, 'home_single_shop_product_story')

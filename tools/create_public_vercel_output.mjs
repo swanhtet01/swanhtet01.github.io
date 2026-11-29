@@ -5,6 +5,7 @@ import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { bindPreviewNavigation, parsePreviewAppBinding } from './public_preview_navigation.mjs'
+import { translatePublicHtmlCopy } from './public_site_locales.mjs'
 
 import { activeProductContracts } from '../showroom/src/core/product-visibility.ts'
 
@@ -15,6 +16,7 @@ const outputDir = resolve(root, '.vercel', 'output')
 const staticDir = resolve(outputDir, 'static')
 const functionsDir = resolve(outputDir, 'functions', 'api')
 const manifest = JSON.parse(await readFile(resolve(root, 'site-manifest.json'), 'utf8'))
+const publicLocaleRoutes = manifest.publicLocaleRoutes
 
 // Branded 1200x630 social share cards, committed at tools/public-assets/ and
 // emitted verbatim on every release: og-card.png for the shared pages plus one
@@ -35,6 +37,11 @@ assert(manifest.customerProducts?.map((product) => product.id).join(',') === 'sh
 assert(manifest.customerProducts?.map((product) => product.runtimeId).join(',') === 'commerce,production,website,ecommerce', 'site_manifest_runtime_identity_changed')
 assert(manifest.sharedCapabilities?.map((capability) => capability.id).join(',') === 'ai-assistance', 'site_manifest_shared_capability_missing')
 assert(manifest.company?.publicPricing === false, 'public_pricing_must_remain_hidden')
+assert(Array.isArray(publicLocaleRoutes) && publicLocaleRoutes.map((pair) => pair.englishRoute).join(',') === '/,/shop/,/contact/,/privacy/,/404.html', 'public_locale_route_surface_invalid')
+for (const pair of publicLocaleRoutes.filter((item) => !item.noindex)) {
+  assert(manifest.pages.some((page) => page.route === pair.englishRoute && page.file === pair.englishFile), `public_locale_english_page_missing:${pair.englishRoute}`)
+  assert(pair.myanmarRoute === `/my${pair.englishRoute}` && pair.myanmarFile === `my/${pair.englishFile}`, `public_locale_pair_drift:${pair.englishRoute}`)
+}
 assert(ogCardPng.subarray(0, 8).equals(OG_CARD_PNG_SIGNATURE), 'og_card_not_png')
 assert(ogCardPng.readUInt32BE(16) === OG_CARD_WIDTH && ogCardPng.readUInt32BE(20) === OG_CARD_HEIGHT, 'og_card_dimensions_wrong')
 
@@ -149,6 +156,11 @@ const sharedStyle = `
   .nav { display: flex; min-width: 0; align-items: center; justify-content: flex-end; gap: 4px; }
   .nav-link { min-height: 44px; display: inline-flex; align-items: center; border-radius: 10px; padding: 0 11px; color: var(--muted); font-size: 13px; font-weight: 720; text-decoration: none; }
   .nav-link:hover, .nav-link[aria-current="page"] { background: var(--green-soft); color: var(--ink); }
+  .locale-switch { display: inline-flex; align-items: center; gap: 2px; margin-left: 8px; border: 1px solid var(--line); border-radius: 999px; padding: 2px; }
+  .header-actions { display: flex; align-items: center; justify-content: flex-end; gap: 4px; min-width: 0; }
+  .locale-switch a { min-width: 40px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; border-radius: 999px; color: var(--muted); font-size: 12px; font-weight: 760; text-decoration: none; }
+  .locale-switch a[aria-current="page"] { background: var(--ink); color: #fff; }
+  .locale-switch a:focus-visible, .nav-link:focus-visible, .footer-links a:focus-visible { outline: 3px solid var(--green); outline-offset: 2px; }
   .button { min-height: 48px; display: inline-flex; align-items: center; justify-content: center; gap: 9px; border: 1px solid var(--line-strong); border-radius: 12px; padding: 0 18px; background: #fff; color: var(--ink); font-size: 13px; font-weight: 780; text-decoration: none; transition: transform 160ms ease, border-color 160ms ease, background 160ms ease; }
   .button:hover { transform: translateY(-1px); border-color: var(--green); background: var(--green-soft); }
   .button.primary { border-color: var(--green); background: var(--green); color: #fff; box-shadow: 0 12px 28px rgba(91,78,232,.2); }
@@ -430,7 +442,8 @@ const sharedStyle = `
   .platform-note {padding:36px 0 80px;max-width:700px;font-size:24px;line-height:1.5;letter-spacing:-.025em}
   .site-header {background:#fff}
   @media(max-width:560px){.shop-checkout-visual.platform-image{padding:10px}}
-  @media(max-width:760px){.editorial-hero{padding:64px 0 40px}.editorial-hero .lede{font-size:18px}.story-heading{grid-template-columns:1fr;gap:18px}.product-story{padding:48px 0}.platform-image{padding:10px;border-radius:14px}.platform-image img{border-radius:8px}.feature-line{gap:12px 20px}}
+  @media(max-width:760px){.header-inner{gap:8px}.header-actions{gap:2px}.locale-switch{margin-left:2px}.locale-switch a{min-width:36px}.nav{gap:0}.nav-link{padding-inline:7px;font-size:12px}.editorial-hero{padding:64px 0 40px}.editorial-hero .lede{font-size:18px}.story-heading{grid-template-columns:1fr;gap:18px}.product-story{padding:48px 0}.platform-image{padding:10px;border-radius:14px}.platform-image img{border-radius:8px}.feature-line{gap:12px 20px}}
+  @media(max-width:420px){.header-inner{flex-wrap:wrap;padding-block:8px}.header-actions{width:100%;justify-content:space-between}.nav-link{padding-inline:9px}.locale-switch{margin-left:auto}}
 
 `
 
@@ -438,9 +451,18 @@ function brandHtml() {
   return `<a class="brand" href="/" aria-label="SuperMega home"><span class="brand-name">SuperMega</span></a>`
 }
 
+function localeSwitchHtml(route, locale = 'en') {
+  const pair = publicLocaleRoutes.find((candidate) => candidate.englishRoute === route)
+  if (!pair) return ''
+  const enCurrent = locale === 'en' ? ' aria-current="page"' : ''
+  const myCurrent = locale === 'my' ? ' aria-current="page"' : ''
+  const ariaLabel = locale === 'my' ? 'ဘာသာစကား' : 'Language'
+  return `<nav class="locale-switch" aria-label="${ariaLabel}"><a href="${pair.englishRoute}" lang="en" hreflang="en"${enCurrent}>EN</a><a href="${pair.myanmarRoute}" lang="my" hreflang="my"${myCurrent}>MY</a></nav>`
+}
+
 function headerHtml(route) {
   const current = path => route === path ? ' aria-current="page"' : ''
-  return `<header class="site-header"><div class="frame header-inner">${brandHtml()}<nav class="nav" aria-label="Primary navigation"><a class="nav-link" href="/shop/"${current('/shop/')}>Shop</a><a class="nav-link" href="/contact/"${current('/contact/')}>Contact</a></nav></div></header>`
+  return `<header class="site-header"><div class="frame header-inner">${brandHtml()}<div class="header-actions"><nav class="nav" aria-label="Primary navigation"><a class="nav-link" href="/shop/"${current('/shop/')}>Shop</a><a class="nav-link" href="/contact/"${current('/contact/')}>Contact</a></nav>${localeSwitchHtml(route)}</div></div></header>`
 }
 
 function footerHtml(route) {
@@ -461,8 +483,11 @@ function structuredDataHtml(schema) {
 }
 
 const publicObservabilityHosts = Object.freeze(['supermega.dev', 'www.supermega.dev'])
-const publicObservabilityPaths = Object.freeze(manifest.pages.map((page) => page.route))
-assert(publicObservabilityPaths.join(',') === '/,/shop/,/plant/,/website/,/ecommerce/,/contact/,/privacy/', 'public_observability_path_surface_changed')
+const publicObservabilityPaths = Object.freeze([
+  ...manifest.pages.map((page) => page.route),
+  ...publicLocaleRoutes.filter((pair) => !pair.noindex).map((pair) => pair.myanmarRoute),
+])
+assert(publicObservabilityPaths.join(',') === '/,/shop/,/plant/,/website/,/ecommerce/,/contact/,/privacy/,/my/,/my/shop/,/my/contact/,/my/privacy/', 'public_observability_path_surface_changed')
 
 // Source presence is only delivery readiness. Provider-visible pageviews and
 // vitals remain unobserved until a separate read-only provider receipt proves
@@ -493,6 +518,12 @@ const publicObservabilityScript = `(function () {
 })()
 `
 
+function alternateLinks(route) {
+  const pair = publicLocaleRoutes.find((candidate) => candidate.englishRoute === route)
+  if (!pair || pair.noindex) return ''
+  return `\n    <link rel="alternate" hreflang="en" href="${escapeHtml(canonical(pair.englishRoute))}" />\n    <link rel="alternate" hreflang="my" href="${escapeHtml(canonical(pair.myanmarRoute))}" />\n    <link rel="alternate" hreflang="x-default" href="${escapeHtml(canonical(pair.englishRoute))}" />`
+}
+
 function documentHtml({ route, title, description, content, schema = null, robots = 'index,follow', shareImage = '/og-card.png' }) {
   const url = canonical(route)
   const shareImageUrl = canonical(shareImage)
@@ -507,7 +538,7 @@ function documentHtml({ route, title, description, content, schema = null, robot
     <meta name="supermega-context-version" content="${escapeHtml(manifest.contextVersion)}" />
     <title>${escapeHtml(title)}</title>
     <meta name="description" content="${escapeHtml(description)}" />
-    <link rel="canonical" href="${escapeHtml(url)}" />
+    <link rel="canonical" href="${escapeHtml(url)}" />${alternateLinks(route)}
     <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=${escapeHtml(brand.version)}" />
     <link rel="manifest" href="/site.webmanifest" />
     <meta property="og:type" content="website" />
@@ -566,6 +597,12 @@ function productLandingHtml(product,page,{discoverable=true}={}) {
 
 const contactScript = `<script>(function(){
   var form=document.querySelector('[data-contact-form]');if(!form)return;
+  var contactLocale=document.documentElement.lang==='my'?'my':'en';
+  var requiredMessage=contactLocale==='my'?'ဤအကွက်တွင် အချက်အလက်ဖြည့်ပါ။':'Please enter a value for this field.';
+  var emailMessage=contactLocale==='my'?'မှန်ကန်သော အီးမေးလ်လိပ်စာကို ထည့်ပါ။':'Please enter a valid email address.';
+  var lengthMessage=contactLocale==='my'?'ခွင့်ပြုထားသော အရှည်အတွင်းရှိစေရန် ဤအချက်အလက်ကို တိုတောင်းစွာ ဖြည့်ပါ။':'Please shorten this value to the allowed length.';
+  function updateConstraintMessage(field){var v=field.validity;field.setCustomValidity(v.valueMissing?requiredMessage:v.typeMismatch?emailMessage:v.tooLong?lengthMessage:'');}
+  form.querySelectorAll('input[required],textarea[required]').forEach(function(field){field.addEventListener('invalid',function(){updateConstraintMessage(field)});field.addEventListener('input',function(){updateConstraintMessage(field)});});
   var query=new URLSearchParams(location.search),handoff=new URLSearchParams(location.hash.slice(1)),status=form.querySelector('[data-form-status]'),submit=form.querySelector('button[type="submit"]'),product=form.querySelector('[name="product"]'),template=form.querySelector('[name="template"]'),company=form.querySelector('[name="company"]'),goal=form.querySelector('[name="goal"]'),heading=document.querySelector('[data-contact-heading]'),lede=document.querySelector('[data-contact-lede]'),copyHeading=document.querySelector('[data-contact-copy-heading]'),copy=document.querySelector('[data-contact-copy]'),requestKey=form.querySelector('[name="idempotency_key"]'),source=form.querySelector('[name="source_url"]'),referrer=form.querySelector('[name="referrer"]'),proofSummary=document.querySelector('[data-trial-proof]');
   var contextProofNames=['proof_context_contract','proof_context_digest','proof_context_outcome_digest','proof_context_approved','proof_context_raw_records'],proofNames=['proof_contract','proof_version','proof_digest','proof_product','proof_template','proof_readiness','proof_sources','proof_behavior','proof_decisions','proof_outcome','proof_outcome_digest','proof_outcome_accepted','proof_raw_records'].concat(contextProofNames);
   function newKey(){if(window.crypto&&crypto.randomUUID)return crypto.randomUUID();var bytes=new Uint8Array(24);crypto.getRandomValues(bytes);return Array.from(bytes,function(value){return value.toString(16).padStart(2,'0')}).join('')}
@@ -644,8 +681,10 @@ var response=result.response,body=result.body;if(!response.ok){if(response.statu
 
 const inlineDigest = (value) => createHash('sha256').update(value).digest('base64')
 const contactScriptBody = contactScript.slice('<script>'.length, -'</script>'.length)
+const contactScriptMy = translatePublicHtmlCopy(contactScript)
+const contactScriptBodyMy = contactScriptMy.slice('<script>'.length, -'</script>'.length)
 const publicSecurityHeaders = {
-  'content-security-policy': `default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' 'sha256-${inlineDigest(contactScriptBody)}'; script-src-attr 'none'; style-src 'self' 'sha256-${inlineDigest(sharedStyle)}'; style-src-attr 'none'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; media-src 'none'; worker-src 'none'; manifest-src 'self'`,
+  'content-security-policy': `default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' 'sha256-${inlineDigest(contactScriptBody)}' 'sha256-${inlineDigest(contactScriptBodyMy)}'; script-src-attr 'none'; style-src 'self' 'sha256-${inlineDigest(sharedStyle)}'; style-src-attr 'none'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; media-src 'none'; worker-src 'none'; manifest-src 'self'`,
   'cross-origin-opener-policy': 'same-origin',
   'cross-origin-resource-policy': 'same-origin',
   'permissions-policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
@@ -664,11 +703,11 @@ const privacyHtml = documentHtml({
   route: '/privacy/',
   title: 'Privacy | SuperMega',
   description: 'How SuperMega handles public contact requests and product implementation data.',
-  content: `<main class="frame" id="content"><section class="page-hero"><span class="eyebrow">Privacy</span><h1>Collect what the work requires. Protect the rest.</h1><p class="lede">The public site uses the details you choose to send so SuperMega can respond to your request.</p></section><div class="prose"><section><h3>Site measurement</h3><p>On the production SuperMega public site, first-party Vercel Web Analytics records aggregate page views and Speed Insights measures Core Web Vitals. Before either tool starts, SuperMega allows only the seven public page paths and removes query strings and fragments from the URL. SuperMega supplies no custom or conversion event, contact-form value, identity, free text, customer record, payment, or commercial proof in its measurement event fields. Vercel may add a timestamp, referrer, approximate location, browser, operating system, and device information to its aggregate reporting. Source code or a reachable script does not prove that provider telemetry was observed.</p></section><section><h3>Contact requests</h3><p>We receive your name, work email, company, selected product or template, request, source page, referrer, and an optional attached request summary, outcome status, and digest, plus an approved AI context digest and no-raw-record boundary when you attach them. We use them to reply, qualify the workflow, and prepare the next agreed step.</p></section><section><h3>Product data</h3><p>An attached request summary includes bounded readiness, source, behavior, reviewed-decision counts, and a digest-bound aggregate outcome. It excludes raw product records, questions, approval contents, and account details. Sending a request does not create an account or connect a source.</p></section><section><h3>AI processing</h3><p>Governed assistance is configured only against approved sources and roles. Consequential external actions remain behind explicit approval.</p></section><section><h3>Sharing</h3><p>We do not sell contact details. Service providers are used only where needed to host, secure, communicate, or deliver the agreed system.</p></section><section><h3>Deletion</h3><p>Email <a href="mailto:swanhtet@supermega.dev">swanhtet@supermega.dev</a> to request correction or deletion of a public contact record.</p></section></div></main>`,
+  content: `<main class="frame" id="content"><section class="page-hero"><span class="eyebrow">Privacy</span><h1>Collect what the work requires. Protect the rest.</h1><p class="lede">The public site uses the details you choose to send so SuperMega can respond to your request.</p></section><div class="prose"><section><h3>Site measurement</h3><p>On the production SuperMega public site, first-party Vercel Web Analytics records aggregate page views and Speed Insights measures Core Web Vitals. Before either tool starts, SuperMega allows only the seven English page paths and four Burmese public counterparts and removes query strings and fragments from the URL. SuperMega supplies no custom or conversion event, contact-form value, identity, free text, customer record, payment, or commercial proof in its measurement event fields. Vercel may add a timestamp, referrer, approximate location, browser, operating system, and device information to its aggregate reporting. Source code or a reachable script does not prove that provider telemetry was observed.</p></section><section><h3>Contact requests</h3><p>We receive your name, work email, company, selected product or template, request, source page, referrer, and an optional attached request summary, outcome status, and digest, plus an approved AI context digest and no-raw-record boundary when you attach them. We use them to reply, qualify the workflow, and prepare the next agreed step.</p></section><section><h3>Product data</h3><p>An attached request summary includes bounded readiness, source, behavior, reviewed-decision counts, and a digest-bound aggregate outcome. It excludes raw product records, questions, approval contents, and account details. Sending a request does not create an account or connect a source.</p></section><section><h3>AI processing</h3><p>Governed assistance is configured only against approved sources and roles. Consequential external actions remain behind explicit approval.</p></section><section><h3>Sharing</h3><p>We do not sell contact details. Service providers are used only where needed to host, secure, communicate, or deliver the agreed system.</p></section><section><h3>Deletion</h3><p>Email <a href="mailto:swanhtet@supermega.dev">swanhtet@supermega.dev</a> to request correction or deletion of a public contact record.</p></section></div></main>`,
 })
 
 const notFoundHtml = documentHtml({
-  route: '/404',
+  route: '/404.html',
   title: 'Page not found | SuperMega',
   description: 'The requested SuperMega route does not exist.',
   robots: 'noindex,nofollow',
@@ -1247,6 +1286,43 @@ for (const page of manifest.pages.filter((entry) => entry.productId)) {
     }))
 }
 
+function localizeMyanmarPage(englishHtml, pair) {
+  const englishCanonical = canonical(pair.englishRoute)
+  const myanmarCanonical = canonical(pair.myanmarRoute)
+  let html = translatePublicHtmlCopy(englishHtml)
+  html = html.replace('<html lang="en">', '<html lang="my">')
+  html = html.replace(`<link rel="canonical" href="${escapeHtml(englishCanonical)}" />`, `<link rel="canonical" href="${escapeHtml(myanmarCanonical)}" />`)
+  html = html.replace(`<meta property="og:url" content="${escapeHtml(englishCanonical)}" />`, `<meta property="og:url" content="${escapeHtml(myanmarCanonical)}" />`)
+  html = html.replace(/<a\b[^>]*>/gi, (anchor) => anchor.replace(/\bhref="([^"]+)"/i, (_match, href) => {
+    for (const routePair of publicLocaleRoutes.filter((candidate) => !candidate.noindex)) {
+      const route = routePair.englishRoute
+      if (href === route) return `href="${routePair.myanmarRoute}"`
+      const prefix = route === '/' ? '/?' : `${route}?`
+      if (href.startsWith(prefix)) return `href="${routePair.myanmarRoute}?${href.slice(prefix.length)}`
+      if (route === '/' && href.startsWith('/#')) return `href="${routePair.myanmarRoute}${href.slice(1)}`
+      if (route !== '/' && href.startsWith(`${route}#`)) return `href="${routePair.myanmarRoute}${href.slice(route.length)}`
+    }
+    return `href="${href}"`
+  }))
+  html = html.replace(/<nav class="locale-switch"[\s\S]*?<\/nav>/, localeSwitchHtml(pair.englishRoute, 'my'))
+  html = html.replace(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g, (_match, body) => {
+    const schema = JSON.parse(body)
+    if (schema.url === englishCanonical) schema.url = myanmarCanonical
+    return `<script type="application/ld+json">${JSON.stringify(schema)}</script>`
+  })
+  if (pair.englishRoute === '/shop/') {
+    html = html.replace('</figure>', '</figure><p class="interface-language-note">အက်ပ်မျက်နှာပြင်ပုံသည် အင်္ဂလိပ်ဘာသာဖြစ်ပြီး ဤစာမျက်နှာမှာ မြန်မာဘာသာပြန်ဆိုချက်ဖြစ်သည်။</p>')
+  }
+  return html
+}
+
+for (const pair of publicLocaleRoutes) {
+  const englishHtml = pageFiles.get(pair.englishFile)
+  assert(typeof englishHtml === 'string', `locale_source_page_missing:${pair.englishFile}`)
+  assert(!pageFiles.has(pair.myanmarFile), `locale_output_path_collision:${pair.myanmarFile}`)
+  pageFiles.set(pair.myanmarFile, localizeMyanmarPage(englishHtml, pair))
+}
+
 const vercelConfig = {
   version: 3,
   routes: [
@@ -1260,6 +1336,7 @@ const vercelConfig = {
     { src: '^/vercel-insights\\.js$', headers: { 'cache-control': 'no-store, max-age=0' }, continue: true },
     { src: '^/(?:favicon\\.svg|site\\.webmanifest|og-card(?:-(?:shop|plant|website|ecommerce))?\\.png)$', headers: { 'cache-control': 'public, max-age=86400, stale-while-revalidate=604800' }, continue: true },
     { handle: 'filesystem' },
+    { src: '^/my(?:/.*)?$', status: 404, dest: '/my/404.html' },
     { src: '^/(.*)$', status: 404, dest: '/404.html' },
   ],
 }
@@ -1294,7 +1371,9 @@ await writeFile(resolve(staticDir, 'og-card.png'), ogCardPng)
 for (const [fileName, cardPng] of productOgCards) await writeFile(resolve(staticDir, fileName), cardPng)
 await writeStatic('__release.json', `${JSON.stringify(release, null, 2)}\n`)
 await writeStatic('robots.txt', previewAppBinding ? 'User-agent: *\nDisallow: /\n' : 'User-agent: *\nAllow: /\nDisallow: /api/\nSitemap: https://supermega.dev/sitemap.xml\n')
-await writeStatic('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${discoverablePages.map((page) => `  <url><loc>${escapeHtml(canonical(page.route))}</loc><lastmod>${release.generatedAt.slice(0, 10)}</lastmod><changefreq>${page.route === '/privacy/' ? 'yearly' : 'weekly'}</changefreq></url>`).join('\n')}\n</urlset>\n`)
+const localizedDiscoverableRoutes = publicLocaleRoutes.filter((pair) => !pair.noindex && discoverablePages.some((page) => page.route === pair.englishRoute))
+const sitemapRoutes = [...discoverablePages.map((page) => ({ route: page.route, frequency: page.route === '/privacy/' ? 'yearly' : 'weekly' })), ...localizedDiscoverableRoutes.map((pair) => ({ route: pair.myanmarRoute, frequency: pair.englishRoute === '/privacy/' ? 'yearly' : 'weekly' }))]
+await writeStatic('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${sitemapRoutes.map(({ route, frequency }) => `  <url><loc>${escapeHtml(canonical(route))}</loc><lastmod>${release.generatedAt.slice(0, 10)}</lastmod><changefreq>${frequency}</changefreq></url>`).join('\n')}\n</urlset>\n`)
 await writeStatic('site.webmanifest', `${JSON.stringify({ name: 'SuperMega', short_name: 'SuperMega', start_url: '/', display: 'browser', background_color: '#ffffff', theme_color: '#ffffff', icons: [{ src: '/favicon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' }] }, null, 2)}\n`)
 
 await writeFunction('health.js', healthFunction)

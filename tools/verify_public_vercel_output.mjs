@@ -48,6 +48,8 @@ const publicProductNames = publicProducts.map(product => product.name).join(', '
 const discoverableProductIds = manifest.publicDiscoverableProductIds
 if (!Array.isArray(discoverableProductIds) || discoverableProductIds.join(',') !== 'shop') fail('public_discovery_product_set_invalid')
 const discoverablePages = manifest.pages.filter(page => !page.productId || discoverableProductIds.includes(page.productId))
+const localePairs = manifest.publicLocaleRoutes
+if (!Array.isArray(localePairs) || localePairs.map(pair => pair.englishRoute).join(',') !== '/,/shop/,/contact/,/privacy/,/404.html') fail('public_locale_route_surface_invalid')
 const shop = publicProducts.find((product) => product.id === 'shop')
 if (operatingProducts.map((product) => product.id).join(',') !== 'shop,plant') fail('operating_product_portfolio_drift')
 if (makerProducts.map((product) => `${product.id}:${product.status}`).join(',') !== 'website:available-in-app,ecommerce:release-candidate-local') fail('maker_product_portfolio_drift')
@@ -88,6 +90,7 @@ for (const landingPage of manifest.pages.filter((page) => page.productId)) {
 
 const expectedStaticFiles = new Set([
   ...manifest.pages.map((page) => page.file),
+  ...localePairs.map((pair) => pair.myanmarFile),
   '404.html',
   '__release.json',
   'favicon.svg',
@@ -264,7 +267,7 @@ for (const [route, page] of pages) {
 const publicObservability = readStatic('vercel-insights.js')
 for (const token of [
   '["supermega.dev","www.supermega.dev"]',
-  '["/","/shop/","/plant/","/website/","/ecommerce/","/contact/","/privacy/"]',
+  '["/","/shop/","/plant/","/website/","/ecommerce/","/contact/","/privacy/","/my/","/my/shop/","/my/contact/","/my/privacy/"]',
   "window.va('beforeSend'",
   "window.si('beforeSend'",
   "event.type !== expectedType",
@@ -330,10 +333,11 @@ for (const retiredLabel of ['>Open Commerce<', '>Open Production<']) {
   if (home.includes(retiredLabel)) fail('ambiguous_demo_cta_present', { retiredLabel })
 }
 if (home.includes('Commerce and Production carry real records and actions.')) fail('unsupported_live_record_claim_present')
-// Navigation is shared across all marketing pages: skip, home, Shop, Contact, Privacy.
+// Navigation is shared across all marketing pages, with two locale-switch links.
 for (const [route, html] of [['/', home], ...publicProducts.map(product => [`/${product.id}/`, pages.get(`/${product.id}/`).html])]) {
   const body = html.slice(html.indexOf('<body'))
-  if ((body.match(/<a\b/g) || []).length !== 6) fail('marketing_link_surface_drift', { route })
+  const expectedLinks = localePairs.some(pair => pair.englishRoute === route) ? 8 : 6
+  if ((body.match(/<a\b/g) || []).length !== expectedLinks) fail('marketing_link_surface_drift', { route, expectedLinks })
   if (countOccurrences(body, 'href="https://app.supermega.dev/login"') !== 0) fail('unavailable_login_exposed', { route })
   const internalDirectRoute = ['/website/', '/ecommerce/'].includes(route)
   if (!internalDirectRoute && !body.includes('class="platform-image"') && !body.includes('class="platform-image shop-checkout-visual"')) fail('product_visual_missing', { route })
@@ -413,6 +417,36 @@ if (!/^(?:[0-9a-f]{40}|preview-[a-z0-9-]{8,64}|unknown)$/.test(release.commit)) 
 if (!/^\d{4}-\d{2}-\d{2}T/.test(release.generatedAt)) fail('release_timestamp_invalid')
 
 const sitemap = readStatic('sitemap.xml')
+const localizedDiscoverable = localePairs.filter(pair => !pair.noindex && discoverablePages.some(page => page.route === pair.englishRoute))
+const expectedSitemapRoutes = [...discoverablePages.map(page => page.route), ...localizedDiscoverable.map(pair => pair.myanmarRoute)]
+if ((sitemap.match(/<url>/g) || []).length !== expectedSitemapRoutes.length) fail('sitemap_url_count', { expected: expectedSitemapRoutes.length })
+for (const route of expectedSitemapRoutes) {
+  const canonical = new URL(route, `${manifest.release.productionDomain}/`).href
+  if (!sitemap.includes(`<loc>${canonical}</loc>`)) fail('sitemap_route_missing', { route })
+}
+for (const pair of localePairs.filter(pair => pair.noindex)) {
+  const html = readStatic(pair.myanmarFile)
+  if (!html.includes('name="robots" content="noindex,nofollow"')) fail('localized_not_found_must_remain_noindex')
+  if (sitemap.includes(`<loc>${new URL(pair.myanmarRoute, `${manifest.release.productionDomain}/`).href}</loc>`)) fail('localized_not_found_in_sitemap')
+}
+for (const pair of localePairs.filter(pair => !pair.noindex)) {
+  const html = readStatic(pair.myanmarFile)
+  const canonical = new URL(pair.myanmarRoute, `${manifest.release.productionDomain}/`).href
+  const englishCanonical = new URL(pair.englishRoute, `${manifest.release.productionDomain}/`).href
+  if (!html.startsWith('<!doctype html>\n<html lang="my">')) fail('localized_document_language_invalid', { route: pair.myanmarRoute })
+  if (!html.includes(`<link rel="canonical" href="${canonical}" />`)) fail('localized_canonical_invalid', { route: pair.myanmarRoute })
+  if (!html.includes(`<link rel="alternate" hreflang="en" href="${englishCanonical}" />`)
+    || !html.includes(`<link rel="alternate" hreflang="my" href="${canonical}" />`)) fail('localized_alternate_links_invalid', { route: pair.myanmarRoute })
+  if (!html.includes('href="/my/shop/"') || !html.includes('href="/my/contact/"')) fail('localized_primary_navigation_invalid', { route: pair.myanmarRoute })
+  if (!html.includes('href="/my/"')) fail('localized_home_navigation_invalid', { route: pair.myanmarRoute })
+  if (/<meta name="description" content="[^"]{20,}" \/>/.test(html) === false) fail('localized_description_missing', { route: pair.myanmarRoute })
+}
+const localizedShop = readStatic('my/shop/index.html')
+if (!localizedShop.includes('အက်ပ်မျက်နှာပြင်ပုံသည် အင်္ဂလိပ်ဘာသာဖြစ်ပြီး') || !localizedShop.includes('ဤနေရာတွင် အရောင်း သို့မဟုတ် ငွေပေးချေမှု မလုပ်ဆောင်ပါ။')) fail('localized_shop_disclosure_missing')
+const localizedContact = readStatic('my/contact/index.html')
+for (const token of ['name="product"', 'name="template"', 'name="idempotency_key"', 'name="proof_contract"', 'data-contact-form', 'data-form-status']) {
+  if (!localizedContact.includes(token)) fail('localized_contact_machine_contract_missing', { token })
+}
 for (const page of manifest.pages) {
   const canonical = new URL(page.route, `${manifest.release.productionDomain}/`).href
   if (!discoverablePages.includes(page)) {
