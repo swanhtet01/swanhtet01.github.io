@@ -5,9 +5,9 @@ import errno
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
-BASE="ec11e752b741a8ddcda1574697fe9ec10ce9f8bc"
-BASE_TREE="b8a0c781b3c082330b032a9b9570891f78664e8e"
-BASE_NATIVE_TREE="fec4df9a3f85d357c10068e8927a1ad9945cc75a"
+BASE="8402600815a8d2d6d61ee94ebc2b96b58b33f2f3"
+BASE_TREE="57d8fffe0c636202e74d6a1098e575c4c8c49a43"
+BASE_NATIVE_TREE="f3cd5f82d8e02ef95b9855c1a1e71b34f77022bf"
 BASE_REF="codex/shop-main-integration-20261022"
 BASE_SHA="4977d4caafa6921e83c97c950a154d3bd8aaf584"
 APP=Path("mobile/shop_pos")
@@ -21,8 +21,10 @@ LOCK_SHA="772540b8f7fee17c0e7a9f0185c0366775ce5d61f7c94a5ab894beeb69605ccb"
 SOURCE_WIDGET_ONLY=False
 WIDGET_TEST=APP/"test/widget_test_support.dart"
 WIDGET_TEST_SHA="915bb5f5d77df01fbdeb41f74ea5b7055dad70580a0c9c1a75b18a1767cf6db8"
+CART_HEIGHT_TEST=APP/"test/cart_panel_constrained_height_test.dart"
+CART_HEIGHT_TEST_SHA="52c70cab8ca7f468f55e0a5aa66741bdc0bbc197010ad2df804c9940f5f2f392"
 MAIN=APP/"lib/main.dart"
-MAIN_SHA="df039755d0cdd9349bb66a5cc38b1764dd35e9212aa4168af3960f9a6a18d1b3"
+MAIN_SHA="86de2d26507fd5bbb5ce0264a2f4eebf0c8a029b9d11db25e1dec06ee7bd229c"
 WORKFLOW=Path(".github/workflows/shop-first-sale-integration.yml")
 WORKFLOW_SHA="d772082750980877fdf29a798cfdca0920d7da71052928eabd84a31874f1370b"
 IMAGE="system-images;android-35;default;x86_64"
@@ -80,9 +82,9 @@ REPORT_KEYS={
  "tabletEvidence"
 }
 ALLOWED_CHANGED={
-  "mobile/shop_pos/integration_test/first_sale_persistence_test.dart",
+  "mobile/shop_pos/lib/main.dart",
+  "mobile/shop_pos/test/cart_panel_constrained_height_test.dart",
   "tools/run_shop_first_sale_integration.py",
-  ".github/workflows/shop-first-sale-integration.yml",
 }
 EMU_URL="https://dl.google.com/android/repository/emulator-linux_x64-16970787.zip"
 EMU_SIZE=350068887
@@ -251,7 +253,7 @@ CHILD_DIAGNOSTIC_OPERATIONS=frozenset((
     "adb_read_ignore_orientation","adb_read_fixed_rotation",
     "adb_allow_orientation_requests","adb_unfix_user_rotation",
     "adb_lock_user_rotation","adb_read_user_rotation",
-    "dart_format_check","flutter_widget_preflight",
+    "dart_format_check","flutter_cart_height_preflight","flutter_widget_preflight",
 ))
 class Refuse(Exception):
     def __init__(self, reason, *, child_failure=None, child_diagnostics=None,
@@ -957,6 +959,7 @@ def run_child_diagnostic_process_tests():
     need(result==b"synthetic-success\n","offline_child_capture_success_changed")
     cases+=1
     for operation,channel in (("dart_format_check","stdout"),
+                              ("flutter_cart_height_preflight","stdout"),
                               ("flutter_widget_preflight","stderr")):
         source=("import sys;sys."+channel+".write('PRIVATE_SOURCE_PREFLIGHT');sys.exit(23)")
         try:
@@ -1269,9 +1272,9 @@ def valid_sha(value):
     return type(value) is str and re.fullmatch("[0-9a-f]{64}",value) is not None
 
 def check_source(root):
-    need(all(valid_sha(v) for v in (TEST_SHA,PUB_SHA,LOCK_SHA,WIDGET_TEST_SHA,MAIN_SHA,WORKFLOW_SHA,IMAGE_SHA256,
+    need(all(valid_sha(v) for v in (TEST_SHA,PUB_SHA,LOCK_SHA,WIDGET_TEST_SHA,CART_HEIGHT_TEST_SHA,MAIN_SHA,WORKFLOW_SHA,IMAGE_SHA256,
          IMAGE_ARCHIVE_SHA256,IMAGE_MANIFEST_SHA256)),"source_bindings_pending")
-    for path,digest in ((TEST,TEST_SHA),(PUB,PUB_SHA),(LOCK,LOCK_SHA),(WIDGET_TEST,WIDGET_TEST_SHA),(MAIN,MAIN_SHA),(WORKFLOW,WORKFLOW_SHA)):
+    for path,digest in ((TEST,TEST_SHA),(PUB,PUB_SHA),(LOCK,LOCK_SHA),(WIDGET_TEST,WIDGET_TEST_SHA),(CART_HEIGHT_TEST,CART_HEIGHT_TEST_SHA),(MAIN,MAIN_SHA),(WORKFLOW,WORKFLOW_SHA)):
         full=root/path
         need(full.is_file() and not full.is_symlink(),"source_file_invalid")
         run(["git","ls-files","--error-unmatch",str(path)],root,os.environ,10)
@@ -2200,7 +2203,7 @@ def run_self_tests():
     need(fs_cases==6,"offline_emulator_metadata_fs_case_count")
     cases+=fs_cases
     process_cases=run_child_diagnostic_process_tests()
-    need(process_cases==6,"offline_child_process_case_count")
+    need(process_cases==7,"offline_child_process_case_count")
     cases+=process_cases
     registered_fs_cases=run_registered_emulator_filesystem_tests()
     need(registered_fs_cases==12,"offline_registered_fs_case_count")
@@ -3064,8 +3067,12 @@ def execute(root,head,lock):
         need(file_sha(root/LOCK)==before==lock,"lock_changed")
         set_phase("source_widget_preflight")
         run(["dart","format","--output=none","--set-exit-if-changed",
-             str(TEST.relative_to(APP)),str(WIDGET_TEST.relative_to(APP))],
+             str(TEST.relative_to(APP)),str(WIDGET_TEST.relative_to(APP)),
+             str(CART_HEIGHT_TEST.relative_to(APP))],
             root/APP,e,bounded_time(deadline,30),operation="dart_format_check")
+        run(["flutter","test","--no-pub","test/cart_panel_constrained_height_test.dart",
+             "--reporter","expanded","--timeout","60s"],
+            root/APP,e,bounded_time(deadline,90),operation="flutter_cart_height_preflight")
         run(["flutter","test","--no-pub","test/widget_checkout_test.dart",
              "--plain-name","tablet first sale survives portrait to landscape in EN and MY",
              "--reporter","expanded","--timeout","60s"],
@@ -3224,6 +3231,7 @@ def main():
         head=check_context(root); lock=check_source(root)
         facts={**source_identity_facts(root,head),
                "testSha256":TEST_SHA,"widgetTestSha256":WIDGET_TEST_SHA,
+               "cartHeightTestSha256":CART_HEIGHT_TEST_SHA,
                "mainSha256":MAIN_SHA,"workflowSha256":WORKFLOW_SHA,
                "pubspecSha256":PUB_SHA,"lockSha256":lock,
                "systemImagePackage":IMAGE,

@@ -1578,20 +1578,31 @@ class _ShopHomeState extends State<ShopHome> {
                                   SizedBox(
                                     key: const ValueKey('shop-split-basket'),
                                     width: cartWidth,
-                                    child:
-                                        _cart.isEmpty &&
+                                    child: LayoutBuilder(
+                                      builder: (context, basketConstraints) {
+                                        if (_cart.isEmpty &&
                                             !_recoveredDraft &&
-                                            _pendingWalletCheckout == null
-                                        ? _emptyCartPanel()
-                                        : cartWidth < 320
-                                        ? Align(
-                                            alignment: Alignment.topCenter,
-                                            child: _cartPanel(
-                                              products,
-                                              narrowPane: true,
-                                            ),
-                                          )
-                                        : _cartPanel(products),
+                                            _pendingWalletCheckout == null) {
+                                          return _emptyCartPanel();
+                                        }
+                                        final constrainedPane =
+                                            basketConstraints
+                                                .hasBoundedHeight &&
+                                            basketConstraints.maxHeight < 380;
+                                        final panel = _cartPanel(
+                                          products,
+                                          narrowPane:
+                                              cartWidth < 320 ||
+                                              constrainedPane,
+                                        );
+                                        return cartWidth < 320
+                                            ? Align(
+                                                alignment: Alignment.topCenter,
+                                                child: panel,
+                                              )
+                                            : panel;
+                                      },
+                                    ),
                                   ),
                                 ],
                               ],
@@ -3388,7 +3399,12 @@ class _ShopHomeState extends State<ShopHome> {
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(18),
-        child: compactCart ? SingleChildScrollView(child: content) : content,
+        child: compactCart
+            ? SingleChildScrollView(
+                key: const ValueKey('shop-cart-constrained-scroll'),
+                child: content,
+              )
+            : content,
       ),
     );
   }
