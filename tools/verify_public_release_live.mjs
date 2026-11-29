@@ -146,6 +146,9 @@ async function verifyOnce() {
     assert(!landing.includes('href="https://app.supermega.dev/login"'), 'landing_unavailable_login_exposed', { product: product.id })
     assert(!landing.includes(shopAction), 'retired_shop_action_present')
     assert(landing.includes('Pilot access is not open yet.'), 'landing_status_missing', { product: product.id })
+    if (product.id === 'shop') {
+      assert(landing.includes('<a class="shop-contact-link" href="/contact/">Contact SuperMega</a>'), 'landing_contact_route_missing', { product: product.id })
+    }
   }
   for (const product of manifest.customerProducts.filter(product => !publicProducts.includes(product))) {
     assert(!homepage.includes(`href="/${product.id}/"`) && !homepage.includes(`product=${product.id}`), 'retired_product_marketed', { product: product.id })

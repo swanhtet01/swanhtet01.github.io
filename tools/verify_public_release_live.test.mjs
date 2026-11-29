@@ -40,6 +40,7 @@ globalThis.fetch=async input=>{
  if(mode==='pilot-pitch'&&u.pathname==='/contact/') html+='<p>Request managed company intelligence.</p>';
  if(mode==='missing-source'&&u.pathname==='/contact/') html=html.replaceAll('source.value=location.href','REMOVED');
  if(mode==='missing-offer'&&u.pathname==='/shop/') html=html.replaceAll('class="platform-image shop-checkout-visual"','REMOVED');
+ if(mode==='missing-landing-contact'&&u.pathname==='/shop/') html=html.replace('class="shop-contact-link" href="/contact/"','class="shop-contact-link" href="/missing/"');
  if(mode==='missing-action'&&u.pathname==='/') html=html.replace('href="/shop/">See Shop details</a>','REMOVED');
  if(mode==='missing-guided') html += '<a href="https://app.supermega.dev/login">Login</a>';
  if(mode==='missing-assisted') html=html.replaceAll('>Contact</a>','>REMOVED</a>');
@@ -75,7 +76,7 @@ test('current generated Shop-only public pages pass exact-release checks through
 
 for (const [mutation, failure] of [
   ['privacy-header', 'page_security_header_wrong'], ['usb-policy', 'page_security_header_wrong'],
-  ['missing-offer', 'landing_headline_missing'], ['missing-action', 'homepage_shop_action_missing'],
+  ['missing-offer', 'landing_headline_missing'], ['missing-landing-contact', 'landing_contact_route_missing'], ['missing-action', 'homepage_shop_action_missing'],
   ['missing-guided', 'unavailable_login_exposed'], ['missing-assisted', 'page_contact_route_missing'],
   ['plant-marketing', 'internal_product_link_marketed'], ['plant-indexed', 'retired_product_boundary_missing'],
   ['website-indexed', 'retired_product_boundary_missing'], ['website-product-schema', 'retired_product_boundary_missing'],
