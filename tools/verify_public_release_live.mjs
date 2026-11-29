@@ -151,7 +151,7 @@ async function verifyOnce() {
     assert(!homepage.includes(`href="/${product.id}/"`) && !homepage.includes(`product=${product.id}`), 'retired_product_marketed', { product: product.id })
     const retained = pages.get(`/${product.id}/`)
     const internalCopy = product.id === 'plant' ? 'This product is not offered for new setup.' : 'not a current product offer'
-    if (retained != null) assert(retained.includes('content="noindex,nofollow"') && retained.includes(internalCopy) && !retained.includes('"@type":"Product"'), 'retired_product_boundary_missing', { product: product.id })
+    if (retained != null) assert(retained.includes('content="noindex,nofollow"') && retained.includes(internalCopy) && !/"@type"\s*:\s*"Product"/.test(retained), 'retired_product_boundary_missing', { product: product.id })
   }
   for (const internalLabel of ['SuperMega HQ', 'One next action for the company', 'Gated R&amp;D']) assert(!pages.get('/')?.includes(internalLabel), 'internal_system_exposed', { internalLabel })
   assert(pages.get('/')?.includes('href="/privacy/"'), 'privacy_navigation_missing')

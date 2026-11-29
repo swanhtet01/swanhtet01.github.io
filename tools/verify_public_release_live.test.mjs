@@ -46,7 +46,7 @@ globalThis.fetch=async input=>{
  if(mode==='plant-marketing'&&u.pathname==='/') html+='<a href="/plant/">Plant</a>';
  if(mode==='plant-indexed'&&u.pathname==='/plant/') html=html.replace('noindex,nofollow','index,follow');
  if(mode==='website-indexed'&&u.pathname==='/website/') html=html.replace('noindex,nofollow','index,follow');
- if(mode==='website-product-schema'&&u.pathname==='/website/') html+='<script type="application/ld+json">{"@type":"Product","name":"Sites"}</script>';
+ if(mode==='website-product-schema'&&u.pathname==='/website/') html+='<script type="application/ld+json">{ "@type" : "Product", "name" : "Sites" }</script>';
  return new Response(html,{headers});
 };
 `
