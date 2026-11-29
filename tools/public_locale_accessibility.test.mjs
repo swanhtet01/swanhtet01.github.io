@@ -28,7 +28,8 @@ test('Myanmar Shop page uses localized copy and language-neutral grocery photos,
   assert.match(myanmar, /class="shop-my-focus-list"/)
   assert.doesNotMatch(myanmarBody, /အက်ပ်မျက်နှာပြင်ပုံ မရရှိသေးပါ|စာသားဖြင့်သာ အကျဉ်းချုပ်/)
   assert.match(myanmar, /SuperMega သို့ ဆက်သွယ်ရန်/)
-  assert.match(myanmar, /href="\/my\/contact\/"/)
+  assert.match(myanmar, /class="shop-contact-link" href="\/my\/contact\/\?product=shop"/)
+  assert.match(english, /class="shop-contact-link" href="\/contact\/\?product=shop"/)
   assert.doesNotMatch(myanmarBody, /<picture\b|<figure\b|shop-checkout-|Illustrative screen|grocery products/)
   for (const product of ['banana', 'mango', 'apple', 'onion', 'tomato']) {
     assert.ok(myanmarBody.includes(`/images/shop-grocery-photos/${product}.png`))
@@ -72,6 +73,26 @@ test('localized header accessible name and privacy email description match each 
   assert.doesNotMatch(englishPrivacy, /work email/)
   assert.match(myanmarPrivacy, /အီးမေးလ်လိပ်စာ/)
   assert.doesNotMatch(myanmarPrivacy, /လုပ်ငန်းသုံးအီးမေးလ်/)
+})
+
+test('narrow phone navigation keeps Shop and Contact reachable in both locales', () => {
+  for (const page of ['index.html', 'shop/index.html', 'contact/index.html', 'my/index.html', 'my/shop/index.html', 'my/contact/index.html']) {
+    const html = read(page)
+    assert.doesNotMatch(html, /\.(?:nav|nav-link)\s*\{[^}]*display:\s*none/)
+    const nav = html.match(/<nav class="nav" aria-label="[^"]+">[\s\S]*?<\/nav>/)?.[0] || ''
+    const base = page.startsWith('my/') ? '/my' : ''
+    assert.ok(nav.includes(`href="${base}/shop/"`), `${page}: Shop link missing`)
+    assert.ok(nav.includes(`href="${base}/contact/"`), `${page}: Contact link missing`)
+  }
+})
+
+test('Shop contact context has English and Burmese screen copy', () => {
+  const english = read('contact/index.html')
+  const myanmar = read('my/contact/index.html')
+  assert.match(english, /Contact us about Shop\./)
+  assert.match(english, /Tell us about your sales, orders, or stock workflow\./)
+  assert.match(myanmar, /Shop အကြောင်း ဆက်သွယ်ရန်/)
+  assert.match(myanmar, /အရောင်း၊ အော်ဒါ သို့မဟုတ် လက်ကျန်စာရင်းဆိုင်ရာ လိုအပ်ချက်ကို ပြောပြပါ။/)
 })
 
 test('contact status messages use readable size and line spacing', () => {
