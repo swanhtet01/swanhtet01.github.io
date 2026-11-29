@@ -338,7 +338,7 @@ if (home.includes('Commerce and Production carry real records and actions.')) fa
 // Navigation is shared across all marketing pages, with two locale-switch links.
 for (const [route, html] of [['/', home], ...publicProducts.map(product => [`/${product.id}/`, pages.get(`/${product.id}/`).html])]) {
   const body = html.slice(html.indexOf('<body'))
-  const expectedLinks = route === '/' ? 10 : route === '/shop/' ? 9 : localePairs.some(pair => pair.englishRoute === route) ? 8 : 6
+  const expectedLinks = route === '/' ? 10 : route === '/shop/' ? 10 : localePairs.some(pair => pair.englishRoute === route) ? 8 : 6
   if ((body.match(/<a\b/g) || []).length !== expectedLinks) fail('marketing_link_surface_drift', { route, expectedLinks })
   if (countOccurrences(body, 'href="https://app.supermega.dev/login"') !== 0) fail('unavailable_login_exposed', { route })
   const internalDirectRoute = ['/website/', '/ecommerce/'].includes(route)
@@ -448,7 +448,7 @@ for (const pair of localePairs.filter(pair => !pair.noindex)) {
   if (/<meta name="description" content="[^"]{20,}" \/>/.test(html) === false) fail('localized_description_missing', { route: pair.myanmarRoute })
 }
 const localizedShop = readStatic('my/shop/index.html')
-for (const token of ['ဆိုင်ကောင်တာအတွက် အရောင်း၊ အော်ဒါနှင့် လက်ကျန်စာရင်း', 'ဖွံ့ဖြိုးတည်ဆောက်နေဆဲ နယ်ပယ်များ', 'ကောင်တာအရောင်းတစ်ခု မှတ်တမ်းတင်ရန်', 'အော်ဒါတစ်ခုကို နောက်ဆက်တွဲ ဆောင်ရွက်ရန်', 'ပြန်မှာယူရန် လက်ကျန်ကို စစ်ဆေးရန်', 'aria-label="Shop ဖွံ့ဖြိုးရေး အာရုံစိုက်ရာများ"', 'SuperMega သို့ ဆက်သွယ်ရန်', 'href="/my/contact/"']) {
+for (const token of ['ဆိုင်ကောင်တာအတွက် အရောင်း၊ အော်ဒါနှင့် လက်ကျန်စာရင်း', 'ဖွံ့ဖြိုးတည်ဆောက်နေဆဲ နယ်ပယ်များ', 'ကောင်တာအရောင်းတစ်ခု မှတ်တမ်းတင်ရန်', 'အော်ဒါတစ်ခုကို နောက်ဆက်တွဲ ဆောင်ရွက်ရန်', 'ပြန်မှာယူရန် လက်ကျန်ကို စစ်ဆေးရန်', 'aria-label="Shop ဖွံ့ဖြိုးရေး အာရုံစိုက်ရာများ"', 'Shop ကို နေ့စဉ်ဆိုင်လုပ်ငန်းများအတွက် ဖွံ့ဖြိုးတည်ဆောက်နေပါသည်။ ထိုလုပ်ငန်းများတွင် ကောင်တာအရောင်း၊ အော်ဒါနောက်ဆက်တွဲနှင့် ပြန်မှာရန်လိုနိုင်သော ကုန်ပစ္စည်းများကို စစ်ဆေးခြင်းတို့ ပါဝင်ပါသည်။', 'Shop အတွက် ဖွံ့ဖြိုးတည်ဆောက်နေသည့် နယ်ပယ်များကို ကြည့်ရန်', 'SuperMega သို့ ဆက်သွယ်ရန်', 'href="/my/contact/"']) {
   if (!localizedShop.includes(token)) fail('localized_shop_scope_missing', { token })
 }
 const localizedShopBody = localizedShop.match(/<main\b[\s\S]*?<\/main>/)?.[0] || ''

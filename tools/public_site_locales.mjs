@@ -33,6 +33,8 @@ export const MY_PUBLIC_COPY = Object.freeze([
   ['Record a counter sale', 'ကောင်တာအရောင်းတစ်ခု မှတ်တမ်းတင်ရန်'],
   ['Follow up an order', 'အော်ဒါတစ်ခုကို နောက်ဆက်တွဲ ဆောင်ရွက်ရန်'],
   ['Review stock to reorder', 'ပြန်မှာယူရန် လက်ကျန်ကို စစ်ဆေးရန်'],
+  ['See the areas Shop is being designed around', 'Shop အတွက် ဖွံ့ဖြိုးတည်ဆောက်နေသည့် နယ်ပယ်များကို ကြည့်ရန်'],
+  ['Shop is being developed around everyday shop tasks: counter sales, following up on orders and checking what may need reordering.', 'Shop ကို နေ့စဉ်ဆိုင်လုပ်ငန်းများအတွက် ဖွံ့ဖြိုးတည်ဆောက်နေပါသည်။ ထိုလုပ်ငန်းများတွင် ကောင်တာအရောင်း၊ အော်ဒါနောက်ဆက်တွဲနှင့် ပြန်မှာရန်လိုနိုင်သော ကုန်ပစ္စည်းများကို စစ်ဆေးခြင်းတို့ ပါဝင်ပါသည်။'],
   ['Illustrative Shop checkout screen', 'Shop ငွေရှင်းမျက်နှာပြင် နမူနာ'],
   ['English-language Shop app screenshot showing grocery products, a sample sale total and payment choices', 'အင်္ဂလိပ်ဘာသာဖြင့် ပြသထားသော Shop အက်ပ်မျက်နှာပြင်ပုံတွင် ကုန်စုံပစ္စည်းများ၊ အရောင်းနမူနာစုစုပေါင်းနှင့် ငွေပေးချေမှုရွေးချယ်စရာများ ပါဝင်သည်။'],
   ['English-language Shop app screenshot with sample grocery records, prices and counts. No sale or payment is processed here.', 'အင်္ဂလိပ်ဘာသာဖြင့် ပြသထားသော Shop အက်ပ်မျက်နှာပြင်ပုံတွင် ကုန်စုံပစ္စည်းနမူနာမှတ်တမ်းများ၊ ဈေးနှုန်းများနှင့် အရေအတွက်များ ပါဝင်သည်။ ဤနေရာတွင် အရောင်း သို့မဟုတ် ငွေပေးချေမှု မလုပ်ဆောင်ပါ။'],

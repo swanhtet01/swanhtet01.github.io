@@ -447,19 +447,31 @@ const sharedStyle = `
   .shop-checkout-picture { display:block; }
   .shop-checkout-picture img { width:100%; height:auto; display:block; border-radius:var(--radius); }
   .shop-checkout-visual figcaption { padding:14px 4px 2px; }
-  .shop-page-hero { max-width:1040px; padding:78px 0 52px; }
-  .shop-page-hero h1 { max-width:860px; margin-top:18px; font-size:clamp(42px,6vw,68px); line-height:1.08; letter-spacing:-.045em; }
-  .shop-page-hero .lede { max-width:780px; margin-top:20px; font-size:20px; line-height:1.55; color:var(--muted); }
-  .shop-page-hero .home-status { max-width:790px; margin:22px 0; }
-  .shop-scope { padding:28px 0 68px; }
+  .shop-checkout-visual { margin:0; }
+  .shop-page-hero { display:grid; grid-template-columns:minmax(0,.82fr) minmax(0,1.18fr); align-items:center; gap:clamp(28px,5vw,64px); max-width:1200px; padding:clamp(34px,6vw,72px) 0 38px; }
+  .shop-hero-copy { min-width:0; }
+  .shop-page-hero h1 { max-width:600px; margin-top:14px; font-size:clamp(40px,5vw,62px); line-height:1.06; letter-spacing:-.045em; }
+  .shop-page-hero .lede { max-width:550px; margin-top:16px; font-size:18px; line-height:1.55; color:var(--muted); }
+  .shop-page-hero .home-status { display:inline-flex; max-width:fit-content; margin:16px 0 0; border:1px solid var(--line); border-radius:999px; padding:7px 11px; background:var(--panel-soft); color:var(--quiet); font-size:12px; font-weight:650; line-height:1.4; }
+  .shop-page-actions { display:flex; flex-wrap:wrap; gap:12px 18px; align-items:center; margin-top:20px; }
+  .shop-page-actions .shop-contact-link { min-height:44px; display:inline-flex; align-items:center; color:var(--ink); font-weight:700; text-underline-offset:4px; }
+  .shop-hero-proof { min-width:0; }
+  .shop-my-visual { min-height:100%; border:1px solid var(--line-strong); border-radius:24px; padding:clamp(22px,3vw,36px); background:linear-gradient(145deg,#f1f4ff 0%,#f8f7f1 100%); }
+  .shop-my-visual .shop-visual-note { margin:18px 0 22px; border-left:3px solid var(--blue); padding:2px 0 2px 12px; color:var(--quiet); font-size:13px; line-height:1.65; }
+  html[lang="my"] .shop-my-visual h2 { margin:10px 0 12px; font-size:clamp(24px,3vw,34px); line-height:1.55; letter-spacing:0; }
+  html[lang="my"] .shop-my-visual .shop-visual-note { font-size:14px; line-height:1.8; }
+  .shop-my-focus-list { display:grid; gap:0; margin:0; padding:0; list-style:none; }
+  .shop-my-focus-list li { display:grid; grid-template-columns:40px minmax(0,1fr); align-items:center; gap:14px; min-height:72px; border-top:1px solid var(--line-strong); }
+  .shop-my-focus-list .card-index { color:var(--blue); font:700 13px/1.2 ui-monospace,monospace; }
+  .shop-my-focus-list strong { font-size:clamp(16px,2vw,20px); line-height:1.55; }
+  html[lang="my"] .shop-my-focus-list strong { font-size:17px; line-height:1.8; }
+  .shop-scope { padding:24px 0 58px; }
   .shop-scope-heading { display:flex; align-items:end; justify-content:space-between; gap:24px; border-bottom:1px solid var(--line); padding-bottom:18px; }
   .shop-scope-heading h2 { margin:8px 0 0; font-size:clamp(25px,3vw,34px); letter-spacing:-.035em; }
   .shop-scope-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; padding-top:16px; }
-  .shop-scope-card { min-height:142px; display:flex; flex-direction:column; justify-content:space-between; border:1px solid var(--line); border-radius:18px; padding:22px; background:var(--panel-solid); }
+  .shop-scope-card { min-height:104px; display:flex; flex-direction:column; justify-content:space-between; border:1px solid var(--line); border-radius:16px; padding:18px 20px; background:var(--panel-solid); }
   .shop-scope-card .card-index { color:var(--blue); }
-  .shop-scope-card h3 { max-width:250px; margin:26px 0 0; font-size:clamp(19px,2.2vw,25px); line-height:1.25; }
-  .shop-checkout-visual { margin:18px 0 80px; }
-  .shop-page-actions { display:flex; flex-wrap:wrap; gap:14px; align-items:center; }
+  .shop-scope-card h3 { max-width:250px; margin:18px 0 0; font-size:clamp(17px,1.8vw,21px); line-height:1.35; }
   .product-story {padding:80px 0;border-top:1px solid var(--line)}
   .story-heading {display:grid;grid-template-columns:1fr 1fr;gap:48px;align-items:end;margin-bottom:32px}
   .story-heading h2 {font-size:clamp(32px,4vw,52px);letter-spacing:-.045em;line-height:1.12;margin:12px 0 0}
@@ -470,7 +482,7 @@ const sharedStyle = `
   @media(max-width:560px){.shop-checkout-visual.platform-image{padding:10px}}
   @media(max-width:760px){.header-inner{gap:8px}.header-actions{gap:2px}.locale-switch{margin-left:2px}.locale-switch a{min-width:36px}.nav{gap:0}.nav-link{padding-inline:7px;font-size:12px}.editorial-hero{padding:64px 0 40px}.editorial-hero .lede{font-size:18px}.story-heading{grid-template-columns:1fr;gap:18px}.product-story{padding:48px 0}.platform-image{padding:10px;border-radius:14px}.platform-image img{border-radius:8px}.feature-line{gap:12px 20px}}
   @media(max-width:420px){.header-inner{flex-wrap:wrap;padding-block:8px}.header-actions{width:100%;justify-content:space-between}.nav-link{padding-inline:9px}.locale-switch{margin-left:auto}}
-  @media(max-width:760px){.shop-page-hero{padding:54px 0 36px}.shop-page-hero h1{font-size:clamp(36px,9vw,48px);line-height:1.14;letter-spacing:-.025em}.shop-page-hero .lede{font-size:18px}.shop-scope{padding:18px 0 46px}.shop-scope-heading{display:block}.shop-scope-grid{grid-template-columns:1fr;gap:10px}.shop-scope-card{min-height:96px;padding:17px 19px}.shop-scope-card h3{margin-top:16px;font-size:21px}.shop-checkout-visual{margin-bottom:50px}}
+  @media(max-width:760px){.shop-page-hero{grid-template-columns:1fr;gap:22px;padding:32px 0 28px}.shop-page-hero h1{font-size:clamp(36px,8vw,46px);line-height:1.13;letter-spacing:-.025em}.shop-page-hero .lede{font-size:17px;margin-top:12px}.shop-page-hero .home-status{margin-top:12px}.shop-scope{padding:18px 0 42px}.shop-scope-heading{display:block}.shop-scope-grid{grid-template-columns:1fr;gap:8px}.shop-scope-card{min-height:72px;padding:13px 16px}.shop-scope-card h3{margin-top:10px;font-size:18px}.shop-my-visual{border-radius:18px;padding:22px}.shop-my-focus-list li{min-height:62px}}
   @media(max-width:760px){.home-identity{padding:64px 0 48px;gap:28px}.home-identity h1{font-size:clamp(36px,9vw,48px);line-height:1.12;letter-spacing:-.035em}.home-next-step{padding-top:18px}}
 
 `
@@ -601,8 +613,7 @@ const stories = {
 }
 function productStory(id, standalone = false, story = stories[id]) {
  const item=story, label=publicProducts.find(product=>product.id===id).name
- const shopVisual = `<figure class="platform-image shop-checkout-visual" aria-label="Illustrative Shop checkout screen"><picture class="shop-checkout-picture"><source media="(max-width: 560px)" srcset="/images/shop-checkout-390-en.png" type="image/png"><source media="(max-width: 900px)" srcset="/images/shop-checkout-820-en.png" type="image/png"><img src="/images/shop-checkout-1200-en.png" alt="Shop checkout screen showing grocery products, a sample sale total and payment choices" width="1200" height="900" loading="lazy" decoding="async"></picture><figcaption>Illustrative screen with sample grocery records, prices and counts. No sale or payment is processed here.</figcaption></figure>`
- const visual = id === 'shop' ? shopVisual : `<figure class="platform-image"><img src="/images/${item.image}" alt="${item.alt}" width="${id === 'ecommerce' ? 940 : 960}" height="${id === 'website' ? 430 : id === 'ecommerce' ? 370 : 350}" loading="lazy" /><figcaption>${label} interface &middot; illustrative records</figcaption></figure>`
+ const visual = `<figure class="platform-image"><img src="/images/${item.image}" alt="${item.alt}" width="${id === 'ecommerce' ? 940 : 960}" height="${id === 'website' ? 430 : id === 'ecommerce' ? 370 : 350}" loading="lazy" /><figcaption>${label} interface &middot; illustrative records</figcaption></figure>`
  return `<section class="product-story" id="${id}">${standalone ? '' : `<div class="story-heading"><div><span class="eyebrow">${label}</span><h2>${item.title}</h2></div>${item.body ? `<p>${item.body}</p>` : ''}</div>`}${visual}${item.features.length ? `<ul class="feature-line">${item.features.map(f=>`<li>${f}</li>`).join('')}</ul>` : ''}</section>`
 }
 const homeHtml = documentHtml({route:'/',title:homePage.title,description:homePage.description,
@@ -614,8 +625,10 @@ function productLandingHtml(product,page,{discoverable=true}={}) {
  const description=discoverable?(page.description||product.description):'Direct internal review route. Not listed for public discovery.'
  const title=discoverable?page.title:'Internal review | SuperMega'
  const internalOfferRoute=!discoverable&&['website','ecommerce'].includes(product.id)
- const shopScope = `<section class="shop-scope" aria-label="Shop development focus"><div class="shop-scope-heading"><div><span class="eyebrow">Shop</span><h2>Areas in development</h2></div></div><div class="shop-scope-grid"><article class="shop-scope-card"><span class="card-index">01</span><h3>Record a counter sale</h3></article><article class="shop-scope-card"><span class="card-index">02</span><h3>Follow up an order</h3></article><article class="shop-scope-card"><span class="card-index">03</span><h3>Review stock to reorder</h3></article></div></section>`
- const shopContent = `<main class="frame" id="content"><section class="page-hero shop-page-hero"><span class="eyebrow">SuperMega / Shop</span><h1>${stories.shop.title}</h1><p class="lede">${stories.shop.body}</p><p class="home-status">Shop is in development. Pilot access is not open yet.</p><div class="shop-page-actions"><a class="button primary" href="/contact/">Contact SuperMega</a></div></section>${shopScope}${productStory('shop', true)}</main>`
+ const shopVisual = `<figure class="platform-image shop-checkout-visual" aria-label="Illustrative Shop checkout screen"><picture class="shop-checkout-picture"><source media="(max-width: 560px)" srcset="/images/shop-checkout-390-en.png" type="image/png"><source media="(max-width: 900px)" srcset="/images/shop-checkout-820-en.png" type="image/png"><img src="/images/shop-checkout-1200-en.png" alt="Shop checkout screen showing grocery products, a sample sale total and payment choices" width="1200" height="900" loading="eager" fetchpriority="high" decoding="async"></picture><figcaption>Illustrative screen with sample grocery records, prices and counts. No sale or payment is processed here.</figcaption></figure>`
+ const shopScope = `<section class="shop-scope" id="shop-focus" aria-label="Shop development focus"><div class="shop-scope-heading"><div><span class="eyebrow">Shop</span><h2>Areas in development</h2></div></div><div class="shop-scope-grid"><article class="shop-scope-card"><span class="card-index">01</span><h3>Record a counter sale</h3></article><article class="shop-scope-card"><span class="card-index">02</span><h3>Follow up an order</h3></article><article class="shop-scope-card"><span class="card-index">03</span><h3>Review stock to reorder</h3></article></div></section>`
+ const shopProof = `<div class="shop-hero-proof" data-shop-locale-proof="english-only">${shopVisual}</div>`
+ const shopContent = `<main class="frame" id="content"><section class="page-hero shop-page-hero"><div class="shop-hero-copy"><span class="eyebrow">SuperMega / Shop</span><h1>${stories.shop.title}</h1><p class="lede">${stories.shop.body}</p><div class="shop-page-actions"><a class="button primary" href="#shop-focus">See the areas Shop is being designed around</a><a class="shop-contact-link" href="/contact/">Contact SuperMega</a></div><p class="home-status">Shop is in development. Pilot access is not open yet.</p></div>${shopProof}</section>${shopScope}</main>`
  const content=internalOfferRoute
   ? `<main class="frame" id="content"><section class="editorial-hero"><span class="eyebrow">Internal review route</span><h1>Internal review route</h1><p class="lede">This direct route is retained for internal reference and is not a current product offer.</p><p class="home-status">This direct route is not listed for public discovery.</p></section></main>`
   : product.id === 'shop' ? shopContent : `<main class="frame" id="content"><section class="editorial-hero"><span class="eyebrow">${discoverable?`SuperMega / ${escapeHtml(product.name)}`:'Internal review route'}</span><h1>${stories[product.id].title}</h1><p class="lede">${stories[product.id].body}</p>${discoverable?'':'<p class="home-status">This direct route is not listed for public discovery.</p>'}</section>${productStory(product.id, true)}<p class="platform-note">Part of the SuperMega platform.</p></main>`
@@ -1341,6 +1354,11 @@ function localizeMyanmarPage(englishHtml, pair) {
   })
   if (pair.englishRoute === '/' || pair.englishRoute === '/shop/') {
     html = html.replace(/<section class="product-story" id="shop">[\s\S]*?<\/section>/, '')
+  }
+  if (pair.englishRoute === '/shop/') {
+    const myanmarProof = `<div class="shop-my-visual" id="shop-focus" aria-label="Shop development focus"><span class="eyebrow">Shop</span><h2>Areas in development</h2><p class="shop-visual-note">Shop is being developed around everyday shop tasks: counter sales, following up on orders and checking what may need reordering.</p><ol class="shop-my-focus-list"><li><span class="card-index">01</span><strong>Record a counter sale</strong></li><li><span class="card-index">02</span><strong>Follow up an order</strong></li><li><span class="card-index">03</span><strong>Review stock to reorder</strong></li></ol></div>`
+    html = html.replace(/<div class="shop-hero-proof" data-shop-locale-proof="english-only">[\s\S]*?<\/div>/, translatePublicHtmlCopy(myanmarProof))
+    html = html.replace(/<section class="shop-scope" id="shop-focus"[\s\S]*?<\/section>/, '')
   }
   return html
 }
