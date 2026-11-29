@@ -7,7 +7,7 @@ Who this is for: counter-first businesses that sell and track stock — the mani
 Current public page:
 
 - `Shop | In development | SuperMega`
-- `Shop is in development. This page shows illustrative interface images and sample records, not live Shop activity. Pilot access is not open yet.`
+- `Shop is in development. This page describes a product-list and sale-summary preview using illustrative records; it does not show live Shop activity. Pilot access is not open yet.`
 
 The public website shows interface screenshots and links to Shop and Contact. It has no public login, sample, trial, setup or product-launch buttons. The Contact form has visible Name, Email, Company and Message fields. When a reviewed link supplies a product query, routing is carried in a hidden field; there is no visible product selector.
 
