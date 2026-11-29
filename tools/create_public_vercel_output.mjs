@@ -450,6 +450,7 @@ const sharedStyle = `
   .shop-checkout-visual figcaption { padding:14px 4px 2px; }
   .shop-checkout-visual { margin:0; }
   .shop-page-hero { display:grid; grid-template-columns:minmax(0,.82fr) minmax(0,1.18fr); align-items:center; gap:clamp(28px,5vw,64px); max-width:1200px; padding:clamp(34px,6vw,72px) 0 38px; }
+  @media(min-width:761px){html[lang="en"] .shop-page-hero{grid-template-columns:1fr}}
   .shop-hero-copy { min-width:0; }
   .shop-page-hero h1 { max-width:600px; margin-top:14px; font-size:clamp(40px,5vw,62px); line-height:1.06; letter-spacing:-.045em; }
   .shop-page-hero .lede { max-width:550px; margin-top:16px; font-size:18px; line-height:1.55; color:var(--muted); }
