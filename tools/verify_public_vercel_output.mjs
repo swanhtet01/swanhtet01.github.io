@@ -301,7 +301,7 @@ for (const staleToken of [
   if (home.includes(staleToken)) fail('stale_home_metadata_present', { token: staleToken })
 }
 if (/\.brand-name\s*\{[^}]*display\s*:\s*none/i.test(home)) fail('mobile_brand_name_hidden')
-for (const token of ['Business software for Myanmar operators.', 'We are developing Shop for counter sales, order follow-up and stock management in Myanmar.', 'Shop is in development. Pilot access is not open yet.', 'See Shop details', 'href="/shop/"', 'Contact SuperMega', 'href="/contact/"']) {
+for (const token of ['Business software for Myanmar operators.', 'We are developing Shop for counter sales, order follow-up and stock management in Myanmar.', 'Illustrative Shop preview', 'A sample screen shows a product list, on-hand counts and a sale summary.', 'Sample records only. No sale or payment is processed here.', 'Shop is in development. Pilot access is not open yet.', 'See Shop details', 'href="/shop/"', 'Contact SuperMega', 'href="/contact/"']) {
   if (!home.includes(token)) fail('homepage_contract_missing', { token })
 }
 if (home.includes('See a sample Shop product list beside a sale summary.') || home.includes('id="products"') || home.includes('id="shop"') || home.includes('class="platform-image')) fail('homepage_shop_preview_duplicated')

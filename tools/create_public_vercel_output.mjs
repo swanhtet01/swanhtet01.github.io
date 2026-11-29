@@ -433,6 +433,10 @@ const sharedStyle = `
   .home-identity { display:grid; grid-template-columns:minmax(0,1.45fr) minmax(280px,.55fr); align-items:end; gap:clamp(32px,6vw,82px); max-width:1080px; padding:clamp(88px,13vh,136px) 0 88px; }
   .home-identity h1 { max-width:760px; margin:20px 0 0; font-size:clamp(52px,6vw,82px); line-height:1.04; letter-spacing:-.06em; }
   .home-explanation { max-width:680px; margin:24px 0 0; color:var(--muted); font-size:18px; line-height:1.65; }
+  .home-preview-note { max-width:620px; margin:24px 0 0; padding:16px 18px; border:1px solid var(--line-strong); border-radius:12px; background:var(--surface-raised); }
+  .home-preview-note .eyebrow { display:block; margin-bottom:8px; }
+  .home-preview-note p { margin:0; line-height:1.55; }
+  .home-preview-note small { display:block; margin-top:8px; color:var(--muted); line-height:1.45; }
   .home-next-step { border-left:1px solid var(--line-strong); padding:8px 0 10px 24px; }
   .home-next-step .home-status { margin:14px 0 18px; }
   .home-actions { display:flex; align-items:center; flex-wrap:wrap; gap:12px 20px; }
@@ -620,7 +624,7 @@ function productStory(id, standalone = false, story = stories[id]) {
 }
 const homeHtml = documentHtml({route:'/',title:homePage.title,description:homePage.description,
  schema:{'@type':'Organization',name:'SuperMega',url:canonical('/'),description:homePage.description},
- content:`<main class="frame" id="content"><section class="editorial-hero home-identity"><div class="home-copy"><span class="eyebrow">SuperMega</span><h1>${escapeHtml(manifest.company.positioning)}</h1><p class="home-explanation">We are developing Shop for counter sales, order follow-up and stock management in Myanmar.</p></div><aside class="home-next-step" aria-label="Shop information"><span class="eyebrow">Shop</span><p class="home-status">Shop is in development. Pilot access is not open yet.</p><div class="home-actions"><a class="button primary" href="/shop/">See Shop details</a><a class="home-contact" href="/contact/">Contact SuperMega</a></div></aside></section></main>`,
+ content:`<main class="frame" id="content"><section class="editorial-hero home-identity"><div class="home-copy"><span class="eyebrow">SuperMega</span><h1>${escapeHtml(manifest.company.positioning)}</h1><p class="home-explanation">We are developing Shop for counter sales, order follow-up and stock management in Myanmar.</p><div class="home-preview-note"><span class="eyebrow">Illustrative Shop preview</span><p>A sample screen shows a product list, on-hand counts and a sale summary.</p><small>Sample records only. No sale or payment is processed here.</small></div></div><aside class="home-next-step" aria-label="Shop information"><span class="eyebrow">Shop</span><p class="home-status">Shop is in development. Pilot access is not open yet.</p><div class="home-actions"><a class="button primary" href="/shop/">See Shop details</a><a class="home-contact" href="/contact/">Contact SuperMega</a></div></aside></section></main>`,
 })
 
 function productLandingHtml(product,page,{discoverable=true}={}) {
