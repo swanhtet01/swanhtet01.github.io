@@ -448,7 +448,7 @@ for (const pair of localePairs.filter(pair => !pair.noindex)) {
   if (/<meta name="description" content="[^"]{20,}" \/>/.test(html) === false) fail('localized_description_missing', { route: pair.myanmarRoute })
 }
 const localizedShop = readStatic('my/shop/index.html')
-for (const token of ['ဆိုင်ကောင်တာအတွက် အရောင်း၊ အော်ဒါနှင့် လက်ကျန်စာရင်း', 'ဖွံ့ဖြိုးတည်ဆောက်နေဆဲ နယ်ပယ်များ', 'ကောင်တာအရောင်းတစ်ခု မှတ်တမ်းတင်ရန်', 'အော်ဒါတစ်ခုကို နောက်ဆက်တွဲ ဆောင်ရွက်ရန်', 'ပြန်မှာယူရန် လက်ကျန်ကို စစ်ဆေးရန်', 'aria-label="Shop ဖွံ့ဖြိုးရေး အာရုံစိုက်ရာများ"', 'Shop ကို နေ့စဉ်ဆိုင်လုပ်ငန်းများအတွက် ဖွံ့ဖြိုးတည်ဆောက်နေပါသည်။ ထိုလုပ်ငန်းများတွင် ကောင်တာအရောင်း၊ အော်ဒါနောက်ဆက်တွဲနှင့် ပြန်မှာရန်လိုနိုင်သော ကုန်ပစ္စည်းများကို စစ်ဆေးခြင်းတို့ ပါဝင်ပါသည်။', 'Shop အတွက် ဖွံ့ဖြိုးတည်ဆောက်နေသည့် နယ်ပယ်များကို ကြည့်ရန်', 'SuperMega သို့ ဆက်သွယ်ရန်', 'href="/my/contact/"']) {
+for (const token of ['ဆိုင်ကောင်တာအတွက် အရောင်း၊ အော်ဒါနှင့် လက်ကျန်စာရင်း', 'ဖွံ့ဖြိုးတည်ဆောက်နေဆဲ နယ်ပယ်များ', 'ကောင်တာအရောင်းတစ်ခု မှတ်တမ်းတင်ရန်', 'အော်ဒါတစ်ခုကို နောက်ဆက်တွဲ ဆောင်ရွက်ရန်', 'ပြန်မှာယူရန် လက်ကျန်ကို စစ်ဆေးရန်', 'aria-label="Shop ဖွံ့ဖြိုးရေး အာရုံစိုက်ရာများ"', 'class="shop-my-focus-list"', 'ဖွံ့ဖြိုးဆဲ နယ်ပယ်များ', 'SuperMega သို့ ဆက်သွယ်ရန်', 'href="/my/contact/"']) {
   if (!localizedShop.includes(token)) fail('localized_shop_scope_missing', { token })
 }
 const localizedShopBody = localizedShop.match(/<main\b[\s\S]*?<\/main>/)?.[0] || ''
