@@ -259,7 +259,7 @@ const sharedStyle = `
   .contact-page .page-hero { padding: 36px 0 24px; }
   .contact-page .page-hero .lede { font-size: 18px; }
   .contact-page { max-width: 680px; }
-  .contact-page .contact-layout { display: flex; flex-direction: column; gap: 20px; }
+  .contact-page .contact-layout { display: flex; flex-direction: column; align-items: stretch; gap: 20px; }
   .contact-page .contact-form { padding: 24px; }
   .contact-page .contact-copy summary { cursor: pointer; min-height: 44px; align-content: center; color: var(--muted); }
   .contact-page .contact-copy[open] { padding-bottom: 20px; }
@@ -447,6 +447,19 @@ const sharedStyle = `
   .shop-checkout-picture { display:block; }
   .shop-checkout-picture img { width:100%; height:auto; display:block; border-radius:var(--radius); }
   .shop-checkout-visual figcaption { padding:14px 4px 2px; }
+  .shop-page-hero { max-width:1040px; padding:78px 0 52px; }
+  .shop-page-hero h1 { max-width:860px; margin-top:18px; font-size:clamp(42px,6vw,68px); line-height:1.08; letter-spacing:-.045em; }
+  .shop-page-hero .lede { max-width:780px; margin-top:20px; font-size:20px; line-height:1.55; color:var(--muted); }
+  .shop-page-hero .home-status { max-width:790px; margin:22px 0; }
+  .shop-scope { padding:28px 0 68px; }
+  .shop-scope-heading { display:flex; align-items:end; justify-content:space-between; gap:24px; border-bottom:1px solid var(--line); padding-bottom:18px; }
+  .shop-scope-heading h2 { margin:8px 0 0; font-size:clamp(25px,3vw,34px); letter-spacing:-.035em; }
+  .shop-scope-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; padding-top:16px; }
+  .shop-scope-card { min-height:142px; display:flex; flex-direction:column; justify-content:space-between; border:1px solid var(--line); border-radius:18px; padding:22px; background:var(--panel-solid); }
+  .shop-scope-card .card-index { color:var(--blue); }
+  .shop-scope-card h3 { max-width:250px; margin:26px 0 0; font-size:clamp(19px,2.2vw,25px); line-height:1.25; }
+  .shop-checkout-visual { margin:18px 0 80px; }
+  .shop-page-actions { display:flex; flex-wrap:wrap; gap:14px; align-items:center; }
   .product-story {padding:80px 0;border-top:1px solid var(--line)}
   .story-heading {display:grid;grid-template-columns:1fr 1fr;gap:48px;align-items:end;margin-bottom:32px}
   .story-heading h2 {font-size:clamp(32px,4vw,52px);letter-spacing:-.045em;line-height:1.12;margin:12px 0 0}
@@ -457,6 +470,7 @@ const sharedStyle = `
   @media(max-width:560px){.shop-checkout-visual.platform-image{padding:10px}}
   @media(max-width:760px){.header-inner{gap:8px}.header-actions{gap:2px}.locale-switch{margin-left:2px}.locale-switch a{min-width:36px}.nav{gap:0}.nav-link{padding-inline:7px;font-size:12px}.editorial-hero{padding:64px 0 40px}.editorial-hero .lede{font-size:18px}.story-heading{grid-template-columns:1fr;gap:18px}.product-story{padding:48px 0}.platform-image{padding:10px;border-radius:14px}.platform-image img{border-radius:8px}.feature-line{gap:12px 20px}}
   @media(max-width:420px){.header-inner{flex-wrap:wrap;padding-block:8px}.header-actions{width:100%;justify-content:space-between}.nav-link{padding-inline:9px}.locale-switch{margin-left:auto}}
+  @media(max-width:760px){.shop-page-hero{padding:54px 0 36px}.shop-page-hero h1{font-size:clamp(36px,9vw,48px);line-height:1.14;letter-spacing:-.025em}.shop-page-hero .lede{font-size:18px}.shop-scope{padding:18px 0 46px}.shop-scope-heading{display:block}.shop-scope-grid{grid-template-columns:1fr;gap:10px}.shop-scope-card{min-height:96px;padding:17px 19px}.shop-scope-card h3{margin-top:16px;font-size:21px}.shop-checkout-visual{margin-bottom:50px}}
   @media(max-width:760px){.home-identity{padding:64px 0 48px;gap:28px}.home-identity h1{font-size:clamp(36px,9vw,48px);line-height:1.12;letter-spacing:-.035em}.home-next-step{padding-top:18px}}
 
 `
@@ -581,7 +595,7 @@ assert(typeof homePage.title === 'string' && homePage.title.includes('SuperMega'
 assert(typeof homePage.description === 'string' && homePage.description.length >= 40, 'home_page_description_invalid')
 
 const stories = {
- shop: {title:'Shop is in development.', body:'See how a product list and sample sale summary appear together. The figures are illustrative, not live Shop activity.', features:[]},
+ shop: {title:'Sales, orders and stock for a shop counter', body:'Shop is in development for Myanmar shops, with work focused on counter sales, order follow-up and stock management.', features:[]},
  website: {title:'A website that works for you.', body:'Manage your pages, services and inquiries without rebuilding your website.', image:'platform-pages.jpg', alt:'Page editor with page paths and content checks', features:['Page editing','Search metadata','Inquiry inbox']},
  ecommerce: {title:'Turn your catalog into orders.', body:'Browse products and send an order. Your team confirms each order and payment. Arrange delivery with your customer. Manage stock in Shop.', image:'platform-catalog.jpg', alt:'Catalog with product cards, prices and cart controls', features:['Product catalog','Cart and requests','Order follow-through']},
 }
@@ -600,9 +614,11 @@ function productLandingHtml(product,page,{discoverable=true}={}) {
  const description=discoverable?(page.description||product.description):'Direct internal review route. Not listed for public discovery.'
  const title=discoverable?page.title:'Internal review | SuperMega'
  const internalOfferRoute=!discoverable&&['website','ecommerce'].includes(product.id)
+ const shopScope = `<section class="shop-scope" aria-label="Shop development focus"><div class="shop-scope-heading"><div><span class="eyebrow">Shop</span><h2>Areas in development</h2></div></div><div class="shop-scope-grid"><article class="shop-scope-card"><span class="card-index">01</span><h3>Record a counter sale</h3></article><article class="shop-scope-card"><span class="card-index">02</span><h3>Follow up an order</h3></article><article class="shop-scope-card"><span class="card-index">03</span><h3>Review stock to reorder</h3></article></div></section>`
+ const shopContent = `<main class="frame" id="content"><section class="page-hero shop-page-hero"><span class="eyebrow">SuperMega / Shop</span><h1>${stories.shop.title}</h1><p class="lede">${stories.shop.body}</p><p class="home-status">Shop is in development. Pilot access is not open yet.</p><div class="shop-page-actions"><a class="button primary" href="/contact/">Contact SuperMega</a></div></section>${shopScope}${productStory('shop', true)}</main>`
  const content=internalOfferRoute
   ? `<main class="frame" id="content"><section class="editorial-hero"><span class="eyebrow">Internal review route</span><h1>Internal review route</h1><p class="lede">This direct route is retained for internal reference and is not a current product offer.</p><p class="home-status">This direct route is not listed for public discovery.</p></section></main>`
-  : `<main class="frame" id="content"><section class="editorial-hero"><span class="eyebrow">${discoverable?`SuperMega / ${escapeHtml(product.name)}`:'Internal review route'}</span><h1>${stories[product.id].title}</h1><p class="lede">${stories[product.id].body}</p>${product.id === 'shop' ? '<p class="home-status">Pilot access is not open yet.</p>' : ''}${discoverable?'':'<p class="home-status">This direct route is not listed for public discovery.</p>'}</section>${productStory(product.id, true)}<p class="platform-note">Part of the SuperMega platform.</p></main>`
+  : product.id === 'shop' ? shopContent : `<main class="frame" id="content"><section class="editorial-hero"><span class="eyebrow">${discoverable?`SuperMega / ${escapeHtml(product.name)}`:'Internal review route'}</span><h1>${stories[product.id].title}</h1><p class="lede">${stories[product.id].body}</p>${discoverable?'':'<p class="home-status">This direct route is not listed for public discovery.</p>'}</section>${productStory(product.id, true)}<p class="platform-note">Part of the SuperMega platform.</p></main>`
  return documentHtml({route:page.route,title,description,robots:discoverable?'index,follow':'noindex,nofollow',shareImage:discoverable?`/og-card-${product.id}.png`:'/og-card.png',
  schema:discoverable?{'@type':'Product',name:product.name,description,url:canonical(page.route)}:null,
  content})

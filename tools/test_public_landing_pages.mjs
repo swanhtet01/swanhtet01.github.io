@@ -118,7 +118,7 @@ for (const page of landingPages) {
   check((html.match(/<h1>/g) || []).length === 1, `landing_single_headline:${page.route}`)
   check(html.includes('class="platform-image"') || html.includes('class="platform-image shop-checkout-visual"'), `landing_interface:${page.route}`)
   if (page.route === '/shop/') {
-    for (const disclosure of ['Shop is in development.', 'product list and sample sale summary', 'Pilot access is not open yet.', 'Illustrative screen with sample grocery records, prices and counts. No sale or payment is processed here.']) {
+    for (const disclosure of ['Sales, orders and stock for a shop counter', 'Shop is in development for Myanmar shops, with work focused on counter sales, order follow-up and stock management.', 'Shop is in development. Pilot access is not open yet.', 'Areas in development', 'Record a counter sale', 'Follow up an order', 'Review stock to reorder', 'Pilot access is not open yet.', 'Illustrative screen with sample grocery records, prices and counts. No sale or payment is processed here.']) {
       check(html.includes(disclosure), `landing_shop_development_disclosure:${disclosure}`)
     }
     for (const image of ['shop-checkout-390-en.png', 'shop-checkout-820-en.png', 'shop-checkout-1200-en.png']) {
@@ -126,7 +126,9 @@ for (const page of landingPages) {
     }
     check(html.includes('aria-label="Illustrative Shop checkout screen"') && html.includes('alt="Shop checkout screen showing grocery products, a sample sale total and payment choices"'), 'landing_shop_actual_workflow_visual_is_labeled')
     check(!html.includes('/images/platform-stock.jpg'), 'landing_shop_does_not_scale_old_stock_image')
-    check(html.includes('Part of the SuperMega platform.'), 'landing_shop_retains_platform_context')
+    check(html.includes('<a class="button primary" href="/contact/">Contact SuperMega</a>'), 'landing_shop_has_contact_path')
+    check(html.includes('aria-label="Shop development focus"'), 'landing_shop_scope_is_labeled')
+    check(!html.includes('Part of the SuperMega platform.'), 'landing_shop_has_no_empty_platform_filler')
     check(!html.includes('class="feature-line"'), 'landing_shop_has_no_feature_line')
   } else {
     check(html.includes('class="feature-line"'), `landing_interface_and_features:${page.route}`)
@@ -446,8 +448,15 @@ check(/(?:^|\})\s*label\s*\{[^}]*font-size:\s*14px/.test(readStatic('contact/ind
 check(localizedHome.includes('မြန်မာနိုင်ငံရှိ လုပ်ငန်းလုပ်ကိုင်သူများအတွက် လုပ်ငန်းသုံးဆော့ဖ်ဝဲ။'), 'localized_home_company_positioning')
 check(localizedHome.includes('Shop အကြောင်း ကြည့်ရန်') && localizedHome.includes('href="/my/shop/"'), 'localized_home_shop_path')
 check(!localizedHome.includes('id="products"') && !localizedHome.includes('id="shop"') && !localizedHome.includes('/images/shop-checkout-'), 'localized_home_company_only')
-check(!localizedShop.includes('/images/shop-checkout-') && !localizedShop.includes('အက်ပ်မျက်နှာပြင်ပုံသည် အင်္ဂလိပ်ဘာသာဖြစ်ပြီး')
-  && localizedShop.includes('စာသားဖြင့်သာ ဖော်ပြထားပါသည်') && !localizedShop.includes('id="shop"'), 'localized_shop_is_text_only_and_does_not_show_english_screenshot')
+check(!localizedShop.includes('/images/shop-checkout-') && !/<(?:img|picture|source|figure)\b/i.test(localizedShop)
+  && localizedShop.includes('ဖွံ့ဖြိုးတည်ဆောက်နေဆဲ နယ်ပယ်များ')
+  && localizedShop.includes('aria-label="Shop ဖွံ့ဖြိုးရေး အာရုံစိုက်ရာများ"')
+  && localizedShop.includes('ဆိုင်ကောင်တာအတွက် အရောင်း၊ အော်ဒါနှင့် လက်ကျန်စာရင်း')
+  && localizedShop.includes('ကောင်တာအရောင်းတစ်ခု မှတ်တမ်းတင်ရန်')
+  && localizedShop.includes('အော်ဒါတစ်ခုကို နောက်ဆက်တွဲ ဆောင်ရွက်ရန်')
+  && localizedShop.includes('ပြန်မှာယူရန် လက်ကျန်ကို စစ်ဆေးရန်')
+  && localizedShop.includes('SuperMega သို့ ဆက်သွယ်ရန်')
+  && !localizedShop.includes('id="shop"'), 'localized_shop_has_localized_scope_without_english_screenshot')
 for (const token of ['လုပ်ငန်းအတွက် လိုအပ်သည့်အချက်အလက်ကိုသာ စုဆောင်းပြီး', 'SuperMega က သင့်မေးမြန်းချက်ကို ပြန်လည်ဖြေကြားနိုင်ရန်', 'Vercel Web Analytics က စာမျက်နှာကြည့်ရှုမှု စုစုပေါင်းကို', 'မေးမြန်းချက်အနှစ်ချုပ်တွင် ကန့်သတ်ထားသော အသင့်ဖြစ်မှု']) {
   check(localizedPrivacy.includes(token), `localized_privacy_copy:${token}`)
 }

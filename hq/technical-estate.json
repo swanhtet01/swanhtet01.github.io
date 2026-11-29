@@ -7,7 +7,7 @@
     "readinessContract": "supermega.managed-pilot-readiness.v5",
     "securityAuditAsOf": "2026-08-20T17:02:04.312+06:30"
   },
-  "sourceDigest": "sha256:a1e259faf673c6c50c76494f310609239230b9f90463af3eb66ed8e699790db1",
+  "sourceDigest": "sha256:fb3bef6da1c07e393f9f758d6817f03c2d38fe10d21953351fe940bea2ceac99",
   "canonicalSource": {
     "repository": "swanhtet01/swanhtet01.github.io",
     "activeBranch": "main",
@@ -234,7 +234,7 @@
     },
     {
       "path": "site-manifest.json",
-      "digest": "sha256:ec2c7feabe48620d812b586d99fb846a10dbe858a5c9a8f32b2d704a08610816"
+      "digest": "sha256:7d64bd587a288b67bc808a1bd05ba51ac869b56f009fbd5b67ee1c37f46ed220"
     },
     {
       "path": "vercel.json",

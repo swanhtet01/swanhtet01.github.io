@@ -10,6 +10,7 @@ const read = file => readFileSync(resolve(output, file), 'utf8')
 test('Myanmar Shop page does not present English-only checkout captures', () => {
   const english = read('shop/index.html')
   const myanmar = read('my/shop/index.html')
+  const myanmarBody = myanmar.match(/<main\b[\s\S]*?<\/main>/)?.[0] || ''
   assert.match(english, /<html lang="en">/)
   assert.match(myanmar, /<html lang="my">/)
   for (const viewport of ['390', '820', '1200']) {
@@ -17,10 +18,15 @@ test('Myanmar Shop page does not present English-only checkout captures', () => 
     assert.ok(!myanmar.includes(`/images/shop-checkout-${viewport}-en.png`))
   }
   assert.ok(!myanmar.includes('id="shop"'))
-  assert.match(myanmar, /စာသားဖြင့်သာ ဖော်ပြထားပါသည်/)
-  assert.match(myanmar, /အက်ပ်မျက်နှာပြင်ပုံ သို့မဟုတ် Shop ၏ တကယ့်လုပ်ဆောင်မှုကို မပြထားပါ/)
-  assert.doesNotMatch(myanmar, /သရုပ်ပြမျက်နှာပြင်ပုံများ/)
-  assert.doesNotMatch(myanmar, /interface-language-note/)
+  assert.match(myanmar, /ဆိုင်ကောင်တာအတွက် အရောင်း၊ အော်ဒါနှင့် လက်ကျန်စာရင်း/)
+  assert.match(myanmar, /ဖွံ့ဖြိုးတည်ဆောက်နေဆဲ နယ်ပယ်များ/)
+  assert.match(myanmar, /ကောင်တာအရောင်းတစ်ခု မှတ်တမ်းတင်ရန်/)
+  assert.match(myanmar, /အော်ဒါတစ်ခုကို နောက်ဆက်တွဲ ဆောင်ရွက်ရန်/)
+  assert.match(myanmar, /ပြန်မှာယူရန် လက်ကျန်ကို စစ်ဆေးရန်/)
+  assert.match(myanmar, /aria-label="Shop ဖွံ့ဖြိုးရေး အာရုံစိုက်ရာများ"/)
+  assert.match(myanmar, /SuperMega သို့ ဆက်သွယ်ရန်/)
+  assert.match(myanmar, /href="\/my\/contact\/"/)
+  assert.doesNotMatch(myanmarBody, /<img\b|<picture\b|<figure\b|shop-checkout-|Illustrative screen|grocery products/)
   assert.doesNotMatch(myanmar, /<meta[^>]+(?:name="description"|property="og:description")[^>]+interface images/)
   assert.doesNotMatch(myanmar, /"description":"[^"]*interface images/)
   assert.doesNotMatch(read('my/index.html'), /id="shop"/)
@@ -41,7 +47,8 @@ test('Myanmar company home is localized and offers a clear Shop details path wit
   assert.match(body, /href="\/my\/contact\/"/)
   assert.doesNotMatch(body, /id="products"|id="shop"|shop-checkout-|class="platform-image/)
   assert.match(shop, /SuperMega/)
-  assert.match(shop, /စာသားဖြင့်သာ ဖော်ပြထားပါသည်/)
+  assert.match(shop, /ဖွံ့ဖြိုးတည်ဆောက်နေဆဲ နယ်ပယ်များ/)
+  assert.match(shop, /ကောင်တာအရောင်းတစ်ခု မှတ်တမ်းတင်ရန်/)
 })
 
 test('localized header accessible name and privacy email description match each locale', () => {
@@ -65,6 +72,11 @@ test('contact status messages use readable size and line spacing', () => {
   assert.match(styles, /font-size:\s*14px/)
   assert.match(styles, /line-height:\s*1\.5/)
   assert.doesNotMatch(styles, /font-size:\s*12px/)
+})
+
+test('contact form container stretches to fill the mobile contact layout', () => {
+  const contact = read('contact/index.html')
+  assert.match(contact, /\.contact-page \.contact-layout\s*\{[^}]*align-items:\s*stretch/)
 })
 
 test('site manifest positioning matches the limited public Shop preview', () => {
