@@ -399,8 +399,20 @@ if (contact.includes('value="agents"') || contact.includes('>AI Agent Solutions<
 if (/<[^>]+\sstyle=/.test(contact)) fail('contact_inline_style_returned')
 
 const privacy = pages.get('/privacy/')?.html || ''
-for (const token of ['Contact requests', 'Product data', 'AI processing', 'Deletion', 'optional attached request summary, outcome status, and digest', 'digest-bound aggregate outcome', 'excludes raw product records, questions, approval contents, and account details']) {
+const privacyRequestTokens = [
+  'Privacy requests',
+  'to ask about correcting or deleting a public contact record. This page does not change or delete records, and no handling time is promised.',
+]
+for (const token of ['Contact requests', 'Product data', 'AI processing', ...privacyRequestTokens, 'optional attached request summary, outcome status, and digest', 'digest-bound aggregate outcome', 'excludes raw product records, questions, approval contents, and account details']) {
   if (!privacy.includes(token)) fail('privacy_contract_missing', { token })
+}
+const localizedPrivacy = readStatic('my/privacy/index.html')
+for (const token of [
+  'ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ မေးမြန်းချက်များ',
+  'သို့ ဆက်သွယ်ပြီး အများပြည်သူသုံး ဆက်သွယ်ရန်မှတ်တမ်းကို ပြင်ဆင်ခြင်း သို့မဟုတ် ဖျက်ခြင်းအကြောင်း မေးမြန်းနိုင်ပါသည်။',
+  'ဤစာမျက်နှာမှ မှတ်တမ်းများကို တိုက်ရိုက် ပြင်ဆင်ခြင်း သို့မဟုတ် ဖျက်ခြင်း မပြုနိုင်ပါ။ ဆောင်ရွက်မည့်အချိန်ကိုလည်း ကတိမပေးထားပါ။',
+]) {
+  if (!localizedPrivacy.includes(token)) fail('localized_privacy_request_contract_missing', { token })
 }
 
 const favicon = readStatic('favicon.svg')
