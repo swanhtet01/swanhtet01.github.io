@@ -160,7 +160,7 @@ const sharedStyle = `
   .nav-link:hover, .nav-link[aria-current="page"] { background: var(--green-soft); color: var(--ink); }
   .locale-switch { display: inline-flex; align-items: center; gap: 2px; margin-left: 8px; border: 1px solid var(--line); border-radius: 999px; padding: 2px; }
   .header-actions { display: flex; align-items: center; justify-content: flex-end; gap: 4px; min-width: 0; }
-  .locale-switch a { min-width: 40px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; border-radius: 999px; color: var(--muted); font-size: 12px; font-weight: 760; text-decoration: none; }
+  .locale-switch a { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; border-radius: 999px; color: var(--muted); font-size: 12px; font-weight: 760; text-decoration: none; }
   .locale-switch a[aria-current="page"] { background: var(--ink); color: #fff; }
   .locale-switch a:focus-visible, .nav-link:focus-visible, .footer-links a:focus-visible { outline: 3px solid var(--green); outline-offset: 2px; }
   .button { min-height: 48px; display: inline-flex; align-items: center; justify-content: center; gap: 9px; border: 1px solid var(--line-strong); border-radius: 12px; padding: 0 18px; background: #fff; color: var(--ink); font-size: 13px; font-weight: 780; text-decoration: none; transition: transform 160ms ease, border-color 160ms ease, background 160ms ease; }
@@ -433,10 +433,6 @@ const sharedStyle = `
   .home-identity { display:grid; grid-template-columns:minmax(0,1.45fr) minmax(280px,.55fr); align-items:end; gap:clamp(32px,6vw,82px); max-width:1080px; padding:clamp(88px,13vh,136px) 0 88px; }
   .home-identity h1 { max-width:760px; margin:20px 0 0; font-size:clamp(52px,6vw,82px); line-height:1.04; letter-spacing:-.06em; }
   .home-explanation { max-width:680px; margin:24px 0 0; color:var(--muted); font-size:18px; line-height:1.65; }
-  .home-preview-note { max-width:620px; margin:24px 0 0; padding:16px 18px; border:1px solid var(--line-strong); border-radius:12px; background:var(--surface-raised); }
-  .home-preview-note .eyebrow { display:block; margin-bottom:8px; }
-  .home-preview-note p { margin:0; line-height:1.55; }
-  .home-preview-note small { display:block; margin-top:8px; color:var(--muted); line-height:1.45; }
   .home-next-step { border-left:1px solid var(--line-strong); padding:8px 0 10px 24px; }
   .home-next-step .home-status { margin:14px 0 18px; }
   .home-actions { display:flex; align-items:center; flex-wrap:wrap; gap:12px 20px; }
@@ -486,7 +482,7 @@ const sharedStyle = `
   .platform-note {padding:36px 0 80px;max-width:700px;font-size:24px;line-height:1.5;letter-spacing:-.025em}
   .site-header {background:#fff}
   @media(max-width:560px){.shop-checkout-visual.platform-image{padding:10px}}
-  @media(max-width:760px){.header-inner{gap:8px}.header-actions{gap:2px}.locale-switch{margin-left:2px}.locale-switch a{min-width:36px}.nav{gap:0}.nav-link{padding-inline:7px;font-size:12px}.editorial-hero{padding:64px 0 40px}.editorial-hero .lede{font-size:18px}.story-heading{grid-template-columns:1fr;gap:18px}.product-story{padding:48px 0}.platform-image{padding:10px;border-radius:14px}.platform-image img{border-radius:8px}.feature-line{gap:12px 20px}}
+  @media(max-width:760px){.header-inner{gap:8px}.header-actions{gap:2px}.locale-switch{margin-left:2px}.nav{gap:0}.nav-link{padding-inline:7px;font-size:12px}.editorial-hero{padding:64px 0 40px}.editorial-hero .lede{font-size:18px}.story-heading{grid-template-columns:1fr;gap:18px}.product-story{padding:48px 0}.platform-image{padding:10px;border-radius:14px}.platform-image img{border-radius:8px}.feature-line{gap:12px 20px}}
   @media(max-width:420px){.header-inner{flex-wrap:wrap;padding-block:8px}.header-actions{width:100%;justify-content:space-between}.nav-link{padding-inline:9px}.locale-switch{margin-left:auto}}
   @media(max-width:760px){.shop-page-hero{grid-template-columns:1fr;gap:22px;padding:32px 0 28px}.shop-page-hero h1{font-size:clamp(36px,8vw,46px);line-height:1.13;letter-spacing:-.025em}.shop-page-hero .lede{font-size:17px;margin-top:12px}.shop-page-hero .home-status{margin-top:12px}.shop-scope{padding:18px 0 42px}.shop-scope-heading{display:block}.shop-scope-grid{grid-template-columns:1fr;gap:8px}.shop-scope-card{min-height:72px;padding:13px 16px}.shop-scope-card h3{margin-top:10px;font-size:18px}.shop-my-visual{border-radius:18px;padding:22px}.shop-my-focus-list li{min-height:68px;grid-template-columns:42px minmax(0,1fr);gap:12px;padding:10px}}
   @media(max-width:760px){.home-identity{padding:64px 0 48px;gap:28px}.home-identity h1{font-size:clamp(36px,9vw,48px);line-height:1.12;letter-spacing:-.035em}.home-next-step{padding-top:18px}}
@@ -624,7 +620,7 @@ function productStory(id, standalone = false, story = stories[id]) {
 }
 const homeHtml = documentHtml({route:'/',title:homePage.title,description:homePage.description,
  schema:{'@type':'Organization',name:'SuperMega',url:canonical('/'),description:homePage.description},
- content:`<main class="frame" id="content"><section class="editorial-hero home-identity"><div class="home-copy"><span class="eyebrow">SuperMega</span><h1>${escapeHtml(manifest.company.positioning)}</h1><p class="home-explanation">We are developing Shop for counter sales, order follow-up and stock management in Myanmar.</p><div class="home-preview-note"><span class="eyebrow">Illustrative Shop preview</span><p>A sample screen shows a product list, on-hand counts and a sale summary.</p><small>Sample records only. No sale or payment is processed here.</small></div></div><aside class="home-next-step" aria-label="Shop information"><span class="eyebrow">Shop</span><p class="home-status">Shop is in development. Pilot access is not open yet.</p><div class="home-actions"><a class="button primary" href="/shop/">See Shop details</a><a class="home-contact" href="/contact/">Contact SuperMega</a></div></aside></section></main>`,
+ content:`<main class="frame" id="content"><section class="editorial-hero home-identity"><div class="home-copy"><span class="eyebrow">SuperMega</span><h1>${escapeHtml(manifest.company.positioning)}</h1><p class="home-explanation">We are developing Shop for counter sales, order follow-up and stock management in Myanmar.</p></div><aside class="home-next-step" aria-label="Shop information"><span class="eyebrow">Shop</span><p class="home-status">Shop is in development. Pilot access is not open yet.</p><div class="home-actions"><a class="button primary" href="/shop/">See Shop details</a><a class="home-contact" href="/contact/">Contact SuperMega</a></div></aside></section></main>`,
 })
 
 function productLandingHtml(product,page,{discoverable=true}={}) {

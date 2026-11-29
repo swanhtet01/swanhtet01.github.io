@@ -39,7 +39,8 @@ function countOccurrences(source, token) {
 const landingPages = manifest.pages.filter((page) => page.productId)
 check(landingPages.map((page) => page.route).join(',') === '/shop/,/plant/,/website/,/ecommerce/', 'landing_route_set')
 check(countOccurrences(publicGeneratorSource, skipLinkTouchTargetCss) === 1, 'landing_skip_link_touch_target_source_contract')
-check(publicGeneratorSource.includes('.locale-switch a { min-width: 40px; min-height: 44px;')
+check(publicGeneratorSource.includes('.locale-switch a { min-width: 44px; min-height: 44px;')
+  && !publicGeneratorSource.includes('.locale-switch a{min-width:36px}')
   && publicGeneratorSource.includes('.locale-switch a:focus-visible, .nav-link:focus-visible'), 'locale_switch_target_and_focus_source_contract')
 check(publicGeneratorSource.includes('--blue: #5b4ee8;') && publicGeneratorSource.includes('background:#f1f0fb;border:1px solid #dedbf4;'), 'landing_indigo_visual_system_source_contract')
 check(!publicGeneratorSource.includes('#edf4f0') && !publicGeneratorSource.includes('#dce8e1'), 'landing_legacy_green_frames_removed')
@@ -259,8 +260,8 @@ for (const [route, html] of [['/', home], ['/shop/', shopLanding], ['/contact/',
 }
 check(home.includes('Business software for Myanmar operators.'), 'company_homepage_positioning_from_manifest')
 check(home.includes('We are developing Shop for counter sales, order follow-up and stock management in Myanmar.'), 'company_homepage_explains_shop_development_scope')
-for (const token of ['Illustrative Shop preview', 'A sample screen shows a product list, on-hand counts and a sale summary.', 'Sample records only. No sale or payment is processed here.']) {
-  check(home.includes(token), `homepage_illustrative_shop_evidence:${token}`)
+for (const token of ['Illustrative Shop preview', 'A sample screen shows a product list, on-hand counts and a sale summary.', 'Sample records only. No sale or payment is processed here.', 'class=\"home-preview-note\"']) {
+  check(!home.includes(token), `homepage_illustrative_shop_copy_removed:${token}`)
 }
 check(home.includes('Shop is in development. Pilot access is not open yet.'), 'homepage_shop_status')
 check(home.includes('<section class="editorial-hero home-identity">') && home.includes('<aside class="home-next-step"'), 'homepage_company_and_product_hierarchy')
@@ -280,8 +281,7 @@ for (const [route, html] of [['/', home], ...activeIds.map(id => [`/${id}/`, rea
     check(!body.toLowerCase().includes(forbidden.toLowerCase()), `no_clutter:${route}:${forbidden}`)
   }
   const visibleText = body.replace(/<style[\s\S]*?<\/style>/g, '').replace(/<[^>]+>/g, ' ')
-  const previewText = route === '/' ? visibleText.replace('Illustrative Shop preview', '') : visibleText
-  check(!previewText.toLowerCase().includes('preview'), `no_unlabeled_preview_cta:${route}`)
+  check(!visibleText.toLowerCase().includes('preview'), `no_unlabeled_preview_cta:${route}`)
   check(!/href="https:\/\/app\.supermega\.dev\//.test(body), `no_app_detours:${route}`)
 }
 check(!home.includes('id="shop"'), 'homepage_shop_story_absent')
@@ -474,8 +474,8 @@ check(/(?:^|\})\s*label\s*\{[^}]*font-size:\s*14px/.test(localizedContact), 'con
 check(/(?:^|\})\s*label\s*\{[^}]*font-size:\s*14px/.test(readStatic('contact/index.html')), 'english_contact_labels_minimum_14px')
 check(localizedHome.includes('မြန်မာနိုင်ငံရှိ လုပ်ငန်းလုပ်ကိုင်သူများအတွက် လုပ်ငန်းသုံးဆော့ဖ်ဝဲ။'), 'localized_home_company_positioning')
 check(localizedHome.includes('Shop အကြောင်း ကြည့်ရန်') && localizedHome.includes('href="/my/shop/"'), 'localized_home_shop_path')
-for (const token of ['Shop နမူနာမြင်ကွင်း', 'နမူနာမျက်နှာပြင်တွင် ကုန်ပစ္စည်းစာရင်း၊ လက်ကျန်အရေအတွက်နှင့် အရောင်းအနှစ်ချုပ်ကို ပြသထားသည်။', 'နမူနာမှတ်တမ်းများသာ ဖြစ်သည်။ ဤနေရာတွင် အရောင်း သို့မဟုတ် ငွေပေးချေမှု မလုပ်ဆောင်ပါ။']) {
-  check(localizedHome.includes(token), `localized_home_illustrative_shop_evidence:${token}`)
+for (const token of ['Shop နမူနာမြင်ကွင်း', 'နမူနာမျက်နှာပြင်တွင် ကုန်ပစ္စည်းစာရင်း၊ လက်ကျန်အရေအတွက်နှင့် အရောင်းအနှစ်ချုပ်ကို ပြသထားသည်။', 'နမူနာမှတ်တမ်းများသာ ဖြစ်သည်။ ဤနေရာတွင် အရောင်း သို့မဟုတ် ငွေပေးချေမှု မလုပ်ဆောင်ပါ။', 'home-preview-note']) {
+  check(!localizedHome.includes(token), `localized_home_illustrative_shop_copy_removed:${token}`)
 }
 check(!localizedHome.includes('id="products"') && !localizedHome.includes('id="shop"') && !localizedHome.includes('/images/shop-checkout-'), 'localized_home_company_only')
 check(!localizedShop.includes('/images/shop-checkout-') && !/<(?:picture|source|figure)\b/i.test(localizedShop)
