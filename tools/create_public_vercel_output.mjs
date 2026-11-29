@@ -1087,7 +1087,6 @@ function recordFrom(safe, req, idempotencyKey, fingerprint) {
     raw: {
       ...contactSafe,
       ...(trialProof ? { trial_proof: trialProof } : {}),
-      user_agent: text(req.headers?.['user-agent'], 240),
       contact_idempotency: {
         version: fingerprintVersion(safe),
         algorithm: CONTACT_FINGERPRINT_ALGORITHM,

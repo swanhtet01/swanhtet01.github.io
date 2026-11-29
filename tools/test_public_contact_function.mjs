@@ -203,7 +203,10 @@ try {
   const readyStatus = await invoke({ method: 'GET' })
   assert.equal(readyStatus.body.accepting, true)
 
-  const accepted = await invoke({ body: { ...validSubmission, product: 'guide' }, headers: withKey(3) })
+  const accepted = await invoke({
+    body: { ...validSubmission, product: 'guide' },
+    headers: withKey(3, { 'user-agent': 'Synthetic privacy-test user agent' }),
+  })
   assert.equal(accepted.status, 202)
   assert.match(accepted.body.request_id, /^LEAD-[A-F0-9]{16}$/)
   assert.equal(fetchCalls, 1)
@@ -215,6 +218,9 @@ try {
   assert.equal(event.record.workflow, 'guide')
   assert.equal(event.record.email, 'operator@example.com')
   assert.equal(event.record.source, 'supermega.dev')
+  assert.equal(Object.hasOwn(event.record.raw, 'user_agent'), false)
+  assert.equal(JSON.stringify(event.record.raw).includes('Synthetic privacy-test user agent'), false)
+  assert.equal(JSON.stringify(accepted.body).includes('Synthetic privacy-test user agent'), false)
   assert.equal(event.record.next_step, 'Choose the smallest suitable product path and return one scoped setup recommendation.')
   assert.equal(accepted.body.proof_bound, false)
 
