@@ -7,15 +7,15 @@ const root = resolve(import.meta.dirname, '..')
 const output = resolve(root, '.vercel/output/static')
 const read = file => readFileSync(resolve(output, file), 'utf8')
 
-test('Myanmar Shop page does not present English-only checkout captures', () => {
+test('Myanmar Shop page uses localized copy and language-neutral grocery photos, not English checkout captures', () => {
   const english = read('shop/index.html')
   const myanmar = read('my/shop/index.html')
   const myanmarBody = myanmar.match(/<main\b[\s\S]*?<\/main>/)?.[0] || ''
   assert.match(english, /<html lang="en">/)
   assert.match(myanmar, /<html lang="my">/)
-  for (const viewport of ['390', '820', '1200']) {
-    assert.ok(english.includes(`/images/shop-checkout-${viewport}-en.png`))
-    assert.ok(!myanmar.includes(`/images/shop-checkout-${viewport}-en.png`))
+  for (const image of ['shop-checkout-390-sale-sheet-en.png', 'shop-checkout-820-en.png', 'shop-checkout-1200-en.png']) {
+    assert.ok(english.includes(`/images/${image}`))
+    assert.ok(!myanmar.includes(`/images/${image}`))
   }
   assert.ok(!myanmar.includes('id="shop"'))
   assert.match(myanmar, /ဆိုင်ကောင်တာအတွက် အရောင်း၊ အော်ဒါနှင့် လက်ကျန်စာရင်း/)
@@ -24,12 +24,18 @@ test('Myanmar Shop page does not present English-only checkout captures', () => 
   assert.match(myanmar, /အော်ဒါတစ်ခုကို နောက်ဆက်တွဲ ဆောင်ရွက်ရန်/)
   assert.match(myanmar, /ပြန်မှာယူရန် လက်ကျန်ကို စစ်ဆေးရန်/)
   assert.match(myanmar, /aria-label="Shop ဖွံ့ဖြိုးရေး အာရုံစိုက်ရာများ"/)
-  assert.match(myanmar, /ဖွံ့ဖြိုးဆဲ နယ်ပယ်များ/)
+  assert.match(myanmar, /Shop အကြောင်း လေ့လာရန်/)
   assert.match(myanmar, /class="shop-my-focus-list"/)
   assert.doesNotMatch(myanmarBody, /အက်ပ်မျက်နှာပြင်ပုံ မရရှိသေးပါ|စာသားဖြင့်သာ အကျဉ်းချုပ်/)
   assert.match(myanmar, /SuperMega သို့ ဆက်သွယ်ရန်/)
   assert.match(myanmar, /href="\/my\/contact\/"/)
-  assert.doesNotMatch(myanmarBody, /<img\b|<picture\b|<figure\b|shop-checkout-|Illustrative screen|grocery products/)
+  assert.doesNotMatch(myanmarBody, /<picture\b|<figure\b|shop-checkout-|Illustrative screen|grocery products/)
+  for (const product of ['banana', 'mango', 'apple', 'onion', 'tomato']) {
+    assert.ok(myanmarBody.includes(`/images/shop-grocery-photos/${product}.png`))
+  }
+  assert.equal((myanmarBody.match(/<img\b/g) || []).length, 5)
+  assert.match(myanmarBody, /<div class="shop-my-photo-grid" aria-hidden="true">/)
+  assert.match(myanmar, /Shop အကြောင်း လေ့လာရန်/)
   assert.doesNotMatch(myanmar, /<meta[^>]+(?:name="description"|property="og:description")[^>]+interface images/)
   assert.doesNotMatch(myanmar, /"description":"[^"]*interface images/)
   assert.doesNotMatch(read('my/index.html'), /id="shop"/)

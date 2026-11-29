@@ -35,3 +35,29 @@ Viewport captures:
 | `shop-checkout-390-en.png` | 390 x 844 | `4ac85b9bbbeb9bd05b30f1e86501bffb04a83a998d09607d978ab4d7bd4baf20` |
 | `shop-checkout-820-en.png` | 820 x 1000 | `13bc517a8601cae077ed41722e4f12356ea9d358528aa629b27c15d686f72e41` |
 | `shop-checkout-1200-en.png` | 1200 x 900 | `c773b8bc6f6ba9d51292829dbfac2e0b940d80aa46776279b37bfea485364402` |
+
+## Local landing-page crops
+
+The English phone landing page uses `shop-checkout-390-sale-sheet-en.png`, a
+literal 390 x 420 pixel crop at x=0, y=424 from the unchanged 390 x 844 native
+render above. It brings the bright sample basket and sale total into the phone
+first fold. No pixel retouching or UI reconstruction was applied. Its SHA-256
+is `e81ee0b9b53fa7abaef8b2d227185aac0fc0ebf5c5e9e0c083a5412335e577d2`.
+
+The Burmese page uses a language-neutral strip made from five 58 x 58 pixel
+crops of the grocery photographs already embedded in the 1200 x 900 render.
+The crops contain no app labels or controls and are decorative only; page copy
+and the workflow list remain Burmese. They are not a localized app capture.
+Crop boxes use ImageMagick x,y offsets from the unchanged source render:
+
+| Asset | Source crop | SHA-256 | Photo source record above |
+| --- | --- | --- | --- |
+| `shop-grocery-photos/banana.png` | `58x58+248+270` | `11d73229407a68282598155f344cfa1fcce8e7c4575d0965d34fd11e481697a0` | Banana / ZooFari |
+| `shop-grocery-photos/mango.png` | `58x58+248+365` | `b65f1ca2ae172c6475132fd3f6c268e4062c4ee7f920d40c879c1fa3126d72e8` | Mango / Saidismailanik |
+| `shop-grocery-photos/apple.png` | `58x58+248+457` | `cf3010fafeb4c94335ca8cf57899cca95e38d7af00ec5db22ec53f3d2e7ee2f6` | Red apple / Fructibus |
+| `shop-grocery-photos/onion.png` | `58x58+248+550` | `d4758261c5fa7fffe6e5618d470fbffff8e6b2d28c39eb06a5a0c22d2c0d2896` | Red onion / Eoin Kilfeather |
+| `shop-grocery-photos/tomato.png` | `58x58+248+642` | `76b149eee7b1c9913be9dc5e093b5541578c619335242fcf66400bbdbc89f1df` | Red tomato / Nat1620 |
+
+The food photo derivatives retain the original authors and public-domain/CC0
+reuse bases documented above. Both crops and screenshots remain illustrative
+source-render assets, not installed, payment, inventory, or merchant evidence.

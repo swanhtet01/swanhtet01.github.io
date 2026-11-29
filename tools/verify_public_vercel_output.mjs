@@ -98,8 +98,10 @@ const expectedStaticFiles = new Set([
   'images/platform-pages.jpg',
   'images/platform-catalog.jpg',
   'images/shop-checkout-390-en.png',
+  'images/shop-checkout-390-sale-sheet-en.png',
   'images/shop-checkout-820-en.png',
   'images/shop-checkout-1200-en.png',
+  ...['banana.png', 'mango.png', 'apple.png', 'onion.png', 'tomato.png'].map((name) => `images/shop-grocery-photos/${name}`),
   'og-card.png',
   ...manifest.customerProducts.map((product) => `og-card-${product.id}.png`),
   'robots.txt',
@@ -344,7 +346,7 @@ for (const [route, html] of [['/', home], ...publicProducts.map(product => [`/${
   const internalDirectRoute = ['/website/', '/ecommerce/'].includes(route)
   if (!['/', '/my/'].includes(route) && !internalDirectRoute && !body.includes('class="platform-image"') && !body.includes('class="platform-image shop-checkout-visual"')) fail('product_visual_missing', { route })
   if (route === '/shop/') {
-    for (const token of ['Sales, orders and stock for a shop counter', 'Shop is in development for Myanmar shops, with work focused on counter sales, order follow-up and stock management.', 'Shop is in development. Pilot access is not open yet.', 'Areas in development', 'Record a counter sale', 'Follow up an order', 'Review stock to reorder', 'Pilot access is not open yet.', 'Illustrative screen with sample grocery records, prices and counts. No sale or payment is processed here.', 'shop-checkout-390-en.png', 'shop-checkout-820-en.png', 'shop-checkout-1200-en.png', 'Contact SuperMega']) {
+    for (const token of ['Sales, orders and stock for a shop counter', 'Shop is in development for Myanmar shops, with work focused on counter sales, order follow-up and stock management.', 'Shop is in development. Pilot access is not open yet.', 'Areas in development', 'Record a counter sale', 'Follow up an order', 'Review stock to reorder', 'Pilot access is not open yet.', 'Illustrative screen with sample grocery records, prices and counts. No sale or payment is processed here.', 'shop-checkout-390-sale-sheet-en.png', 'shop-checkout-820-en.png', 'shop-checkout-1200-en.png', 'Explore Shop', 'Contact SuperMega']) {
       if (!body.includes(token)) fail('shop_development_disclosure_missing', { route, token })
     }
     if (!body.includes('href="/contact/"')) fail('shop_contact_path_missing', { route })
@@ -448,12 +450,15 @@ for (const pair of localePairs.filter(pair => !pair.noindex)) {
   if (/<meta name="description" content="[^"]{20,}" \/>/.test(html) === false) fail('localized_description_missing', { route: pair.myanmarRoute })
 }
 const localizedShop = readStatic('my/shop/index.html')
-for (const token of ['ဆိုင်ကောင်တာအတွက် အရောင်း၊ အော်ဒါနှင့် လက်ကျန်စာရင်း', 'ဖွံ့ဖြိုးတည်ဆောက်နေဆဲ နယ်ပယ်များ', 'ကောင်တာအရောင်းတစ်ခု မှတ်တမ်းတင်ရန်', 'အော်ဒါတစ်ခုကို နောက်ဆက်တွဲ ဆောင်ရွက်ရန်', 'ပြန်မှာယူရန် လက်ကျန်ကို စစ်ဆေးရန်', 'aria-label="Shop ဖွံ့ဖြိုးရေး အာရုံစိုက်ရာများ"', 'class="shop-my-focus-list"', 'ဖွံ့ဖြိုးဆဲ နယ်ပယ်များ', 'SuperMega သို့ ဆက်သွယ်ရန်', 'href="/my/contact/"']) {
+for (const token of ['ဆိုင်ကောင်တာအတွက် အရောင်း၊ အော်ဒါနှင့် လက်ကျန်စာရင်း', 'ဖွံ့ဖြိုးတည်ဆောက်နေဆဲ နယ်ပယ်များ', 'ကောင်တာအရောင်းတစ်ခု မှတ်တမ်းတင်ရန်', 'အော်ဒါတစ်ခုကို နောက်ဆက်တွဲ ဆောင်ရွက်ရန်', 'ပြန်မှာယူရန် လက်ကျန်ကို စစ်ဆေးရန်', 'aria-label="Shop ဖွံ့ဖြိုးရေး အာရုံစိုက်ရာများ"', 'class="shop-my-focus-list"', 'Shop အကြောင်း လေ့လာရန်', 'SuperMega သို့ ဆက်သွယ်ရန်', 'href="/my/contact/"']) {
   if (!localizedShop.includes(token)) fail('localized_shop_scope_missing', { token })
 }
 const localizedShopBody = localizedShop.match(/<main\b[\s\S]*?<\/main>/)?.[0] || ''
-if (['shop-checkout-390-en.png', 'shop-checkout-820-en.png', 'shop-checkout-1200-en.png'].some(asset => localizedShop.includes(asset))
-  || /<(?:img|picture|source|figure)\b/i.test(localizedShopBody)
+const localizedShopPhotoSources = [...localizedShopBody.matchAll(/<img\b[^>]*src="([^"]+)"/g)].map((match) => match[1]).sort()
+const expectedLocalizedShopPhotos = ['apple.png', 'banana.png', 'mango.png', 'onion.png', 'tomato.png'].map((name) => `/images/shop-grocery-photos/${name}`).sort()
+if (['shop-checkout-390-en.png', 'shop-checkout-390-sale-sheet-en.png', 'shop-checkout-820-en.png', 'shop-checkout-1200-en.png'].some(asset => localizedShop.includes(asset))
+  || /<(?:picture|source|figure)\b/i.test(localizedShopBody)
+  || JSON.stringify(localizedShopPhotoSources) !== JSON.stringify(expectedLocalizedShopPhotos)
   || localizedShop.includes('Illustrative screen') || localizedShop.includes('grocery products')) fail('localized_shop_english_screenshot_present')
 const localizedContact = readStatic('my/contact/index.html')
 for (const token of ['name="product"', 'name="template"', 'name="idempotency_key"', 'name="proof_contract"', 'data-contact-form', 'data-form-status']) {
