@@ -133,7 +133,7 @@ async function verifyOnce() {
   assert(pages.get('/')?.includes('Business software for Myanmar operators.'), 'homepage_headline_wrong')
   assert(!pages.get('/')?.includes('href="https://app.supermega.dev/login"'), 'unavailable_login_exposed')
   const homepage = pages.get('/') || ''
-  assert(homepage.includes('Shop is in development. Pilot access is not open yet.'), 'homepage_shop_status_missing')
+  assert(homepage.includes('<p class="home-status">Pilot access is not open yet.</p>'), 'homepage_shop_status_missing')
   assert(homepage.includes('href="/shop/">See Shop details</a>'), 'homepage_shop_action_missing')
   assert(!/href="\/(?:website|ecommerce|plant)\//.test(homepage), 'internal_product_link_marketed')
   const shop = publicProducts.find(product => product.id === 'shop')

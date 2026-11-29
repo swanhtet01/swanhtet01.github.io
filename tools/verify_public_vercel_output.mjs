@@ -301,7 +301,7 @@ for (const staleToken of [
   if (home.includes(staleToken)) fail('stale_home_metadata_present', { token: staleToken })
 }
 if (/\.brand-name\s*\{[^}]*display\s*:\s*none/i.test(home)) fail('mobile_brand_name_hidden')
-for (const token of ['Business software for Myanmar operators.', 'We are developing Shop for counter sales, order follow-up and stock management in Myanmar.', 'Shop is in development. Pilot access is not open yet.', 'See Shop details', 'href="/shop/"', 'Contact SuperMega', 'href="/contact/"']) {
+for (const token of ['Business software for Myanmar operators.', 'We are developing Shop for counter sales, order follow-up and stock management in Myanmar.', '<p class="home-status">Pilot access is not open yet.</p>', 'See Shop details', 'href="/shop/"', 'Contact SuperMega', 'href="/contact/"']) {
   if (!home.includes(token)) fail('homepage_contract_missing', { token })
 }
 for (const token of ['Illustrative Shop preview', 'A sample screen shows a product list, on-hand counts and a sale summary.', 'Sample records only. No sale or payment is processed here.', 'home-preview-note']) {
@@ -344,20 +344,21 @@ if (home.includes('Commerce and Production carry real records and actions.')) fa
 // Navigation is shared across all marketing pages, with two locale-switch links.
 for (const [route, html] of [['/', home], ...publicProducts.map(product => [`/${product.id}/`, pages.get(`/${product.id}/`).html])]) {
   const body = html.slice(html.indexOf('<body'))
-  const expectedLinks = route === '/' ? 10 : route === '/shop/' ? 10 : localePairs.some(pair => pair.englishRoute === route) ? 8 : 6
+  const expectedLinks = route === '/' ? 10 : route === '/shop/' ? 9 : localePairs.some(pair => pair.englishRoute === route) ? 8 : 6
   if ((body.match(/<a\b/g) || []).length !== expectedLinks) fail('marketing_link_surface_drift', { route, expectedLinks })
   if (countOccurrences(body, 'href="https://app.supermega.dev/login"') !== 0) fail('unavailable_login_exposed', { route })
   const internalDirectRoute = ['/website/', '/ecommerce/'].includes(route)
   if (!['/', '/my/'].includes(route) && !internalDirectRoute && !body.includes('class="platform-image"') && !body.includes('class="platform-image shop-checkout-visual"')) fail('product_visual_missing', { route })
   if (route === '/shop/') {
-    for (const token of ['Sales, orders and stock for a shop counter', 'Shop is in development for Myanmar shops, with work focused on counter sales, order follow-up and stock management.', 'Shop is in development. Pilot access is not open yet.', 'Areas in development', 'Record a counter sale', 'Follow up an order', 'Review stock to reorder', 'Pilot access is not open yet.', 'Illustrative screen with sample grocery records, prices and counts. No sale or payment is processed here.', 'shop-checkout-390-sale-sheet-en.png', 'shop-checkout-820-en.png', 'shop-checkout-1200-en.png', 'Explore Shop', 'Contact SuperMega']) {
+    for (const token of ['Sales, orders and stock for a shop counter', 'Shop is in development for Myanmar shops, with work focused on counter sales, order follow-up and stock management.', 'Areas in development', 'Record a counter sale', 'Follow up an order', 'Review stock to reorder', '<p class="home-status">Pilot access is not open yet.</p>', 'Illustrative screen with sample grocery records, prices and counts. No sale or payment is processed here.', 'shop-checkout-390-sale-sheet-en.png', 'shop-checkout-820-en.png', 'shop-checkout-1200-en.png', 'Contact SuperMega']) {
       if (!body.includes(token)) fail('shop_development_disclosure_missing', { route, token })
     }
-    if (!body.includes('href="/contact/"')) fail('shop_contact_path_missing', { route })
+    if (!body.includes('<a class="shop-contact-link" href="/contact/?product=shop">Contact SuperMega</a>')) fail('shop_contact_path_missing', { route })
+    if (body.includes('>Explore Shop</a>') || body.includes('Shop is in development. Pilot access is not open yet.')) fail('shop_redundant_action_or_status_present', { route })
     if (body.includes('class="feature-line"')) fail('shop_status_feature_line_present', { route })
     if (body.includes('Part of the SuperMega platform.')) fail('shop_platform_filler_present', { route })
   } else if (route === '/') {
-    for (const token of ['Business software for Myanmar operators.', 'We are developing Shop for counter sales, order follow-up and stock management in Myanmar.', 'Shop is in development. Pilot access is not open yet.', 'See Shop details', 'Contact SuperMega']) {
+    for (const token of ['Business software for Myanmar operators.', 'We are developing Shop for counter sales, order follow-up and stock management in Myanmar.', '<p class="home-status">Pilot access is not open yet.</p>', 'See Shop details', 'Contact SuperMega']) {
       if (!body.includes(token)) fail('homepage_status_copy_missing', { route, token })
     }
     if (!body.includes('href="/shop/"')) fail('homepage_shop_details_path_missing', { route })
@@ -454,7 +455,7 @@ for (const pair of localePairs.filter(pair => !pair.noindex)) {
   if (/<meta name="description" content="[^"]{20,}" \/>/.test(html) === false) fail('localized_description_missing', { route: pair.myanmarRoute })
 }
 const localizedShop = readStatic('my/shop/index.html')
-for (const token of ['ဆိုင်ကောင်တာအတွက် အရောင်း၊ အော်ဒါနှင့် လက်ကျန်စာရင်း', 'ဖွံ့ဖြိုးတည်ဆောက်နေဆဲ နယ်ပယ်များ', 'ကောင်တာအရောင်းတစ်ခု မှတ်တမ်းတင်ရန်', 'အော်ဒါတစ်ခုကို နောက်ဆက်တွဲ ဆောင်ရွက်ရန်', 'ပြန်မှာယူရန် လက်ကျန်ကို စစ်ဆေးရန်', 'aria-label="Shop ဖွံ့ဖြိုးရေး အာရုံစိုက်ရာများ"', 'class="shop-my-focus-list"', 'Shop အကြောင်း လေ့လာရန်', 'SuperMega သို့ ဆက်သွယ်ရန်', 'href="/my/contact/"']) {
+for (const token of ['ဆိုင်ကောင်တာအတွက် အရောင်း၊ အော်ဒါနှင့် လက်ကျန်စာရင်း', 'ဖွံ့ဖြိုးတည်ဆောက်နေဆဲ နယ်ပယ်များ', 'ကောင်တာအရောင်းတစ်ခု မှတ်တမ်းတင်ရန်', 'အော်ဒါတစ်ခုကို နောက်ဆက်တွဲ ဆောင်ရွက်ရန်', 'ပြန်မှာယူရန် လက်ကျန်ကို စစ်ဆေးရန်', 'aria-label="Shop ဖွံ့ဖြိုးရေး အာရုံစိုက်ရာများ"', 'class="shop-my-focus-list"', 'SuperMega သို့ ဆက်သွယ်ရန်', 'class="shop-contact-link" href="/my/contact/?product=shop"']) {
   if (!localizedShop.includes(token)) fail('localized_shop_scope_missing', { token })
 }
 const localizedShopBody = localizedShop.match(/<main\b[\s\S]*?<\/main>/)?.[0] || ''

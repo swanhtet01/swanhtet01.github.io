@@ -119,7 +119,7 @@ for (const page of landingPages) {
   check((html.match(/<h1>/g) || []).length === 1, `landing_single_headline:${page.route}`)
   check(html.includes('class="platform-image"') || html.includes('class="platform-image shop-checkout-visual"'), `landing_interface:${page.route}`)
   if (page.route === '/shop/') {
-    for (const disclosure of ['Sales, orders and stock for a shop counter', 'Shop is in development for Myanmar shops, with work focused on counter sales, order follow-up and stock management.', 'Shop is in development. Pilot access is not open yet.', 'Areas in development', 'Record a counter sale', 'Follow up an order', 'Review stock to reorder', 'Pilot access is not open yet.', 'Illustrative screen with sample grocery records, prices and counts. No sale or payment is processed here.']) {
+    for (const disclosure of ['Sales, orders and stock for a shop counter', 'Shop is in development for Myanmar shops, with work focused on counter sales, order follow-up and stock management.', 'Areas in development', 'Record a counter sale', 'Follow up an order', 'Review stock to reorder', 'Pilot access is not open yet.', 'Illustrative screen with sample grocery records, prices and counts. No sale or payment is processed here.']) {
       check(html.includes(disclosure), `landing_shop_development_disclosure:${disclosure}`)
     }
     for (const image of ['shop-checkout-390-sale-sheet-en.png', 'shop-checkout-820-en.png', 'shop-checkout-1200-en.png']) {
@@ -128,7 +128,7 @@ for (const page of landingPages) {
     check(html.includes('<source media="(max-width: 560px)" srcset="/images/shop-checkout-390-sale-sheet-en.png"'), 'landing_shop_phone_capture_centers_sale_sheet')
     check(html.includes('aria-label="Illustrative Shop checkout screen"') && html.includes('alt="Shop checkout screen showing grocery products, a sample sale total and payment choices"'), 'landing_shop_actual_workflow_visual_is_labeled')
     check(!html.includes('/images/platform-stock.jpg'), 'landing_shop_does_not_scale_old_stock_image')
-    check(html.includes('<a class="button primary" href="#shop-focus">Explore Shop</a>'), 'landing_shop_has_workflow_next_step')
+    check(!html.includes('>Explore Shop</a>') && !html.includes('Shop is in development. Pilot access is not open yet.'), 'landing_shop_avoids_repeated_status_and_vague_action')
     check(html.includes('.shop-my-focus-list { display:grid; gap:12px;'), 'landing_shop_myanmar_focus_card_layout')
     check(html.includes('<a class="shop-contact-link" href="/contact/?product=shop">Contact SuperMega</a>'), 'landing_shop_has_contact_path')
     check(html.indexOf('class="shop-hero-proof"') < html.indexOf('class="shop-scope"'), 'landing_shop_proof_precedes_workflow_detail')
@@ -263,7 +263,7 @@ check(home.includes('We are developing Shop for counter sales, order follow-up a
 for (const token of ['Illustrative Shop preview', 'A sample screen shows a product list, on-hand counts and a sale summary.', 'Sample records only. No sale or payment is processed here.', 'class=\"home-preview-note\"']) {
   check(!home.includes(token), `homepage_illustrative_shop_copy_removed:${token}`)
 }
-check(home.includes('Shop is in development. Pilot access is not open yet.'), 'homepage_shop_status')
+check(home.includes('<p class="home-status">Pilot access is not open yet.</p>') && !home.includes('Shop is in development. Pilot access is not open yet.'), 'homepage_shop_status')
 check(home.includes('<section class="editorial-hero home-identity">') && home.includes('<aside class="home-next-step"'), 'homepage_company_and_product_hierarchy')
 check(home.includes('<a class="button primary" href="/shop/">See Shop details</a>'), 'homepage_shop_details_path')
 check(home.includes('<a class="home-contact" href="/contact/">Contact SuperMega</a>'), 'homepage_contact_path')
@@ -484,7 +484,7 @@ check(!localizedShop.includes('/images/shop-checkout-') && !/<(?:picture|source|
   && localizedShop.includes('ဖွံ့ဖြိုးတည်ဆောက်နေဆဲ နယ်ပယ်များ')
   && localizedShop.includes('aria-label="Shop ဖွံ့ဖြိုးရေး အာရုံစိုက်ရာများ"')
   && localizedShop.includes('class="shop-my-focus-list"')
-  && localizedShop.includes('Shop အကြောင်း လေ့လာရန်')
+  && !localizedShop.includes('Shop အကြောင်း လေ့လာရန်')
   && localizedShop.includes('ဆိုင်ကောင်တာအတွက် အရောင်း၊ အော်ဒါနှင့် လက်ကျန်စာရင်း')
   && localizedShop.includes('ကောင်တာအရောင်းတစ်ခု မှတ်တမ်းတင်ရန်')
   && localizedShop.includes('အော်ဒါတစ်ခုကို နောက်ဆက်တွဲ ဆောင်ရွက်ရန်')

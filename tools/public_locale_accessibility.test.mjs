@@ -24,7 +24,7 @@ test('Myanmar Shop page uses localized copy and language-neutral grocery photos,
   assert.match(myanmar, /အော်ဒါတစ်ခုကို နောက်ဆက်တွဲ ဆောင်ရွက်ရန်/)
   assert.match(myanmar, /ပြန်မှာယူရန် လက်ကျန်ကို စစ်ဆေးရန်/)
   assert.match(myanmar, /aria-label="Shop ဖွံ့ဖြိုးရေး အာရုံစိုက်ရာများ"/)
-  assert.match(myanmar, /Shop အကြောင်း လေ့လာရန်/)
+  assert.doesNotMatch(myanmar, /Shop အကြောင်း လေ့လာရန်/)
   assert.match(myanmar, /class="shop-my-focus-list"/)
   assert.doesNotMatch(myanmarBody, /အက်ပ်မျက်နှာပြင်ပုံ မရရှိသေးပါ|စာသားဖြင့်သာ အကျဉ်းချုပ်/)
   assert.match(myanmar, /SuperMega သို့ ဆက်သွယ်ရန်/)
@@ -36,7 +36,6 @@ test('Myanmar Shop page uses localized copy and language-neutral grocery photos,
   }
   assert.equal((myanmarBody.match(/<img\b/g) || []).length, 5)
   assert.match(myanmarBody, /<div class="shop-my-photo-grid" aria-hidden="true">/)
-  assert.match(myanmar, /Shop အကြောင်း လေ့လာရန်/)
   assert.doesNotMatch(myanmar, /<meta[^>]+(?:name="description"|property="og:description")[^>]+interface images/)
   assert.doesNotMatch(myanmar, /"description":"[^"]*interface images/)
   assert.doesNotMatch(read('my/index.html'), /id="shop"/)
