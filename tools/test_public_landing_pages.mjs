@@ -14,7 +14,8 @@ const staticDir = resolve(root, '.vercel', 'output', 'static')
 const checkoutCredits = readFileSync(resolve(root, 'tools/public-assets/native-shop-checkout/README.md'), 'utf8')
 const manifest = JSON.parse(readFileSync(resolve(root, 'site-manifest.json'), 'utf8'))
 const activeIds = activeProductContracts(manifest).map(product => product.id)
-const discoverablePages = manifest.pages.filter(page => !page.productId || activeIds.includes(page.productId))
+const discoverableIds = manifest.publicDiscoverableProductIds
+const discoverablePages = manifest.pages.filter(page => !page.productId || discoverableIds.includes(page.productId))
 const config = JSON.parse(readFileSync(resolve(root, '.vercel', 'output', 'config.json'), 'utf8'))
 const readStatic = (path) => readFileSync(resolve(staticDir, path), 'utf8')
 const publicObservabilitySource = readStatic('vercel-insights.js')
@@ -26,6 +27,8 @@ function check(condition, label) {
   checks += 1
   assert.ok(condition, label)
 }
+
+check(Array.isArray(discoverableIds) && discoverableIds.join(',') === 'shop', 'public_discovery_shop_only')
 
 function countOccurrences(source, token) {
   return source.split(token).length - 1
@@ -53,6 +56,9 @@ for (const page of landingPages) {
   check(page.liveGate === 'post-release', `landing_live_gate_declared:${page.route}`)
 }
 check(config.routes.at(-1)?.dest === '/404.html' && config.routes.at(-1)?.status === 404, 'not_found_fallback_last')
+const notFound = readStatic('404.html')
+check(notFound.includes('Return to the SuperMega homepage to find Shop or contact information.'), 'not_found_uses_current_product_scope')
+check(!notFound.includes('Find Shop, Sites and Commerce on the home page.'), 'not_found_legacy_product_pitch_absent')
 
 // Page content markers, SEO metadata, and CTA wiring.
 const descriptions = []
@@ -60,12 +66,17 @@ for (const page of landingPages) {
   const product = manifest.customerProducts.find((candidate) => candidate.id === page.productId)
   check(Boolean(product), `landing_product_exists:${page.productId}`)
   const html = readStatic(page.file)
-  if (!activeIds.includes(page.productId)) {
-    check(html.includes('name="robots" content="noindex,follow"'), `retained_noindex:${page.route}`)
-    check(!html.includes(`href="${product.appRoute}"`) && !html.includes('Open retained workspace'), `retired_tool_link_absent:${page.route}`)
-    check(html.includes('href="/#products"') && html.includes('Existing workspace records are preserved'), `retained_records_and_active_return:${page.route}`)
-    check(html.includes('not offered for new setup'), `retained_boundary:${page.route}`)
-    check(!html.includes('class="trade-card') && !html.includes('Request assisted setup'), `retained_no_acquisition:${page.route}`)
+  if (!discoverableIds.includes(page.productId)) {
+    check(html.includes('name="robots" content="noindex,nofollow"'), `internal_route_noindex_nofollow:${page.route}`)
+    check(html.includes('<title>Internal review | SuperMega</title>'), `internal_route_generic_title:${page.route}`)
+    check(html.includes('Direct internal review route. Not listed for public discovery.'), `internal_route_generic_description:${page.route}`)
+    check(!html.includes(`href="${product.appRoute}"`) && !html.includes('Open retained workspace'), `internal_route_no_tool_link:${page.route}`)
+    check(!html.includes('<script type="application/ld+json">'), `internal_route_no_product_schema:${page.route}`)
+    check(html.includes('Internal review route') && html.includes('not listed for public discovery'), `internal_route_disclosure:${page.route}`)
+    check(!html.includes('class="trade-card') && !html.includes('Request assisted setup'), `internal_route_no_acquisition:${page.route}`)
+    if (page.productId === 'plant') {
+      check(html.includes('Existing workspace records are preserved') && html.includes('nothing is deleted or migrated'), 'plant_retained_record_boundary')
+    }
     continue
   }
   const canonical = new URL(page.route, `${manifest.release.productionDomain}/`).href
@@ -89,7 +100,7 @@ for (const page of landingPages) {
   check(schemaBlocks.length === 1, `landing_structured_data_count:${page.route}`)
   const schema = JSON.parse(schemaBlocks[0]?.[1] || '{}')
   check(schema['@context'] === 'https://schema.org' && schema['@type'] === 'Product' && schema.name === product.name && schema.url === canonical && schema.description === description, `landing_structured_data:${page.route}`)
-  check(html.includes('<meta name="robots" content="index,follow" />'), `landing_indexable:${page.route}`)
+    check(html.includes('<meta name="robots" content="index,follow" />'), `landing_indexable:${page.route}`)
   check((html.match(/<h1>/g) || []).length === 1, `landing_single_headline:${page.route}`)
   check(html.includes('class="platform-image"') || html.includes('class="platform-image shop-checkout-visual"'), `landing_interface:${page.route}`)
   if (page.route === '/shop/') {
@@ -368,7 +379,9 @@ check(homeSchema['@context'] === 'https://schema.org'
 // Sitemap covers every public route exactly once with a well-formed lastmod.
 const sitemap = readStatic('sitemap.xml')
 check((sitemap.match(/<url>/g) || []).length === discoverablePages.length, 'sitemap_url_count')
-check(!sitemap.includes('<loc>https://supermega.dev/plant/</loc>'), 'retained_plant_not_discoverable')
+for (const id of ['plant', 'website', 'ecommerce']) {
+  check(!sitemap.includes(`<loc>https://supermega.dev/${id}/</loc>`), `product_not_discoverable:${id}`)
+}
 for (const page of discoverablePages) {
   const canonical = new URL(page.route, `${manifest.release.productionDomain}/`).href
   check(sitemap.includes(`<loc>${canonical}</loc>`), `sitemap_route:${page.route}`)

@@ -49,7 +49,9 @@ for (const product of manifest.customerProducts) {
 
 const publicProducts = activeProductContracts(manifest)
 const publicProductNames = publicProducts.map(product => product.name).join(', ')
-const discoverablePages = manifest.pages.filter(page => !page.productId || publicProducts.some(product => product.id === page.productId))
+const discoverableProductIds = manifest.publicDiscoverableProductIds
+assert(Array.isArray(discoverableProductIds) && discoverableProductIds.join(',') === 'shop', 'public_discovery_product_set_invalid')
+const discoverablePages = manifest.pages.filter(page => !page.productId || discoverableProductIds.includes(page.productId))
 
 const brand = manifest.brand
 
@@ -550,11 +552,12 @@ const homeHtml = documentHtml({route:'/',title:homePage.title,description:homePa
  content:`<main class="frame" id="content"><section class="editorial-hero"><span class="eyebrow">SuperMega</span><h1>SuperMega builds business software.</h1><p class="lede">See a sample Shop product list beside a sale summary.</p><p class="home-status">Shop is in development. Pilot access is not open yet.</p></section><div id="products">${productStory('shop', true, homeShopStory)}</div></main>`,
 })
 
-function productLandingHtml(product,page) {
- const description=page.description||product.description
- return documentHtml({route:page.route,title:page.title,description,shareImage:`/og-card-${product.id}.png`,
- schema:{'@type':'Product',name:product.name,description,url:canonical(page.route)},
- content:`<main class="frame" id="content"><section class="editorial-hero"><span class="eyebrow">SuperMega / ${escapeHtml(product.name)}</span><h1>${stories[product.id].title}</h1><p class="lede">${stories[product.id].body}</p>${product.id === 'shop' ? '<p class="home-status">Pilot access is not open yet.</p>' : ''}</section>${productStory(product.id, true)}<p class="platform-note">Part of the SuperMega platform.</p></main>`})
+function productLandingHtml(product,page,{discoverable=true}={}) {
+ const description=discoverable?(page.description||product.description):'Direct internal review route. Not listed for public discovery.'
+ const title=discoverable?page.title:'Internal review | SuperMega'
+ return documentHtml({route:page.route,title,description,robots:discoverable?'index,follow':'noindex,nofollow',shareImage:discoverable?`/og-card-${product.id}.png`:'/og-card.png',
+ schema:discoverable?{'@type':'Product',name:product.name,description,url:canonical(page.route)}:null,
+ content:`<main class="frame" id="content"><section class="editorial-hero"><span class="eyebrow">${discoverable?`SuperMega / ${escapeHtml(product.name)}`:'Internal review route'}</span><h1>${stories[product.id].title}</h1><p class="lede">${stories[product.id].body}</p>${product.id === 'shop' ? '<p class="home-status">Pilot access is not open yet.</p>' : ''}${discoverable?'':'<p class="home-status">This direct route is not listed for public discovery.</p>'}</section>${productStory(product.id, true)}<p class="platform-note">Part of the SuperMega platform.</p></main>`})
 }
 
 const contactScript = `<script>(function(){
@@ -665,7 +668,7 @@ const notFoundHtml = documentHtml({
   title: 'Page not found | SuperMega',
   description: 'The requested SuperMega route does not exist.',
   robots: 'noindex,nofollow',
-  content: `<main class="frame" id="content"><section class="page-hero"><span class="eyebrow">Page not found</span><h1>We couldn’t find that page.</h1><p class="lede">Find Shop, Sites and Commerce on the home page.</p><div class="actions"><a class="button primary" href="/">Return home</a></div></section></main>`,
+  content: `<main class="frame" id="content"><section class="page-hero"><span class="eyebrow">Page not found</span><h1>We couldn’t find that page.</h1><p class="lede">Return to the SuperMega homepage to find Shop or contact information.</p><div class="actions"><a class="button primary" href="/">Return home</a></div></section></main>`,
 })
 
 const healthFunction = `'use strict'
@@ -1230,12 +1233,14 @@ for (const page of manifest.pages.filter((entry) => entry.productId)) {
   assert(product, `landing_page_product_missing:${page.productId}`)
   assert(page.route === `/${product.id}/` && page.file === `${product.id}/index.html`, `landing_page_route_drift:${page.route}`)
   assert(page.liveGate === 'post-release', `landing_page_live_gate_missing:${page.route}`)
-  pageFiles.set(page.file, publicProducts.includes(product) ? productLandingHtml(product, page) : documentHtml({
-    route: page.route, title: product.name + ' | Retained workspace access',
-    description: 'Compatibility access for retained workspaces. Not offered for new-product setup.',
-    robots: 'noindex,follow',
-    content: `<main class="frame" id="content"><section class="page-hero"><h1>${escapeHtml(product.name)} retained records</h1><p>This product is not offered for new setup. Existing workspace records are preserved; nothing is deleted or migrated by this page.</p><a class="button" href="/#products">View current products</a></section></main>`,
-  }))
+  pageFiles.set(page.file, publicProducts.includes(product)
+    ? productLandingHtml(product, page, { discoverable: discoverableProductIds.includes(product.id) })
+    : documentHtml({
+      route: page.route, title: 'Internal review | SuperMega',
+      description: 'Direct internal review route. Not listed for public discovery.',
+      robots: 'noindex,nofollow',
+      content: `<main class="frame" id="content"><section class="page-hero"><span class="eyebrow">Internal review route</span><h1>${escapeHtml(product.name)} retained records</h1><p>This route is not listed for public discovery. This product is not offered for new setup. Existing workspace records are preserved; nothing is deleted or migrated by this page.</p><a class="button" href="/#products">View Shop</a></section></main>`,
+    }))
 }
 
 const vercelConfig = {
@@ -1246,7 +1251,7 @@ const vercelConfig = {
     { src: '^/api/contact-submissions/?$', dest: '/api/contact-submissions.js' },
     { src: '^/api/health/?$', dest: '/api/health.js' },
     { src: '^/api/(.*)$', dest: '/api/not-found.js' },
-    ...manifest.redirects.map((redirect) => ({ src: redirect.source, status: 308, headers: { Location: manifest.customerProducts.some(product => product.publicAnchor === redirect.destination && !publicProducts.includes(product)) ? `/${manifest.customerProducts.find(product => product.publicAnchor === redirect.destination).id}/` : redirect.destination } })),
+    ...manifest.redirects.map((redirect) => ({ src: redirect.source, status: 308, headers: { Location: manifest.customerProducts.some(product => product.publicAnchor === redirect.destination && !discoverableProductIds.includes(product.id)) ? `/${manifest.customerProducts.find(product => product.publicAnchor === redirect.destination).id}/` : redirect.destination } })),
     { src: '^/__release\\.json$', headers: { 'cache-control': 'no-store, max-age=0' }, continue: true },
     { src: '^/vercel-insights\\.js$', headers: { 'cache-control': 'no-store, max-age=0' }, continue: true },
     { src: '^/(?:favicon\\.svg|site\\.webmanifest|og-card(?:-(?:shop|plant|website|ecommerce))?\\.png)$', headers: { 'cache-control': 'public, max-age=86400, stale-while-revalidate=604800' }, continue: true },

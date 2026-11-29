@@ -27,6 +27,7 @@
     "retainedWorkspaceAccess": true,
     "deleteRetainedData": false
   },
+  "publicDiscoverableProductIds": ["shop"],
   "templatePackPolicy": {
     "contract": "supermega.product-template-pack.v1",
     "internalConfigurationOnly": true,

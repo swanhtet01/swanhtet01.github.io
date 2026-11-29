@@ -45,7 +45,9 @@ const operatingProducts = manifest.customerProducts?.filter((product) => product
 const makerProducts = manifest.customerProducts?.filter((product) => product.kind === 'maker-product') || []
 const publicProducts = activeProductContracts(manifest)
 const publicProductNames = publicProducts.map(product => product.name).join(', ')
-const discoverablePages = manifest.pages.filter(page => !page.productId || publicProducts.some(product => product.id === page.productId))
+const discoverableProductIds = manifest.publicDiscoverableProductIds
+if (!Array.isArray(discoverableProductIds) || discoverableProductIds.join(',') !== 'shop') fail('public_discovery_product_set_invalid')
+const discoverablePages = manifest.pages.filter(page => !page.productId || discoverableProductIds.includes(page.productId))
 const shop = publicProducts.find((product) => product.id === 'shop')
 if (operatingProducts.map((product) => product.id).join(',') !== 'shop,plant') fail('operating_product_portfolio_drift')
 if (makerProducts.map((product) => `${product.id}:${product.status}`).join(',') !== 'website:available-in-app,ecommerce:release-candidate-local') fail('maker_product_portfolio_drift')
@@ -170,10 +172,11 @@ const forbiddenCopy = [
 const encodingCorruption = ['\uFFFD', '\u00e2\u20ac\u201d', '\u00e2\u20ac\u201c', '\u00c2', '\u00f0\u0178']
 
 const pages = new Map(manifest.pages.map((page) => {
-  const retained = manifest.customerProducts.find(product => product.id === page.productId && !publicProducts.includes(product))
-  return [page.route, { ...page, ...(retained ? {
-    title: `${retained.name} | Retained workspace access`,
-    description: 'Compatibility access for retained workspaces. Not offered for new-product setup.',
+  const product = manifest.customerProducts.find(candidate => candidate.id === page.productId)
+  const internal = product && !discoverableProductIds.includes(product.id)
+  return [page.route, { ...page, ...(internal ? {
+    title: 'Internal review | SuperMega',
+    description: 'Direct internal review route. Not listed for public discovery.',
   } : {}), html: readStatic(page.file) }]
 }))
 const homePage = manifest.pages.find((page) => page.route === '/')
@@ -204,7 +207,7 @@ for (const [route, page] of pages) {
     if (!page.html.includes(`<meta property="og:description" content="${page.description}" />`)) fail('page_open_graph_description_drift', { route, expected: page.description })
   }
   // Landing pages carry their per-product share card; every other page keeps the generic card.
-  const activeLanding = publicProducts.some(product => product.id === page.productId)
+  const activeLanding = discoverableProductIds.includes(page.productId)
   const pageShareImage = new URL(activeLanding ? `/og-card-${page.productId}.png` : '/og-card.png', `${manifest.release.productionDomain}/`).href
   for (const token of [
     '<meta property="og:type" content="website" />',
@@ -235,7 +238,9 @@ for (const [route, page] of pages) {
   const expectedExecutable = route === '/contact/' ? 2 : 1
   if (executableScriptCount(page.html) !== expectedExecutable) fail('unexpected_executable_script_element', { route, expected: expectedExecutable })
   const blocks = jsonLdBlocks(page.html)
-  const landingProduct = publicProducts.find((product) => `/${product.id}/` === route)
+  const landingProduct = discoverableProductIds.includes(route.split('/')[1])
+    ? publicProducts.find((product) => `/${product.id}/` === route)
+    : null
   const expectedBlocks = route === '/' || landingProduct ? 1 : 0
   if (blocks.length !== expectedBlocks) fail('structured_data_block_count_wrong', { route, expected: expectedBlocks, actual: blocks.length })
   if (!expectedBlocks) continue
@@ -301,6 +306,9 @@ for (const token of ['Manage sales and stock. Publish your website. Take orders 
   if (home.includes(token)) fail('homepage_unqualified_product_claim_present', { token })
 }
 if (home.includes('class="feature-line"')) fail('homepage_feature_availability_claim_present')
+const notFound = readStatic('404.html')
+if (!notFound.includes('Return to the SuperMega homepage to find Shop or contact information.')
+  || /Find Shop, Sites and Commerce on the home page/i.test(notFound)) fail('not_found_stale_product_pitch_present')
 for (const retiredToken of [
   'Four focused products',
   'Pick one product and try the working sample.',
@@ -406,7 +414,13 @@ for (const page of manifest.pages) {
   if (!discoverablePages.includes(page)) {
     if (sitemap.includes(`<loc>${canonical}</loc>`)) fail('retained_product_in_sitemap', { route: page.route })
     const retained = readStatic(page.file)
-    if (!retained.includes('name="robots" content="noindex,follow"') || !retained.includes('not offered for new setup') || retained.includes('class="trade-card')) fail('retained_product_boundary_missing', { route: page.route })
+    if (!retained.includes('name="robots" content="noindex,nofollow"')
+      || !retained.includes('<title>Internal review | SuperMega</title>')
+      || !retained.includes('Direct internal review route. Not listed for public discovery.')
+      || retained.includes('<script type="application/ld+json">')
+      || !retained.includes('Internal review route')
+      || retained.includes('class="trade-card')) fail('internal_product_discovery_boundary_missing', { route: page.route })
+    if (page.productId === 'plant' && (!retained.includes('not offered for new setup') || !retained.includes('Existing workspace records are preserved'))) fail('retained_product_boundary_missing', { route: page.route })
     continue
   }
   if (!sitemap.includes(`<loc>${canonical}</loc>`)) fail('sitemap_route_missing', { route: page.route })
@@ -447,8 +461,8 @@ for (const [name, value] of Object.entries({ 'cross-origin-opener-policy': 'same
 }
 for (const redirect of manifest.redirects) {
   const route = config.routes.find((entry) => entry.src === redirect.source)
-  const retained = manifest.customerProducts.find(product => product.publicAnchor === redirect.destination && !publicProducts.includes(product))
-  const destination = retained ? `/${retained.id}/` : redirect.destination
+  const internal = manifest.customerProducts.find(product => product.publicAnchor === redirect.destination && !discoverableProductIds.includes(product.id))
+  const destination = internal ? `/${internal.id}/` : redirect.destination
   if (route?.status !== 308 || route?.headers?.Location !== destination) fail('retired_route_redirect_missing', { redirect, actual: route })
 }
 for (const route of [
