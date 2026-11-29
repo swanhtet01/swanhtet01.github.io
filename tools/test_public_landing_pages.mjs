@@ -77,6 +77,15 @@ for (const page of landingPages) {
     if (page.productId === 'plant') {
       check(html.includes('Existing workspace records are preserved') && html.includes('nothing is deleted or migrated'), 'plant_retained_record_boundary')
     }
+    if (['website', 'ecommerce'].includes(page.productId)) {
+      check(page.route === `/${page.productId}/`, `internal_direct_route_preserved:${page.productId}`)
+      check(html.includes('This direct route is retained for internal reference and is not a current product offer.'), `internal_direct_route_offer_boundary:${page.productId}`)
+      const offerCopy = page.productId === 'website'
+        ? ['A website that works for you.', 'Manage your pages, services and inquiries without rebuilding your website.', 'Page editing', 'Search metadata', 'Inquiry inbox', 'platform-pages.jpg']
+        : ['Turn your catalog into orders.', 'Browse products and send an order.', 'Your team confirms each order and payment.', 'Arrange delivery with your customer.', 'Manage stock in Shop.', 'Product catalog', 'Cart and requests', 'Order follow-through', 'platform-catalog.jpg']
+      for (const token of offerCopy) check(!html.includes(token), `internal_direct_route_no_offer_copy:${page.productId}:${token}`)
+      check(!html.includes('class="platform-image"') && !html.includes('class="feature-line"'), `internal_direct_route_no_product_pitch:${page.productId}`)
+    }
     continue
   }
   const canonical = new URL(page.route, `${manifest.release.productionDomain}/`).href
@@ -300,7 +309,7 @@ for (const token of [
   'Your team confirms each order and payment.',
   'Arrange delivery with your customer.',
 ]) {
-  check(ecommerceLanding.includes(token), `ecommerce_delivery_boundary:${token}`)
+  check(!ecommerceLanding.includes(token), `ecommerce_internal_route_has_no_offer_copy:${token}`)
 }
 for (const forbidden of ['Storefront from real stock', 'Send the reviewed request into Shop.', 'Create a Shop-connected ordering page.']) {
   check(!`${JSON.stringify(manifest)}\n${ecommerceLanding}`.includes(forbidden), `ecommerce_old_claim_absent:${forbidden}`)

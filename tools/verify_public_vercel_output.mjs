@@ -335,7 +335,8 @@ for (const [route, html] of [['/', home], ...publicProducts.map(product => [`/${
   const body = html.slice(html.indexOf('<body'))
   if ((body.match(/<a\b/g) || []).length !== 6) fail('marketing_link_surface_drift', { route })
   if (countOccurrences(body, 'href="https://app.supermega.dev/login"') !== 0) fail('unavailable_login_exposed', { route })
-  if (!body.includes('class="platform-image"') && !body.includes('class="platform-image shop-checkout-visual"')) fail('product_visual_missing', { route })
+  const internalDirectRoute = ['/website/', '/ecommerce/'].includes(route)
+  if (!internalDirectRoute && !body.includes('class="platform-image"') && !body.includes('class="platform-image shop-checkout-visual"')) fail('product_visual_missing', { route })
   if (route === '/shop/') {
     for (const token of ['Shop is in development.', 'product list and sample sale summary', 'Pilot access is not open yet.', 'Illustrative screen with sample grocery records, prices and counts. No sale or payment is processed here.', 'shop-checkout-390-en.png', 'shop-checkout-820-en.png', 'shop-checkout-1200-en.png']) {
       if (!body.includes(token)) fail('shop_development_disclosure_missing', { route, token })
@@ -347,6 +348,9 @@ for (const [route, html] of [['/', home], ...publicProducts.map(product => [`/${
     }
     if (body.includes('id="website"') || body.includes('id="ecommerce"')) fail('homepage_internal_product_pitch_present', { route })
     if (body.includes('class="feature-line"')) fail('homepage_feature_availability_claim_present', { route })
+  } else if (internalDirectRoute) {
+    if (!body.includes('This direct route is retained for internal reference and is not a current product offer.')) fail('internal_direct_route_offer_boundary_missing', { route })
+    if (body.includes('class="platform-image"') || body.includes('class="feature-line"')) fail('internal_direct_route_product_pitch_present', { route })
   } else if (!body.includes('class="feature-line"')) fail('product_visual_missing', { route })
   for (const token of ['Request assisted setup', 'Open Shop', 'Open Ecommerce', 'Open Website', 'Profit Control', 'Choose shop type', 'theme-toggle', 'Start guided trial']) {
     if (body.includes(token)) fail('retired_acquisition_surface', { route, token })
@@ -421,6 +425,15 @@ for (const page of manifest.pages) {
       || !retained.includes('Internal review route')
       || retained.includes('class="trade-card')) fail('internal_product_discovery_boundary_missing', { route: page.route })
     if (page.productId === 'plant' && (!retained.includes('not offered for new setup') || !retained.includes('Existing workspace records are preserved'))) fail('retained_product_boundary_missing', { route: page.route })
+    if (['website', 'ecommerce'].includes(page.productId)) {
+      const offerCopy = page.productId === 'website'
+        ? ['A website that works for you.', 'Manage your pages, services and inquiries without rebuilding your website.', 'Page editing', 'Search metadata', 'Inquiry inbox', 'platform-pages.jpg']
+        : ['Turn your catalog into orders.', 'Browse products and send an order.', 'Your team confirms each order and payment.', 'Arrange delivery with your customer.', 'Manage stock in Shop.', 'Product catalog', 'Cart and requests', 'Order follow-through', 'platform-catalog.jpg']
+      if (!retained.includes('This direct route is retained for internal reference and is not a current product offer.')) fail('internal_direct_route_offer_boundary_missing', { route: page.route })
+      if (retained.includes('<h1>Internal review route</h1>') !== true) fail('internal_direct_route_heading_missing', { route: page.route })
+      for (const token of offerCopy) if (retained.includes(token)) fail('internal_direct_route_offer_copy_present', { route: page.route, token })
+      if (retained.includes('class="platform-image"') || retained.includes('class="feature-line"')) fail('internal_direct_route_product_pitch_present', { route: page.route })
+    }
     continue
   }
   if (!sitemap.includes(`<loc>${canonical}</loc>`)) fail('sitemap_route_missing', { route: page.route })

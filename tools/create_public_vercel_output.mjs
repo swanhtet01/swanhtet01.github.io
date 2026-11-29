@@ -555,9 +555,13 @@ const homeHtml = documentHtml({route:'/',title:homePage.title,description:homePa
 function productLandingHtml(product,page,{discoverable=true}={}) {
  const description=discoverable?(page.description||product.description):'Direct internal review route. Not listed for public discovery.'
  const title=discoverable?page.title:'Internal review | SuperMega'
+ const internalOfferRoute=!discoverable&&['website','ecommerce'].includes(product.id)
+ const content=internalOfferRoute
+  ? `<main class="frame" id="content"><section class="editorial-hero"><span class="eyebrow">Internal review route</span><h1>Internal review route</h1><p class="lede">This direct route is retained for internal reference and is not a current product offer.</p><p class="home-status">This direct route is not listed for public discovery.</p></section></main>`
+  : `<main class="frame" id="content"><section class="editorial-hero"><span class="eyebrow">${discoverable?`SuperMega / ${escapeHtml(product.name)}`:'Internal review route'}</span><h1>${stories[product.id].title}</h1><p class="lede">${stories[product.id].body}</p>${product.id === 'shop' ? '<p class="home-status">Pilot access is not open yet.</p>' : ''}${discoverable?'':'<p class="home-status">This direct route is not listed for public discovery.</p>'}</section>${productStory(product.id, true)}<p class="platform-note">Part of the SuperMega platform.</p></main>`
  return documentHtml({route:page.route,title,description,robots:discoverable?'index,follow':'noindex,nofollow',shareImage:discoverable?`/og-card-${product.id}.png`:'/og-card.png',
  schema:discoverable?{'@type':'Product',name:product.name,description,url:canonical(page.route)}:null,
- content:`<main class="frame" id="content"><section class="editorial-hero"><span class="eyebrow">${discoverable?`SuperMega / ${escapeHtml(product.name)}`:'Internal review route'}</span><h1>${stories[product.id].title}</h1><p class="lede">${stories[product.id].body}</p>${product.id === 'shop' ? '<p class="home-status">Pilot access is not open yet.</p>' : ''}${discoverable?'':'<p class="home-status">This direct route is not listed for public discovery.</p>'}</section>${productStory(product.id, true)}<p class="platform-note">Part of the SuperMega platform.</p></main>`})
+ content})
 }
 
 const contactScript = `<script>(function(){
