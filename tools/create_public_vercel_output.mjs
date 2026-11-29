@@ -174,6 +174,7 @@ const sharedStyle = `
   h3 { margin-bottom: 9px; font-size: 20px; line-height: 1.2; letter-spacing: -.02em; }
   .lede { max-width: 720px; color: var(--muted); font-size: clamp(18px, 2vw, 23px); line-height: 1.55; }
   .home-status { margin: 18px 0 0; color: var(--quiet); font-size: 14px; font-weight: 720; }
+  .home-identity .home-status { max-width: 610px; border-left: 3px solid var(--green); border-radius: 0 8px 8px 0; padding: 10px 14px; background: var(--green-soft); line-height: 1.55; }
   .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 30px; }
   .hero { padding: 76px 0 68px; }
   .hero-copy { max-width: 900px; }
@@ -582,7 +583,7 @@ function productStory(id, standalone = false, story = stories[id]) {
 const homeShopStory = {...stories.shop, title:'Shop sample catalog', body:'', features:[]}
 const homeHtml = documentHtml({route:'/',title:homePage.title,description:homePage.description,
  schema:{'@type':'Organization',name:'SuperMega',url:canonical('/'),description:homePage.description},
- content:`<main class="frame" id="content"><section class="editorial-hero"><span class="eyebrow">SuperMega</span><h1>SuperMega builds business software.</h1><p class="lede">See a sample Shop product list beside a sale summary.</p><p class="home-status">Shop is in development. Pilot access is not open yet.</p></section><div id="products">${productStory('shop', true, homeShopStory)}</div></main>`,
+ content:`<main class="frame" id="content"><section class="editorial-hero home-identity"><span class="eyebrow">SuperMega</span><h1>SuperMega builds business software.</h1><p class="lede">See a sample Shop product list beside a sale summary.</p><p class="home-status">Shop is in development. Pilot access is not open yet.</p></section><div id="products">${productStory('shop', true, homeShopStory)}</div></main>`,
 })
 
 function productLandingHtml(product,page,{discoverable=true}={}) {

@@ -303,6 +303,7 @@ for (const token of ['SuperMega builds business software.', 'See a sample Shop p
   if (!home.includes(token)) fail('homepage_contract_missing', { token })
 }
 if (!home.includes('class="platform-image"') && !home.includes('class="platform-image shop-checkout-visual"')) fail('homepage_contract_missing', { token: 'Shop checkout visual' })
+if (!home.includes('<section class="editorial-hero home-identity">')) fail('homepage_contract_missing', { token: 'status hierarchy wrapper' })
 if (home.includes('id="website"') || home.includes('id="ecommerce"')) fail('homepage_internal_product_pitch_present')
 if (home.includes('Sites is managed internally') || home.includes('Commerce is managed internally')) fail('homepage_internal_product_pitch_present')
 for (const token of ['Manage sales and stock. Publish your website. Take orders online.', 'Turn your catalog into orders.', 'A website that works for you.']) {

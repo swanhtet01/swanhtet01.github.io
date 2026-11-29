@@ -250,6 +250,7 @@ for (const [route, html] of [['/', home], ['/shop/', shopLanding], ['/contact/',
 check(home.includes('SuperMega builds business software.'), 'company_homepage_positioning')
 check(home.includes('See a sample Shop product list beside a sale summary.'), 'homepage_shop_sale_summary_copy')
 check(home.includes('Shop is in development. Pilot access is not open yet.'), 'homepage_shop_status')
+check(home.includes('<section class="editorial-hero home-identity">'), 'homepage_status_hierarchy_wrapper')
 check(!home.includes('id="website"') && !home.includes('id="ecommerce"'), 'homepage_internal_routes_not_customer_offerings')
 check(!home.includes('Sites is managed internally') && !home.includes('Commerce is managed internally'), 'homepage_no_internal_product_pitches')
 check(!home.includes('Manage sales and stock. Publish your website. Take orders online.'), 'homepage_old_availability_lede_absent')
