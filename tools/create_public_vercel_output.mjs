@@ -148,6 +148,8 @@ const sharedStyle = `
   .skip-link { position: fixed; z-index: 60; top: 12px; left: 12px; min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; padding: 10px 14px; border-radius: 10px; background: var(--ink); color: #ffffff; font-size: 13px; font-weight: 720; text-decoration: none; transform: translateY(-160%); }
   .skip-link:focus { transform: translateY(0); }
   .shell { min-height: 100svh; }
+  .home-shell { display: flex; flex-direction: column; }
+  .home-shell > main { flex: 1; }
   .frame { width: min(calc(100% - 48px), 1200px); margin-inline: auto; }
   .site-header { position: sticky; top: 0; z-index: 40; border-bottom: 1px solid var(--line); background: rgba(255,255,255,.96); backdrop-filter: blur(18px); }
   .header-inner { min-height: 72px; display: flex; align-items: center; justify-content: space-between; gap: 18px; }
@@ -428,6 +430,14 @@ const sharedStyle = `
   @media (max-width: 760px) { .offer-model-grid { grid-template-columns: 1fr; } .offer-model-lane { padding: 24px 0; } .offer-model-lane + .offer-model-lane { border-top: 1px solid var(--line-strong); border-left: 0; padding-left: 0; } .offer-model-action { align-items: stretch; flex-direction: column; } .offer-model-action .button { width: 100%; } }
   .editorial-hero {padding:100px 0 64px;max-width:940px}
   .editorial-hero h1 {font-size:clamp(48px,7.5vw,100px);line-height:1.02;letter-spacing:-.065em;margin:20px 0 28px;font-weight:650}
+  .home-identity { display:grid; grid-template-columns:minmax(0,1.45fr) minmax(280px,.55fr); align-items:end; gap:clamp(32px,6vw,82px); max-width:1080px; padding:clamp(88px,13vh,136px) 0 88px; }
+  .home-identity h1 { max-width:760px; margin:20px 0 0; font-size:clamp(52px,6vw,82px); line-height:1.04; letter-spacing:-.06em; }
+  .home-explanation { max-width:680px; margin:24px 0 0; color:var(--muted); font-size:18px; line-height:1.65; }
+  .home-next-step { border-left:1px solid var(--line-strong); padding:8px 0 10px 24px; }
+  .home-next-step .home-status { margin:14px 0 18px; }
+  .home-actions { display:flex; align-items:center; flex-wrap:wrap; gap:12px 20px; }
+  .home-contact { min-height:44px; display:inline-flex; align-items:center; color:var(--ink); font-weight:700; text-underline-offset:4px; }
+  @media(max-width:900px){.home-identity{grid-template-columns:1fr;gap:32px;padding:88px 0 64px}.home-identity h1{font-size:clamp(42px,7vw,64px)}.home-next-step{max-width:620px;border-left:0;border-top:1px solid var(--line-strong);padding:20px 0 0}}
   html[lang="my"] .editorial-hero h1, html[lang="my"] .page-hero h1 { font-size: clamp(30px, 4vw, 46px); line-height: 1.4; letter-spacing: 0; }
   .editorial-hero .lede {max-width:610px;font-size:21px;line-height:1.6;color:var(--muted)}
   .platform-image {margin:0;padding:24px;background:#f1f0fb;border:1px solid #dedbf4;border-radius:24px;overflow:hidden}
@@ -447,6 +457,7 @@ const sharedStyle = `
   @media(max-width:560px){.shop-checkout-visual.platform-image{padding:10px}}
   @media(max-width:760px){.header-inner{gap:8px}.header-actions{gap:2px}.locale-switch{margin-left:2px}.locale-switch a{min-width:36px}.nav{gap:0}.nav-link{padding-inline:7px;font-size:12px}.editorial-hero{padding:64px 0 40px}.editorial-hero .lede{font-size:18px}.story-heading{grid-template-columns:1fr;gap:18px}.product-story{padding:48px 0}.platform-image{padding:10px;border-radius:14px}.platform-image img{border-radius:8px}.feature-line{gap:12px 20px}}
   @media(max-width:420px){.header-inner{flex-wrap:wrap;padding-block:8px}.header-actions{width:100%;justify-content:space-between}.nav-link{padding-inline:9px}.locale-switch{margin-left:auto}}
+  @media(max-width:760px){.home-identity{padding:64px 0 48px;gap:28px}.home-identity h1{font-size:clamp(36px,9vw,48px);line-height:1.12;letter-spacing:-.035em}.home-next-step{padding-top:18px}}
 
 `
 
@@ -558,7 +569,7 @@ function documentHtml({ route, title, description, content, schema = null, robot
   </head>
   <body data-brand-version="${escapeHtml(brand.version)}" data-context-version="${escapeHtml(manifest.contextVersion)}">
     <a class="skip-link" href="#content">Skip to content</a>
-    <div class="shell">${headerHtml(route)}${content}${footerHtml(route)}</div>
+    <div class="shell${route === '/' ? ' home-shell' : ''}">${headerHtml(route)}${content}${footerHtml(route)}</div>
     <script src="/vercel-insights.js"></script>
   </body>
 </html>`
@@ -580,10 +591,9 @@ function productStory(id, standalone = false, story = stories[id]) {
  const visual = id === 'shop' ? shopVisual : `<figure class="platform-image"><img src="/images/${item.image}" alt="${item.alt}" width="${id === 'ecommerce' ? 940 : 960}" height="${id === 'website' ? 430 : id === 'ecommerce' ? 370 : 350}" loading="lazy" /><figcaption>${label} interface &middot; illustrative records</figcaption></figure>`
  return `<section class="product-story" id="${id}">${standalone ? '' : `<div class="story-heading"><div><span class="eyebrow">${label}</span><h2>${item.title}</h2></div>${item.body ? `<p>${item.body}</p>` : ''}</div>`}${visual}${item.features.length ? `<ul class="feature-line">${item.features.map(f=>`<li>${f}</li>`).join('')}</ul>` : ''}</section>`
 }
-const homeShopStory = {...stories.shop, title:'Shop sample catalog', body:'', features:[]}
 const homeHtml = documentHtml({route:'/',title:homePage.title,description:homePage.description,
  schema:{'@type':'Organization',name:'SuperMega',url:canonical('/'),description:homePage.description},
- content:`<main class="frame" id="content"><section class="editorial-hero home-identity"><span class="eyebrow">SuperMega</span><h1>SuperMega builds business software.</h1><p class="lede">See a sample Shop product list beside a sale summary.</p><p class="home-status">Shop is in development. Pilot access is not open yet.</p></section><div id="products">${productStory('shop', true, homeShopStory)}</div></main>`,
+ content:`<main class="frame" id="content"><section class="editorial-hero home-identity"><div class="home-copy"><span class="eyebrow">SuperMega</span><h1>${escapeHtml(manifest.company.positioning)}</h1><p class="home-explanation">We are developing Shop for counter sales, order follow-up and stock management in Myanmar.</p></div><aside class="home-next-step" aria-label="Shop information"><span class="eyebrow">Shop</span><p class="home-status">Shop is in development. Pilot access is not open yet.</p><div class="home-actions"><a class="button primary" href="/shop/">See Shop details</a><a class="home-contact" href="/contact/">Contact SuperMega</a></div></aside></section></main>`,
 })
 
 function productLandingHtml(product,page,{discoverable=true}={}) {

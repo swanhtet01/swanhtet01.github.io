@@ -247,10 +247,14 @@ for (const [route, html] of [['/', home], ['/shop/', shopLanding], ['/contact/',
   check(header.includes('<a class="nav-link" href="/contact/"'), `shared_contact_navigation:${route}`)
   check(!header.includes('https://app.supermega.dev/login'), `shared_unavailable_login_hidden:${route}`)
 }
-check(home.includes('SuperMega builds business software.'), 'company_homepage_positioning')
-check(home.includes('See a sample Shop product list beside a sale summary.'), 'homepage_shop_sale_summary_copy')
+check(home.includes('Business software for Myanmar operators.'), 'company_homepage_positioning_from_manifest')
+check(home.includes('We are developing Shop for counter sales, order follow-up and stock management in Myanmar.'), 'company_homepage_explains_shop_development_scope')
 check(home.includes('Shop is in development. Pilot access is not open yet.'), 'homepage_shop_status')
-check(home.includes('<section class="editorial-hero home-identity">'), 'homepage_status_hierarchy_wrapper')
+check(home.includes('<section class="editorial-hero home-identity">') && home.includes('<aside class="home-next-step"'), 'homepage_company_and_product_hierarchy')
+check(home.includes('<a class="button primary" href="/shop/">See Shop details</a>'), 'homepage_shop_details_path')
+check(home.includes('<a class="home-contact" href="/contact/">Contact SuperMega</a>'), 'homepage_contact_path')
+check(home.includes('<div class="shell home-shell">'), 'homepage_company_layout_fills_viewport')
+check(!home.includes('See a sample Shop product list beside a sale summary.') && !home.includes('id="products"') && !home.includes('class="platform-image'), 'homepage_does_not_duplicate_shop_preview')
 check(!home.includes('id="website"') && !home.includes('id="ecommerce"'), 'homepage_internal_routes_not_customer_offerings')
 check(!home.includes('Sites is managed internally') && !home.includes('Commerce is managed internally'), 'homepage_no_internal_product_pitches')
 check(!home.includes('Manage sales and stock. Publish your website. Take orders online.'), 'homepage_old_availability_lede_absent')
@@ -264,7 +268,7 @@ for (const [route, html] of [['/', home], ...activeIds.map(id => [`/${id}/`, rea
   }
   check(!/href="https:\/\/app\.supermega\.dev\//.test(body), `no_app_detours:${route}`)
 }
-check(home.includes('id="shop"'), 'homepage_shop_story_present')
+check(!home.includes('id="shop"'), 'homepage_shop_story_absent')
 for (const id of ['website', 'ecommerce']) check(!home.includes(`id="${id}"`), `homepage_internal_story_absent:${id}`)
 for (const filename of ['platform-pages.jpg', 'platform-catalog.jpg']) {
   const image = readFileSync(resolve(staticDir, 'images', filename))
@@ -439,7 +443,9 @@ const localizedTypeCss = localizedHome.match(/<style>([\s\S]*?)<\/style>/)?.[1] 
 check(localizedTypeCss.includes('html[lang="my"] .editorial-hero h1, html[lang="my"] .page-hero h1 { font-size: clamp(30px, 4vw, 46px); line-height: 1.4; letter-spacing: 0; }'), 'burmese_hero_type_hierarchy')
 check(/(?:^|\})\s*label\s*\{[^}]*font-size:\s*14px/.test(localizedContact), 'contact_labels_minimum_14px')
 check(/(?:^|\})\s*label\s*\{[^}]*font-size:\s*14px/.test(readStatic('contact/index.html')), 'english_contact_labels_minimum_14px')
-check(localizedHome.includes('SuperMega သည် လုပ်ငန်းသုံးဆော့ဖ်ဝဲများကို ဖန်တီးနေပါသည်။'), 'localized_home_positioning')
+check(localizedHome.includes('မြန်မာနိုင်ငံရှိ လုပ်ငန်းလုပ်ကိုင်သူများအတွက် လုပ်ငန်းသုံးဆော့ဖ်ဝဲ။'), 'localized_home_company_positioning')
+check(localizedHome.includes('Shop အကြောင်း ကြည့်ရန်') && localizedHome.includes('href="/my/shop/"'), 'localized_home_shop_path')
+check(!localizedHome.includes('id="products"') && !localizedHome.includes('id="shop"') && !localizedHome.includes('/images/shop-checkout-'), 'localized_home_company_only')
 check(!localizedShop.includes('/images/shop-checkout-') && !localizedShop.includes('အက်ပ်မျက်နှာပြင်ပုံသည် အင်္ဂလိပ်ဘာသာဖြစ်ပြီး')
   && localizedShop.includes('စာသားဖြင့်သာ ဖော်ပြထားပါသည်') && !localizedShop.includes('id="shop"'), 'localized_shop_is_text_only_and_does_not_show_english_screenshot')
 for (const token of ['လုပ်ငန်းအတွက် လိုအပ်သည့်အချက်အလက်ကိုသာ စုဆောင်းပြီး', 'SuperMega က သင့်မေးမြန်းချက်ကို ပြန်လည်ဖြေကြားနိုင်ရန်', 'Vercel Web Analytics က စာမျက်နှာကြည့်ရှုမှု စုစုပေါင်းကို', 'မေးမြန်းချက်အနှစ်ချုပ်တွင် ကန့်သတ်ထားသော အသင့်ဖြစ်မှု']) {
@@ -459,7 +465,7 @@ for (const token of ['သင့်မေးမြန်းချက်အနှ�
 check(localizedContact.includes('။ ဤရည်ညွှန်းနံပါတ်ကို သိမ်းထားပါ။') && !localizedContact.includes('. ဤရည်ညွှန်းနံပါတ်ကို သိမ်းထားပါ။'), 'localized_receipt_sentence_punctuation')
 
 
-check((home.match(/class="product-story"/g) || []).length === 1, 'home_single_shop_product_story')
+check((home.match(/class="product-story"/g) || []).length === 0, 'home_has_no_product_story_duplicate')
 check(home.includes('Myanmar Text'), 'home_myanmar_language_and_font_fallback')
 for (const id of activeIds) {
   const html = readStatic(`${id}/index.html`)

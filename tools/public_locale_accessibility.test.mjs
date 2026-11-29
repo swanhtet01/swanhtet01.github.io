@@ -26,6 +26,24 @@ test('Myanmar Shop page does not present English-only checkout captures', () => 
   assert.doesNotMatch(read('my/index.html'), /id="shop"/)
 })
 
+test('Myanmar company home is localized and offers a clear Shop details path without duplicating its preview', () => {
+  const home = read('my/index.html')
+  const shop = read('my/shop/index.html')
+  const body = home.slice(home.indexOf('<body'))
+  assert.match(home, /<html lang="my">/)
+  assert.match(home, /မြန်မာနိုင်ငံရှိ လုပ်ငန်းလုပ်ကိုင်သူများအတွက် လုပ်ငန်းသုံးဆော့ဖ်ဝဲ။/)
+  assert.match(home, /မြန်မာနိုင်ငံရှိ ဆိုင်များအတွက် ကောင်တာအရောင်း၊ အော်ဒါနောက်ဆက်တွဲနှင့် လက်ကျန်စာရင်းစီမံခန့်ခွဲမှုတို့အတွက် Shop ကို ဖွံ့ဖြိုးတည်ဆောက်နေပါသည်။/)
+  assert.match(home, /စမ်းသပ်အသုံးပြုခွင့်ကို မဖွင့်ရသေးပါ။/)
+  assert.match(home, /aria-label="Shop ဆိုင်ရာ အချက်အလက်"/)
+  assert.match(body, /Shop အကြောင်း ကြည့်ရန်/)
+  assert.match(body, /href="\/my\/shop\/"/)
+  assert.match(body, /SuperMega သို့ ဆက်သွယ်ရန်/)
+  assert.match(body, /href="\/my\/contact\/"/)
+  assert.doesNotMatch(body, /id="products"|id="shop"|shop-checkout-|class="platform-image/)
+  assert.match(shop, /SuperMega/)
+  assert.match(shop, /စာသားဖြင့်သာ ဖော်ပြထားပါသည်/)
+})
+
 test('localized header accessible name and privacy email description match each locale', () => {
   const englishHome = read('index.html')
   const myanmarHome = read('my/index.html')

@@ -299,11 +299,12 @@ for (const staleToken of [
   if (home.includes(staleToken)) fail('stale_home_metadata_present', { token: staleToken })
 }
 if (/\.brand-name\s*\{[^}]*display\s*:\s*none/i.test(home)) fail('mobile_brand_name_hidden')
-for (const token of ['SuperMega builds business software.', 'See a sample Shop product list beside a sale summary.', 'Shop is in development. Pilot access is not open yet.', 'id="products"', 'id="shop"']) {
+for (const token of ['Business software for Myanmar operators.', 'We are developing Shop for counter sales, order follow-up and stock management in Myanmar.', 'Shop is in development. Pilot access is not open yet.', 'See Shop details', 'href="/shop/"', 'Contact SuperMega', 'href="/contact/"']) {
   if (!home.includes(token)) fail('homepage_contract_missing', { token })
 }
-if (!home.includes('class="platform-image"') && !home.includes('class="platform-image shop-checkout-visual"')) fail('homepage_contract_missing', { token: 'Shop checkout visual' })
-if (!home.includes('<section class="editorial-hero home-identity">')) fail('homepage_contract_missing', { token: 'status hierarchy wrapper' })
+if (home.includes('See a sample Shop product list beside a sale summary.') || home.includes('id="products"') || home.includes('id="shop"') || home.includes('class="platform-image')) fail('homepage_shop_preview_duplicated')
+if (!home.includes('<section class="editorial-hero home-identity">') || !home.includes('<aside class="home-next-step"')) fail('homepage_contract_missing', { token: 'company/product hierarchy' })
+if (!home.includes('<div class="shell home-shell">')) fail('homepage_contract_missing', { token: 'company layout wrapper' })
 if (home.includes('id="website"') || home.includes('id="ecommerce"')) fail('homepage_internal_product_pitch_present')
 if (home.includes('Sites is managed internally') || home.includes('Commerce is managed internally')) fail('homepage_internal_product_pitch_present')
 for (const token of ['Manage sales and stock. Publish your website. Take orders online.', 'Turn your catalog into orders.', 'A website that works for you.']) {
@@ -326,7 +327,7 @@ for (const retiredToken of [
 for (const product of publicProducts) {
   if (home.includes(`href="${product.appRoute}"`)) fail('direct_product_route_remains_primary', { product: product.id })
 }
-if (countOccurrences(home, 'id="shop"') !== 1) fail('homepage_shop_story_missing')
+if (countOccurrences(home, 'id="shop"') !== 0) fail('homepage_shop_story_duplicated')
 for (const internalLabel of ['SuperMega HQ', 'One next action for the company', 'Owners, evidence, review, and release', 'Gated R&amp;D']) {
   if (home.includes(internalLabel)) fail('internal_system_exposed_on_public_home', { internalLabel })
 }
@@ -337,20 +338,22 @@ if (home.includes('Commerce and Production carry real records and actions.')) fa
 // Navigation is shared across all marketing pages, with two locale-switch links.
 for (const [route, html] of [['/', home], ...publicProducts.map(product => [`/${product.id}/`, pages.get(`/${product.id}/`).html])]) {
   const body = html.slice(html.indexOf('<body'))
-  const expectedLinks = localePairs.some(pair => pair.englishRoute === route) ? 8 : 6
+  const expectedLinks = route === '/' ? 10 : localePairs.some(pair => pair.englishRoute === route) ? 8 : 6
   if ((body.match(/<a\b/g) || []).length !== expectedLinks) fail('marketing_link_surface_drift', { route, expectedLinks })
   if (countOccurrences(body, 'href="https://app.supermega.dev/login"') !== 0) fail('unavailable_login_exposed', { route })
   const internalDirectRoute = ['/website/', '/ecommerce/'].includes(route)
-  if (!internalDirectRoute && !body.includes('class="platform-image"') && !body.includes('class="platform-image shop-checkout-visual"')) fail('product_visual_missing', { route })
+  if (!['/', '/my/'].includes(route) && !internalDirectRoute && !body.includes('class="platform-image"') && !body.includes('class="platform-image shop-checkout-visual"')) fail('product_visual_missing', { route })
   if (route === '/shop/') {
     for (const token of ['Shop is in development.', 'product list and sample sale summary', 'Pilot access is not open yet.', 'Illustrative screen with sample grocery records, prices and counts. No sale or payment is processed here.', 'shop-checkout-390-en.png', 'shop-checkout-820-en.png', 'shop-checkout-1200-en.png']) {
       if (!body.includes(token)) fail('shop_development_disclosure_missing', { route, token })
     }
     if (body.includes('class="feature-line"')) fail('shop_status_feature_line_present', { route })
   } else if (route === '/') {
-    for (const token of ['SuperMega builds business software.', 'See a sample Shop product list beside a sale summary.', 'Shop is in development. Pilot access is not open yet.']) {
+    for (const token of ['Business software for Myanmar operators.', 'We are developing Shop for counter sales, order follow-up and stock management in Myanmar.', 'Shop is in development. Pilot access is not open yet.', 'See Shop details', 'Contact SuperMega']) {
       if (!body.includes(token)) fail('homepage_status_copy_missing', { route, token })
     }
+    if (!body.includes('href="/shop/"')) fail('homepage_shop_details_path_missing', { route })
+    if (body.includes('See a sample Shop product list beside a sale summary.') || body.includes('id="products"') || body.includes('class="platform-image')) fail('homepage_shop_preview_duplicated', { route })
     if (body.includes('id="website"') || body.includes('id="ecommerce"')) fail('homepage_internal_product_pitch_present', { route })
     if (body.includes('class="feature-line"')) fail('homepage_feature_availability_claim_present', { route })
   } else if (internalDirectRoute) {
