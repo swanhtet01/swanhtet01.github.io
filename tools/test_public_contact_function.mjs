@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { createHash, randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { buildClientContactReviewTemplate, initializeClientWorkspaceFromContact, prepareClientDemo, verifyClientDemoPreparation } from './prepare_client_demo.mjs'
@@ -14,6 +15,13 @@ const loadHandler = ({ fresh = false } = {}) => {
   return require(resolvedPath)
 }
 const handler = loadHandler()
+
+const englishPrivacy = readFileSync('.vercel/output/static/privacy/index.html', 'utf8')
+const burmesePrivacy = readFileSync('.vercel/output/static/my/privacy/index.html', 'utf8')
+assert.match(englishPrivacy, /Privacy requests/)
+assert.match(englishPrivacy, /to ask about correcting or deleting a public contact record\. This page does not change or delete records, and no handling time is promised\./)
+assert.match(burmesePrivacy, /ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ မေးမြန်းချက်များ/)
+assert.match(burmesePrivacy, /ဤစာမျက်နှာမှ မှတ်တမ်းများကို တိုက်ရိုက် ပြင်ဆင်ခြင်း သို့မဟုတ် ဖျက်ခြင်း မပြုနိုင်ပါ။ ဆောင်ရွက်မည့်အချိန်ကိုလည်း ကတိမပေးထားပါ။/)
 
 const environmentNames = [
   'SUPERMEGA_CONTACT_IDEMPOTENCY_SECRET',
@@ -613,6 +621,52 @@ try {
     storeRequests.at(-2).record.raw.contact_idempotency.payload_fingerprint,
     durableRecord.raw.contact_idempotency.payload_fingerprint,
   )
+
+  // Failed delivery emits a limited runtime signal after the durable insert.
+  // It does not create a durable operator queue or alter the public receipt.
+  process.env.RESEND_API_KEY = 'test-only-contact-delivery-key'
+  const fetchBeforeNotificationTest = globalThis.fetch
+  const consoleErrorBeforeNotificationTest = console.error
+  const notificationSignals = []
+  const rowsBeforeNotificationTest = persistedLeads.size
+  let failedOperatorEmailAttempts = 0
+  console.error = (line) => notificationSignals.push(String(line))
+  globalThis.fetch = async (url, options) => {
+    const target = new URL(String(url))
+    if (target.origin === 'https://api.resend.com') {
+      if (options.headers['idempotency-key'].startsWith('supermega-contact-email/')) {
+        failedOperatorEmailAttempts++
+        return { ok: false, status: 503, json: async () => ({ message: 'provider-detail-must-not-be-logged' }) }
+      }
+      return { ok: true, status: 200, json: async () => ({ id: 'synthetic-ack' }) }
+    }
+    return fetchBeforeNotificationTest(url, options)
+  }
+  let notificationFailureReceipt
+  try {
+    notificationFailureReceipt = await invoke({ activeHandler: loadHandler({ fresh: true }), body: validSubmission, headers: withKey(205, { 'x-forwarded-for': '203.0.113.101' }) })
+  } finally {
+    console.error = consoleErrorBeforeNotificationTest
+    globalThis.fetch = fetchBeforeNotificationTest
+    delete process.env.RESEND_API_KEY
+  }
+  assert.equal(notificationFailureReceipt.status, 202)
+  assert.match(notificationFailureReceipt.body.request_id, /^LEAD-[A-F0-9]{16}$/)
+  assert.equal(persistedLeads.size, rowsBeforeNotificationTest + 1)
+  assert.equal(failedOperatorEmailAttempts, 1)
+  assert.equal(notificationSignals.length, 1)
+  assert.match(notificationSignals[0], /^supermega_contact_notification_runtime_signal_only /)
+  const notificationSignal = JSON.parse(notificationSignals[0].slice('supermega_contact_notification_runtime_signal_only '.length))
+  assert.equal(notificationSignal.signal_only, true)
+  assert.equal(notificationSignal.request_id, notificationFailureReceipt.body.request_id)
+  assert.equal(notificationSignal.request_id_kind, 'pseudonymous_linkable_metadata')
+  assert.deepEqual(notificationSignal.channels, { operator_email: 'failed', telegram: 'skipped', webhook: 'skipped', requester_ack: 'ready' })
+  assert.doesNotMatch(notificationSignals[0], /Trial Operator|operator@example\.com|Example Works|provider-detail-must-not-be-logged/)
+  const externalCallsBeforeReplay = unexpectedDeliveryCalls
+  const failedDeliveryReplay = await invoke({ activeHandler: loadHandler({ fresh: true }), body: validSubmission, headers: withKey(205, { 'x-forwarded-for': '203.0.113.102' }) })
+  assert.equal(failedDeliveryReplay.status, 202)
+  assert.equal(failedDeliveryReplay.body.request_id, notificationFailureReceipt.body.request_id)
+  assert.equal(unexpectedDeliveryCalls, externalCallsBeforeReplay, 'cold replay does not resend or recreate runtime signal')
 
   const durableProofSubmission = {
     ...validSubmission,

@@ -749,7 +749,7 @@ const privacyHtml = documentHtml({
   route: '/privacy/',
   title: 'Privacy | SuperMega',
   description: 'How SuperMega handles public contact requests and product implementation data.',
-  content: `<main class="frame" id="content"><section class="page-hero"><span class="eyebrow">Privacy</span><h1>Collect what the work requires. Protect the rest.</h1><p class="lede">The public site uses the details you choose to send so SuperMega can respond to your request.</p></section><div class="prose"><section><h3>Site measurement</h3><p>On the production SuperMega public site, first-party Vercel Web Analytics records aggregate page views and Speed Insights measures Core Web Vitals. Before either tool starts, SuperMega allows only the seven English page paths and four Burmese public counterparts and removes query strings and fragments from the URL. SuperMega supplies no custom or conversion event, contact-form value, identity, free text, customer record, payment, or commercial proof in its measurement event fields. Vercel may add a timestamp, referrer, approximate location, browser, operating system, and device information to its aggregate reporting. Source code or a reachable script does not prove that provider telemetry was observed.</p></section><section><h3>Contact requests</h3><p>We receive your name, email address, company, selected product or template, request, source page, referrer, and an optional attached request summary, outcome status, and digest, plus an approved AI context digest and no-raw-record boundary when you attach them. We use them to reply, qualify the workflow, and prepare the next agreed step.</p></section><section><h3>Product data</h3><p>An attached request summary includes bounded readiness, source, behavior, reviewed-decision counts, and a digest-bound aggregate outcome. It excludes raw product records, questions, approval contents, and account details. Sending a request does not create an account or connect a source.</p></section><section><h3>AI processing</h3><p>Governed assistance is configured only against approved sources and roles. Consequential external actions remain behind explicit approval.</p></section><section><h3>Sharing</h3><p>We do not sell contact details. Service providers are used only where needed to host, secure, communicate, or deliver the agreed system.</p></section><section><h3>Deletion</h3><p>Email <a href="mailto:swanhtet@supermega.dev">swanhtet@supermega.dev</a> to request correction or deletion of a public contact record.</p></section></div></main>`,
+  content: `<main class="frame" id="content"><section class="page-hero"><span class="eyebrow">Privacy</span><h1>Collect what the work requires. Protect the rest.</h1><p class="lede">The public site uses the details you choose to send so SuperMega can respond to your request.</p></section><div class="prose"><section><h3>Site measurement</h3><p>On the production SuperMega public site, first-party Vercel Web Analytics records aggregate page views and Speed Insights measures Core Web Vitals. Before either tool starts, SuperMega allows only the seven English page paths and four Burmese public counterparts and removes query strings and fragments from the URL. SuperMega supplies no custom or conversion event, contact-form value, identity, free text, customer record, payment, or commercial proof in its measurement event fields. Vercel may add a timestamp, referrer, approximate location, browser, operating system, and device information to its aggregate reporting. Source code or a reachable script does not prove that provider telemetry was observed.</p></section><section><h3>Contact requests</h3><p>We receive your name, email address, company, selected product or template, request, source page, referrer, and an optional attached request summary, outcome status, and digest, plus an approved AI context digest and no-raw-record boundary when you attach them. We use them to reply, qualify the workflow, and prepare the next agreed step.</p></section><section><h3>Product data</h3><p>An attached request summary includes bounded readiness, source, behavior, reviewed-decision counts, and a digest-bound aggregate outcome. It excludes raw product records, questions, approval contents, and account details. Sending a request does not create an account or connect a source.</p></section><section><h3>AI processing</h3><p>Governed assistance is configured only against approved sources and roles. Consequential external actions remain behind explicit approval.</p></section><section><h3>Sharing</h3><p>We do not sell contact details. Service providers are used only where needed to host, secure, communicate, or deliver the agreed system.</p></section><section><h3>Privacy requests</h3><p>Email <a href="mailto:swanhtet@supermega.dev">swanhtet@supermega.dev</a> to ask about correcting or deleting a public contact record. This page does not change or delete records, and no handling time is promised.</p></section></div></main>`,
 })
 
 const notFoundHtml = documentHtml({
@@ -1298,9 +1298,33 @@ module.exports = async function handler(req, res) {
   }
 
   if (storeResult.status !== 'ready') { send(res, 503, { status: 'error', reason: 'contact_persistence_unavailable' }); return }
-  // Receipt confirms retained storage, never notification delivery. Unknown
-  // notification outcomes are not retried by a cold replay of the saved lead.
-  await Promise.allSettled([sendResend(record), sendTelegram(record), sendWebhook(record), sendCustomerAcknowledgement(record)])
+  // Receipt confirms retained storage, never notification delivery. This
+  // runtime log is supplementary only: it is not a durable outbox, and a cold
+  // replay does not retry notifications or recreate this signal. The lead ID
+  // is pseudonymous but linkable metadata; never add direct contact details or
+  // raw provider errors here. Database outbox and restricted reader remain a
+  // launch prerequisite for reliable operator follow-up. Log access and
+  // retention must also be restricted and verified before operational use.
+  const channelNames = ['operator_email', 'telegram', 'webhook', 'requester_ack']
+  const deliveries = await Promise.allSettled([sendResend(record), sendTelegram(record), sendWebhook(record), sendCustomerAcknowledgement(record)])
+  const notificationChannels = Object.fromEntries(deliveries.map((delivery, index) => [
+    channelNames[index], delivery.status === 'rejected'
+      ? 'failed'
+      : delivery.value?.status === 'ready' ? 'ready' : 'skipped',
+  ]))
+  const operatorChannelReady = ['operator_email', 'telegram', 'webhook']
+    .some((channel) => notificationChannels[channel] === 'ready')
+  const deliveryFailed = deliveries.some((delivery) => delivery.status === 'rejected')
+  if (!operatorChannelReady || deliveryFailed) {
+    try {
+      console.error('supermega_contact_notification_runtime_signal_only ' + JSON.stringify({
+        signal_only: true,
+        request_id: record.lead_id,
+        request_id_kind: 'pseudonymous_linkable_metadata',
+        channels: notificationChannels,
+      }))
+    } catch {}
+  }
   replayCache.set(cacheKey, { fingerprint, body: acceptedBody, expiresAt: now + IDEMPOTENCY_TTL_MS })
   send(res, 202, acceptedBody)
   } finally {
