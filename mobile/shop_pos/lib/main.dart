@@ -224,10 +224,14 @@ class _ShopAppState extends State<ShopApp> {
   bool _stockOpened = false;
   bool _hasCounterDraft = false;
   late final ShopCorrectionAuthorizationService? _correctionAuthorizer;
+  late final SavedReceiptPrintCoordinator _savedReceiptPrintCoordinator;
 
   @override
   void initState() {
     super.initState();
+    _savedReceiptPrintCoordinator = SavedReceiptPrintCoordinator(
+      widget.database,
+    );
     final endpoint = shopCorrectionAuthorizationEndpoint(widget.apiBaseUrl);
     final authClient = widget.authClient;
     _correctionAuthorizer = endpoint != null && authClient != null
@@ -620,6 +624,7 @@ class _ShopAppState extends State<ShopApp> {
                   widget.testOnlyAllowMissingRuntimeScope,
               scopedPreferences: widget.scopedPreferences,
               staffContext: widget.staffContext,
+              savedReceiptPrintCoordinator: _savedReceiptPrintCoordinator,
               myanmar: _myanmar,
               onLanguageChanged: _setLanguage,
             )
@@ -694,6 +699,8 @@ class _ShopAppState extends State<ShopApp> {
                                       scopedPreferences:
                                           widget.scopedPreferences,
                                       staffContext: widget.staffContext,
+                                      savedReceiptPrintCoordinator:
+                                          _savedReceiptPrintCoordinator,
                                       myanmar: _myanmar,
                                       onLanguageChanged: _setLanguage,
                                       onToday: _showToday,
@@ -716,6 +723,8 @@ class _ShopAppState extends State<ShopApp> {
                                           .testOnlyAllowMissingRuntimeScope,
                                       correctionAuthorizer:
                                           _correctionAuthorizer,
+                                      savedReceiptPrintCoordinator:
+                                          _savedReceiptPrintCoordinator,
                                       embeddedTaskShell: true,
                                       refreshToken: _salesRefreshToken,
                                       savedReceiptToOpen: _savedReceiptToOpen,
@@ -833,6 +842,7 @@ class ShopHome extends StatefulWidget {
     this.cameraViewBuilder,
     this.receiptPrinterSettings,
     this.receiptPrintSender,
+    this.savedReceiptPrintCoordinator,
     this.runtimeCapabilities = ShopRuntimeCapabilities.failClosed,
     ShopRuntimeScope? runtimeScope,
     this.testOnlyAllowMissingRuntimeScope = false,
@@ -866,6 +876,7 @@ class ShopHome extends StatefulWidget {
   final ShopCameraViewBuilder? cameraViewBuilder;
   final ReceiptPrinterSettings? receiptPrinterSettings;
   final ReceiptPrintSender? receiptPrintSender;
+  final SavedReceiptPrintCoordinator? savedReceiptPrintCoordinator;
   final ShopRuntimeCapabilities runtimeCapabilities;
   final ShopRuntimeScope? runtimeScope;
   final bool testOnlyAllowMissingRuntimeScope;
@@ -894,6 +905,7 @@ class _SaleCompletion {
 
 class _ShopHomeState extends State<ShopHome> {
   static const _minSplitContentWidth = 740.0;
+  late final SavedReceiptPrintCoordinator _savedReceiptPrintCoordinator;
 
   String _mmk(int amount) => shopMmk(amount, myanmar: widget.myanmar);
 
@@ -948,6 +960,7 @@ class _ShopHomeState extends State<ShopHome> {
   PendingWalletCheckout? _pendingWalletCheckout;
   _SelectedMemberCard? _selectedMemberCard;
   _SaleCompletion? _saleCompletion;
+  bool _receiptPrintActionPending = false;
   final GlobalKey _catalogControlsKey = GlobalKey();
   int? _catalogControlsSignature;
   int? _activeCatalogControlsSignature;
@@ -959,6 +972,9 @@ class _ShopHomeState extends State<ShopHome> {
   @override
   void initState() {
     super.initState();
+    _savedReceiptPrintCoordinator =
+        widget.savedReceiptPrintCoordinator ??
+        SavedReceiptPrintCoordinator(widget.database);
     _loadCheckoutState();
     _loadFavoriteProductIds();
     _recoverMenuPhoto();
@@ -1531,7 +1547,15 @@ class _ShopHomeState extends State<ShopHome> {
                                   child: Column(
                                     children: [
                                       if (_saleCompletion != null) ...[
-                                        _saleCompletionCard(),
+                                        Flexible(
+                                          fit: FlexFit.loose,
+                                          child: SingleChildScrollView(
+                                            key: const ValueKey(
+                                              'shop-sale-completion-scroll',
+                                            ),
+                                            child: _saleCompletionCard(),
+                                          ),
+                                        ),
                                         const SizedBox(height: 12),
                                       ],
                                       if (_recoveredMenuPhoto != null) ...[
@@ -1612,14 +1636,20 @@ class _ShopHomeState extends State<ShopHome> {
                         return Column(
                           children: [
                             if (_saleCompletion != null)
-                              Padding(
-                                padding: const EdgeInsets.fromLTRB(
-                                  12,
-                                  10,
-                                  12,
-                                  0,
+                              Flexible(
+                                fit: FlexFit.loose,
+                                child: SingleChildScrollView(
+                                  key: const ValueKey(
+                                    'shop-sale-completion-scroll',
+                                  ),
+                                  padding: const EdgeInsets.fromLTRB(
+                                    12,
+                                    10,
+                                    12,
+                                    0,
+                                  ),
+                                  child: _saleCompletionCard(),
                                 ),
-                                child: _saleCompletionCard(),
                               ),
                             if (_recoveredMenuPhoto != null)
                               Padding(
@@ -1936,11 +1966,17 @@ class _ShopHomeState extends State<ShopHome> {
                       identifier: 'shop.sale-completion.reprint',
                       child: FilledButton.tonal(
                         key: const ValueKey('shop-sale-completion-reprint'),
-                        onPressed:
-                            completion.printState ==
-                                _ReceiptPrintState.needsPrinterTest
-                            ? () => _testPrinterThenPrint(receipt)
-                            : () => _printReceipt(receipt),
+                        onPressed: _receiptPrintActionPending
+                            ? null
+                            : switch (completion.printState) {
+                                _ReceiptPrintState.needsPrinterTest =>
+                                  () => _testPrinterThenPrint(receipt),
+                                _ReceiptPrintState.sent =>
+                                  () => _confirmReceiptResend(receipt),
+                                _ReceiptPrintState.unconfirmed =>
+                                  () => _confirmReceiptResend(receipt),
+                                _ReceiptPrintState.deviceOnly => null,
+                              },
                         child: Text(reprintLabel),
                       ),
                     ),
@@ -2200,9 +2236,10 @@ class _ShopHomeState extends State<ShopHome> {
       ).withInstalledQaIdentifier('shop.product.new.full');
       // A portrait tablet has a split basket but only a narrow catalog header.
       // Keep product creation visible without adding a second header row.
+      final compactHeader = constraints.maxWidth < 500;
       final compactTabletHeader =
           MediaQuery.sizeOf(context).width >= _minSplitContentWidth &&
-          constraints.maxWidth < 420;
+          compactHeader;
       final compactAddButton = Tooltip(
         message: shopCopy(widget.myanmar, 'New product', 'ကုန်ပစ္စည်းအသစ်'),
         child: TextButton.icon(
@@ -2242,7 +2279,7 @@ class _ShopHomeState extends State<ShopHome> {
               shopCopy(widget.myanmar, 'Cafe orders', 'ကော်ဖီဆိုင် မှာစာများ'),
             ),
           ),
-          if (constraints.maxWidth < 420 && !compactTabletHeader)
+          if (compactHeader && !compactTabletHeader)
             PopupMenuItem(
               value: 'new',
               child: Text(
@@ -2271,7 +2308,7 @@ class _ShopHomeState extends State<ShopHome> {
           ),
         ],
       );
-      if (constraints.maxWidth < 420) {
+      if (compactHeader) {
         return Row(
           children: [
             Expanded(child: title),
@@ -2343,6 +2380,13 @@ class _ShopHomeState extends State<ShopHome> {
   ReceiptPrinterSettings _printerSettings() =>
       widget.receiptPrinterSettings ??
       ReceiptPrinterSettings(runtimeScope: widget.runtimeScope);
+
+  Future<SavedReceiptSender?> _resolveCounterTrustedSender() async {
+    if (!widget.runtimeCapabilities.networkPrinter) return null;
+    final host = await _printerSettings().readHost();
+    if (host == null) return null;
+    return (receipt) => _sendReceipt(host, receipt);
+  }
 
   Future<void> _sendReceipt(String host, ShopSaleReceipt receipt) async {
     final sender = widget.receiptPrintSender;
@@ -5104,32 +5148,33 @@ class _ShopHomeState extends State<ShopHome> {
           ),
         );
       }
-      var printed = false;
-      var printFailed = false;
+      var printResult = SavedReceiptPrintResult.printerUnavailable;
       var printerNeedsTest = false;
       if (widget.runtimeCapabilities.networkPrinter) {
-        try {
-          final printerSettings = _printerSettings();
-          final host = await printerSettings.readHost();
-          if (host != null) {
-            await _sendReceipt(host, receipt);
-            printed = true;
-          } else {
-            printerNeedsTest = await printerSettings.readSavedHost() != null;
+        printResult = await _savedReceiptPrintCoordinator.printSavedReceipt(
+          receiptId: receipt.id,
+          purpose: SavedReceiptPrintPurpose.initial,
+          resolveTrustedSender: _resolveCounterTrustedSender,
+          confirmPaper: () => _confirmReceiptPaper(receipt),
+        );
+        if (printResult == SavedReceiptPrintResult.printerUnavailable) {
+          try {
+            printerNeedsTest = await _printerSettings().readSavedHost() != null;
+          } catch (_) {
+            printResult = SavedReceiptPrintResult.ambiguous;
           }
-        } catch (_) {
-          // The local sale is committed before printing; printer errors never
-          // turn a completed sale into a failed checkout.
-          printFailed = true;
         }
       }
       if (!mounted) return;
       setState(() {
         _saleCompletion = _SaleCompletion(
           receipt: receipt,
-          printState: printed
+          printState: printResult == SavedReceiptPrintResult.sent
               ? _ReceiptPrintState.sent
-              : printFailed
+              : printResult == SavedReceiptPrintResult.ambiguous ||
+                    printResult == SavedReceiptPrintResult.alreadyInFlight ||
+                    printResult == SavedReceiptPrintResult.cancelled ||
+                    printResult == SavedReceiptPrintResult.verificationFailed
               ? _ReceiptPrintState.unconfirmed
               : printerNeedsTest
               ? _ReceiptPrintState.needsPrinterTest
@@ -5239,16 +5284,52 @@ class _ShopHomeState extends State<ShopHome> {
     }
   }
 
-  Future<void> _printReceipt(ShopSaleReceipt receipt) async {
-    if (!widget.runtimeCapabilities.networkPrinter) return;
+  bool _isCurrentReceiptForResend(ShopSaleReceipt receipt) =>
+      mounted &&
+      _saleCompletion?.receipt.id == receipt.id &&
+      (_saleCompletion?.printState == _ReceiptPrintState.sent ||
+          _saleCompletion?.printState == _ReceiptPrintState.unconfirmed);
+
+  bool _isCurrentReceiptNeedingPrinterTest(ShopSaleReceipt receipt) =>
+      mounted &&
+      _saleCompletion?.receipt.id == receipt.id &&
+      _saleCompletion?.printState == _ReceiptPrintState.needsPrinterTest;
+
+  Future<void> _confirmReceiptResend(ShopSaleReceipt receipt) async {
+    if (_receiptPrintActionPending || !_isCurrentReceiptForResend(receipt)) {
+      return;
+    }
+    setState(() => _receiptPrintActionPending = true);
     try {
-      final host = await _printerSettings().readHost();
-      if (host == null) {
-        _openPrinter();
-        return;
-      }
-      await _sendReceipt(host, receipt);
-      if (mounted) {
+      await _printSavedReceipt(
+        receipt,
+        purpose: SavedReceiptPrintPurpose.reprint,
+        stillCurrent: () => _isCurrentReceiptForResend(receipt),
+      );
+    } finally {
+      if (mounted) setState(() => _receiptPrintActionPending = false);
+    }
+  }
+
+  Future<void> _printSavedReceipt(
+    ShopSaleReceipt receipt, {
+    required SavedReceiptPrintPurpose purpose,
+    required bool Function() stillCurrent,
+  }) async {
+    if (!widget.runtimeCapabilities.networkPrinter || !stillCurrent()) return;
+    final result = await _savedReceiptPrintCoordinator.printSavedReceipt(
+      receiptId: receipt.id,
+      purpose: purpose,
+      resolveTrustedSender: () async {
+        if (!stillCurrent()) return null;
+        return _resolveCounterTrustedSender();
+      },
+      confirmPaper: () async =>
+          stillCurrent() && await _confirmReceiptPaper(receipt),
+    );
+    if (!stillCurrent()) return;
+    switch (result) {
+      case SavedReceiptPrintResult.sent:
         _updateSaleCompletionPrintState(receipt, _ReceiptPrintState.sent);
         _message(
           shopCopy(
@@ -5257,37 +5338,14 @@ class _ShopHomeState extends State<ShopHome> {
             'ပြေစာကို ပရင်တာသို့ ပို့ပြီးပါပြီ။',
           ),
         );
-      }
-    } catch (_) {
-      if (mounted) {
+        break;
+      case SavedReceiptPrintResult.ambiguous:
         _updateSaleCompletionPrintState(
           receipt,
           _ReceiptPrintState.unconfirmed,
         );
-      }
-    }
-  }
-
-  Future<void> _testPrinterThenPrint(ShopSaleReceipt receipt) async {
-    final runtimeScope = widget.runtimeScope;
-    if (!widget.runtimeCapabilities.networkPrinter || runtimeScope == null) {
-      return;
-    }
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
-        builder: (_) => PrinterSetupScreen(
-          myanmar: widget.myanmar,
-          runtimeScope: runtimeScope,
-          testOnlyAllowMissingRuntimeScope:
-              widget.testOnlyAllowMissingRuntimeScope,
-        ),
-      ),
-    );
-    if (!mounted) return;
-    try {
-      if (await _printerSettings().readHost() != null) {
-        await _printReceipt(receipt);
-      } else if (mounted) {
+        break;
+      case SavedReceiptPrintResult.printerUnavailable:
         _updateSaleCompletionPrintState(
           receipt,
           _ReceiptPrintState.needsPrinterTest,
@@ -5299,17 +5357,132 @@ class _ShopHomeState extends State<ShopHome> {
             'အရောင်းသိမ်းပြီးပါပြီ။ ဤပြေစာမပုံနှိပ်မီ ပရင်တာကို စမ်းသပ်ပါ။',
           ),
         );
-      }
-    } catch (_) {
-      if (mounted) {
+        break;
+      case SavedReceiptPrintResult.alreadyInFlight:
         _message(
           shopCopy(
             widget.myanmar,
-            'Sale is saved. Printer setup is unavailable; try again later.',
-            'အရောင်းသိမ်းပြီးပါပြီ။ ပရင်တာဆက်တင်မရနိုင်သေးပါ။ နောက်မှထပ်စမ်းပါ။',
+            'This receipt is already being sent.',
+            'ဤပြေစာကို ပို့နေပြီးဖြစ်သည်။',
           ),
         );
+        break;
+      case SavedReceiptPrintResult.saleReversed:
+        setState(() => _saleCompletion = null);
+        _message(
+          shopCopy(
+            widget.myanmar,
+            'This sale was corrected. The original receipt was not sent.',
+            'ဤအရောင်းကို ပြင်ဆင်ပြီးဖြစ်သည်။ မူလပြေစာကို မပို့ခဲ့ပါ။',
+          ),
+        );
+        break;
+      case SavedReceiptPrintResult.saleUnavailable:
+        setState(() => _saleCompletion = null);
+        _message(
+          shopCopy(
+            widget.myanmar,
+            'The saved sale could not be verified. The receipt was not sent.',
+            'သိမ်းထားသောအရောင်းကို အတည်မပြုနိုင်ပါ။ ပြေစာကို မပို့ခဲ့ပါ။',
+          ),
+        );
+        break;
+      case SavedReceiptPrintResult.verificationFailed:
+        _message(
+          shopCopy(
+            widget.myanmar,
+            'The saved sale could not be verified. The receipt was not sent.',
+            'သိမ်းထားသောအရောင်းကို အတည်မပြုနိုင်ပါ။ ပြေစာကို မပို့ခဲ့ပါ။',
+          ),
+        );
+        break;
+      case SavedReceiptPrintResult.cancelled:
+        break;
+    }
+  }
+
+  Future<bool> _confirmReceiptPaper(ShopSaleReceipt receipt) async {
+    if (!mounted) return false;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        scrollable: true,
+        title: Text(
+          shopCopy(
+            widget.myanmar,
+            'Check the paper before resending',
+            'ပြေစာကို ထပ်မပို့မီ စာရွက်ကို စစ်ပါ',
+          ),
+        ),
+        content: Text(
+          shopCopy(
+            widget.myanmar,
+            'Receipt ${receipt.id} may already have printed. Check the paper. Send the saved receipt again only if you still need it.',
+            'ပြေစာ ${receipt.id} ပုံနှိပ်ပြီး ဖြစ်နိုင်သည်။ စာရွက်ကို စစ်ပါ။ လိုအပ်သေးမှသာ သိမ်းထားသောပြေစာကို ထပ်ပို့ပါ။',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(shopCopy(widget.myanmar, 'Back', 'ပြန်သွားရန်')),
+          ),
+          FilledButton(
+            key: const ValueKey('shop-reprint-paper-checked-confirm'),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(
+              shopCopy(
+                widget.myanmar,
+                'Paper checked · send again',
+                'စာရွက်စစ်ပြီး · ထပ်ပို့ရန်',
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+    return confirmed == true && mounted;
+  }
+
+  Future<void> _testPrinterThenPrint(ShopSaleReceipt receipt) async {
+    final runtimeScope = widget.runtimeScope;
+    if (!widget.runtimeCapabilities.networkPrinter ||
+        runtimeScope == null ||
+        _receiptPrintActionPending ||
+        !_isCurrentReceiptNeedingPrinterTest(receipt)) {
+      return;
+    }
+    setState(() => _receiptPrintActionPending = true);
+    try {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => PrinterSetupScreen(
+            myanmar: widget.myanmar,
+            runtimeScope: runtimeScope,
+            testOnlyAllowMissingRuntimeScope:
+                widget.testOnlyAllowMissingRuntimeScope,
+          ),
+        ),
+      );
+      if (!_isCurrentReceiptNeedingPrinterTest(receipt)) return;
+      try {
+        await _printSavedReceipt(
+          receipt,
+          purpose: SavedReceiptPrintPurpose.initial,
+          stillCurrent: () => _isCurrentReceiptNeedingPrinterTest(receipt),
+        );
+      } catch (_) {
+        if (_isCurrentReceiptNeedingPrinterTest(receipt)) {
+          _message(
+            shopCopy(
+              widget.myanmar,
+              'Sale is saved. Printer setup is unavailable; try again later.',
+              'အရောင်းသိမ်းပြီးပါပြီ။ ပရင်တာဆက်တင်မရနိုင်သေးပါ။ နောက်မှထပ်စမ်းပါ။',
+            ),
+          );
+        }
       }
+    } finally {
+      if (mounted) setState(() => _receiptPrintActionPending = false);
     }
   }
 
@@ -5452,23 +5625,6 @@ class _ShopHomeState extends State<ShopHome> {
     );
   }
 
-  void _openPrinter() {
-    final runtimeScope = widget.runtimeScope;
-    if (!widget.runtimeCapabilities.networkPrinter || runtimeScope == null) {
-      return;
-    }
-    Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
-        builder: (_) => PrinterSetupScreen(
-          myanmar: widget.myanmar,
-          runtimeScope: runtimeScope,
-          testOnlyAllowMissingRuntimeScope:
-              widget.testOnlyAllowMissingRuntimeScope,
-        ),
-      ),
-    );
-  }
-
   void _openRecentSales() {
     if (widget.onSales != null) {
       widget.onSales!();
@@ -5479,6 +5635,7 @@ class _ShopHomeState extends State<ShopHome> {
         builder: (_) => RecentSalesScreen(
           database: widget.database,
           myanmar: widget.myanmar,
+          savedReceiptPrintCoordinator: _savedReceiptPrintCoordinator,
           runtimeScope: widget.runtimeScope,
           testOnlyAllowMissingRuntimeScope:
               widget.testOnlyAllowMissingRuntimeScope,
@@ -5498,6 +5655,7 @@ class _ShopHomeState extends State<ShopHome> {
         builder: (_) => RecentSalesScreen(
           database: widget.database,
           myanmar: widget.myanmar,
+          savedReceiptPrintCoordinator: _savedReceiptPrintCoordinator,
           runtimeScope: widget.runtimeScope,
           testOnlyAllowMissingRuntimeScope:
               widget.testOnlyAllowMissingRuntimeScope,

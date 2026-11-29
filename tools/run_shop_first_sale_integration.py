@@ -5,14 +5,14 @@ import errno
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
-BASE="8402600815a8d2d6d61ee94ebc2b96b58b33f2f3"
-BASE_TREE="57d8fffe0c636202e74d6a1098e575c4c8c49a43"
-BASE_NATIVE_TREE="f3cd5f82d8e02ef95b9855c1a1e71b34f77022bf"
+BASE="0069f379ddfb2b159dd578b1d47025b316431644"
+BASE_TREE="39860b5fe02ec6431b4f24b59a77c1fcbac3d8cd"
+BASE_NATIVE_TREE="7005acccb03df0c22b6cdaf1f615bd14b5fa11a1"
 BASE_REF="codex/shop-main-integration-20261022"
 BASE_SHA="4977d4caafa6921e83c97c950a154d3bd8aaf584"
 APP=Path("mobile/shop_pos")
 TEST=APP/"integration_test/first_sale_persistence_test.dart"
-TEST_SHA="14d1ce7c4975bca5c1c392027d778d7c110dfe147e9d70d276863b93ec8baeec"
+TEST_SHA="07037dfe912c633a768c1c9ca7c3d40ac70a88bd293344376660045355b11593"
 PUB=APP/"pubspec.yaml"
 PUB_SHA="228f2c2b2d1478d0546a80dbedf4c4393dd8d6700f01ff350b6ebe58a68c1f8a"
 LOCK=APP/"pubspec.lock"
@@ -20,11 +20,17 @@ LOCK_SHA="772540b8f7fee17c0e7a9f0185c0366775ce5d61f7c94a5ab894beeb69605ccb"
 # The guarded runner executes the passing source widget regression before AVD setup.
 SOURCE_WIDGET_ONLY=False
 WIDGET_TEST=APP/"test/widget_test_support.dart"
-WIDGET_TEST_SHA="915bb5f5d77df01fbdeb41f74ea5b7055dad70580a0c9c1a75b18a1767cf6db8"
+WIDGET_TEST_SHA="710a46b1671fe267c2fa968554567e98ac65dc4f61a3e406254df9810fc35d8b"
 CART_HEIGHT_TEST=APP/"test/cart_panel_constrained_height_test.dart"
 CART_HEIGHT_TEST_SHA="52c70cab8ca7f468f55e0a5aa66741bdc0bbc197010ad2df804c9940f5f2f392"
 MAIN=APP/"lib/main.dart"
-MAIN_SHA="86de2d26507fd5bbb5ce0264a2f4eebf0c8a029b9d11db25e1dec06ee7bd229c"
+MAIN_SHA="e35a972456cfbaca5bb5f79a2928c9921dcc38b830290eb46109c20097082ef1"
+PRINTER_SERVICES=APP/"lib/printer_services.dart"
+PRINTER_SERVICES_SHA="9cae2ea67a118ec90b11270375f20fc46d5a166f593038442633232d94f6fbb6"
+RECENT_SALES=APP/"lib/recent_sales_screen.dart"
+RECENT_SALES_SHA="263cd7fc9af6b3001cfa8c8705d22c03fda5c42f850895763c56b5708847d0f6"
+SHOP_DATABASE=APP/"lib/shop_database.dart"
+SHOP_DATABASE_SHA="4ea7fde0e31dd72cfd16861202a5a969b8b4d4d6923a2492f24b2654c5f5d81b"
 WORKFLOW=Path(".github/workflows/shop-first-sale-integration.yml")
 WORKFLOW_SHA="d772082750980877fdf29a798cfdca0920d7da71052928eabd84a31874f1370b"
 IMAGE="system-images;android-35;default;x86_64"
@@ -82,10 +88,23 @@ REPORT_KEYS={
  "tabletEvidence"
 }
 ALLOWED_CHANGED={
+  ".github/workflows/shop-native-ci.yml",
+  "mobile/shop_pos/integration_test/first_sale_persistence_test.dart",
   "mobile/shop_pos/lib/main.dart",
-  "mobile/shop_pos/test/cart_panel_constrained_height_test.dart",
+  "mobile/shop_pos/lib/printer_services.dart",
+  "mobile/shop_pos/lib/recent_sales_screen.dart",
+  "mobile/shop_pos/lib/shop_database.dart",
+  "mobile/shop_pos/test/widget_test_support.dart",
   "tools/run_shop_first_sale_integration.py",
+  "tools/verify_shop_native_ci_contract.mjs",
 }
+FIRST_SALE_STAGES=(
+    "portrait_ready", "setup_start_tapped", "setup_confirm_tapped",
+    "sell_tapped", "product_add_tapped", "product_save_tapped",
+    "catalog_visible", "product_persisted", "product_selected",
+    "portrait_basket_verified",
+)
+FIRST_SALE_STAGE_PREFIX=b"SUPERMEGA_FIRST_SALE_STAGE_V1:"
 EMU_URL="https://dl.google.com/android/repository/emulator-linux_x64-16970787.zip"
 EMU_SIZE=350068887
 EMU_SHA="a4405349d8a9c52136ab7861e5331dc40e85574bd91cb8889a298a2ff4c52e26"
@@ -539,6 +558,28 @@ def gradle_failure_signals(raw):
             signals.append("http_status_"+str(code))
     return signals
 
+def first_sale_stage_diagnostic(stdout):
+    # Fixed, ordered milestone labels only. This is a timeout hint, not a pass.
+    observed=[]
+    for line in stdout.splitlines():
+        line=line.strip()
+        if FIRST_SALE_STAGE_PREFIX not in line:
+            continue
+        match=re.fullmatch(
+            rb"(?:I/flutter \(\s*[0-9]+\):\s*)?"+
+            re.escape(FIRST_SALE_STAGE_PREFIX)+rb"([a-z_]+)", line)
+        if match is None:
+            return {"status":"invalid_sequence"}
+        stage=match.group(1).decode("ascii")
+        if len(observed)<len(FIRST_SALE_STAGES) and stage==FIRST_SALE_STAGES[len(observed)]:
+            observed.append(stage)
+        elif stage not in observed:
+            return {"status":"invalid_sequence"}
+    if not observed:
+        return {"status":"not_observed"}
+    return {"status":"captured","lastObserved":observed[-1],
+            "observedCount":len(observed)}
+
 def flutter_drive_diagnostics(stdout,stderr):
     # Hints only: fixed labels and whitelisted source aliases/integers, never text.
     need(type(stdout) is bytes and type(stderr) is bytes and
@@ -591,9 +632,10 @@ def flutter_drive_diagnostics(stdout,stderr):
                 locations.append(location)
             if len(locations)==8: break
         if len(locations)==8: break
-    return {"schema":"supermega.flutter_drive_diagnostic.v3",
+    return {"schema":"supermega.flutter_drive_diagnostic.v4",
             "stdoutBytes":len(stdout),"stderrBytes":len(stderr),
             "signals":signals or ["unclassified"],"sourceLocations":locations,
+            "firstSaleStage":first_sale_stage_diagnostic(stdout),
             "tabletViewport":tablet_viewport_diagnostic(stdout+b"\n"+stderr),
             "tabletLandscapeViewport":tablet_viewport_diagnostic(stdout+b"\n"+stderr,landscape=True),
             "tabletException":tablet_exception_diagnostic(stdout+b"\n"+stderr),
@@ -1247,6 +1289,13 @@ def source_identity_facts(root,head):
             "nativeSourceTree":current_native,"sourceParent":BASE,
             "sourceParentTree":BASE_TREE,"sourceParentNativeTree":BASE_NATIVE_TREE}
 
+def validate_source_admission(current_head,current_parent,expected_head,names):
+    need(current_head==expected_head and current_parent==BASE,
+         "source_binding_invalid")
+    need(type(names) is list and all(type(name) is str for name in names)
+         and len(names)==len(set(names)) and set(names)==ALLOWED_CHANGED,
+         "changed_paths_invalid")
+
 def check_context(root):
     fixed={"QA_EVENT":"pull_request","QA_ACTION":"synchronize",
       "QA_REPOSITORY":"swanhtet01/swanhtet01.github.io","QA_REPOSITORY_ID":"1034056731",
@@ -1258,27 +1307,31 @@ def check_context(root):
     need(all(os.environ.get(k)==v for k,v in fixed.items()),"context_invalid")
     head=os.environ.get("QA_HEAD_SHA","")
     need(re.fullmatch("[0-9a-f]{40}",head) is not None,"head_invalid")
-    need(git(root,"rev-parse","HEAD")==head and git(root,"rev-parse","HEAD^")==BASE,
-         "source_binding_invalid")
+    current_head=git(root,"rev-parse","HEAD")
+    current_parent=git(root,"rev-parse","HEAD^")
     need(git(root,"rev-parse",BASE+"^{tree}")==BASE_TREE and
          git(root,"rev-parse",BASE+":mobile/shop_pos")==BASE_NATIVE_TREE,
          "source_tree_binding_invalid")
     names=git(root,"diff-tree","--no-commit-id","--name-only","-r","HEAD").splitlines()
-    need(len(names)==len(set(names)) and set(names)==ALLOWED_CHANGED,"changed_paths_invalid")
+    validate_source_admission(current_head,current_parent,head,names)
     need(git(root,"status","--porcelain","--untracked-files=all")=="","checkout_dirty")
     return head
 
 def valid_sha(value):
     return type(value) is str and re.fullmatch("[0-9a-f]{64}",value) is not None
 
+def validate_source_digest(actual,expected):
+    need(valid_sha(actual) and valid_sha(expected) and actual==expected,
+         "source_digest_mismatch")
+
 def check_source(root):
-    need(all(valid_sha(v) for v in (TEST_SHA,PUB_SHA,LOCK_SHA,WIDGET_TEST_SHA,CART_HEIGHT_TEST_SHA,MAIN_SHA,WORKFLOW_SHA,IMAGE_SHA256,
+    need(all(valid_sha(v) for v in (TEST_SHA,PUB_SHA,LOCK_SHA,WIDGET_TEST_SHA,CART_HEIGHT_TEST_SHA,MAIN_SHA,PRINTER_SERVICES_SHA,RECENT_SALES_SHA,SHOP_DATABASE_SHA,WORKFLOW_SHA,IMAGE_SHA256,
          IMAGE_ARCHIVE_SHA256,IMAGE_MANIFEST_SHA256)),"source_bindings_pending")
-    for path,digest in ((TEST,TEST_SHA),(PUB,PUB_SHA),(LOCK,LOCK_SHA),(WIDGET_TEST,WIDGET_TEST_SHA),(CART_HEIGHT_TEST,CART_HEIGHT_TEST_SHA),(MAIN,MAIN_SHA),(WORKFLOW,WORKFLOW_SHA)):
+    for path,digest in ((TEST,TEST_SHA),(PUB,PUB_SHA),(LOCK,LOCK_SHA),(WIDGET_TEST,WIDGET_TEST_SHA),(CART_HEIGHT_TEST,CART_HEIGHT_TEST_SHA),(MAIN,MAIN_SHA),(PRINTER_SERVICES,PRINTER_SERVICES_SHA),(RECENT_SALES,RECENT_SALES_SHA),(SHOP_DATABASE,SHOP_DATABASE_SHA),(WORKFLOW,WORKFLOW_SHA)):
         full=root/path
         need(full.is_file() and not full.is_symlink(),"source_file_invalid")
         run(["git","ls-files","--error-unmatch",str(path)],root,os.environ,10)
-        need(file_sha(full)==digest,"source_digest_mismatch")
+        validate_source_digest(file_sha(full),digest)
     test_text=(root/TEST).read_text("utf-8")
     required=("binding.reportData",*sorted(REPORT_KEYS))
     need(all(token in test_text for token in required)
@@ -1584,6 +1637,39 @@ def run_self_tests():
             cases+=1
     finally:
         globals()["git"]=saved_git
+    exact_paths=sorted(ALLOWED_CHANGED)
+    validate_source_admission(fixture_head,BASE,fixture_head,exact_paths)
+    cases+=1
+    altered_paths=list(exact_paths)
+    altered_paths[0]=altered_paths[0]+".altered"
+    admission_failures=(
+      (fixture_head,"4"*40,fixture_head,exact_paths,"source_binding_invalid"),
+      (fixture_head,BASE,fixture_head,exact_paths[:-1],"changed_paths_invalid"),
+      (fixture_head,BASE,fixture_head,exact_paths+["synthetic/extra"],
+       "changed_paths_invalid"),
+      (fixture_head,BASE,fixture_head,altered_paths,"changed_paths_invalid"),
+    )
+    for current_head,current_parent,expected_head,names,reason in admission_failures:
+        try:
+            validate_source_admission(
+              current_head,current_parent,expected_head,names)
+        except Refuse as error:
+            need(str(error)==reason,"offline_source_admission_wrong_reason")
+        else:
+            raise Refuse("offline_source_admission_expected_refusal")
+        cases+=1
+    source_digest=hashlib.sha256(b"synthetic source").hexdigest()
+    altered_digest=hashlib.sha256(b"synthetic source\n").hexdigest()
+    validate_source_digest(source_digest,source_digest)
+    cases+=1
+    try:
+        validate_source_digest(altered_digest,source_digest)
+    except Refuse as error:
+        need(str(error)=="source_digest_mismatch",
+             "offline_source_digest_wrong_reason")
+    else:
+        raise Refuse("offline_source_digest_expected_refusal")
+    cases+=1
     compact_fixture={**tablet_fixture,
        "basketLayoutBeforeRotation":"compact","basketLayoutAfterRotation":"compact",
        "reviewTargetMinDpBeforeRotation":48.0,"reviewTargetMinDpAfterRotation":48.0}
@@ -1769,7 +1855,8 @@ def run_self_tests():
         diagnostic=flutter_drive_diagnostics(raw,b"")
         need(diagnostic["signals"]==[expected] and
              diagnostic["stdoutBytes"]==len(raw) and diagnostic["stderrBytes"]==0 and
-             set(diagnostic)=={"schema","stdoutBytes","stderrBytes","signals","sourceLocations","tabletViewport","tabletLandscapeViewport","tabletException","rawOutputIncluded"} and
+             set(diagnostic)=={"schema","stdoutBytes","stderrBytes","signals","sourceLocations","firstSaleStage","tabletViewport","tabletLandscapeViewport","tabletException","rawOutputIncluded"} and
+             diagnostic["firstSaleStage"]=={"status":"not_observed"} and
              diagnostic["tabletLandscapeViewport"]=={"status":"not_observed"} and
              diagnostic["tabletException"]=={"status":"not_observed"} and
              not diagnostic["rawOutputIncluded"] and
@@ -1777,6 +1864,35 @@ def run_self_tests():
                  ("private","access_token","integration_test_driver.dart")),
              "offline_flutter_drive_diagnostic_redacted")
         cases+=1
+    stage_raw=b"\n".join(
+        b"I/flutter ( 123): "+FIRST_SALE_STAGE_PREFIX+stage.encode("ascii")
+        for stage in FIRST_SALE_STAGES)
+    need(flutter_drive_diagnostics(stage_raw,b"")["firstSaleStage"]==
+         {"status":"captured","lastObserved":"portrait_basket_verified",
+          "observedCount":len(FIRST_SALE_STAGES)},
+         "offline_first_sale_stage_complete")
+    cases+=1
+    partial_stage=(FIRST_SALE_STAGE_PREFIX+b"portrait_ready\n"+
+                   FIRST_SALE_STAGE_PREFIX+b"setup_start_tapped\n"+
+                   FIRST_SALE_STAGE_PREFIX+b"setup_start_tapped\nprivate-secret")
+    diagnostic=flutter_drive_diagnostics(partial_stage,b"")
+    need(diagnostic["firstSaleStage"]==
+         {"status":"captured","lastObserved":"setup_start_tapped",
+          "observedCount":2} and "private" not in json.dumps(diagnostic),
+         "offline_first_sale_stage_partial_private")
+    cases+=1
+    for invalid in (
+        FIRST_SALE_STAGE_PREFIX+b"setup_start_tapped",
+        FIRST_SALE_STAGE_PREFIX+b"unknown_private_stage",
+        b"private-secret "+FIRST_SALE_STAGE_PREFIX+b"portrait_ready",
+    ):
+        need(flutter_drive_diagnostics(invalid,b"")["firstSaleStage"]==
+             {"status":"invalid_sequence"},"offline_first_sale_stage_invalid")
+        cases+=1
+    need(flutter_drive_diagnostics(b"",FIRST_SALE_STAGE_PREFIX+b"portrait_ready")
+         ["firstSaleStage"]=={"status":"not_observed"},
+         "offline_first_sale_stage_stdout_only")
+    cases+=1
     try: flutter_drive_diagnostics(b"x"*(OUTPUT_LIMIT+1),b"")
     except Refuse as error: need(str(error)=="flutter_drive_diagnostic_output_invalid",
                                  "offline_flutter_drive_diagnostic_wrong_reason")
@@ -1941,9 +2057,10 @@ def run_self_tests():
     need(drive_failure.child_failure=={
              "operation":"flutter_drive","exitCode":23,
              "flutterDriveDiagnostics":{
-                 "schema":"supermega.flutter_drive_diagnostic.v3","stdoutBytes":0,
+                 "schema":"supermega.flutter_drive_diagnostic.v4","stdoutBytes":0,
                  "stderrBytes":len(b"Error: access_token=private-value"),
                  "signals":["unclassified"],"sourceLocations":[],
+                 "firstSaleStage":{"status":"not_observed"},
                  "tabletViewport":{"status":"not_observed"},
                  "tabletLandscapeViewport":{"status":"not_observed"},
                  "tabletException":{"status":"not_observed"},"rawOutputIncluded":False}},
@@ -3160,6 +3277,9 @@ def execute(root,head,lock):
           "systemImageSha256":installed["systemImageSha256"],
           "generatedIdentitySha256":identity_digest,
           "widgetTestSha256":WIDGET_TEST_SHA,"mainSha256":MAIN_SHA,
+          "printerServicesSha256":PRINTER_SERVICES_SHA,
+          "recentSalesSha256":RECENT_SALES_SHA,
+          "shopDatabaseSha256":SHOP_DATABASE_SHA,
           "workflowSha256":WORKFLOW_SHA,"sourceWidgetPreflightPassed":True,
           "runnerImageOS":os.environ.get("ImageOS","unknown"),
           "runnerImageVersion":os.environ.get("ImageVersion","unknown"),
@@ -3232,7 +3352,11 @@ def main():
         facts={**source_identity_facts(root,head),
                "testSha256":TEST_SHA,"widgetTestSha256":WIDGET_TEST_SHA,
                "cartHeightTestSha256":CART_HEIGHT_TEST_SHA,
-               "mainSha256":MAIN_SHA,"workflowSha256":WORKFLOW_SHA,
+               "mainSha256":MAIN_SHA,
+               "printerServicesSha256":PRINTER_SERVICES_SHA,
+               "recentSalesSha256":RECENT_SALES_SHA,
+               "shopDatabaseSha256":SHOP_DATABASE_SHA,
+               "workflowSha256":WORKFLOW_SHA,
                "pubspecSha256":PUB_SHA,"lockSha256":lock,
                "systemImagePackage":IMAGE,
                "systemImageManifestSha256":IMAGE_MANIFEST_SHA256,

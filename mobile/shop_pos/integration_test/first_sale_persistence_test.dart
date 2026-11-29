@@ -363,14 +363,20 @@ void main() {
         reason: 'The isolated tablet must retain the enlarged-text setting.',
       );
       expectNoFlutterException('setup_portrait');
+      debugPrint('SUPERMEGA_FIRST_SALE_STAGE_V1:portrait_ready');
       await tapId('shop.setup.start-new');
+      debugPrint('SUPERMEGA_FIRST_SALE_STAGE_V1:setup_start_tapped');
       await tapId('shop.setup.start-new.confirm');
+      debugPrint('SUPERMEGA_FIRST_SALE_STAGE_V1:setup_confirm_tapped');
       await tapOnce(find.text(shopCopy(myanmar, 'Sell', 'ရောင်းရန်')));
+      debugPrint('SUPERMEGA_FIRST_SALE_STAGE_V1:sell_tapped');
       await tapId('shop.product.empty.add');
+      debugPrint('SUPERMEGA_FIRST_SALE_STAGE_V1:product_add_tapped');
       await enterById('shop.product.name', 'Tea');
       await enterById('shop.product.price', '2500');
       await enterById('shop.product.stock', '3');
       await tapId('shop.product.save');
+      debugPrint('SUPERMEGA_FIRST_SALE_STAGE_V1:product_save_tapped');
       await waitFor(
         find.byWidgetPredicate((widget) {
           final key = widget.key;
@@ -378,6 +384,7 @@ void main() {
               key.value.startsWith('shop-catalog-row:');
         }),
       );
+      debugPrint('SUPERMEGA_FIRST_SALE_STAGE_V1:catalog_visible');
 
       expectNoFlutterException('catalog_ready');
 
@@ -395,9 +402,11 @@ void main() {
       } finally {
         await beforeSale.close();
       }
+      debugPrint('SUPERMEGA_FIRST_SALE_STAGE_V1:product_persisted');
 
       final productRow = find.byKey(ValueKey('shop-catalog-row:$productId'));
       await tapOnce(productRow);
+      debugPrint('SUPERMEGA_FIRST_SALE_STAGE_V1:product_selected');
       final portraitBasketViewport = await waitForOrientation(
         productRow,
         landscape: false,
@@ -426,6 +435,7 @@ void main() {
       expect(beforeRotation['stock'], 3);
 
       expectNoFlutterException('portrait_basket');
+      debugPrint('SUPERMEGA_FIRST_SALE_STAGE_V1:portrait_basket_verified');
 
       // Close only the review sheet before rotating a compact layout. The
       // split-basket and compact-review paths are both inspected independently.

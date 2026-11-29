@@ -67,6 +67,7 @@ const QA_DART_FORMAT_PATHS = Object.freeze([
   'lib/shop_startup.dart',
   'lib/shop_today_screen.dart',
   'lib/stock_screen.dart',
+  'test/cart_panel_constrained_height_test.dart',
   'test/shop_add_product_test.dart',
   'test/shop_backup_test.dart',
   'test/shop_cafe_kitchen_entitlement_test.dart',
@@ -726,7 +727,10 @@ export function verifyShopNativeCiContract(source, gradleWrapperSource = '', act
     'test/shop_stock_activity_test.dart',
   ]
   const expectedBehaviorShellPaths = ['test/widget_shell_test.dart']
-  const expectedBehaviorCheckoutPaths = ['test/widget_checkout_test.dart']
+  const expectedBehaviorCheckoutPaths = [
+    'test/cart_panel_constrained_height_test.dart',
+    'test/widget_checkout_test.dart',
+  ]
   const expectedBehaviorCheckoutSecondPaths = ['test/widget_checkout_second_test.dart']
   const expectedPersistenceBackupPaths = ['test/shop_backup_test.dart']
   const expectedPersistenceBPaths = [

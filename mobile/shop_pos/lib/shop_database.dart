@@ -6860,9 +6860,51 @@ class ShopDatabase extends _$ShopDatabase {
   final bool _testOnlyLegacyCloudFeedV40;
   final bool testOnlyAllowUnconsumedAuthorization;
   final DateTime Function() _saleAndCashShiftClock;
+  final Map<String, Future<void>> _saleReceiptOperationTails =
+      <String, Future<void>>{};
 
   int _saleAndCashShiftNowMillis() =>
       _saleAndCashShiftClock().millisecondsSinceEpoch;
+
+  /// Serializes receipt delivery and reversal recording for one saved sale.
+  ///
+  /// This is deliberately an application-session lease, not a SQLite
+  /// transaction: receipt transport must never hold a database transaction
+  /// open. Every normal Shop print and correction route uses the same
+  /// [ShopDatabase] instance, so a reversal cannot commit between the final
+  /// persisted receipt check and completion of that receipt's send attempt.
+  Future<T> withSaleReceiptOperation<T>(
+    String saleId,
+    Future<T> Function() operation,
+  ) async {
+    final release = await _acquireSaleReceiptOperation(saleId);
+    try {
+      return await operation();
+    } finally {
+      release();
+    }
+  }
+
+  Future<void Function()> _acquireSaleReceiptOperation(String saleId) async {
+    final cleanSaleId = saleId.trim();
+    if (cleanSaleId.isEmpty) {
+      throw ArgumentError('Sale receipt operation requires a sale ID.');
+    }
+    final predecessor = _saleReceiptOperationTails[cleanSaleId];
+    final release = Completer<void>();
+    final tail = release.future;
+    _saleReceiptOperationTails[cleanSaleId] = tail;
+    if (predecessor != null) await predecessor;
+    var released = false;
+    return () {
+      if (released) return;
+      released = true;
+      release.complete();
+      if (identical(_saleReceiptOperationTails[cleanSaleId], tail)) {
+        _saleReceiptOperationTails.remove(cleanSaleId);
+      }
+    };
+  }
 
   @override
   int get schemaVersion => _testOnlyLegacyCloudFeedV40 ? 40 : 42;
@@ -20360,6 +20402,9 @@ class ShopDatabase extends _$ShopDatabase {
         semanticTargetId: command.saleId,
       );
     }
+    final releaseSaleReceiptOperation = await _acquireSaleReceiptOperation(
+      command.saleId,
+    );
     return transaction(() async {
       await _validateCorrectionAuthorization(
         authorization: authorization,
@@ -20629,7 +20674,7 @@ class ShopDatabase extends _$ShopDatabase {
         variables: [Variable<String>(command.operationId)],
       ).getSingle();
       return _saleReversalFromRow(row);
-    });
+    }).whenComplete(releaseSaleReceiptOperation);
   }
 
   Future<ShopWalletReconciliationCommand> previewWalletReconciliation({
@@ -21555,6 +21600,44 @@ class ShopDatabase extends _$ShopDatabase {
             ),
         ],
         member: selectedMember,
+      );
+    });
+  }
+
+  /// Re-reads one persisted receipt and its current reversal state by exact ID.
+  Future<ShopSaleReceipt?> readSavedSaleReceipt(String saleId) async {
+    final cleanSaleId = saleId.trim();
+    if (cleanSaleId.isEmpty) return null;
+    return transaction(() async {
+      final sale = await (select(
+        shopSales,
+      )..where((row) => row.id.equals(cleanSaleId))).getSingleOrNull();
+      if (sale == null) return null;
+      final savedLines =
+          await (select(shopSaleLines)
+                ..where((line) => line.saleId.equals(cleanSaleId))
+                ..orderBy([(line) => OrderingTerm.asc(line.id)]))
+              .get();
+      return ShopSaleReceipt(
+        id: sale.id,
+        operationId: sale.operationId,
+        totalMmk: sale.totalMmk,
+        createdAtMillis: sale.createdAtMillis,
+        paymentMethod: sale.paymentMethod,
+        cashTenderedMmk: sale.cashTenderedMmk,
+        lines: [
+          for (final line in savedLines)
+            ShopSaleReceiptLine(
+              id: line.id,
+              productId: line.productId,
+              productName: line.productName,
+              unitPriceMmk: line.unitPriceMmk,
+              quantity: line.quantity,
+              lineTotalMmk: line.lineTotalMmk,
+            ),
+        ],
+        reversal: await readSaleReversalForSale(cleanSaleId),
+        member: await readSaleMember(cleanSaleId),
       );
     });
   }

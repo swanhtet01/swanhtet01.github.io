@@ -513,6 +513,98 @@ class ShopQaLoopbackReceiptCaptureStore {
   }
 }
 
+enum SavedReceiptPrintPurpose { initial, reprint }
+
+enum SavedReceiptPrintResult {
+  sent,
+  cancelled,
+  printerUnavailable,
+  alreadyInFlight,
+  saleUnavailable,
+  saleReversed,
+  verificationFailed,
+  ambiguous,
+}
+
+typedef SavedReceiptSender = Future<void> Function(ShopSaleReceipt receipt);
+
+/// Serializes receipt delivery by persisted sale ID across retained screens.
+///
+/// A saved-receipt reprint always needs explicit paper confirmation. An
+/// initial delivery also needs confirmation if any earlier same-process send
+/// reached the dispatch boundary, including an ambiguous attempt.
+class SavedReceiptPrintCoordinator {
+  SavedReceiptPrintCoordinator(this._database);
+
+  final ShopDatabase _database;
+  final Set<String> _inFlightReceiptIds = <String>{};
+  final Set<String> _dispatchReachedReceiptIds = <String>{};
+
+  Future<SavedReceiptPrintResult> printSavedReceipt({
+    required String receiptId,
+    required SavedReceiptPrintPurpose purpose,
+    required Future<SavedReceiptSender?> Function() resolveTrustedSender,
+    required Future<bool> Function() confirmPaper,
+  }) async {
+    final cleanReceiptId = receiptId.trim();
+    if (cleanReceiptId.isEmpty) {
+      return SavedReceiptPrintResult.saleUnavailable;
+    }
+    if (!_inFlightReceiptIds.add(cleanReceiptId)) {
+      return SavedReceiptPrintResult.alreadyInFlight;
+    }
+    try {
+      try {
+        var sender = await resolveTrustedSender();
+        if (sender == null) {
+          return SavedReceiptPrintResult.printerUnavailable;
+        }
+        final confirmationRequired =
+            purpose == SavedReceiptPrintPurpose.reprint ||
+            _dispatchReachedReceiptIds.contains(cleanReceiptId);
+        if (confirmationRequired && !await confirmPaper()) {
+          return SavedReceiptPrintResult.cancelled;
+        }
+
+        // Resolve again after the warning: Wi-Fi or current-session trust may
+        // have changed while the cashier checked the paper.
+        if (confirmationRequired) {
+          sender = await resolveTrustedSender();
+          if (sender == null) {
+            return SavedReceiptPrintResult.printerUnavailable;
+          }
+        }
+        final trustedSender = sender;
+        return await _database.withSaleReceiptOperation(
+          cleanReceiptId,
+          () async {
+            final persisted = await _database.readSavedSaleReceipt(
+              cleanReceiptId,
+            );
+            if (persisted == null) {
+              return SavedReceiptPrintResult.saleUnavailable;
+            }
+            if (persisted.reversal != null) {
+              return SavedReceiptPrintResult.saleReversed;
+            }
+            _dispatchReachedReceiptIds.add(cleanReceiptId);
+            try {
+              await trustedSender(persisted);
+            } catch (_) {
+              return SavedReceiptPrintResult.ambiguous;
+            }
+            return SavedReceiptPrintResult.sent;
+          },
+        );
+      } catch (_) {
+        return SavedReceiptPrintResult.verificationFailed;
+      }
+    } finally {
+      _inFlightReceiptIds.remove(cleanReceiptId);
+    }
+  }
+}
+
 /// A saved address alone never authorizes a reprint after Shop restarts.
 /// The cashier must test and confirm that printer in the current session.
 class ReceiptReprintService {
@@ -549,13 +641,7 @@ class ReceiptReprintService {
   final ReceiptPrintSender _send;
   final ShopQaLoopbackReceiptCaptureStore? _qaLoopbackCaptureStore;
 
-  /// Returns false when setup/retest is required; it never sends to a saved,
-  /// unverified host. In production a true result means the print request was
-  /// sent, not that paper output or payment status was confirmed. In the exact
-  /// synthetic QA profile it means a redacted loopback capture was persisted;
-  /// no physical printer is used.
-  Future<bool> printIfTrusted(
-    ShopSaleReceipt receipt, {
+  Future<SavedReceiptSender?> resolveTrustedSender({
     required bool myanmar,
   }) async {
     final scope = _runtimeScope;
@@ -565,15 +651,28 @@ class ReceiptReprintService {
         throw StateError('shop_qa_loopback_receipt_store_unavailable');
       }
       captureStore.requireBoundTo(scope!);
-      await captureStore.capture(receipt, myanmar: myanmar);
-      return true;
+      return (receipt) => captureStore.capture(receipt, myanmar: myanmar);
     }
     if (scope != null && !scope.capabilities.networkPrinter) {
       throw StateError('shop_network_printer_unavailable');
     }
     final host = await _settings!.readHost();
-    if (host == null) return false;
-    await _send(host, receipt, myanmar);
+    if (host == null) return null;
+    return (receipt) => _send(host, receipt, myanmar);
+  }
+
+  /// Returns false when setup/retest is required; it never sends to a saved,
+  /// unverified host. In production a true result means the print request was
+  /// sent, not that paper output or payment status was confirmed. In the exact
+  /// synthetic QA profile it means a redacted loopback capture was persisted;
+  /// no physical printer is used.
+  Future<bool> printIfTrusted(
+    ShopSaleReceipt receipt, {
+    required bool myanmar,
+  }) async {
+    final sender = await resolveTrustedSender(myanmar: myanmar);
+    if (sender == null) return false;
+    await sender(receipt);
     return true;
   }
 }
