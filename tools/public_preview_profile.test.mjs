@@ -49,7 +49,7 @@ test('rejects extra escape links even when all good actions remain', () => {
 })
 test('all-page mode permits informational tombstone but not a retired tool action', () => {
   const options = { publicOrigin: 'https://public-preview.example' }
-  validatePreviewLinks('<h1>Plant retained records</h1><a href="/#products">View current products</a>', policy, products, options)
+  validatePreviewLinks('<h1>Plant retained records</h1><a href="/shop/">View Shop</a>', policy, products, options)
   assert.throws(() => validatePreviewLinks(`<a href="${app.origin}/plant/">Open retained workspace</a>`, policy, products, options))
   validatePreviewLinks('<a href="mailto:swanhtet@supermega.dev">Contact</a>', policy, products, options)
 })
@@ -70,4 +70,38 @@ test('current generated pages keep app login private while retaining paired iden
     assert.doesNotMatch(bound, /href="https:\/\/app\.supermega\.dev\//)
     assert.ok(!bound.includes('href="https://app.supermega.dev/'))
   }
+})
+
+test('public-only preview binds a public commit without requiring an app preview', () => {
+  const publicPolicy = previewProfile({ profile: 'public-only-preview', expectedCommit: commit })
+  assert.equal(publicPolicy.app, null)
+  assert.throws(() => previewProfile({ profile: 'public-only-preview', expectedCommit: commit, appBinding: '{}' }), /binding_unexpected/)
+  assert.throws(() => previewProfile({ profile: 'public-only-preview', expectedCommit: 'main' }), /commit_required/)
+  const contact = { service: 'supermega-contact', status: 'attention', accepting: false,
+    controls: { idempotency: 'required', edge_rate_limit: 'required' } }
+  validatePreviewContact(contact, publicPolicy)
+  assert.throws(() => validatePreviewContact({ ...contact, status: 'ready', accepting: true }, publicPolicy), /posture_wrong/)
+})
+
+test('public-only preview checks localized public links and rejects internal routes', () => {
+  const publicPolicy = previewProfile({ profile: 'public-only-preview', expectedCommit: commit })
+  const localized = '<a href="/my/">မြန်မာ</a><a href="/my/shop/">Shop</a><a href="/my/contact/">Contact</a><a href="/my/privacy/">Privacy</a>'
+  assert.deepEqual(validatePreviewLinks(localized, publicPolicy, products).activeProducts, ['shop'])
+  for (const href of ['/website/', '/ecommerce/', '/plant/', 'https://app.supermega.dev/login']) {
+    assert.throws(() => validatePreviewLinks(localized + `<a href="${href}">Internal</a>`, publicPolicy, products), undefined, href)
+  }
+})
+
+test('public-only preview provider identity must match exact project deployment and commit', () => {
+  const deployment = { id: 'dpl_12345678', projectId: 'prj_Yaf0cZYbiFXcLkMcKaAm4alPWMhR',
+    url: 'supermega-public-123456789-swanhtet01s-projects.vercel.app', readyState: 'READY', target: null,
+    meta: { githubCommitSha: commit } }
+  const expected = { origin: `https://${deployment.url}`, projectId: deployment.projectId,
+    deploymentId: deployment.id, commit }
+  validatePreviewDeployment(deployment, expected)
+  for (const bad of [
+    { ...deployment, id: 'dpl_other1234' }, { ...deployment, projectId: 'prj_other' },
+    { ...deployment, target: 'production' }, { ...deployment, meta: { githubCommitSha: 'b'.repeat(40) } },
+    { ...deployment, readyState: 'BUILDING' },
+  ]) assert.throws(() => validatePreviewDeployment(bad, expected), /binding_mismatch/)
 })

@@ -35,19 +35,29 @@ function harness(responses, search = '', hash = '') {
   const historyCalls = []
   const location = { search, hash, pathname: '/contact/', href: 'https://supermega.dev/contact/' + search + hash }
   let timerId = 0
+  function field(selector) {
+    if (!fields.has(selector)) fields.set(selector, {
+      open: true, value: selector === '[name="product"]' ? 'guide' : '', textContent: '', disabled: false,
+      validity: { valueMissing: false, typeMismatch: false, tooLong: false },
+      addEventListener(name, callback) { events.set(selector + ':' + name, callback) },
+      setCustomValidity(message) { this.validationMessage = message },
+    })
+    return fields.get(selector)
+  }
   const form = {
     querySelector(selector) {
       if (['[data-contact-service]', '[data-contact-service-summary]', '[data-contact-brief]', '[data-contact-brief-summary]'].includes(selector)) return null
-      if (!fields.has(selector)) fields.set(selector, { open: true, value: selector === '[name="product"]' ? 'guide' : '', addEventListener(name, callback) { events.set(selector + ':' + name, callback) } })
-      return fields.get(selector)
+      return field(selector)
     },
+    querySelectorAll(selector) { return selector === 'input[required],textarea[required]'
+      ? ['name', 'email', 'company', 'goal'].map(name => field(`[name="${name}"]`)) : [] },
     addEventListener(name, callback) { if (name === 'submit') handler = callback; else events.set('form:' + name, callback) },
     reset() { events.get('form:reset')?.(); resets++; for (const [selector, field] of fields) field.value = selector === '[name="product"]' ? 'guide' : '' },
   }
   let keys = 0
   const crypto = { randomUUID: () => 'local-retry-key-' + ++keys }
   runInNewContext(script, {
-    document: { querySelector: selector => {
+    document: { documentElement: { lang: 'en' }, querySelector: selector => {
       if (selector === '[data-contact-form]') return form
       if (['[data-contact-heading]', '[data-contact-lede]'].includes(selector)) {
         if (!headings.has(selector)) headings.set(selector, { textContent: '' })

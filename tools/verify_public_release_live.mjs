@@ -29,7 +29,7 @@ if (configuredExpectedCommit && currentHeadCommit && configuredExpectedCommit !=
 const expectedCommit = configuredExpectedCommit || currentHeadCommit
 const verificationScope = expectedCommit ? 'exact_release' : 'availability_and_contract'
 const manifest = JSON.parse(await readFile(new URL('../site-manifest.json', import.meta.url), 'utf8'))
-const publicProducts = activeProductContracts(manifest)
+const publicProducts = activeProductContracts(manifest).filter(product => manifest.publicDiscoverableProductIds.includes(product.id))
 const activeLandingPages = manifest.pages.filter(page => publicProducts.some(product => product.id === page.productId))
 const baseUrl = String(process.env.PUBLIC_BASE_URL || manifest.release.productionDomain).replace(/\/$/, '')
 const attempts = Number(process.env.PUBLIC_VERIFY_ATTEMPTS || (verifyCurrentHead ? 1 : 6))
@@ -79,14 +79,14 @@ async function readPage(route) {
   }
   const html = await response.text()
   assert(!html.includes('href="https://app.supermega.dev/login"'), 'unavailable_login_exposed', { route })
+  const myanmar = route.startsWith('/my/')
   for (const token of [
     `meta name="supermega-brand-version" content="${manifest.brand.version}"`,
     `meta name="supermega-context-version" content="${manifest.contextVersion}"`,
-    'aria-label="SuperMega home"',
-    '<span class="brand-mark" aria-hidden="true">&gt;_</span>',
-    'href="/privacy/">Privacy</a>',
+    myanmar ? '<a class="brand" href="/my/" aria-label="SuperMega ပင်မစာမျက်နှာ">' : '<a class="brand" href="/" aria-label="SuperMega home">',
+    myanmar ? 'href="/my/privacy/">ကိုယ်ရေးအချက်အလက်</a>' : 'href="/privacy/">Privacy</a>',
   ]) assert(html.includes(token), 'page_shared_contract_missing', { route, token })
-  const contactRouteToken = 'href="/contact/">Contact</a>'
+  const contactRouteToken = myanmar ? 'href="/my/contact/">ဆက်သွယ်ရန်</a>' : 'href="/contact/">Contact</a>'
   assert(html.includes(contactRouteToken), 'page_contact_route_missing', { route, token: contactRouteToken })
   for (const token of manifest.retiredPublicNames) assert(!html.toLowerCase().includes(token.toLowerCase()), 'retired_context_live', { route, token })
   return html
@@ -125,37 +125,38 @@ async function readPageOrPending(page, pendingRoutes) {
 
 async function verifyOnce() {
   const pendingRoutes = new Set()
-  const pageResults = await Promise.all(manifest.pages.map(async (page) => readPageOrPending(page, pendingRoutes)))
+  const englishPageResults = await Promise.all(manifest.pages.map(async (page) => readPageOrPending(page, pendingRoutes)))
+  const myanmarRoutes = manifest.publicLocaleRoutes.filter(pair => !pair.noindex).map(pair => pair.myanmarRoute)
+  const myanmarPageResults = await Promise.all(myanmarRoutes.map(async route => [route, await readPage(route)]))
+  const pageResults = [...englishPageResults, ...myanmarPageResults]
   const pages = new Map(pageResults)
-  assert(pages.get('/')?.includes('Your business.<br>Working together.'), 'homepage_headline_wrong')
+  assert(pages.get('/')?.includes('Business software for Myanmar operators.'), 'homepage_headline_wrong')
   assert(!pages.get('/')?.includes('href="https://app.supermega.dev/login"'), 'unavailable_login_exposed')
-  assert(pages.get('/')?.includes('id="products"'), 'product_portfolio_missing')
   const homepage = pages.get('/') || ''
-  for (const token of ['class="platform-image"', 'id="website"', 'id="ecommerce"']) {
-    assert(homepage.includes(token), 'homepage_offer_contract_missing', { token })
-  }
+  assert(homepage.includes('Shop is in development. Pilot access is not open yet.'), 'homepage_shop_status_missing')
+  assert(homepage.includes('href="/shop/">See Shop details</a>'), 'homepage_shop_action_missing')
+  assert(!/href="\/(?:website|ecommerce|plant)\//.test(homepage), 'internal_product_link_marketed')
   const shop = publicProducts.find(product => product.id === 'shop')
   const shopAction = `href="${shop.primaryCta.url}">${shop.primaryCta.label}</a>`
-  assert(homepage.includes('id="shop"'), 'homepage_shop_action_missing')
   for (const product of publicProducts) {
     const landingRoute = `/${product.id}/`
     const landing = pages.get(landingRoute)
     if (pendingRoutes.has(landingRoute) || landing == null) continue
-    assert(landing.includes('class="platform-image"'), 'landing_headline_missing', { product: product.id })
+    assert(landing.includes('class="platform-image shop-checkout-visual"'), 'landing_headline_missing', { product: product.id })
     assert(!landing.includes('href="https://app.supermega.dev/login"'), 'landing_unavailable_login_exposed', { product: product.id })
     assert(!landing.includes(shopAction), 'retired_shop_action_present')
-    assert(landing.includes('href="/contact/">Contact</a>'), 'landing_contact_route_missing', { product: product.id })
-    assert(homepage.includes(`id="${product.id}"`), 'landing_route_link_missing_on_home', { product: product.id })
+    assert(landing.includes('Pilot access is not open yet.'), 'landing_status_missing', { product: product.id })
   }
   for (const product of manifest.customerProducts.filter(product => !publicProducts.includes(product))) {
     assert(!homepage.includes(`href="/${product.id}/"`) && !homepage.includes(`product=${product.id}`), 'retired_product_marketed', { product: product.id })
     const retained = pages.get(`/${product.id}/`)
-    if (retained != null) assert(retained.includes('content="noindex,follow"') && retained.includes('This product is not offered for new setup.') && !retained.includes('"@type":"Product"'), 'retired_product_boundary_missing', { product: product.id })
+    const internalCopy = product.id === 'plant' ? 'This product is not offered for new setup.' : 'not a current product offer'
+    if (retained != null) assert(retained.includes('content="noindex,nofollow"') && retained.includes(internalCopy) && !retained.includes('"@type":"Product"'), 'retired_product_boundary_missing', { product: product.id })
   }
   for (const internalLabel of ['SuperMega HQ', 'One next action for the company', 'Gated R&amp;D']) assert(!pages.get('/')?.includes(internalLabel), 'internal_system_exposed', { internalLabel })
   assert(pages.get('/')?.includes('href="/privacy/"'), 'privacy_navigation_missing')
   const contactPage = pages.get('/contact/') || ''
-  for (const token of ['supermega.managed_trial_proof.v2', 'data-trial-proof', 'Attached request details', 'name="proof_digest"', 'name="proof_readiness"', 'name="proof_behavior"', 'name="proof_sources"', 'name="proof_decisions"', 'proof_outcome', 'proof_outcome_digest', 'proof_outcome_accepted', 'digest-bound aggregate summary', 'trial_proof_invalid', 'Attached summary removed. Review the updated request before sending.', 'Request received:', 'source.value=location.href', '>Send message</button>']) {
+  for (const token of ['supermega.managed_trial_proof.v2', 'data-trial-proof', 'Tell us what your business needs.', 'We use your email to reply about this request.', 'name="proof_digest"', 'name="proof_readiness"', 'name="proof_behavior"', 'name="proof_sources"', 'name="proof_decisions"', 'proof_outcome', 'proof_outcome_digest', 'proof_outcome_accepted', 'digest-bound aggregate summary', 'trial_proof_invalid', 'Attached summary removed. Review the updated request before sending.', 'Request received:', 'source.value=location.href', '>Send message</button>']) {
     assert(contactPage.includes(token), 'contact_trial_proof_contract_missing', { token })
   }
   for (const token of ['Request managed company intelligence.', "submit.textContent='Request managed pilot'", 'managedIntelligenceRequest']) {
@@ -191,7 +192,13 @@ async function verifyOnce() {
     // generic-card surface stays valid while the per-product release is
     // pending; the post-deploy release verification always runs with
     // EXPECTED_RELEASE_COMMIT set, which asserts the per-product surface.
-    const landingShareImages = new Map(activeLandingPages.map((entry) => [entry.route, new URL(`/og-card-${entry.productId}.png`, `${manifest.release.productionDomain}/`).href]))
+    const landingShareImages = new Map()
+    for (const entry of activeLandingPages) {
+      const image = new URL(`/og-card-${entry.productId}.png`, `${manifest.release.productionDomain}/`).href
+      landingShareImages.set(entry.route, image)
+      const locale = manifest.publicLocaleRoutes.find(pair => pair.englishRoute === entry.route && !pair.noindex)
+      if (locale) landingShareImages.set(locale.myanmarRoute, image)
+    }
     const loadedLandingRoutes = [...landingShareImages.keys()].filter((route) => pages.get(route) != null)
     const perProductCardsLive = loadedLandingRoutes.length > 0 && loadedLandingRoutes.every((route) => pages.get(route).includes(landingShareImages.get(route)))
     const perProductCardsActive = Boolean(expectedCommit) || perProductCardsLive
@@ -204,7 +211,10 @@ async function verifyOnce() {
         && html.includes('<meta property="og:image:height" content="630" />'), 'page_share_image_missing', { route })
       assert(html.includes('<meta name="twitter:card" content="summary_large_image" />')
         && html.includes(`<meta name="twitter:image" content="${expectedShareImage}" />`), 'page_twitter_card_wrong', { route })
-      assert(html.includes('<a class="skip-link" href="#content">Skip to content</a>') && html.includes('id="content"'), 'page_skip_link_missing', { route })
+      const skipLink = route.startsWith('/my/')
+        ? '<a class="skip-link" href="#content">အဓိကအကြောင်းအရာသို့ ကျော်ရန်</a>'
+        : '<a class="skip-link" href="#content">Skip to content</a>'
+      assert(html.includes(skipLink) && html.includes('id="content"'), 'page_skip_link_missing', { route })
     }
     const [homeSchema, ...extraHomeSchemas] = jsonLdSchemas(pages.get('/') || '', '/')
     assert(extraHomeSchemas.length === 0
@@ -233,25 +243,24 @@ async function verifyOnce() {
 
   // The screenshots are part of the release, not optional decoration. Verify
   // their actual response bytes; a 200 HTML fallback must never pass as an image.
-  const interfaceImages = {
-    shop: 'platform-stock.jpg',
-    website: 'platform-pages.jpg',
-    ecommerce: 'platform-catalog.jpg',
-  }
-  for (const product of publicProducts) {
-    const filename = interfaceImages[product.id]
-    assert(filename, 'interface_image_mapping_missing', { product: product.id })
+  const interfaceImages = [
+    'shop-checkout-390-sale-sheet-en.png',
+    'shop-checkout-820-en.png',
+    'shop-checkout-1200-en.png',
+  ]
+  for (const filename of interfaceImages) {
     const path = `/images/${filename}`
-    for (const route of ['/', `/${product.id}/`]) {
+    for (const route of ['/shop/']) {
       const html = pages.get(route)
-      if (html != null) assert(html.includes(`src="${path}"`), 'interface_image_reference_missing', { route, path })
+      if (html != null) assert(html.includes(filename), 'interface_image_reference_missing', { route, path })
     }
-    const response = await request(path, { accept: 'image/jpeg' })
+    const response = await request(path, { accept: 'image/png' })
     assert(response.status === 200, 'interface_image_http_error', { path, status: response.status })
-    assert((response.headers.get('content-type') || '').split(';')[0].trim().toLowerCase() === 'image/jpeg', 'interface_image_content_type_wrong', { path })
+    assert((response.headers.get('content-type') || '').split(';')[0].trim().toLowerCase() === 'image/png', 'interface_image_content_type_wrong', { path })
     const bytes = Buffer.from(await response.arrayBuffer())
-    assert(bytes.length > 10000 && bytes.subarray(0, 3).equals(Buffer.from([255, 216, 255])), 'interface_image_invalid', { path })
-    const source = await readFile(new URL(`./public-assets/${filename}`, import.meta.url))
+    assert(bytes.length > 10000 && bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])), 'interface_image_invalid', { path })
+    const source = await readFile(new URL(`./public-assets/native-shop-checkout/${filename}`, import.meta.url))
+    assert(bytes.length === source.length, 'interface_image_byte_count_wrong', { path, expected: source.length, actual: bytes.length })
     assert(createHash('sha256').update(bytes).digest('hex') === createHash('sha256').update(source).digest('hex'), 'interface_image_release_mismatch', { path })
   }
 
@@ -285,23 +294,27 @@ async function verifyOnce() {
   }))
 
   await Promise.all([
-    verifyRedirect('/products/shop/', '/#shop'),
+    verifyRedirect('/solutions/', '/'),
+    verifyRedirect('/offers/', '/'),
+    verifyRedirect('/templates/example/', '/'),
+    verifyRedirect('/work/example/', '/'),
+    verifyRedirect('/products/', '/'),
+    verifyRedirect('/products/website/', '/website/'),
+    verifyRedirect('/products/shop/', '/shop/'),
     verifyRedirect('/products/factory/', '/plant/'),
-    verifyRedirect('/products/ecommerce/', '/#ecommerce'),
-    verifyRedirect('/ai-agent-solutions/', '/#products'),
-    verifyRedirect('/offers/', '/#products'),
-    verifyRedirect('/solutions/', '/#products'),
-    verifyRedirect('/trust/', '/#trust'),
+    verifyRedirect('/products/ecommerce/', '/ecommerce/'),
+    verifyRedirect('/ai-agent-solutions/', '/'),
+    verifyRedirect('/trust/', '/privacy/'),
     verifyRedirect('/demo/', 'https://app.supermega.dev/'),
   ])
 
   const www = await fetch('https://www.supermega.dev/', { redirect: 'follow', cache: 'no-store', headers: { 'user-agent': 'SuperMegaVerifiedRelease/2.0' }, signal: AbortSignal.timeout(timeoutMs) })
   assert(www.status === 200, 'www_http_error', { status: www.status })
   const wwwHtml = await www.text()
-  assert(wwwHtml.includes('Your business.<br>Working together.'), 'www_release_drift')
+  assert(wwwHtml.includes('Business software for Myanmar operators.'), 'www_release_drift')
 
   return {
-    pages: manifest.pages.map((page) => page.route).filter((route) => !pendingRoutes.has(route)),
+    pages: [...manifest.pages.map((page) => page.route).filter((route) => !pendingRoutes.has(route)), ...myanmarRoutes],
     pendingGatedRoutes: [...pendingRoutes],
     pendingGatedFeatures: [...pendingFeatures],
     release,

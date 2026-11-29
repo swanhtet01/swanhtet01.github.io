@@ -1053,11 +1053,11 @@
   "redirects": [
     {
       "source": "^/solutions/?$",
-      "destination": "/#products"
+      "destination": "/"
     },
     {
       "source": "^/trust/?$",
-      "destination": "/#trust"
+      "destination": "/privacy/"
     },
     {
       "source": "^/shop(?:/.+)?$",
@@ -1077,39 +1077,39 @@
     },
     {
       "source": "^/templates(?:/.*)?$",
-      "destination": "/#products"
+      "destination": "/"
     },
     {
       "source": "^/work(?:/.*)?$",
-      "destination": "/#products"
+      "destination": "/"
     },
     {
       "source": "^/(?:products?|offers|pricing|plans|packages)/?$",
-      "destination": "/#products"
+      "destination": "/"
     },
     {
       "source": "^/products/(?:commerce|retail|restaurant|store|shop)/?.*$",
-      "destination": "/#shop"
+      "destination": "/shop/"
     },
     {
       "source": "^/products/(?:production|factory|operations|erp|plant)/?.*$",
-      "destination": "/#plant"
+      "destination": "/plant/"
     },
     {
       "source": "^/products/website/?.*$",
-      "destination": "/#website"
+      "destination": "/website/"
     },
     {
       "source": "^/products/ecommerce/?.*$",
-      "destination": "/#ecommerce"
+      "destination": "/ecommerce/"
     },
     {
       "source": "^/(?:vision|ai-agent-solutions|ai-agents|agents|agent-templates|workcell|machine|agentops)/?.*$",
-      "destination": "/#products"
+      "destination": "/"
     },
     {
       "source": "^/(?:find-clients|company-list|receiving-control|receiving-log|founder-brief|reconcile)/?.*$",
-      "destination": "/#products"
+      "destination": "/"
     },
     {
       "source": "^/(?:start|book|setup|get-started|intake)/?.*$",

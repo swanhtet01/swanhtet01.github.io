@@ -1330,7 +1330,7 @@ for (const page of manifest.pages.filter((entry) => entry.productId)) {
       route: page.route, title: 'Internal review | SuperMega',
       description: 'Direct internal review route. Not listed for public discovery.',
       robots: 'noindex,nofollow',
-      content: `<main class="frame" id="content"><section class="page-hero"><span class="eyebrow">Internal review route</span><h1>${escapeHtml(product.name)} retained records</h1><p>This route is not listed for public discovery. This product is not offered for new setup. Existing workspace records are preserved; nothing is deleted or migrated by this page.</p><a class="button" href="/#products">View Shop</a></section></main>`,
+      content: `<main class="frame" id="content"><section class="page-hero"><span class="eyebrow">Internal review route</span><h1>${escapeHtml(product.name)} retained records</h1><p>This route is not listed for public discovery. This product is not offered for new setup. Existing workspace records are preserved; nothing is deleted or migrated by this page.</p><a class="button" href="/shop/">View Shop</a></section></main>`,
     }))
 }
 

@@ -28,22 +28,23 @@ globalThis.fetch=async input=>{
  if(u.pathname.startsWith('/images/')) {
   if(mode==='image-missing') return new Response('missing',{status:404});
   if(mode==='image-html') return new Response('<html>fallback</html>',{headers:{'content-type':'text/html'}});
-  if(mode==='image-corrupt') return new Response('broken',{headers:{'content-type':'image/jpeg'}});
-  const path=mode==='image-stale'?'/images/platform-pages.jpg':u.pathname;
-  return new Response(fs.readFileSync('.vercel/output/static'+path),{headers:{'content-type':'image/jpeg'}});
+  if(mode==='image-corrupt') return new Response('broken',{headers:{'content-type':'image/png'}});
+  const path=mode==='image-stale'?'/images/shop-checkout-390-en.png':u.pathname;
+  return new Response(fs.readFileSync('.vercel/output/static'+path),{headers:{'content-type':'image/png'}});
  }
  if(u.pathname.endsWith('.png')) return new Response(fs.readFileSync('.vercel/output/static'+u.pathname),{headers:{'content-type':'image/png'}});
  const page=manifest.pages.find(p=>p.route===u.pathname);
- if(!page) throw Error('offline_fixture_unknown_route');
- let html=fs.readFileSync('.vercel/output/static/'+page.file,'utf8');
+ const locale=manifest.publicLocaleRoutes.find(p=>p.myanmarRoute===u.pathname&&!p.noindex);
+ if(!page&&!locale) throw Error('offline_fixture_unknown_route');
+ let html=fs.readFileSync('.vercel/output/static/'+(page? page.file : locale.myanmarFile),'utf8');
  if(mode==='pilot-pitch'&&u.pathname==='/contact/') html+='<p>Request managed company intelligence.</p>';
  if(mode==='missing-source'&&u.pathname==='/contact/') html=html.replaceAll('source.value=location.href','REMOVED');
- if(mode==='missing-offer') html=html.replaceAll('class="platform-image"','REMOVED');
- if(mode==='missing-action') html=html.replaceAll('id="shop"','REMOVED');
+ if(mode==='missing-offer'&&u.pathname==='/shop/') html=html.replaceAll('class="platform-image shop-checkout-visual"','REMOVED');
+ if(mode==='missing-action'&&u.pathname==='/') html=html.replace('href="/shop/">See Shop details</a>','REMOVED');
  if(mode==='missing-guided') html += '<a href="https://app.supermega.dev/login">Login</a>';
  if(mode==='missing-assisted') html=html.replaceAll('>Contact</a>','>REMOVED</a>');
  if(mode==='plant-marketing'&&u.pathname==='/') html+='<a href="/plant/">Plant</a>';
- if(mode==='plant-indexed'&&u.pathname==='/plant/') html=html.replace('noindex,follow','index,follow');
+ if(mode==='plant-indexed'&&u.pathname==='/plant/') html=html.replace('noindex,nofollow','index,follow');
  return new Response(html,{headers});
 };
 `
@@ -64,7 +65,7 @@ function run(mutation = '') {
   return { ...result, output: result.stdout + result.stderr }
 }
 
-test('current generated three-product pages pass exact-release checks through offline transport', () => {
+test('current generated Shop-only public pages pass exact-release checks through offline transport', () => {
   const result = run()
   assert.equal(result.status, 0, result.output)
   assert.equal(JSON.parse(result.stdout).verificationScope, 'exact_release')
@@ -72,14 +73,14 @@ test('current generated three-product pages pass exact-release checks through of
 
 for (const [mutation, failure] of [
   ['privacy-header', 'page_security_header_wrong'], ['usb-policy', 'page_security_header_wrong'],
-  ['missing-offer', 'homepage_offer_contract_missing'], ['missing-action', 'homepage_shop_action_missing'],
+  ['missing-offer', 'landing_headline_missing'], ['missing-action', 'homepage_shop_action_missing'],
   ['missing-guided', 'unavailable_login_exposed'], ['missing-assisted', 'page_contact_route_missing'],
-  ['plant-marketing', 'retired_product_marketed'], ['plant-indexed', 'retired_product_boundary_missing'],
+  ['plant-marketing', 'internal_product_link_marketed'], ['plant-indexed', 'retired_product_boundary_missing'],
   ['wrong-commit', 'release_commit_wrong'], ['contact-down', 'contact_not_accepting'],
   ['old-redirect', 'redirect_destination_wrong'],
   ['pilot-pitch', 'retired_managed_pilot_pitch_present'], ['missing-source', 'contact_trial_proof_contract_missing'],
   ['image-missing', 'interface_image_http_error'], ['image-html', 'interface_image_content_type_wrong'],
-  ['image-corrupt', 'interface_image_invalid'], ['image-stale', 'interface_image_release_mismatch'],
+  ['image-corrupt', 'interface_image_invalid'], ['image-stale', 'interface_image_byte_count_wrong'],
 ]) test('rejects ' + mutation, () => {
   const result = run(mutation)
   assert.equal(result.status, 1, result.output)

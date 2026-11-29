@@ -110,34 +110,51 @@ test('saved Plant setup survives visibility projection byte-for-byte', () => {
   assert.ok(productContracts.production.templates.length > 0)
 })
 
-test('generated public home and contact offer only active products', async () => {
+test('generated public home offers only Shop and keeps other product routes internal', async () => {
   const home = main(await html('index.html')), contact = main(await html('contact/index.html'))
-  assert.equal((home.match(/class="product-story"/g)??[]).length, 1)
-  assert.match(home, /class="product-story" id="shop"/)
-  assert.doesNotMatch(home, /class="product-story" id="(?:website|ecommerce)"/)
-  assert.doesNotMatch(home, /Plant|all four|href="[^\"]*(?:\/plant\/|product=plant)/)
+  assert.match(home, /Business software for Myanmar operators\./)
+  assert.match(home, /Shop is in development\. Pilot access is not open yet\./)
+  assert.match(home, /href="\/shop\/">See Shop details<\/a>/)
+  assert.doesNotMatch(home, /class="platform-image"|id="(?:website|ecommerce|plant)"|href="\/(?:website|ecommerce|plant)\//)
   assert.match(contact, /<input type="hidden" name="product" value="guide"/)
   assert.doesNotMatch(contact, /<option value="(?:guide|shop|ecommerce|website)">/)
-  for (const product of activeProductContracts(manifest)) {
-    const page = main(await html(product.id+'/index.html'))
-    const fullPage = await html(product.id+'/index.html')
-    assert.equal((fullPage.match(/href="https:\/\/app\.supermega\.dev\/login"/g) ?? []).length, 1)
-    assert.match(page, /class="platform-image"/)
-    assert.doesNotMatch(page, /Request assisted setup|Open Shop|Open Ecommerce|Open Website/)
-    assert.doesNotMatch(page, /product=plant|href="\/plant\//)
+  assert.deepEqual(manifest.publicDiscoverableProductIds, ['shop'])
+  const shop = main(await html('shop/index.html'))
+  assert.match(shop, /class="platform-image shop-checkout-visual"/)
+  assert.match(shop, /Pilot access is not open yet\./)
+  for (const id of ['website', 'ecommerce']) {
+    const page = await html(`${id}/index.html`)
+    assert.match(page, /name="robots" content="noindex,nofollow"/)
+    assert.match(page, /Internal review route/)
+    assert.match(page, /not a current product offer/)
+    assert.doesNotMatch(page, /<meta property="product:|"@type":"Product"/)
+    assert.doesNotMatch(home, new RegExp(`href="/${id}/`))
   }
 })
 
 test('Plant public route becomes compatibility-only, not sales or new setup', async () => {
   const page = await html('plant/index.html'), content = main(page)
-  assert.match(page, /name="robots" content="noindex,follow"/)
+  assert.match(page, /name="robots" content="noindex,nofollow"/)
   assert.match(content, /not offered for new setup/)
   assert.match(content, /Existing workspace records are preserved/)
-  assert.match(content, /href="\/#products">View current products/)
+  assert.match(content, /href="\/shop\/">View Shop/)
   assert.doesNotMatch(content, /Open retained workspace|href="[^\"]*\/plant\//)
   assert.doesNotMatch(content, /first-job-templates|Start free sample|Request assisted setup|product=plant|\?template=|\?pack=/)
   assert.doesNotMatch(await html('sitemap.xml'), /<loc>https:\/\/supermega.dev\/plant\/<\/loc>/)
   const config = JSON.parse(await readFile(resolve(root,'.vercel/output/config.json'),'utf8'))
-  assert.ok(config.routes.some(route => route.headers?.Location === '/plant/'))
-  assert.ok(!config.routes.some(route => route.headers?.Location === '/#plant'))
+  const destinations = config.routes.filter(route => route.status === 308).map(route => route.headers?.Location)
+  assert.ok(destinations.includes('/shop/'))
+  assert.ok(destinations.includes('/'))
+  assert.ok(destinations.includes('/privacy/'))
+  assert.ok(destinations.includes('/plant/'))
+  assert.ok(destinations.includes('/website/'))
+  assert.ok(destinations.includes('/ecommerce/'))
+  assert.ok(!destinations.some(destination => typeof destination === 'string' && destination.includes('#')))
+  const redirectTo = path => config.routes.find(route => route.status === 308 && new RegExp(route.src).test(path))?.headers?.Location
+  for (const [path, destination] of [
+    ['/solutions/', '/'], ['/offers/', '/'], ['/templates/example/', '/'], ['/work/example/', '/'],
+    ['/products/', '/'], ['/trust/', '/privacy/'], ['/products/shop/', '/shop/'],
+    ['/products/factory/', '/plant/'], ['/products/website/', '/website/'],
+    ['/products/ecommerce/', '/ecommerce/'], ['/ai-agent-solutions/', '/'],
+  ]) assert.equal(redirectTo(path), destination, `${path} redirect`)
 })

@@ -1,9 +1,13 @@
 import { parsePreviewAppBinding } from './public_preview_navigation.mjs'
 
 export function previewProfile({ profile, expectedCommit, appBinding }) {
-  if (!['production-contract', 'isolated-pair'].includes(profile)) throw new Error('public_preview_profile_required')
+  if (!['production-contract', 'isolated-pair', 'public-only-preview'].includes(profile)) throw new Error('public_preview_profile_required')
   if (!/^[a-f0-9]{40}$/.test(expectedCommit || '')) throw new Error('public_preview_commit_required')
   if (profile === 'production-contract') {
+    if (appBinding !== undefined) throw new Error('public_preview_binding_unexpected')
+    return { profile, expectedCommit, app: null }
+  }
+  if (profile === 'public-only-preview') {
     if (appBinding !== undefined) throw new Error('public_preview_binding_unexpected')
     return { profile, expectedCommit, app: null }
   }
@@ -22,8 +26,9 @@ export function validatePreviewContact(contact, policy) {
 }
 
 export function validatePreviewLinks(html, policy, products, options = {}) {
-  const active = products.filter(product => ['shop', 'website', 'ecommerce'].includes(product.id))
-  if (active.length !== 3 || new Set(active.map(product => product.id)).size !== 3) throw new Error('public_preview_active_products_invalid')
+  const expected = policy.profile === 'public-only-preview' ? ['shop'] : ['shop', 'website', 'ecommerce']
+  const active = products.filter(product => expected.includes(product.id))
+  if (active.length !== expected.length || new Set(active.map(product => product.id)).size !== expected.length) throw new Error('public_preview_active_products_invalid')
   const origin = policy.app?.origin || 'https://app.supermega.dev'
   // Generated HTML uses double-quoted href attributes. Decode its entity form
   // without permitting a malformed absolute URL to disappear from validation.
@@ -47,7 +52,12 @@ export function validatePreviewLinks(html, policy, products, options = {}) {
     if (url.origin === origin) {
       throw new Error('public_preview_app_link_unavailable')
     } else if (url.origin !== publicOrigin) throw new Error('public_preview_production_escape')
-    else if (!['/', '/shop/', '/website/', '/ecommerce/', '/contact/', '/privacy/'].includes(url.pathname)) throw new Error('public_preview_public_route_invalid')
+    else {
+      const routes = policy.profile === 'public-only-preview'
+        ? ['/', '/shop/', '/contact/', '/privacy/', '/my/', '/my/shop/', '/my/contact/', '/my/privacy/']
+        : ['/', '/shop/', '/website/', '/ecommerce/', '/contact/', '/privacy/', '/my/', '/my/shop/', '/my/contact/', '/my/privacy/']
+      if (!routes.includes(url.pathname)) throw new Error('public_preview_public_route_invalid')
+    }
   }
   return { activeProducts: active.map(product => product.id), pairedOrigin: origin }
 }
