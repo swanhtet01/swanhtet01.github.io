@@ -5,8 +5,8 @@ import errno
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
-BASE="e70cfd924b6aa4598451b5e8ecf6c9548784a5d1"
-BASE_TREE="d2491b56f89ed4e75a0ee2ff90d957c63198e68e"
+BASE="c4f70c9b97cf9c68c10bbde6e013fabf5b36bfc0"
+BASE_TREE="e5c07131693d670a427b77d6e8f7a5966dbdc6d3"
 BASE_NATIVE_TREE="06cc5cea38c22c8f62e7527a6819ed5232db9fb5"
 BASE_REF="codex/shop-main-integration-20261022"
 BASE_SHA="4977d4caafa6921e83c97c950a154d3bd8aaf584"
@@ -36,7 +36,7 @@ SHOP_DATABASE_SHA="4ea7fde0e31dd72cfd16861202a5a969b8b4d4d6923a2492f24b2654c5f5d
 WORKFLOW=Path(".github/workflows/shop-first-sale-integration.yml")
 WORKFLOW_SHA="d772082750980877fdf29a798cfdca0920d7da71052928eabd84a31874f1370b"
 CURRENT_STATUS=Path("CURRENT.md")
-CURRENT_STATUS_SHA="c6a68736f4daea4dd4766a1d5ef7aed875a254b3ec2347e6a9c3b63738d8a232"
+CURRENT_STATUS_SHA="158307549fccd4fb0d6849ac9616baa17b243e59d0f81260a0a5616f34c5049c"
 IMAGE="system-images;android-35;default;x86_64"
 TABLET_DEVICE_ID="medium_tablet"
 TABLET_DEVICE_NAME="Medium Tablet"
@@ -137,6 +137,11 @@ OWNED_CLEANUP_STAGES=frozenset((
     "checkout_clean_check","unknown_cleanup",
 ))
 PRIMARY_FAILURE_CODES=frozenset(("child_failed","child_timeout","child_output_limit"))
+ADB_SERVER_PORT_BASE=15000
+ADB_SERVER_PORT_RUN_SLOTS=5000
+# Setup deliberately aliases English: English's bind refuses an unexpected ADB
+# listener started during setup. Burmese gets a distinct post-English port.
+ADB_SERVER_PORT_CONTEXT_OFFSETS={"setup":0,"en":0,"my":1}
 
 def record_cleanup_failure(stage, *, process_uncertain=False):
     if type(stage) is not str or stage not in OWNED_CLEANUP_STAGES:
@@ -149,6 +154,56 @@ def record_cleanup_failure(stage, *, process_uncertain=False):
     RUN_PROGRESS["cleanupProven"]=False
     if process_uncertain:
         RUN_PROGRESS["ownedChildCleanupUncertain"]=True
+
+def adb_server_port(run_id,locale):
+    need(type(run_id) is str and
+         re.fullmatch(r"[1-9][0-9]{0,19}",run_id) is not None,
+         "adb_server_run_id_invalid")
+    need(type(locale) is str and locale in ADB_SERVER_PORT_CONTEXT_OFFSETS,
+         "adb_server_locale_invalid")
+    port=(ADB_SERVER_PORT_BASE+
+          (int(run_id)%ADB_SERVER_PORT_RUN_SLOTS)*2+
+          ADB_SERVER_PORT_CONTEXT_OFFSETS[locale])
+    need(ADB_SERVER_PORT_BASE<=port<25000,"adb_server_port_invalid")
+    return port
+
+def run_adb_server_port_mapping_tests():
+    cases=0
+    run_id="46356988856"
+    observed={locale:adb_server_port(run_id,locale)
+              for locale in ADB_SERVER_PORT_CONTEXT_OFFSETS}
+    need(observed=={"setup":22712,"en":22712,"my":22713} and
+         observed["setup"]==observed["en"] and
+         observed["en"]!=observed["my"],
+         "offline_adb_server_locale_port_mapping")
+    cases+=1
+    repeated={locale:adb_server_port(run_id,locale)
+              for locale in ADB_SERVER_PORT_CONTEXT_OFFSETS}
+    adjacent={locale:adb_server_port("46356988857",locale)
+              for locale in ADB_SERVER_PORT_CONTEXT_OFFSETS}
+    need(repeated==observed and set(observed.values()).isdisjoint(adjacent.values()),
+         "offline_adb_server_port_mapping_determinism")
+    cases+=1
+    for invalid in (None,"","0","01","-1","1x","1"*21):
+        try: adb_server_port(invalid,"en")
+        except Refuse as error:
+            need(str(error)=="adb_server_run_id_invalid",
+                 "offline_adb_server_run_id_error")
+        else: need(False,"offline_adb_server_run_id_accepted")
+    cases+=1
+    for invalid in (None,"","EN","mm","setup "):
+        try: adb_server_port(run_id,invalid)
+        except Refuse as error:
+            need(str(error)=="adb_server_locale_invalid",
+                 "offline_adb_server_locale_error")
+        else: need(False,"offline_adb_server_locale_accepted")
+    cases+=1
+    need(adb_server_port("4999","en")==24998 and
+         adb_server_port("4999","my")==24999 and
+         adb_server_port("5000","setup")==ADB_SERVER_PORT_BASE,
+         "offline_adb_server_port_bounds")
+    cases+=1
+    return cases
 
 def adb_server_port_closed(port):
     try:
@@ -2690,6 +2745,9 @@ def run_self_tests():
     port_cases=run_adb_server_port_check_tests()
     need(port_cases==7,"offline_adb_server_port_case_count")
     cases+=port_cases
+    port_mapping_cases=run_adb_server_port_mapping_tests()
+    need(port_mapping_cases==5,"offline_adb_server_port_mapping_case_count")
+    cases+=port_mapping_cases
     print(json.dumps({"schema":"supermega.first_sale_runner_offline.v1",
                       "status":"passed","cases":cases},sort_keys=True,
                      separators=(",",":")))
@@ -3362,7 +3420,7 @@ def run_locale(root,task,sdk,emulator,adb,locale,deadline):
     name="shopqa"+uuid.uuid4().hex[:12]
     avd=task/"avds"/locale
     need(not avd.exists() and not avd.is_symlink(),"avd_target_exists")
-    port=15000+int(os.environ["QA_RUN_ID"])%10000
+    port=adb_server_port(os.environ.get("QA_RUN_ID"),locale)
     e=child_env(task,port,locale)
     with socket.socket() as sock: sock.bind(("127.0.0.1",port))
     avd.parent.mkdir(parents=True,exist_ok=True,mode=0o700)
@@ -3524,7 +3582,7 @@ def execute(root,head,lock):
         set_phase("task_create")
         task=Path(tempfile.mkdtemp(prefix="shop-first-sale-",dir=temp)); os.chmod(task,0o700)
         set_phase("task_environment")
-        e=child_env(task,15000+int(os.environ["QA_RUN_ID"])%10000)
+        e=child_env(task,adb_server_port(os.environ.get("QA_RUN_ID"),"setup"))
         set_phase("flutter_version")
         fv=json.loads(run(["flutter","--version","--machine"],root,e,
                           bounded_time(deadline,15),True))

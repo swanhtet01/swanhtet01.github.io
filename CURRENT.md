@@ -9,11 +9,11 @@
 
 The provider and Git history control volatile source and run status. The public
 draft checkpoint read before this correction was
-`e70cfd924b6aa4598451b5e8ecf6c9548784a5d1`, sole parent
-`fbe21d35301c785273b8ae6ba3f6add6611373cf`, tree
-`d2491b56f89ed4e75a0ee2ff90d957c63198e68e`, native tree
+`c4f70c9b97cf9c68c10bbde6e013fabf5b36bfc0`, sole parent
+`e70cfd924b6aa4598451b5e8ecf6c9548784a5d1`, tree
+`e5c07131693d670a427b77d6e8f7a5966dbdc6d3`, native tree
 `06cc5cea38c22c8f62e7527a6819ed5232db9fb5`. This file is part of one
-bounded runner-admission successor based on that checkpoint. Its final commit
+bounded runner-port successor based on that checkpoint. Its final commit
 and tree must be read from Git and the provider after any guarded publication;
 this document does not predict its own Git identity.
 
@@ -21,34 +21,40 @@ this document does not predict its own Git identity.
 
 | Evidence | Verified result | Boundary |
 |---|---|---|
-| Native run [46346492413](https://github.com/swanhtet01/swanhtet01.github.io/actions/runs/46346492413) | **SUCCESS**: nine jobs passed; the no-AVD emulator-acceleration job was intentionally skipped | Source, widget, interruption, analysis, build, package and declared backup/recovery checks only. The skip is not a pass. No installed Android, signing, physical hardware, merchant, or production acceptance |
-| Guarded first-sale run [46346492381](https://github.com/swanhtet01/swanhtet01.github.io/actions/runs/46346492381) | **FAIL** in `source_widget_preflight`: checkout, 494 offline fixtures, exact admission and pinned Flutter setup passed; the new rail child name was then refused as `child_operation_invalid`; `cleanupProven:true` | Flutter never started the rail regression, attempted locales stayed empty and no sale or app execution began |
-| App push run [46346486767](https://github.com/swanhtet01/swanhtet01.github.io/actions/runs/46346486767) | **FAIL** at step 638/668, `database_rehearsal_evidence_stale` during `hq:verify` | The stale receipt remains rejected. Disposable PostgreSQL checks and source diagnostics are not an authenticated rehearsal |
-| Same-repository PR App wrapper [46346492353](https://github.com/swanhtet01/swanhtet01.github.io/actions/runs/46346492353) | **SKIPPED** as designed in favour of the push check | Not a pass and not additional App evidence |
-| Disposable PG17 bridge [46346492388](https://github.com/swanhtet01/swanhtet01.github.io/actions/runs/46346492388) | **SUCCESS** in its declared synthetic scope | Not an authenticated Windows rehearsal and cannot refresh the stale receipt |
+| Native run [46356988823](https://github.com/swanhtet01/swanhtet01.github.io/actions/runs/46356988823) | **IN PROGRESS** at the last provider read | Preserve the run to terminal. Completed jobs and steps are scoped source/build evidence only; no installed, physical-hardware, merchant, or production acceptance |
+| Guarded first-sale run [46356988856](https://github.com/swanhtet01/swanhtet01.github.io/actions/runs/46356988856) | **FAIL** in `avd_prepare`: checkout, 495 offline fixtures, exact admission, pinned Flutter, both widget preflights and English completed; Burmese was not attempted; sanitized failure was `OSError`, errno 98; `cleanupProven:true` | One English instrumented test completed. This is not both-locale or installed-restart acceptance; a refused connection after cleanup does not prove immediate same-port rebinding |
+| App push run [46356983718](https://github.com/swanhtet01/swanhtet01.github.io/actions/runs/46356983718) | **FAIL** at step 638/668, `database_rehearsal_evidence_stale` during `hq:verify` | The stale receipt remains rejected. Disposable PostgreSQL checks and source diagnostics are not an authenticated rehearsal |
+| Same-repository PR App wrapper [46356988775](https://github.com/swanhtet01/swanhtet01.github.io/actions/runs/46356988775) | **SKIPPED** as designed in favour of the push check | Not a pass and not additional App evidence |
+| Disposable PG17 bridge [46356989060](https://github.com/swanhtet01/swanhtet01.github.io/actions/runs/46356989060) | **SUCCESS** in its declared synthetic scope | Not an authenticated Windows rehearsal and cannot refresh the stale receipt |
 
 The earlier `cash_dialog` failure was reproduced directly against
 `ShopTaskRail`: five extended destinations in a 190 × 92 logical dp constraint at
 text scale 1.3 overflowed vertically before sale logic. Public checkpoint
 `e70cfd92` uses Flutter's supported `NavigationRail.scrollable` path, keeps all
-EN/MY labels and handlers, and adds last-destination reachability. Its hosted
-first-sale run did not exercise that regression because the runner omitted its
-new fixed child-operation name from the allowlist.
+EN/MY labels and handlers, and adds last-destination reachability. Checkpoint
+`c4f70c9b` admitted and passed that exact hosted widget preflight. It then reused
+one deterministic private ADB server port for English and Burmese; English
+completed, but the second bind failed before Burmese AVD creation. TIME_WAIT is
+a plausible mechanism, not an observed retained socket owner or a product-app
+failure.
 
 ## Active correction and next checks
 
 The one active correction is limited to the first-sale runner and this status
-file. The runner admits both fixed widget-preflight child names through one
-bounded capture and redaction path, adds an offline synthetic case for the
-previously rejected task-rail operation, and rebinds the exact parent and
-two-path set. No application, widget-test, workflow or database source changes.
+file. It derives two deterministic private ADB server ports from the guarded run
+ID: setup intentionally aliases English so English's bind detects an unexpected
+setup listener, while Burmese uses a distinct post-English port. It keeps each
+locale's bind-before-AVD, owned `adb kill-server` and fail-closed post-cleanup
+port check, and adds focused mapping, bounds and malformed-input fixtures. No
+application, widget-test, workflow or database source changes.
 
 Acceptance order:
 
-1. prove the exact hosted failure stopped before child spawn;
-2. run 495 offline runner cases, compile, diff and exact admission checks;
+1. prove the exact hosted failure completed English and stopped before Burmese
+   AVD creation;
+2. run 500 offline runner cases, compile, diff and exact admission checks;
 3. independently review the final two-path diff and bounded diagnostics;
-4. require every automatic run on `e70cfd92` to reach a terminal state;
+4. require every automatic run on `c4f70c9b` to reach a terminal state;
 5. one guarded non-force fast-forward of the draft branch after a fresh ref
    check, then automatic exact-head Native, guarded first-sale and App readback.
 
@@ -62,8 +68,8 @@ signing, physical hardware, merchant acceptance and release decisions open.
 | Gate | State | Next evidence |
 |---|---|---|
 | Exact candidate source and independent review | **IN PROGRESS** | Freeze the two-path runner child, exact blobs/tree/patch, focused checks and independent final review |
-| Guarded Android first sale | **FAIL / BLOCKED** on `e70cfd92` | Publish only the reviewed runner child, then require a fresh automatic run with real keyboard inset, one sale, stock 3→2 and exact saved receipt |
-| Native source/build matrix | **PASS IN DECLARED SCOPE** on `e70cfd92` | Require the same matrix on any successor; do not promote a package to installed acceptance |
+| Guarded Android first sale | **PARTIAL / BLOCKED** on `c4f70c9b` | English completed; Burmese was not attempted. Publish only the reviewed distinct-port runner child, then require a fresh automatic both-locale run with one sale, stock 3→2 and exact saved receipt |
+| Native source/build matrix | **IN PROGRESS** on `c4f70c9b` | Preserve the current run to terminal and require the same matrix on any successor; do not promote a package to installed acceptance |
 | Authenticated PostgreSQL 17 rehearsal | **BLOCKED** | Run one separately authorized isolated Windows rehearsal and create a fresh exact-source sanitized receipt; never weaken freshness |
 | App CI | **FAIL / BLOCKED** | Rerun only after fresh authenticated rehearsal evidence or another reviewed source justification |
 | Protected public preview | **NOT RUN** for this successor | Verify exact-source Shop copy, routes, gallery and provenance behind the approved protected preview path; this is not native-app acceptance |
@@ -127,7 +133,7 @@ authority.
 
 | Lane | Owner | Current next action |
 |---|---|---|
-| Shop integration, exact source and CI | Cloud delivery/integration lead | Finish and independently review the runner-admission successor; guard any one draft update |
+| Shop integration, exact source and CI | Cloud delivery/integration lead | Finish and independently review the distinct-port runner successor; preserve live CI and guard any one draft update |
 | Independent source/artifact review | Independent QA / Local Tech Lead | Inspect exact final bytes, admission set and attributable checks |
 | Authenticated PostgreSQL rehearsal | Windows database evidence lane; owner authorization for execution where required | Preserve stale-evidence refusal and close the exact isolated-run prerequisites |
 | Installed app and physical hardware | Local Tech Lead on an eligible authorized remote/device route | Produce source-bound installed and hardware evidence without promoting CI artifacts |
