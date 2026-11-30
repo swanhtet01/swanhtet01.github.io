@@ -5,9 +5,9 @@ import errno
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
-BASE="fbe21d35301c785273b8ae6ba3f6add6611373cf"
-BASE_TREE="4de3453663d7720f147613c25da7ab64e376b95b"
-BASE_NATIVE_TREE="bafbaf0aaaefe6b5969734a12a3635948e3ee23d"
+BASE="e70cfd924b6aa4598451b5e8ecf6c9548784a5d1"
+BASE_TREE="d2491b56f89ed4e75a0ee2ff90d957c63198e68e"
+BASE_NATIVE_TREE="06cc5cea38c22c8f62e7527a6819ed5232db9fb5"
 BASE_REF="codex/shop-main-integration-20261022"
 BASE_SHA="4977d4caafa6921e83c97c950a154d3bd8aaf584"
 APP=Path("mobile/shop_pos")
@@ -36,7 +36,7 @@ SHOP_DATABASE_SHA="4ea7fde0e31dd72cfd16861202a5a969b8b4d4d6923a2492f24b2654c5f5d
 WORKFLOW=Path(".github/workflows/shop-first-sale-integration.yml")
 WORKFLOW_SHA="d772082750980877fdf29a798cfdca0920d7da71052928eabd84a31874f1370b"
 CURRENT_STATUS=Path("CURRENT.md")
-CURRENT_STATUS_SHA="0dedd47d9072793520930367f764fb4eb65925029f6ff7794515d9d77217e6c1"
+CURRENT_STATUS_SHA="c6a68736f4daea4dd4766a1d5ef7aed875a254b3ec2347e6a9c3b63738d8a232"
 IMAGE="system-images;android-35;default;x86_64"
 TABLET_DEVICE_ID="medium_tablet"
 TABLET_DEVICE_NAME="Medium Tablet"
@@ -93,8 +93,6 @@ REPORT_KEYS={
 }
 ALLOWED_CHANGED={
   "CURRENT.md",
-  "mobile/shop_pos/lib/shop_today_screen.dart",
-  "mobile/shop_pos/test/widget_test_support.dart",
   "tools/run_shop_first_sale_integration.py",
 }
 FIRST_SALE_STAGES=(
@@ -263,6 +261,9 @@ FALSE={"authority":False,"fullReleaseCandidate":False,"installedQa":False,"osPro
        "pgAcceptance":False,"hardwareAcceptance":False,"merchantAcceptance":False,
        "promotionEligible":False}
 
+FLUTTER_WIDGET_OPERATIONS=frozenset((
+    "flutter_task_rail_preflight","flutter_widget_preflight",
+))
 CHILD_DIAGNOSTIC_OPERATIONS=frozenset((
     "sdkmanager_install_emulator","avdmanager_list_devices","avd_create","adb_start_server",
     "adb_wait_for_device","adb_boot_probe","adb_devices",
@@ -271,7 +272,7 @@ CHILD_DIAGNOSTIC_OPERATIONS=frozenset((
     "adb_read_ignore_orientation","adb_read_fixed_rotation",
     "adb_allow_orientation_requests","adb_unfix_user_rotation",
     "adb_lock_user_rotation","adb_read_user_rotation",
-    "dart_format_check","flutter_cart_height_preflight","flutter_widget_preflight",
+    "dart_format_check","flutter_cart_height_preflight",*FLUTTER_WIDGET_OPERATIONS,
 ))
 class Refuse(Exception):
     def __init__(self, reason, *, child_failure=None, child_diagnostics=None,
@@ -897,7 +898,7 @@ def child_failed_refusal(operation, exit_code, *, stdout=None, stderr=None):
         child["avdDiagnostics"]=avd_create_diagnostics(stdout,stderr)
     if operation=="flutter_drive" and stdout is not None and stderr is not None:
         child["flutterDriveDiagnostics"]=flutter_drive_diagnostics(stdout,stderr)
-    if operation=="flutter_widget_preflight" and stdout is not None and stderr is not None:
+    if operation in FLUTTER_WIDGET_OPERATIONS and stdout is not None and stderr is not None:
         child["flutterWidgetDiagnostics"]=flutter_widget_diagnostics(stdout,stderr)
     return Refuse("child_failed",child_failure=child)
 
@@ -908,7 +909,7 @@ def captured_child_diagnostics(operation,stdout,stderr):
     if operation=="flutter_drive":
         return {"operation":operation,
                 "flutterDriveDiagnostics":flutter_drive_diagnostics(stdout,stderr)}
-    if operation=="flutter_widget_preflight":
+    if operation in FLUTTER_WIDGET_OPERATIONS:
         return {"operation":operation,
                 "flutterWidgetDiagnostics":flutter_widget_diagnostics(stdout,stderr)}
     return None
@@ -1129,7 +1130,7 @@ def run(argv,cwd,env,timeout=60,capture=False,input_data=None,accepted=(0,),capt
     if operation is not None:
         need(type(operation) is str and operation in CHILD_DIAGNOSTIC_OPERATIONS,
              "child_operation_invalid")
-    capture=capture or operation in ("avd_create","flutter_widget_preflight")
+    capture=capture or operation=="avd_create" or operation in FLUTTER_WIDGET_OPERATIONS
     p=subprocess.Popen(argv,cwd=str(cwd),env=env,
       stdin=subprocess.PIPE if input_data is not None else subprocess.DEVNULL,
       stdout=subprocess.PIPE if capture else subprocess.DEVNULL,
@@ -1324,21 +1325,22 @@ def run_child_diagnostic_process_tests():
     cases+=1
     for operation,channel in (("dart_format_check","stdout"),
                               ("flutter_cart_height_preflight","stdout"),
+                              ("flutter_task_rail_preflight","stderr"),
                               ("flutter_widget_preflight","stderr")):
         message=("TestFailure access_token=PRIVATE_SOURCE_PREFLIGHT\n"
                  "Actual: _HitTestableWidgetFinder:<Found 0 widgets>\n"
                  "file:///private/mobile/shop_pos/test/widget_test_support.dart:9583:15\n"
                  "Some tests failed."
-                 if operation=="flutter_widget_preflight" else
+                 if operation in FLUTTER_WIDGET_OPERATIONS else
                  "PRIVATE_SOURCE_PREFLIGHT")
         source=("import sys;sys."+channel+".write("+repr(message)+");sys.exit(23)")
-        capture_options={} if operation=="flutter_widget_preflight" else {"capture":True}
+        capture_options={} if operation in FLUTTER_WIDGET_OPERATIONS else {"capture":True}
         try:
             run([sys.executable,"-I","-S","-c",source],Path.cwd(),{},5,
                 operation=operation,**capture_options)
         except Refuse as error:
             expected={"operation":operation,"exitCode":23}
-            if operation=="flutter_widget_preflight":
+            if operation in FLUTTER_WIDGET_OPERATIONS:
                 expected["flutterWidgetDiagnostics"]=flutter_widget_diagnostics(
                     b"",message.encode("ascii"))
             need(str(error)=="child_failed" and error.child_failure==expected and
@@ -2674,7 +2676,7 @@ def run_self_tests():
     need(fs_cases==6,"offline_emulator_metadata_fs_case_count")
     cases+=fs_cases
     process_cases=run_child_diagnostic_process_tests()
-    need(process_cases==7,"offline_child_process_case_count")
+    need(process_cases==8,"offline_child_process_case_count")
     cases+=process_cases
     registered_fs_cases=run_registered_emulator_filesystem_tests()
     need(registered_fs_cases==12,"offline_registered_fs_case_count")

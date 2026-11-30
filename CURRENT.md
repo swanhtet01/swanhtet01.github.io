@@ -9,51 +9,48 @@
 
 The provider and Git history control volatile source and run status. The public
 draft checkpoint read before this correction was
-`fbe21d35301c785273b8ae6ba3f6add6611373cf`, sole parent
-`0e907e0a2d3f717df0effaa953e2cd4babc0ebd3`, tree
-`4de3453663d7720f147613c25da7ab64e376b95b`, native tree
-`bafbaf0aaaefe6b5969734a12a3635948e3ee23d`. This file is part of one
-bounded rail-layout successor based on that checkpoint. Its final commit and
-tree must be read from Git and the provider after any guarded publication;
+`e70cfd924b6aa4598451b5e8ecf6c9548784a5d1`, sole parent
+`fbe21d35301c785273b8ae6ba3f6add6611373cf`, tree
+`d2491b56f89ed4e75a0ee2ff90d957c63198e68e`, native tree
+`06cc5cea38c22c8f62e7527a6819ed5232db9fb5`. This file is part of one
+bounded runner-admission successor based on that checkpoint. Its final commit
+and tree must be read from Git and the provider after any guarded publication;
 this document does not predict its own Git identity.
 
 ## Exact-head Shop evidence
 
 | Evidence | Verified result | Boundary |
 |---|---|---|
-| Native run [46336555808](https://github.com/swanhtet01/swanhtet01.github.io/actions/runs/46336555808) | **SUCCESS**: nine jobs passed; the no-AVD emulator-acceleration job was intentionally skipped | Source, widget, analysis, build, package and declared backup checks only. The skip is not a pass. No installed Android, signing, physical hardware, merchant, or production acceptance |
-| Guarded first-sale run [46336555890](https://github.com/swanhtet01/swanhtet01.github.io/actions/runs/46336555890) | **FAIL** at `cash_dialog`; exact checkout, offline fixtures, admission and pinned Flutter setup passed; `cleanupProven:true` | Bounded diagnostic captured one vertical `Column` at 190 × 92 logical dp. It did not itself name a source widget and did not complete a sale |
-| App push run [46336549314](https://github.com/swanhtet01/swanhtet01.github.io/actions/runs/46336549314) | **FAIL** at `database_rehearsal_evidence_stale` during `hq:verify` | The stale receipt remains rejected. Disposable PostgreSQL checks and source diagnostics are not an authenticated rehearsal |
-| Same-repository PR App wrapper [46336555828](https://github.com/swanhtet01/swanhtet01.github.io/actions/runs/46336555828) | **SKIPPED** as designed in favour of the push check | Not a pass and not additional App evidence |
+| Native run [46346492413](https://github.com/swanhtet01/swanhtet01.github.io/actions/runs/46346492413) | **SUCCESS**: nine jobs passed; the no-AVD emulator-acceleration job was intentionally skipped | Source, widget, interruption, analysis, build, package and declared backup/recovery checks only. The skip is not a pass. No installed Android, signing, physical hardware, merchant, or production acceptance |
+| Guarded first-sale run [46346492381](https://github.com/swanhtet01/swanhtet01.github.io/actions/runs/46346492381) | **FAIL** in `source_widget_preflight`: checkout, 494 offline fixtures, exact admission and pinned Flutter setup passed; the new rail child name was then refused as `child_operation_invalid`; `cleanupProven:true` | Flutter never started the rail regression, attempted locales stayed empty and no sale or app execution began |
+| App push run [46346486767](https://github.com/swanhtet01/swanhtet01.github.io/actions/runs/46346486767) | **FAIL** at step 638/668, `database_rehearsal_evidence_stale` during `hq:verify` | The stale receipt remains rejected. Disposable PostgreSQL checks and source diagnostics are not an authenticated rehearsal |
+| Same-repository PR App wrapper [46346492353](https://github.com/swanhtet01/swanhtet01.github.io/actions/runs/46346492353) | **SKIPPED** as designed in favour of the push check | Not a pass and not additional App evidence |
+| Disposable PG17 bridge [46346492388](https://github.com/swanhtet01/swanhtet01.github.io/actions/runs/46346492388) | **SUCCESS** in its declared synthetic scope | Not an authenticated Windows rehearsal and cannot refresh the stale receipt |
 
-The first-sale failure is now reproduced directly against the public
-`ShopTaskRail`: five extended destinations in a 190 × 92 dp constraint at
-text scale 1.3 overflow vertically before sale logic. The bounded candidate
-uses Flutter's supported `NavigationRail.scrollable` path, keeps all EN/MY
-labels and handlers, and adds last-destination reachability. Private widget
-checks must remain distinct from the next exact-head hosted first-sale result.
+The earlier `cash_dialog` failure was reproduced directly against
+`ShopTaskRail`: five extended destinations in a 190 × 92 logical dp constraint at
+text scale 1.3 overflowed vertically before sale logic. Public checkpoint
+`e70cfd92` uses Flutter's supported `NavigationRail.scrollable` path, keeps all
+EN/MY labels and handlers, and adds last-destination reachability. Its hosted
+first-sale run did not exercise that regression because the runner omitted its
+new fixed child-operation name from the allowlist.
 
 ## Active correction and next checks
 
-The one active correction is limited to:
-
-- `mobile/shop_pos/lib/shop_today_screen.dart` — make the existing task rail
-  scroll when height is insufficient;
-- `mobile/shop_pos/test/widget_test_support.dart` — reproduce the exact
-  190 × 92 dp EN/MY constraint and prove Settings remains hit-testable;
-- `tools/run_shop_first_sale_integration.py` — rebind exact parent, changed
-  paths and postimages, and run the focused rail regression before Android;
-- this canonical status file.
+The one active correction is limited to the first-sale runner and this status
+file. The runner admits both fixed widget-preflight child names through one
+bounded capture and redaction path, adds an offline synthetic case for the
+previously rejected task-rail operation, and rebinds the exact parent and
+two-path set. No application, widget-test, workflow or database source changes.
 
 Acceptance order:
 
-1. fail-first rail regression on unchanged production source;
-2. focused EN/MY rail, task-shell navigation, scanner-focus and exact-tender
-   widget checks plus format and targeted analysis;
-3. independent review of the final four-path diff and admission bindings;
-4. one guarded non-force fast-forward of the draft branch, only after a fresh
-   ref and live-run check;
-5. automatic exact-head Native, guarded first-sale and App readback.
+1. prove the exact hosted failure stopped before child spawn;
+2. run 495 offline runner cases, compile, diff and exact admission checks;
+3. independently review the final two-path diff and bounded diagnostics;
+4. require every automatic run on `e70cfd92` to reach a terminal state;
+5. one guarded non-force fast-forward of the draft branch after a fresh ref
+   check, then automatic exact-head Native, guarded first-sale and App readback.
 
 Do not rerun the unchanged failed first-sale or App workflows. A passing rail
 widget test is not installed Android evidence. A future first-sale pass would
@@ -64,9 +61,9 @@ signing, physical hardware, merchant acceptance and release decisions open.
 
 | Gate | State | Next evidence |
 |---|---|---|
-| Exact candidate source and independent review | **IN PROGRESS** | Freeze the four-path child, exact blobs/tree/patch, focused checks and independent final review |
-| Guarded Android first sale | **FAIL / BLOCKED** | Publish only the reviewed child, then require a fresh automatic run with real keyboard inset, one sale, stock 3→2 and exact saved receipt |
-| Native source/build matrix | **PASS IN DECLARED SCOPE** on `fbe21d35` | Require the same matrix on any successor; do not promote its package to installed acceptance |
+| Exact candidate source and independent review | **IN PROGRESS** | Freeze the two-path runner child, exact blobs/tree/patch, focused checks and independent final review |
+| Guarded Android first sale | **FAIL / BLOCKED** on `e70cfd92` | Publish only the reviewed runner child, then require a fresh automatic run with real keyboard inset, one sale, stock 3→2 and exact saved receipt |
+| Native source/build matrix | **PASS IN DECLARED SCOPE** on `e70cfd92` | Require the same matrix on any successor; do not promote a package to installed acceptance |
 | Authenticated PostgreSQL 17 rehearsal | **BLOCKED** | Run one separately authorized isolated Windows rehearsal and create a fresh exact-source sanitized receipt; never weaken freshness |
 | App CI | **FAIL / BLOCKED** | Rerun only after fresh authenticated rehearsal evidence or another reviewed source justification |
 | Protected public preview | **NOT RUN** for this successor | Verify exact-source Shop copy, routes, gallery and provenance behind the approved protected preview path; this is not native-app acceptance |
@@ -130,7 +127,7 @@ authority.
 
 | Lane | Owner | Current next action |
 |---|---|---|
-| Shop integration, exact source and CI | Cloud delivery/integration lead | Finish and independently review the task-rail successor; guard any one draft update |
+| Shop integration, exact source and CI | Cloud delivery/integration lead | Finish and independently review the runner-admission successor; guard any one draft update |
 | Independent source/artifact review | Independent QA / Local Tech Lead | Inspect exact final bytes, admission set and attributable checks |
 | Authenticated PostgreSQL rehearsal | Windows database evidence lane; owner authorization for execution where required | Preserve stale-evidence refusal and close the exact isolated-run prerequisites |
 | Installed app and physical hardware | Local Tech Lead on an eligible authorized remote/device route | Produce source-bound installed and hardware evidence without promoting CI artifacts |
