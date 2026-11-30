@@ -147,7 +147,7 @@ async function verifyOnce() {
     assert(!landing.includes(shopAction), 'retired_shop_action_present')
     assert(landing.includes('Pilot access is not open yet.'), 'landing_status_missing', { product: product.id })
     if (product.id === 'shop') {
-      assert(landing.includes('<a class="shop-contact-link" href="/contact/">Contact SuperMega</a>'), 'landing_contact_route_missing', { product: product.id })
+      assert(landing.includes('<a class="shop-contact-link" href="/contact/?product=shop">Contact SuperMega</a>'), 'landing_contact_route_missing', { product: product.id })
     }
   }
   for (const product of manifest.customerProducts.filter(product => !publicProducts.includes(product))) {
@@ -247,16 +247,15 @@ async function verifyOnce() {
   // The screenshots are part of the release, not optional decoration. Verify
   // their actual response bytes; a 200 HTML fallback must never pass as an image.
   const interfaceImages = [
-    'shop-checkout-390-sale-sheet-en.png',
-    'shop-checkout-820-en.png',
-    'shop-checkout-1200-en.png',
+    { filename: 'shop-checkout-820-en.png', route: '/shop/' },
+    { filename: 'shop-checkout-1200-en.png', route: '/shop/' },
+    { filename: 'shop-checkout-820-my.png', route: '/my/shop/' },
+    { filename: 'shop-checkout-1200-my.png', route: '/my/shop/' },
   ]
-  for (const filename of interfaceImages) {
+  for (const { filename, route } of interfaceImages) {
     const path = `/images/${filename}`
-    for (const route of ['/shop/']) {
-      const html = pages.get(route)
-      if (html != null) assert(html.includes(filename), 'interface_image_reference_missing', { route, path })
-    }
+    const html = pages.get(route)
+    if (html != null) assert(html.includes(filename), 'interface_image_reference_missing', { route, path })
     const response = await request(path, { accept: 'image/png' })
     assert(response.status === 200, 'interface_image_http_error', { path, status: response.status })
     assert((response.headers.get('content-type') || '').split(';')[0].trim().toLowerCase() === 'image/png', 'interface_image_content_type_wrong', { path })

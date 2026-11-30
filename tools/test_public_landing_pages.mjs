@@ -126,13 +126,15 @@ for (const page of landingPages) {
   check((html.match(/<h1>/g) || []).length === 1, `landing_single_headline:${page.route}`)
   check(html.includes('class="platform-image"') || html.includes('class="platform-image shop-checkout-visual"'), `landing_interface:${page.route}`)
   if (page.route === '/shop/') {
-    for (const disclosure of ['Sales, orders and stock for a shop counter', 'Shop is in development for Myanmar shops, with work focused on counter sales, order follow-up and stock management.', 'Shop is in development. Pilot access is not open yet.', 'Areas in development', 'Record a counter sale', 'Follow up an order', 'Review stock to reorder', 'Pilot access is not open yet.', 'Illustrative screen with sample grocery records, prices and counts. No sale or payment is processed here.']) {
+    for (const disclosure of ['Sales, orders and stock for a shop counter', 'Shop is in development for Myanmar shops, with work focused on counter sales, order follow-up and stock management.', 'Shop is in development. Pilot access is not open yet.', 'Areas in development', 'Record a counter sale', 'Follow up an order', 'Review stock to reorder', 'Pilot access is not open yet.', 'Static app-interface render using synthetic sample records. No sale or payment is processed here.']) {
       check(html.includes(disclosure), `landing_shop_development_disclosure:${disclosure}`)
     }
-    for (const image of ['shop-checkout-390-sale-sheet-en.png', 'shop-checkout-820-en.png', 'shop-checkout-1200-en.png']) {
+    for (const image of ['shop-checkout-820-en.png', 'shop-checkout-1200-en.png']) {
       check(html.includes(`/images/${image}`), `landing_shop_uses_native_checkout_render:${image}`)
     }
-    check(html.includes('<source media="(max-width: 560px)" srcset="/images/shop-checkout-390-sale-sheet-en.png"'), 'landing_shop_phone_capture_centers_sale_sheet')
+    check(!html.includes('/images/shop-checkout-390-')
+      && html.includes('<source media="(max-width: 760px)" srcset="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=">')
+      && html.includes('<source media="(max-width: 900px)" srcset="/images/shop-checkout-820-en.png"'), 'landing_shop_uses_desktop_and_tablet_captures_only')
     check(html.includes('@media(min-width:761px) and (max-width:900px){.shop-page-hero{grid-template-columns:1fr;gap:32px}}'), 'landing_shop_tablet_proof_uses_full_width')
     check(html.includes('aria-label="Illustrative Shop checkout screen"') && html.includes('alt="Shop checkout screen showing grocery products, a sample sale total and payment choices"'), 'landing_shop_actual_workflow_visual_is_labeled')
     check(!html.includes('/images/platform-stock.jpg'), 'landing_shop_does_not_scale_old_stock_image')
@@ -142,7 +144,7 @@ for (const page of landingPages) {
     check(html.indexOf('class="shop-hero-proof"') < html.indexOf('class="shop-scope"'), 'landing_shop_proof_precedes_workflow_detail')
     check(html.includes('loading="eager" fetchpriority="high"'), 'landing_shop_hero_proof_loads_eagerly')
     check(html.indexOf('class="shop-hero-copy"') < html.indexOf('class="shop-hero-proof"')
-      && html.includes('@media(max-width:760px){.shop-page-hero{grid-template-columns:1fr;gap:22px;padding:32px 0 28px}')
+      && html.includes('@media(max-width:760px){.shop-page-hero{grid-template-columns:1fr;gap:22px;padding:32px 0 28px}.shop-page-hero .shop-hero-proof{display:none}')
       && !html.includes('.shop-page-hero .shop-hero-proof,.shop-page-hero .shop-my-visual{order:-1}'), 'landing_shop_mobile_copy_remains_first')
     check(html.includes('aria-label="Shop development focus"'), 'landing_shop_scope_is_labeled')
     check(!html.includes('Part of the SuperMega platform.'), 'landing_shop_has_no_empty_platform_filler')
@@ -163,11 +165,12 @@ const shopContact = readStatic('contact/index.html')
 const myanmarShop = readStatic('my/shop/index.html')
 check(shopContact.includes("var requestedProduct=query.get('product');if(product&&[\"guide\",\"shop\",\"ecommerce\",\"website\"].includes(requestedProduct||''))product.value=requestedProduct;"), 'landing_shop_contact_query_selects_shop_in_form')
 check(myanmarShop.includes('href="/my/contact/?product=shop">'), 'landing_myanmar_shop_contact_preserves_product_intent')
-check(myanmarShop.includes('class="shop-my-photo-grid"')
-  && ['banana.png', 'mango.png', 'apple.png', 'onion.png', 'tomato.png'].every((name) => myanmarShop.includes(`/images/shop-grocery-photos/${name}`)), 'landing_myanmar_shop_uses_product_photography')
-check(myanmarShop.includes('နမူနာကုန်ပစ္စည်းဓာတ်ပုံများသာဖြစ်ပြီး အက်ပ်မျက်နှာပြင်ပုံ မဟုတ်ပါ။')
-  && !myanmarShop.includes('data-shop-locale-proof="english-only"')
-  && !myanmarShop.includes('/images/shop-checkout-1200-en.png'), 'landing_myanmar_shop_visual_is_honest_about_no_localized_capture')
+check(myanmarShop.includes('/images/shop-checkout-820-my.png') && myanmarShop.includes('/images/shop-checkout-1200-my.png')
+  && !myanmarShop.includes('/images/shop-checkout-390-')
+  && myanmarShop.includes('data-shop-locale-proof="myanmar"'), 'landing_myanmar_shop_uses_localized_tablet_and_desktop_captures')
+check(myanmarShop.includes('alt="Shop အက်ပ်၏ မြန်မာဘာသာငွေရှင်းမျက်နှာပြင်တွင် ကုန်စုံပစ္စည်းနမူနာများ၊ အရောင်းနမူနာစုစုပေါင်းနှင့် ငွေပေးချေမှုရွေးချယ်စရာများကို ပြသထားသည်။"')
+  && myanmarShop.includes('မြန်မာဘာသာနမူနာမှတ်တမ်းများဖြင့် ဖန်တီးထားသော အက်ပ်မျက်နှာပြင်ပုံသေသရုပ်ပြဖြစ်သည်။ ဤနေရာတွင် အရောင်း သို့မဟုတ် ငွေပေးချေမှု မလုပ်ဆောင်ပါ။')
+  && !myanmarShop.includes('shop-grocery-photos/'), 'landing_myanmar_shop_screenshot_caption_is_localized_and_truthful')
 check(new Set(descriptions).size === descriptions.length, 'landing_descriptions_unique')
 const titles = manifest.pages.map((page) => page.title)
 check(new Set(titles).size === titles.length, 'page_titles_unique')
@@ -309,29 +312,17 @@ for (const filename of ['platform-pages.jpg', 'platform-catalog.jpg']) {
   check(image.length > 10000, `screenshot_not_empty:${filename}`)
 }
 for (const [filename, dimensions, sha256] of [
-  ['shop-checkout-390-en.png', [390, 844], '4ac85b9bbbeb9bd05b30f1e86501bffb04a83a998d09607d978ab4d7bd4baf20'],
-  ['shop-checkout-390-sale-sheet-en.png', [390, 420], 'e81ee0b9b53fa7abaef8b2d227185aac0fc0ebf5c5e9e0c083a5412335e577d2'],
   ['shop-checkout-820-en.png', [820, 1000], '13bc517a8601cae077ed41722e4f12356ea9d358528aa629b27c15d686f72e41'],
   ['shop-checkout-1200-en.png', [1200, 900], 'c773b8bc6f6ba9d51292829dbfac2e0b940d80aa46776279b37bfea485364402'],
+  ['shop-checkout-820-my.png', [820, 1000], 'd2b7a96c979f18c23f8a802a84b4a6e46b0a28e842321e5ce6ab141c3b752327'],
+  ['shop-checkout-1200-my.png', [1200, 900], '56bb2e3cf450a10998168e9cfd766de4a9a640a04c3581fc6197aa85c2a57cdb'],
 ]) {
   const image = readFileSync(resolve(staticDir, 'images', filename))
   check(image.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])), `shop_checkout_png:${filename}`)
   check(image.readUInt32BE(16) === dimensions[0] && image.readUInt32BE(20) === dimensions[1], `shop_checkout_dimensions:${filename}`)
-  check(image.length > (filename.includes('sale-sheet') ? 20000 : 40000), `shop_checkout_not_empty:${filename}`)
+  check(image.length > 40000, `shop_checkout_not_empty:${filename}`)
   check(createHash('sha256').update(image).digest('hex') === sha256, `shop_checkout_asset_sha256:${filename}`)
   check(checkoutCredits.includes(sha256), `shop_checkout_asset_hash_documented:${filename}`)
-}
-for (const [filename, sha256] of [
-  ['banana.png', '11d73229407a68282598155f344cfa1fcce8e7c4575d0965d34fd11e481697a0'],
-  ['mango.png', 'b65f1ca2ae172c6475132fd3f6c268e4062c4ee7f920d40c879c1fa3126d72e8'],
-  ['apple.png', 'cf3010fafeb4c94335ca8cf57899cca95e38d7af00ec5db22ec53f3d2e7ee2f6'],
-  ['onion.png', 'd4758261c5fa7fffe6e5618d470fbffff8e6b2d28c39eb06a5a0c22d2c0d2896'],
-  ['tomato.png', '76b149eee7b1c9913be9dc5e093b5541578c619335242fcf66400bbdbc89f1df'],
-]) {
-  const image = readFileSync(resolve(staticDir, 'images', 'shop-grocery-photos', filename))
-  check(image.readUInt32BE(16) === 58 && image.readUInt32BE(20) === 58, `shop_photo_crop_dimensions:${filename}`)
-  check(createHash('sha256').update(image).digest('hex') === sha256, `shop_photo_crop_sha256:${filename}`)
-  check(checkoutCredits.includes(sha256), `shop_photo_crop_sha256_documented:${filename}`)
 }
 for (const sourceHash of [
   '73d51b6e4f878cfc8cb258e04893b931775e79a54870772daf49ba185fb12bb9',
@@ -495,14 +486,11 @@ for (const token of ['Shop နမူနာမြင်ကွင်း', 'နမ�
   check(!localizedHome.includes(token), `localized_home_illustrative_shop_copy_removed:${token}`)
 }
 check(!localizedHome.includes('id="products"') && !localizedHome.includes('id="shop"') && !localizedHome.includes('/images/shop-checkout-'), 'localized_home_company_only')
-check(!localizedShop.includes('/images/shop-checkout-') && !/<(?:picture|source|figure)\b/i.test(localizedShop)
-  && ['banana.png', 'mango.png', 'apple.png', 'onion.png', 'tomato.png'].every(image => localizedShop.includes(`/images/shop-grocery-photos/${image}`))
-  && (localizedShop.match(/<img\b/g) || []).length === 5
+check(localizedShop.includes('/images/shop-checkout-820-my.png') && localizedShop.includes('/images/shop-checkout-1200-my.png')
+  && !localizedShop.includes('/images/shop-checkout-390-')
+  && localizedShop.includes('data-shop-locale-proof="myanmar"')
+  && localizedShop.includes('class="shop-scope"')
   && localizedShop.includes('ဖွံ့ဖြိုးတည်ဆောက်နေဆဲ နယ်ပယ်များ')
-  && localizedShop.includes('aria-label="Shop ဖွံ့ဖြိုးရေး အာရုံစိုက်ရာများ"')
-  && localizedShop.includes('class="shop-my-focus-list"')
-  && localizedShop.includes('Shop အကြောင်း လေ့လာရန်')
-  && localizedShop.includes('ဆိုင်ကောင်တာအတွက် အရောင်း၊ အော်ဒါနှင့် လက်ကျန်စာရင်း')
   && localizedShop.includes('ကောင်တာအရောင်းတစ်ခု မှတ်တမ်းတင်ရန်')
   && localizedShop.includes('အော်ဒါတစ်ခုကို နောက်ဆက်တွဲ ဆောင်ရွက်ရန်')
   && localizedShop.includes('ပြန်မှာယူရန် လက်ကျန်ကို စစ်ဆေးရန်')

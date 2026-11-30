@@ -1,26 +1,66 @@
 # Shop checkout preview image provenance
 
-These three PNGs are unchanged English Shop checkout widget renders from the
-private native-render artifact `14733431477`, run `44966413579`, at source
-`fcf8f3190b6245097c1b828633adbd05cce26814`. The original 18-image archive was
-1,704,204 bytes with SHA-256
-`c1836d4045d68a06ccb76582e84b4167e8aa43299e40e474fcecb943c2b02a91`.
-The captures show synthetic product records and sample MMK values. They are
-static widget renders, not installed-app, payment integration, live inventory,
-or merchant evidence. Controls pictured do not perform a sale on this website.
+The existing English Shop checkout images were first sourced from private
+native-render artifact `14733431477`, run `44966413579`, at source
+`fcf8f3190b6245097c1b828633adbd05cce26814`. Their desktop and tablet PNG
+hashes were then compared with the exact-head render below; both match byte for
+byte. The current English landing page uses the desktop and tablet captures
+only. The phone source and crop remain documented here but are not emitted to
+the website.
+
+The Burmese desktop and tablet Shop checkout images are copied unchanged from
+private Native run `46336555808`, artifact `15343341073`,
+`supermega-shop-flutter-renders-680c896a2f7d02df90110fbd29bdca943ce4b535`,
+bound to Shop source `fbe21d35301c785273b8ae6ba3f6add6611373cf`. The downloaded
+archive was 1,688,488 bytes, SHA-256
+`afe88d82068971e62520b0445685157f49fd858595de69f4896455a281aa37fa`. Selected
+PNG identities:
+
+| Asset | Pixels | Bytes | SHA-256 |
+| --- | --- | ---: | --- |
+| `shop-checkout-820-my.png` | 820 x 1000 | 148,498 | `d2b7a96c979f18c23f8a802a84b4a6e46b0a28e842321e5ce6ab141c3b752327` |
+| `shop-checkout-1200-my.png` | 1200 x 900 | 169,919 | `56bb2e3cf450a10998168e9cfd766de4a9a640a04c3581fc6197aa85c2a57cdb` |
+
+All captures show synthetic product records and sample MMK values. They are
+static Flutter widget renders, not installed-app, payment integration, live
+inventory, device, or merchant evidence. Controls pictured do not perform a
+sale on this website. Burmese page copy is a working translation and still
+needs fluent review.
+
+## Visual-use review for this candidate
+
+- The 1200 x 900 desktop and 820 x 1000 tablet images are the exact localized
+  Flutter captures listed above. At phone widths (760 px and below), the hero
+  image is hidden; the page is text-first and does not use a phone screenshot.
+- The single caption says the images are static app-interface renders using
+  synthetic records and that no sale or payment is processed. Neither image nor
+  caption claims hosted/shared data, synchronization, device-only storage,
+  payment settlement, or an installed product.
+- Each route shows one image and one caption. The old repeated crop strip and
+  phone crop are not emitted. The full-width desktop placement keeps the
+  interface type larger than the earlier two-column hero treatment.
+- This is private review material. Burmese copy still requires fluent review;
+  it is not publication or product-acceptance evidence.
 
 The embedded generic grocery photographs have no branded packages. Their
 source records are in `mobile/shop_pos/test/assets/grocery_photos/ledger.json`
-in the Shop app source. The original-file pages, authors, terms, and source
-digests are:
+in the Shop app source. The five exact fixture labels and units below are the
+same records visible in each selected English and Burmese render. The ledger
+maps each visible product photo to its original source and packaged derivative;
+these are synthetic examples, not a merchant catalog or product endorsement.
 
-| Item | Author | Reuse basis | Original JPEG SHA-256 | Source |
+| Exact synthetic item/unit (EN / MY) | Packaged fixture photo | Author and reuse terms | Original JPEG SHA-256 | Source page |
 | --- | --- | --- | --- | --- |
-| Banana | ZooFari | Author released to public domain worldwide | `73d51b6e4f878cfc8cb258e04893b931775e79a54870772daf49ba185fb12bb9` | <https://commons.wikimedia.org/wiki/File:Banana_Fruit.JPG> |
-| Mango | Saidismailanik | CC0 1.0 Universal Public Domain Dedication | `2a6bd2e7bbadc87853604216b6c7e2e3e7fe38a899295da455cba606edfd8405` | <https://commons.wikimedia.org/wiki/File:A_ripe_yellow_mango_2025.jpg> |
-| Red apple | Fructibus | CC0 1.0 Universal Public Domain Dedication | `4de1eb5c433f10867327d8b6303bfc45635028e8c0eb416f167f10ddf3dbdf08` | <https://commons.wikimedia.org/wiki/File:Red_apple_on_a_plate_2017_A.jpg> |
-| Red onion | Eoin Kilfeather | Author released to public domain worldwide | `ea7ad3bc36734e3f6ae76f6f0fa891bc7688c9dc948559f6299bb701e5396035` | <https://commons.wikimedia.org/wiki/File:Red_onion.jpg> |
-| Red tomato | Nat1620 | CC0 1.0 Universal Public Domain Dedication | `2972c978b0ea9bd05164161184cd53f44335df49bec8767cede7c3e3e8d4e2f2` | <https://commons.wikimedia.org/wiki/File:Red_tomato.jpg> |
+| Bananas (bunch) / ငှက်ပျောသီး (တစ်ဖီး) | `banana.png` — SHA-256 `215eec169ebab2b0b3ec0a1c29e12da5a14506b8bbed3e9068c664ad5d8843e1` | ZooFari; released to the public domain worldwide by author | `73d51b6e4f878cfc8cb258e04893b931775e79a54870772daf49ba185fb12bb9` | [Banana Fruit.JPG](https://commons.wikimedia.org/wiki/File:Banana_Fruit.JPG) |
+| Mango (each) / သရက်သီး (တစ်လုံး) | `mango.png` — SHA-256 `f51a4e21117a2d1f73e728ee3fcb781a7f76111ab3665def1a8f251b9dad8208` | Saidismailanik; CC0 1.0 Universal Public Domain Dedication | `2a6bd2e7bbadc87853604216b6c7e2e3e7fe38a899295da455cba606edfd8405` | [A ripe yellow mango 2025.jpg](https://commons.wikimedia.org/wiki/File:A_ripe_yellow_mango_2025.jpg) |
+| Red apple (each) / ပန်းသီးနီ (တစ်လုံး) | `apple.png` — SHA-256 `17793a45bcb0ec159159ccc7ec0dbc733ef33d63443a1b33341ad94ebd7d8454` | Fructibus; CC0 1.0 Universal Public Domain Dedication | `4de1eb5c433f10867327d8b6303bfc45635028e8c0eb416f167f10ddf3dbdf08` | [Red apple on a plate 2017 A.jpg](https://commons.wikimedia.org/wiki/File:Red_apple_on_a_plate_2017_A.jpg) |
+| Red onions (500 g) / ကြက်သွန်နီ (၅၀၀ ဂရမ်) | `onion.png` — SHA-256 `ca824dd32f9f402091cdcfaaae304b3ef04870c7759078b916d686077ed02d74` | Eoin Kilfeather; released to the public domain worldwide by author | `ea7ad3bc36734e3f6ae76f6f0fa891bc7688c9dc948559f6299bb701e5396035` | [Red onion.jpg](https://commons.wikimedia.org/wiki/File:Red_onion.jpg) |
+| Red tomato (each) / ခရမ်းချဉ်သီးနီ (တစ်လုံး) | `tomato.png` — SHA-256 `7949c62bb89f1408ed861f6fd6793760eeeb568f012497b349cf06a7c78518cf` | Nat1620; CC0 1.0 Universal Public Domain Dedication | `2972c978b0ea9bd05164161184cd53f44335df49bec8767cede7c3e3e8d4e2f2` | [Red tomato.jpg](https://commons.wikimedia.org/wiki/File:Red_tomato.jpg) |
+
+The cited Commons file pages were rechecked on 2026-11-30 for the authors and
+stated public-domain/CC0 terms. The selected renders are hash-pinned above;
+the underlying product thumbnails are hash-pinned here. Attribution is retained
+as a courtesy even where the public-domain dedication does not require it.
 
 The Shop photo ledger records each original image SHA-256 and the committed PNG
 derivative SHA-256. It says source photographs were checked against Commons
@@ -35,19 +75,21 @@ Viewport captures:
 | `shop-checkout-390-en.png` | 390 x 844 | `4ac85b9bbbeb9bd05b30f1e86501bffb04a83a998d09607d978ab4d7bd4baf20` |
 | `shop-checkout-820-en.png` | 820 x 1000 | `13bc517a8601cae077ed41722e4f12356ea9d358528aa629b27c15d686f72e41` |
 | `shop-checkout-1200-en.png` | 1200 x 900 | `c773b8bc6f6ba9d51292829dbfac2e0b940d80aa46776279b37bfea485364402` |
+| `shop-checkout-820-my.png` | 820 x 1000 | `d2b7a96c979f18c23f8a802a84b4a6e46b0a28e842321e5ce6ab141c3b752327` |
+| `shop-checkout-1200-my.png` | 1200 x 900 | `56bb2e3cf450a10998168e9cfd766de4a9a640a04c3581fc6197aa85c2a57cdb` |
 
-## Local landing-page crops
+## Historical local landing-page crops (not emitted by this candidate)
 
-The English phone landing page uses `shop-checkout-390-sale-sheet-en.png`, a
-literal 390 x 420 pixel crop at x=0, y=424 from the unchanged 390 x 844 native
-render above. It brings the bright sample basket and sale total into the phone
-first fold. No pixel retouching or UI reconstruction was applied. Its SHA-256
-is `e81ee0b9b53fa7abaef8b2d227185aac0fc0ebf5c5e9e0c083a5412335e577d2`.
+The earlier English phone landing-page crop, `shop-checkout-390-sale-sheet-en.png`,
+was a literal 390 x 420 pixel crop at x=0, y=424 from the unchanged 390 x 844
+native render above. No pixel retouching or UI reconstruction was applied. Its
+SHA-256 is `e81ee0b9b53fa7abaef8b2d227185aac0fc0ebf5c5e9e0c083a5412335e577d2`.
+The current candidate does not emit a phone screenshot to the website.
 
-The Burmese page uses a language-neutral strip made from five 58 x 58 pixel
-crops of the grocery photographs already embedded in the 1200 x 900 render.
-The crops contain no app labels or controls and are decorative only; page copy
-and the workflow list remain Burmese. They are not a localized app capture.
+The earlier Burmese page used a language-neutral strip made from five 58 x 58
+pixel crops of grocery photographs already embedded in the 1200 x 900 render.
+Those decorative crops have been replaced in this candidate by the actual
+localized Native tablet and desktop renders documented above.
 Crop boxes use ImageMagick x,y offsets from the unchanged source render:
 
 | Asset | Source crop | SHA-256 | Photo source record above |

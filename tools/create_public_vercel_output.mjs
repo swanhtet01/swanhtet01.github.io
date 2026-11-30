@@ -447,7 +447,7 @@ const sharedStyle = `
   .platform-image figcaption {padding:16px 0 0;color:#615f73;font-size:12px}
   .shop-checkout-visual.platform-image { padding:16px; background:var(--panel-solid); }
   .shop-checkout-picture { display:block; }
-  .shop-checkout-picture img { width:100%; height:auto; display:block; border-radius:var(--radius); }
+  .shop-checkout-picture img { width:auto; max-width:100%; max-height:82vh; height:auto; display:block; margin-inline:auto; object-fit:contain; border-radius:var(--radius); }
   .shop-checkout-visual figcaption { padding:14px 4px 2px; }
   .shop-checkout-visual { margin:0; }
   .shop-page-hero { display:grid; grid-template-columns:minmax(0,.82fr) minmax(0,1.18fr); align-items:center; gap:clamp(28px,5vw,64px); max-width:1200px; padding:clamp(34px,6vw,72px) 0 38px; }
@@ -486,8 +486,9 @@ const sharedStyle = `
   @media(max-width:560px){.shop-checkout-visual.platform-image{padding:10px}}
   @media(max-width:760px){.header-inner{gap:8px}.header-actions{gap:2px}.locale-switch{margin-left:2px}.nav{gap:0}.nav-link{padding-inline:7px;font-size:12px}.editorial-hero{padding:64px 0 40px}.editorial-hero .lede{font-size:18px}.story-heading{grid-template-columns:1fr;gap:18px}.product-story{padding:48px 0}.platform-image{padding:10px;border-radius:14px}.platform-image img{border-radius:8px}.feature-line{gap:12px 20px}}
   @media(max-width:420px){.header-inner{flex-wrap:wrap;padding-block:8px}.header-actions{width:100%;justify-content:space-between}.nav-link{padding-inline:9px}.locale-switch{margin-left:auto}}
-  @media(max-width:760px){.shop-page-hero{grid-template-columns:1fr;gap:22px;padding:32px 0 28px}.shop-page-hero h1{font-size:clamp(36px,8vw,46px);line-height:1.13;letter-spacing:-.025em}.shop-page-hero .lede{font-size:17px;margin-top:12px}.shop-page-hero .home-status{margin-top:12px}.shop-scope{padding:18px 0 42px}.shop-scope-heading{display:block}.shop-scope-grid{grid-template-columns:1fr;gap:8px}.shop-scope-card{min-height:72px;padding:13px 16px}.shop-scope-card h3{margin-top:10px;font-size:18px}.shop-my-visual{border-radius:18px;padding:22px}.shop-my-focus-list li{min-height:68px;grid-template-columns:42px minmax(0,1fr);gap:12px;padding:10px}}
+  @media(max-width:760px){.shop-page-hero{grid-template-columns:1fr;gap:22px;padding:32px 0 28px}.shop-page-hero .shop-hero-proof{display:none}.shop-page-hero h1{font-size:clamp(36px,8vw,46px);line-height:1.13;letter-spacing:-.025em}.shop-page-hero .lede{font-size:17px;margin-top:12px}.shop-page-hero .home-status{margin-top:12px}.shop-scope{padding:18px 0 42px}.shop-scope-heading{display:block}.shop-scope-grid{grid-template-columns:1fr;gap:8px}.shop-scope-card{min-height:72px;padding:13px 16px}.shop-scope-card h3{margin-top:10px;font-size:18px}}
   @media(min-width:761px) and (max-width:900px){.shop-page-hero{grid-template-columns:1fr;gap:32px}}
+  @media(min-width:901px){.shop-page-hero{grid-template-columns:minmax(0,1fr);align-items:start;gap:24px}}
   @media(max-width:760px){.home-identity{padding:64px 0 48px;gap:28px}.home-identity h1{font-size:clamp(36px,9vw,48px);line-height:1.12;letter-spacing:-.035em}.home-next-step{padding-top:18px}}
 
 `
@@ -630,7 +631,7 @@ function productLandingHtml(product,page,{discoverable=true}={}) {
  const description=discoverable?(page.description||product.description):'Direct internal review route. Not listed for public discovery.'
  const title=discoverable?page.title:'Internal review | SuperMega'
  const internalOfferRoute=!discoverable&&['website','ecommerce'].includes(product.id)
- const shopVisual = `<figure class="platform-image shop-checkout-visual" aria-label="Illustrative Shop checkout screen"><picture class="shop-checkout-picture"><source media="(max-width: 560px)" srcset="/images/shop-checkout-390-sale-sheet-en.png" type="image/png"><source media="(max-width: 900px)" srcset="/images/shop-checkout-820-en.png" type="image/png"><img src="/images/shop-checkout-1200-en.png" alt="Shop checkout screen showing grocery products, a sample sale total and payment choices" width="1200" height="900" loading="eager" fetchpriority="high" decoding="async"></picture><figcaption>Illustrative screen with sample grocery records, prices and counts. No sale or payment is processed here.</figcaption></figure>`
+ const shopVisual = `<figure class="platform-image shop-checkout-visual" aria-label="Illustrative Shop checkout screen"><picture class="shop-checkout-picture"><source media="(max-width: 760px)" srcset="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs="><source media="(max-width: 900px)" srcset="/images/shop-checkout-820-en.png" type="image/png"><img src="/images/shop-checkout-1200-en.png" alt="Shop checkout screen showing grocery products, a sample sale total and payment choices" width="1200" height="900" loading="eager" fetchpriority="high" decoding="async"></picture><figcaption>Static app-interface render using synthetic sample records. No sale or payment is processed here.</figcaption></figure>`
  const shopScope = `<section class="shop-scope" id="shop-focus" aria-label="Shop development focus"><div class="shop-scope-heading"><div><span class="eyebrow">Shop</span><h2>Areas in development</h2></div></div><div class="shop-scope-grid"><article class="shop-scope-card"><span class="card-index">01</span><h3>Record a counter sale</h3></article><article class="shop-scope-card"><span class="card-index">02</span><h3>Follow up an order</h3></article><article class="shop-scope-card"><span class="card-index">03</span><h3>Review stock to reorder</h3></article></div></section>`
  const shopProof = `<div class="shop-hero-proof" data-shop-locale-proof="english-only">${shopVisual}</div>`
  const shopContent = `<main class="frame" id="content"><section class="page-hero shop-page-hero"><div class="shop-hero-copy"><span class="eyebrow">SuperMega / Shop</span><h1>${stories.shop.title}</h1><p class="lede">${stories.shop.body}</p><div class="shop-page-actions"><a class="button primary" href="#shop-focus">Explore Shop</a><a class="shop-contact-link" href="/contact/?product=shop">Contact SuperMega</a></div><p class="home-status">Shop is in development. Pilot access is not open yet.</p></div>${shopProof}</section>${shopScope}</main>`
@@ -1384,9 +1385,8 @@ function localizeMyanmarPage(englishHtml, pair) {
     html = html.replace(/<section class="product-story" id="shop">[\s\S]*?<\/section>/, '')
   }
   if (pair.englishRoute === '/shop/') {
-    const myanmarProof = `<div class="shop-my-visual" id="shop-focus" aria-label="Shop development focus"><span class="eyebrow">Shop</span><div class="shop-my-photo-grid" aria-hidden="true"><img src="/images/shop-grocery-photos/banana.png" width="58" height="58" alt=""><img src="/images/shop-grocery-photos/mango.png" width="58" height="58" alt=""><img src="/images/shop-grocery-photos/apple.png" width="58" height="58" alt=""><img src="/images/shop-grocery-photos/onion.png" width="58" height="58" alt=""><img src="/images/shop-grocery-photos/tomato.png" width="58" height="58" alt=""></div><p class="shop-visual-note">နမူနာကုန်ပစ္စည်းဓာတ်ပုံများသာဖြစ်ပြီး အက်ပ်မျက်နှာပြင်ပုံ မဟုတ်ပါ။</p><h2>Areas in development</h2><ol class="shop-my-focus-list"><li><span class="card-index">01</span><strong>Record a counter sale</strong></li><li><span class="card-index">02</span><strong>Follow up an order</strong></li><li><span class="card-index">03</span><strong>Review stock to reorder</strong></li></ol></div>`
+    const myanmarProof = `<div class="shop-hero-proof" data-shop-locale-proof="myanmar"><figure class="platform-image shop-checkout-visual" aria-label="Illustrative Shop checkout screen"><picture class="shop-checkout-picture"><source media="(max-width: 760px)" srcset="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs="><source media="(max-width: 900px)" srcset="/images/shop-checkout-820-my.png" type="image/png"><img src="/images/shop-checkout-1200-my.png" alt="Burmese-language Shop app checkout screen showing sample grocery products, a sample sale total and payment choices" width="1200" height="900" loading="eager" fetchpriority="high" decoding="async"></picture><figcaption>Static Burmese-language app-interface render using synthetic sample records. No sale or payment is processed here.</figcaption></figure></div>`
     html = html.replace(/<div class="shop-hero-proof" data-shop-locale-proof="english-only">[\s\S]*?<\/div>/, translatePublicHtmlCopy(myanmarProof))
-    html = html.replace(/<section class="shop-scope" id="shop-focus"[\s\S]*?<\/section>/, '')
   }
   return html
 }
@@ -1439,8 +1439,7 @@ await mkdir(functionsDir, { recursive: true })
 
 for (const [relativePath, content] of pageFiles) await writeStatic(relativePath, content)
 for (const image of ['platform-pages.jpg','platform-catalog.jpg']) await writeStatic(`images/${image}`, await readFile(resolve(root,'tools/public-assets',image)))
-for (const image of ['shop-checkout-390-en.png','shop-checkout-390-sale-sheet-en.png','shop-checkout-820-en.png','shop-checkout-1200-en.png']) await writeStatic(`images/${image}`, await readFile(resolve(root,'tools/public-assets','native-shop-checkout',image)))
-for (const image of ['banana.png','mango.png','apple.png','onion.png','tomato.png']) await writeStatic(`images/shop-grocery-photos/${image}`, await readFile(resolve(root,'tools/public-assets','shop-grocery-photos',image)))
+for (const image of ['shop-checkout-820-en.png','shop-checkout-1200-en.png','shop-checkout-820-my.png','shop-checkout-1200-my.png']) await writeStatic(`images/${image}`, await readFile(resolve(root,'tools/public-assets','native-shop-checkout',image)))
 await writeStatic('favicon.svg', faviconSvg)
 await writeStatic('vercel-insights.js', publicObservabilityScript)
 await writeFile(resolve(staticDir, 'og-card.png'), ogCardPng)
