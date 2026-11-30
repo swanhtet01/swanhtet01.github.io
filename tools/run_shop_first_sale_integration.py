@@ -5,8 +5,8 @@ import errno
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
-BASE="c4f70c9b97cf9c68c10bbde6e013fabf5b36bfc0"
-BASE_TREE="e5c07131693d670a427b77d6e8f7a5966dbdc6d3"
+BASE="62174f8d955ef89739f9b1449ed22ade80e99533"
+BASE_TREE="85e50de5563160196f7f589cf3bc32693f232740"
 BASE_NATIVE_TREE="06cc5cea38c22c8f62e7527a6819ed5232db9fb5"
 BASE_REF="codex/shop-main-integration-20261022"
 BASE_SHA="4977d4caafa6921e83c97c950a154d3bd8aaf584"
@@ -92,7 +92,6 @@ REPORT_KEYS={
  "tabletEvidence"
 }
 ALLOWED_CHANGED={
-  "CURRENT.md",
   "tools/run_shop_first_sale_integration.py",
 }
 FIRST_SALE_STAGES=(
@@ -102,6 +101,10 @@ FIRST_SALE_STAGES=(
     "portrait_basket_verified",
 )
 FIRST_SALE_STAGE_PREFIX=b"SUPERMEGA_FIRST_SALE_STAGE_V1:"
+# The generated integrationDriver keeps its own six-minute test timeout. Once
+# the trusted app marker is observed, give that driver time to report plus a
+# bounded cleanup/reporting grace; this does not extend the driver's test budget.
+FLUTTER_DRIVE_POST_MARKER_REPORT_SECONDS=6*60+30
 EMU_URL="https://dl.google.com/android/repository/emulator-linux_x64-16970787.zip"
 EMU_SIZE=350068887
 EMU_SHA="a4405349d8a9c52136ab7861e5331dc40e85574bd91cb8889a298a2ff4c52e26"
@@ -1019,18 +1022,24 @@ class TabletRotationController:
         self.pending={"stdout":bytearray(),"stderr":bytearray()}
         self.completed=[]
 
-    def feed(self,channel,chunk,deadline,*,owned_child):
-        need(channel in ("stdout","stderr") and type(chunk) is bytes,
+    def feed(self,channel,chunk,deadline,*,owned_child,arm_setup_deadline=None):
+        need(channel in ("stdout","stderr") and type(chunk) is bytes and
+             (arm_setup_deadline is None or callable(arm_setup_deadline)),
              "tablet_rotation_stream_invalid")
         pending=self.pending[channel]
         pending.extend(chunk)
         need(len(pending)<=OUTPUT_LIMIT,"tablet_rotation_stream_limit")
+        updated_deadline=None
         while b"\n" in pending:
             line,_,rest=pending.partition(b"\n")
             pending[:]=rest
-            self._line(channel,bytes(line).removesuffix(b"\r"),deadline,owned_child)
+            candidate=self._line(channel,bytes(line).removesuffix(b"\r"),deadline,
+                                 owned_child,arm_setup_deadline)
+            if candidate is not None:
+                deadline=candidate; updated_deadline=candidate
+        return updated_deadline
 
-    def _line(self,channel,line,deadline,owned_child):
+    def _line(self,channel,line,deadline,owned_child,arm_setup_deadline):
         if TABLET_ROTATION_PREFIX not in line: return
         need(channel=="stdout","tablet_rotation_wrong_channel")
         need(owned_child.poll() is None,"tablet_rotation_child_not_running")
@@ -1044,6 +1053,12 @@ class TabletRotationController:
              match.group(1)==TABLET_ROTATION_STAGES[index][0],
              "tablet_rotation_marker_order")
         stage,rotation=TABLET_ROTATION_STAGES[index]
+        updated_deadline=None
+        if stage==b"setup_portrait" and arm_setup_deadline is not None:
+            updated_deadline=arm_setup_deadline(deadline)
+            need(type(updated_deadline) in (int,float) and
+                 math.isfinite(updated_deadline),"tablet_rotation_deadline_invalid")
+            deadline=updated_deadline
         command=[self.adb,"-s",self.serial,"shell","wm","user-rotation"]
         setter=run([*command,"lock",str(rotation)],self.root,self.env,
                    bounded_time(deadline,5),True,operation="adb_lock_user_rotation")
@@ -1059,6 +1074,7 @@ class TabletRotationController:
         self.completed.append({"stage":stage.decode("ascii"),"rotation":rotation,
                                "readbackVerified":True})
         RUN_PROGRESS["tabletUserRotation"]=[dict(row) for row in self.completed]
+        return updated_deadline
 
     def finish(self,deadline):
         for channel,pending in self.pending.items():
@@ -1068,6 +1084,17 @@ class TabletRotationController:
                 pending.clear()
         need(len(self.completed)==2,"tablet_rotation_markers_missing")
         return [dict(row) for row in self.completed]
+
+def advance_flutter_drive_deadline(current_deadline,job_deadline,stage,armed,now):
+    need(stage=="setup_portrait" and type(armed) is bool and
+         type(current_deadline) in (int,float) and type(job_deadline) in (int,float) and
+         type(now) in (int,float) and all(math.isfinite(value) for value in
+           (current_deadline,job_deadline,now)) and
+         current_deadline<=job_deadline,"flutter_drive_deadline_policy_invalid")
+    if armed: return current_deadline,True
+    need(now<current_deadline and now<job_deadline,
+         "flutter_drive_deadline_expired")
+    return min(job_deadline,now+FLUTTER_DRIVE_POST_MARKER_REPORT_SECONDS),True
 
 def run_tablet_user_rotation_tests():
     saved_run=globals()["run"]; saved_progress=dict(RUN_PROGRESS)
@@ -1116,6 +1143,35 @@ def run_tablet_user_rotation_tests():
         controller.feed("stdout",b"x"*8192+b"\nordinary\n"+marker+landscape,deadline,owned_child=live_child)
         controller.feed("stderr",b"ordinary stderr\n",deadline,owned_child=live_child)
         need(len(controller.finish(deadline))==2 and len(calls)==4,"offline_rotation_final_line")
+        cases+=1
+        current,armed=advance_flutter_drive_deadline(
+          100.0,1000.0,"setup_portrait",False,20.0)
+        need((current,armed)==(410.0,True),"offline_drive_deadline_post_launch_invalid")
+        cases+=1
+        current,armed=advance_flutter_drive_deadline(
+          current,1000.0,"setup_portrait",armed,30.0)
+        need((current,armed)==(410.0,True),"offline_drive_deadline_rearmed")
+        cases+=1
+        current,armed=advance_flutter_drive_deadline(
+          100.0,200.0,"setup_portrait",False,20.0)
+        need((current,armed)==(200.0,True),"offline_drive_deadline_global_cap_lost")
+        cases+=1
+        reject(lambda:advance_flutter_drive_deadline(
+                 100.0,1000.0,"private",False,20.0),
+               "flutter_drive_deadline_policy_invalid")
+        reject(lambda:advance_flutter_drive_deadline(
+                 100.0,1000.0,"setup_portrait",False,100.0),
+               "flutter_drive_deadline_expired")
+        reject(lambda:advance_flutter_drive_deadline(
+                 100.0,120.0,"setup_portrait",False,150.0),
+               "flutter_drive_deadline_expired")
+        calls.clear(); controller=make()
+        renewed=time.monotonic()+30
+        observed=controller.feed("stdout",marker,time.monotonic()-1,
+          owned_child=live_child,arm_setup_deadline=lambda _old:renewed)
+        need(observed==renewed and len(calls)==2 and controller.completed==[
+          {"stage":"setup_portrait","rotation":1,"readbackVerified":True}],
+          "offline_drive_deadline_not_armed_before_rotation")
         cases+=1
         for fragment in (marker.rstrip(),marker+landscape.rstrip()):
             calls.clear(); controller=make(); controller.feed("stdout",fragment,deadline,owned_child=live_child)
@@ -1178,21 +1234,39 @@ def run_tablet_user_rotation_tests():
         globals()["run"]=saved_run
         RUN_PROGRESS.clear(); RUN_PROGRESS.update(saved_progress)
 
-def run(argv,cwd,env,timeout=60,capture=False,input_data=None,accepted=(0,),capture_pair=False,operation=None,tablet_rotation=None):
+def run(argv,cwd,env,timeout=60,capture=False,input_data=None,accepted=(0,),capture_pair=False,operation=None,tablet_rotation=None,flutter_drive_deadline_cap=None):
     if tablet_rotation is not None:
         need(type(tablet_rotation) is TabletRotationController and operation=="flutter_drive"
              and capture and capture_pair,"tablet_rotation_controller_invalid")
+    if flutter_drive_deadline_cap is not None:
+        need(tablet_rotation is not None and operation=="flutter_drive" and
+             type(flutter_drive_deadline_cap) in (int,float) and
+             math.isfinite(flutter_drive_deadline_cap),
+             "flutter_drive_deadline_policy_invalid")
     if operation is not None:
         need(type(operation) is str and operation in CHILD_DIAGNOSTIC_OPERATIONS,
              "child_operation_invalid")
     capture=capture or operation=="avd_create" or operation in FLUTTER_WIDGET_OPERATIONS
+    started=time.monotonic(); deadline=started+timeout; post_launch_armed=False
+    if flutter_drive_deadline_cap is not None:
+        deadline=min(deadline,flutter_drive_deadline_cap)
+        need(deadline>started,"flutter_drive_deadline_policy_invalid")
     p=subprocess.Popen(argv,cwd=str(cwd),env=env,
       stdin=subprocess.PIPE if input_data is not None else subprocess.DEVNULL,
       stdout=subprocess.PIPE if capture else subprocess.DEVNULL,
       stderr=subprocess.PIPE if capture else subprocess.DEVNULL,
       start_new_session=True,close_fds=True)
-    out=bytearray(); err=bytearray(); total=0; deadline=time.monotonic()+timeout
+    out=bytearray(); err=bytearray(); total=0
+    if flutter_drive_deadline_cap is not None:
+        RUN_PROGRESS["flutterDriveDeadlinePhase"]="pre_launch"
     stopped=False; cleanup_failed=False; cleanup_exception=None; process_completed=False
+    def arm_setup_deadline(current_deadline):
+        nonlocal post_launch_armed
+        current_deadline,post_launch_armed=advance_flutter_drive_deadline(
+          current_deadline,flutter_drive_deadline_cap,"setup_portrait",
+          post_launch_armed,time.monotonic())
+        RUN_PROGRESS["flutterDriveDeadlinePhase"]="post_launch"
+        return current_deadline
     def cleanup():
         nonlocal stopped,cleanup_failed,cleanup_exception
         if stopped: return
@@ -1235,8 +1309,12 @@ def run(argv,cwd,env,timeout=60,capture=False,input_data=None,accepted=(0,),capt
                             raise primary
                         key.data.extend(chunk)
                         if tablet_rotation is not None:
-                            tablet_rotation.feed("stdout" if key.data is out else "stderr",chunk,deadline,
-                                                 owned_child=p)
+                            updated_deadline=tablet_rotation.feed(
+                              "stdout" if key.data is out else "stderr",chunk,deadline,
+                              owned_child=p,
+                              arm_setup_deadline=(arm_setup_deadline
+                                if flutter_drive_deadline_cap is not None else None))
+                            if updated_deadline is not None: deadline=updated_deadline
             p.wait(timeout=max(0.1,deadline-time.monotonic()))
         else:
             p.wait(timeout=max(0.1,deadline-time.monotonic()))
@@ -1405,6 +1483,165 @@ def run_child_diagnostic_process_tests():
         else: raise Refuse("offline_source_widget_preflight_expected_failure")
         cases+=1
     return cases
+
+def run_flutter_drive_deadline_process_tests():
+    # Disposable Python children only; no Flutter, SDK, AVD, app, or network.
+    saved_progress=dict(RUN_PROGRESS)
+    saved_progress["cleanupFailureStages"]=list(
+      RUN_PROGRESS.get("cleanupFailureStages",[]))
+    cases=0
+    marker=b"SUPERMEGA_TABLET_ROTATE_V1:setup_portrait\n"
+    landscape=b"SUPERMEGA_TABLET_ROTATE_V1:basket_landscape\n"
+    display={"physicalWidth":2560,"physicalHeight":1600,
+             "densityDpi":320,"fontScale":1.3}
+    def make_controller():
+        controller=TabletRotationController(
+          Path("/fixed/adb"),"emulator-5554",Path("/fixed/repo"),{},dict(display))
+        pending=bytearray(); markers=(marker,landscape)
+        def feed(channel,chunk,_deadline,*,owned_child,arm_setup_deadline=None):
+            need(channel in ("stdout","stderr") and type(chunk) is bytes,
+                 "offline_drive_deadline_stream_invalid")
+            if channel!="stdout": return
+            pending.extend(chunk)
+            updated=None
+            while b"\n" in pending:
+                line,_,rest=pending.partition(b"\n"); pending[:]=rest
+                if TABLET_ROTATION_PREFIX not in line: continue
+                expected=markers[len(controller.completed)] if len(controller.completed)<2 else None
+                need(expected is not None and line+b"\n"==expected,
+                     "offline_drive_deadline_marker_order")
+                need(owned_child.poll() is None,"offline_drive_deadline_child_exited")
+                if not controller.completed:
+                    updated=(arm_setup_deadline(_deadline)
+                             if arm_setup_deadline is not None else None)
+                controller.completed.append({
+                  "stage":("setup_portrait" if len(controller.completed)==0 else
+                           "basket_landscape"),
+                  "rotation":(1 if len(controller.completed)==0 else 0),
+                  "readbackVerified":True})
+            return updated
+        controller.feed=feed
+        return controller
+    def reset_progress():
+        RUN_PROGRESS.clear()
+        RUN_PROGRESS.update({"currentLocale":"en","phase":"test_running",
+          "attemptedLocales":["en"],"completedLocales":[],"cleanupProven":True,
+          "cleanupFailureStages":[]})
+    def child(marker_bytes,sleep_seconds,exit_code=0):
+        source=("import sys,time;sys.stdout.buffer.write("+repr(marker_bytes)+
+                ");sys.stdout.flush();time.sleep("+repr(sleep_seconds)+
+                ");sys.exit("+repr(exit_code)+")")
+        return [sys.executable,"-I","-S","-c",source]
+    try:
+        reset_progress()
+        controller=make_controller(); cap=time.monotonic()+3
+        try:
+            run(child(marker,1.0,7),Path.cwd(),{},.75,capture=True,
+                capture_pair=True,operation="flutter_drive",
+                tablet_rotation=controller,flutter_drive_deadline_cap=cap)
+        except Refuse as error:
+            need(str(error)=="child_failed" and
+                 error.child_failure["operation"]=="flutter_drive" and
+                 error.child_failure["exitCode"]==7 and
+                 RUN_PROGRESS.get("flutterDriveDeadlinePhase")=="post_launch" and
+                 error.child_failure["flutterDriveDiagnostics"]["rawOutputIncluded"] is False,
+                 "offline_drive_deadline_extended_child_failure_lost")
+        else: raise Refuse("offline_drive_deadline_extended_failure_expected")
+        cases+=1
+
+        reset_progress(); controller=make_controller(); cap=time.monotonic()+3
+        success_source=(
+          "import sys,time;"
+          "sys.stdout.buffer.write("+repr(marker)+");sys.stdout.flush();"
+          "time.sleep(.25);"
+          "sys.stdout.buffer.write("+repr(landscape)+");sys.stdout.flush();"
+          "time.sleep(.05)")
+        stdout,stderr=run(
+          [sys.executable,"-I","-S","-c",success_source],Path.cwd(),{},.15,
+          capture=True,capture_pair=True,operation="flutter_drive",
+          tablet_rotation=controller,flutter_drive_deadline_cap=cap)
+        need(stdout==marker+landscape and stderr==b"" and
+             [row["stage"] for row in controller.completed]==
+               ["setup_portrait","basket_landscape"] and
+             RUN_PROGRESS.get("flutterDriveDeadlinePhase")=="post_launch" and
+             RUN_PROGRESS["cleanupProven"] is True,
+             "offline_drive_deadline_extended_success_invalid")
+        cases+=1
+
+        reset_progress(); controller=make_controller(); cap=time.monotonic()+3
+        try:
+            run(child(b"",.5),Path.cwd(),{},.15,capture=True,
+                capture_pair=True,operation="flutter_drive",
+                tablet_rotation=controller,flutter_drive_deadline_cap=cap)
+        except Refuse as error:
+            need(str(error)=="child_timeout" and
+                 error.primary_failure is None and
+                 error.child_diagnostics["operation"]=="flutter_drive" and
+                 RUN_PROGRESS.get("flutterDriveDeadlinePhase")=="pre_launch" and
+                 RUN_PROGRESS["cleanupProven"] is True,
+                 "offline_drive_deadline_missing_marker_extended")
+        else: raise Refuse("offline_drive_deadline_missing_marker_timeout_expected")
+        cases+=1
+
+        reset_progress(); controller=make_controller(); cap=time.monotonic()+3
+        try:
+            run(child(b"SUPERMEGA_TABLET_ROTATE_V1:private\n",.5),Path.cwd(),{},.15,
+                capture=True,capture_pair=True,operation="flutter_drive",
+                tablet_rotation=controller,flutter_drive_deadline_cap=cap)
+        except Refuse as error:
+            need(str(error)=="offline_drive_deadline_marker_order" and
+                 RUN_PROGRESS.get("flutterDriveDeadlinePhase")=="pre_launch" and
+                 RUN_PROGRESS["cleanupProven"] is True,
+                 "offline_drive_deadline_malformed_marker_extended")
+        else: raise Refuse("offline_drive_deadline_malformed_marker_refusal_expected")
+        cases+=1
+
+        reset_progress(); controller=make_controller(); cap=time.monotonic()+.5
+        try:
+            run(child(marker,1.0),Path.cwd(),{},.75,capture=True,
+                capture_pair=True,operation="flutter_drive",
+                tablet_rotation=controller,flutter_drive_deadline_cap=cap)
+        except Refuse as error:
+            need(str(error)=="child_timeout" and
+                 RUN_PROGRESS.get("flutterDriveDeadlinePhase")=="post_launch" and
+                 RUN_PROGRESS["cleanupProven"] is True,
+                 "offline_drive_deadline_global_cap_not_enforced")
+        else: raise Refuse("offline_drive_deadline_global_cap_expected_timeout")
+        cases+=1
+
+        reset_progress(); controller=make_controller()
+        saved_popen=subprocess.Popen; saved_monotonic=time.monotonic; spawned=[]
+        try:
+            time.monotonic=lambda:100.0
+            subprocess.Popen=lambda *_args,**_kwargs:spawned.append(True)
+            try:
+                run(["never-spawn"],Path.cwd(),{},1,capture=True,
+                    capture_pair=True,operation="flutter_drive",
+                    tablet_rotation=controller,flutter_drive_deadline_cap=100.0)
+            except Refuse as error:
+                need(str(error)=="flutter_drive_deadline_policy_invalid" and not spawned,
+                     "offline_drive_expired_cap_spawned_child")
+            else: raise Refuse("offline_drive_expired_cap_expected_refusal")
+        finally:
+            subprocess.Popen=saved_popen; time.monotonic=saved_monotonic
+        cases+=1
+
+        RUN_PROGRESS.update({"currentLocale":"en","phase":"test_running",
+          "flutterDriveDeadlinePhase":"post_launch",
+          "tabletDisplay":{"synthetic":True},
+          "tabletRotationPolicy":{"synthetic":True},
+          "tabletUserRotation":[{"synthetic":True}]})
+        begin_locale_progress("my")
+        need(RUN_PROGRESS.get("currentLocale")=="my" and
+             RUN_PROGRESS.get("phase")=="avd_prepare" and
+             all(key not in RUN_PROGRESS for key in (
+               "flutterDriveDeadlinePhase","tabletDisplay",
+               "tabletRotationPolicy","tabletUserRotation")),
+             "offline_drive_deadline_locale_state_stale")
+        cases+=1
+        return cases
+    finally:
+        RUN_PROGRESS.clear(); RUN_PROGRESS.update(saved_progress)
 
 def run_cleanup_failure_tests():
     # Synthetic process objects only; no OS process, app, AVD, or SDK invocation.
@@ -2733,6 +2970,9 @@ def run_self_tests():
     process_cases=run_child_diagnostic_process_tests()
     need(process_cases==8,"offline_child_process_case_count")
     cases+=process_cases
+    deadline_process_cases=run_flutter_drive_deadline_process_tests()
+    need(deadline_process_cases==7,"offline_drive_deadline_process_case_count")
+    cases+=deadline_process_cases
     registered_fs_cases=run_registered_emulator_filesystem_tests()
     need(registered_fs_cases==12,"offline_registered_fs_case_count")
     cases+=registered_fs_cases
@@ -3411,12 +3651,17 @@ def configure_tablet_rotation(adb,serial,root,e,deadline):
          after["fixedToUserRotation"]=="disabled","tablet_rotation_policy_not_rotatable")
     return {"before":before,"after":after}
 
-def run_locale(root,task,sdk,emulator,adb,locale,deadline):
+def begin_locale_progress(locale):
+    need(locale in ("en","my"),"locale_invalid")
     RUN_PROGRESS["currentLocale"]=locale
     RUN_PROGRESS.pop("tabletDisplay",None)
     RUN_PROGRESS.pop("tabletRotationPolicy",None)
     RUN_PROGRESS.pop("tabletUserRotation",None)
+    RUN_PROGRESS.pop("flutterDriveDeadlinePhase",None)
     set_phase("avd_prepare")
+
+def run_locale(root,task,sdk,emulator,adb,locale,deadline):
+    begin_locale_progress(locale)
     name="shopqa"+uuid.uuid4().hex[:12]
     avd=task/"avds"/locale
     need(not avd.exists() and not avd.is_symlink(),"avd_target_exists")
@@ -3485,7 +3730,8 @@ def run_locale(root,task,sdk,emulator,adb,locale,deadline):
           "--dart-define=SHOP_AVD_PROFILE_ID="+TABLET_DEVICE_ID,
           "--dart-define=SHOP_FIRST_SALE_LOCALE="+locale],
           root/APP,e,min(6*60,max(1,deadline-time.monotonic())),
-          capture=True,capture_pair=True,operation="flutter_drive",tablet_rotation=tablet_rotation)
+          capture=True,capture_pair=True,operation="flutter_drive",tablet_rotation=tablet_rotation,
+          flutter_drive_deadline_cap=deadline)
         report=parse_report(stdout_bytes,stderr_bytes,locale)
         RUN_PROGRESS["completedLocales"].append(locale)
         RUN_PROGRESS["currentLocale"]=None
