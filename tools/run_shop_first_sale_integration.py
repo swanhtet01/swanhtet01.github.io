@@ -5,8 +5,8 @@ import errno
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
-BASE="91642e34adbcb60da69d7fbcc92daa042d8fced8"
-BASE_TREE="f0fc3932344e05cd8c066c171d7ccd2266b0b529"
+BASE="34b3dcbcc1b385366d06619932a5411158317677"
+BASE_TREE="366e241bff5d099cb8b2bf2adf4fbd7407b5b490"
 BASE_NATIVE_TREE="06cc5cea38c22c8f62e7527a6819ed5232db9fb5"
 BASE_REF="codex/shop-main-integration-20261022"
 BASE_SHA="4977d4caafa6921e83c97c950a154d3bd8aaf584"
@@ -151,6 +151,9 @@ ADB_SERVER_PORT_RUN_SLOTS=5000
 ADB_SERVER_PORT_CONTEXT_OFFSETS={"setup":0,"en":0,"my":1}
 EMULATOR_FIXED_PORTS=(("console",5554),("transport",5555))
 EMULATOR_FIXED_PORT_STATES=frozenset(("available","occupied","uninspectable"))
+# The pinned emulator is 37.3.10; indirect SwiftShader was deprecated in 36.4.9.
+# Keep this exact software backend fail-closed rather than selecting host/auto.
+EMULATOR_GPU_ARGS=("-gpu","swiftshader")
 EMULATOR_STDERR_CAPTURE_LIMIT=64*1024
 EMULATOR_STDERR_JOIN_SECONDS=5
 EMULATOR_STDERR_MARKERS=(
@@ -2775,6 +2778,18 @@ def run_emulator_stderr_diagnostic_tests():
          ADB_DEVICE_READY_SECONDS==90 and EMULATOR_STDERR_JOIN_SECONDS==5,
          "offline_emulator_stderr_lifecycle_or_deadline_changed")
     cases+=1
+    deprecated_gpu_mode="swiftshader"+"_"+"indirect"
+    need(EMU_VERSION=="37.3.10" and
+         EMULATOR_GPU_ARGS==("-gpu","swiftshader") and
+         locale_source.count("*EMULATOR_GPU_ARGS")==1 and
+         '*EMULATOR_GPU_ARGS,"-accel","on"' in locale_source and
+         locale_source.count('"-gpu"')==0 and
+         deprecated_gpu_mode not in locale_source and
+         deprecated_gpu_mode not in EMULATOR_GPU_ARGS and
+         all(mode not in EMULATOR_GPU_ARGS for mode in
+             ("auto","host","software")),
+         "offline_emulator_gpu_mode_invalid")
+    cases+=1
     return cases
 
 def run_emulator_readiness_tests():
@@ -4036,7 +4051,7 @@ def run_self_tests():
     need(deadline_process_cases==7,"offline_drive_deadline_process_case_count")
     cases+=deadline_process_cases
     stderr_cases=run_emulator_stderr_diagnostic_tests()
-    need(stderr_cases==30,"offline_emulator_stderr_case_count")
+    need(stderr_cases==31,"offline_emulator_stderr_case_count")
     cases+=stderr_cases
     readiness_cases=run_emulator_readiness_tests()
     need(readiness_cases==21,"offline_emulator_readiness_case_count")
@@ -4811,7 +4826,7 @@ def run_locale(root,task,sdk,emulator,adb,locale,deadline):
         check_emulator_fixed_ports(locale,"before_launch")
         proc=subprocess.Popen([str(emulator),"-avd",name,"-port","5554","-wipe-data",
           "-no-snapshot","-no-window","-no-audio","-no-boot-anim",
-          "-gpu","swiftshader_indirect","-accel","on"],
+          *EMULATOR_GPU_ARGS,"-accel","on"],
           cwd=str(task),env=e,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,
           stderr=subprocess.PIPE,start_new_session=True,close_fds=True,bufsize=0)
         try:
