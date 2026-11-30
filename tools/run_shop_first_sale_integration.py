@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Guarded, one-shot first-sale integration runner; not release evidence."""
-import argparse, hashlib, json, math, os, platform, re, selectors, shutil, signal, socket, stat, subprocess, sys, tempfile, time, uuid, zipfile
+import argparse, hashlib, json, math, os, platform, re, selectors, shutil, signal, socket, stat, subprocess, sys, tempfile, threading, time, uuid, zipfile
 import errno
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
-BASE="1a3de73dc7e56df27bdf8af788285d756b38a765"
-BASE_TREE="544e093886b7b7f156abe5a2d176fc64b01c6c7f"
+BASE="91642e34adbcb60da69d7fbcc92daa042d8fced8"
+BASE_TREE="f0fc3932344e05cd8c066c171d7ccd2266b0b529"
 BASE_NATIVE_TREE="06cc5cea38c22c8f62e7527a6819ed5232db9fb5"
 BASE_REF="codex/shop-main-integration-20261022"
 BASE_SHA="4977d4caafa6921e83c97c950a154d3bd8aaf584"
@@ -137,10 +137,13 @@ OWNED_CLEANUP_STAGES=frozenset((
     "child_process_group_stop","emulator_process_group_stop",
     "adb_server_stop","adb_server_port_still_open","adb_server_port_check",
     "emulator_fixed_port_check",
+    "emulator_stderr_collector_stop",
     "kvm_acl_close","build_identity_restore","task_directory_retained",
     "task_directory_handle_close","checkout_clean_check","unknown_cleanup",
 ))
-PRIMARY_FAILURE_CODES=frozenset(("child_failed","child_timeout","child_output_limit"))
+PRIMARY_FAILURE_CODES=frozenset((
+    "child_failed","child_timeout","child_output_limit","runner_cancelled",
+))
 ADB_SERVER_PORT_BASE=15000
 ADB_SERVER_PORT_RUN_SLOTS=5000
 # Setup deliberately aliases English: English's bind refuses an unexpected ADB
@@ -148,6 +151,120 @@ ADB_SERVER_PORT_RUN_SLOTS=5000
 ADB_SERVER_PORT_CONTEXT_OFFSETS={"setup":0,"en":0,"my":1}
 EMULATOR_FIXED_PORTS=(("console",5554),("transport",5555))
 EMULATOR_FIXED_PORT_STATES=frozenset(("available","occupied","uninspectable"))
+EMULATOR_STDERR_CAPTURE_LIMIT=64*1024
+EMULATOR_STDERR_JOIN_SECONDS=5
+EMULATOR_STDERR_MARKERS=(
+    ("socket_bind_conflict",(
+        b"address already in use",b"cannot bind to port",b"could not bind to port",
+    )),
+    ("avd_lock_conflict",(
+        b"another emulator instance is running",
+        b"running multiple emulators with the same avd",
+        b"avd is already running",
+    )),
+    ("acceleration_unavailable",(
+        b"kvm acceleration is not available",b"does not have permission to use kvm",
+        b"/dev/kvm: permission denied",
+        b"emulation currently requires hardware acceleration",
+    )),
+    ("disk_exhausted",(b"no space left on device",)),
+    ("system_image_unavailable",(
+        b"cannot find avd system path",b"unknown avd name",b"broken avd system path",
+    )),
+    ("userdata_initialization_failed",(
+        b"failed to create userdata",b"could not create userdata",
+    )),
+    ("graphics_initialization_failed",(
+        b"failed to initialize vulkan",b"could not initialize egl display",
+        b"swiftshader initialization failed",
+    )),
+)
+EMULATOR_STDERR_SIGNAL_ORDER=tuple(label for label,_markers in EMULATOR_STDERR_MARKERS)
+EMULATOR_STDERR_MAX_MARKER=max(
+    len(marker) for _label,markers in EMULATOR_STDERR_MARKERS for marker in markers)
+
+class EmulatorStderrCollector:
+    """Continuously drain one owned emulator pipe and retain fixed hints only."""
+    def __init__(self,stream):
+        need(callable(getattr(stream,"read",None)) and
+             callable(getattr(stream,"close",None)),
+             "emulator_stderr_stream_invalid")
+        self.stream=stream
+        self.thread=None
+        self.started=False
+        self.done=False
+        self.error=False
+        self.observed=False
+        self.truncated=False
+        self.total=0
+        self.tail=b""
+        self.signals=set()
+
+    def _consume(self,chunk):
+        if type(chunk) is not bytes or not chunk:
+            if chunk not in (b"",): self.error=True
+            return
+        self.observed=True
+        self.total=min(EMULATOR_STDERR_CAPTURE_LIMIT+1,self.total+len(chunk))
+        if self.total>EMULATOR_STDERR_CAPTURE_LIMIT: self.truncated=True
+        combined=(self.tail+chunk).lower()
+        for label,markers in EMULATOR_STDERR_MARKERS:
+            if any(marker in combined for marker in markers): self.signals.add(label)
+        self.tail=combined[-(EMULATOR_STDERR_MAX_MARKER-1):]
+
+    def _drain(self):
+        try:
+            while True:
+                chunk=self.stream.read(65536)
+                if chunk==b"": break
+                self._consume(chunk)
+                if self.error: break
+        except BaseException:
+            self.error=True
+        finally:
+            self.tail=b""
+            self.done=True
+
+    def start(self):
+        if self.started or self.thread is not None: return False
+        try:
+            self.thread=threading.Thread(
+                target=self._drain,name="shop-emulator-stderr",daemon=True)
+            self.thread.start()
+        except BaseException as error:
+            if self.thread is not None and self.thread.is_alive(): self.started=True
+            if is_runner_cancellation(error): raise
+            self.error=True
+            return False
+        self.started=True
+        return True
+
+    def finish(self,timeout=EMULATOR_STDERR_JOIN_SECONDS):
+        if (not self.started or self.thread is None or
+            type(timeout) not in (int,float) or not math.isfinite(timeout) or
+            timeout<=0 or timeout>EMULATOR_STDERR_JOIN_SECONDS):
+            return False,None
+        self.thread.join(timeout)
+        if self.thread.is_alive() or not self.done or self.error:
+            return False,None
+        state=("truncated" if self.truncated else
+               "complete" if self.observed else "empty")
+        signals=[label for label in EMULATOR_STDERR_SIGNAL_ORDER if label in self.signals]
+        return True,{
+            "schema":"supermega.emulator_exit_diagnostic.v1",
+            "captureState":state,
+            "signals":signals or (["empty"] if state=="empty" else ["unclassified"]),
+            "rawOutputIncluded":False,
+        }
+
+    def close_finished_stream(self):
+        if self.thread is None or self.thread.is_alive() or not self.done: return False
+        try:
+            if not getattr(self.stream,"closed",False): self.stream.close()
+        except BaseException as error:
+            if is_runner_cancellation(error): raise
+            return False
+        return True
 
 def record_cleanup_failure(stage, *, process_uncertain=False):
     if type(stage) is not str or stage not in OWNED_CLEANUP_STAGES:
@@ -476,13 +593,17 @@ def run_emulator_fixed_port_tests():
         source=Path(__file__).read_text("utf-8")
         locale_source=source[source.rindex("def run_locale("):
                              source.rindex("def bounded_time(")]
+        finalize_start=source.index("\ndef finalize_owned_emulator(")+1
+        finalize_source=source[finalize_start:
+                               source.index("\nTABLET_ROTATION_PREFIX=",finalize_start)]
         need(locale_source.index('operation="adb_start_server"')<
              locale_source.index('check_emulator_fixed_ports(locale,"before_launch")')<
              locale_source.index("proc=subprocess.Popen") and
-             locale_source.index('stop_group(proc,"emulator_process_group_stop")')<
+             locale_source.index("finalize_owned_emulator(")<
              locale_source.index('[str(adb),"kill-server"]')<
              locale_source.index("if not adb_server_port_closed(port)")<
-             locale_source.index('check_emulator_fixed_ports(locale,"after_teardown")'),
+             locale_source.index('check_emulator_fixed_ports(locale,"after_teardown")') and
+             'stop_group(proc,"emulator_process_group_stop")' in finalize_source,
              "offline_emulator_fixed_port_lifecycle_order_invalid")
         cases+=1
         return cases
@@ -551,6 +672,9 @@ class Refuse(Exception):
         self.child_diagnostics=child_diagnostics
         self.primary_failure=primary_failure
         self.cleanup_failure_stages=tuple(cleanup_failure_stages)
+
+def is_runner_cancellation(error):
+    return isinstance(error,Refuse) and str(error)=="runner_cancelled"
 
 def primary_failure_facts(error, *, operation=None, child_exit_code=None):
     if isinstance(error,Refuse) and error.primary_failure is not None:
@@ -1220,6 +1344,46 @@ def child_failed_refusal(operation, exit_code, *, stdout=None, stderr=None):
         child["flutterWidgetDiagnostics"]=flutter_widget_diagnostics(stdout,stderr)
     return Refuse("child_failed",child_failure=child)
 
+def emulator_process_refusal(exit_code):
+    child=child_failure_record("emulator_process",exit_code)
+    return Refuse("child_failed",child_failure=child,
+                  primary_failure={"kind":"child_exit",**child})
+
+def validate_emulator_exit_diagnostic(diagnostic):
+    need(type(diagnostic) is dict and set(diagnostic)=={
+           "schema","captureState","signals","rawOutputIncluded"}
+         and diagnostic.get("schema")=="supermega.emulator_exit_diagnostic.v1"
+         and diagnostic.get("captureState") in ("empty","complete","truncated")
+         and diagnostic.get("rawOutputIncluded") is False,
+         "emulator_exit_diagnostic_invalid")
+    signals=diagnostic.get("signals")
+    allowed=(*EMULATOR_STDERR_SIGNAL_ORDER,"empty","unclassified")
+    need(type(signals) is list and 1<=len(signals)<=len(EMULATOR_STDERR_SIGNAL_ORDER)
+         and len(signals)==len(set(signals)) and all(signal in allowed for signal in signals)
+         and signals==[signal for signal in allowed if signal in signals]
+         and ((diagnostic["captureState"]=="empty" and signals==["empty"])
+              or (diagnostic["captureState"]!="empty" and
+                  "empty" not in signals and
+                  (signals==["unclassified"] or "unclassified" not in signals))),
+         "emulator_exit_diagnostic_invalid")
+    return diagnostic
+
+def enrich_emulator_process_refusal(error,diagnostic):
+    if (not isinstance(error,Refuse) or str(error)!="child_failed" or
+        type(error.child_failure) is not dict or
+        error.child_failure.get("operation")!="emulator_process" or
+        error.child_failure.get("exitCode")!=1):
+        return error
+    validate_emulator_exit_diagnostic(diagnostic)
+    child=dict(error.child_failure)
+    child["emulatorExitDiagnostics"]={
+        **diagnostic,"signals":list(diagnostic["signals"])}
+    return Refuse(str(error),child_failure=child,
+                  child_diagnostics=error.child_diagnostics,
+                  primary_failure=(dict(error.primary_failure)
+                    if error.primary_failure is not None else None),
+                  cleanup_failure_stages=error.cleanup_failure_stages)
+
 def captured_child_diagnostics(operation,stdout,stderr):
     if operation=="avd_create":
         return {"operation":operation,
@@ -1274,6 +1438,36 @@ def stop_group(p, stage="child_process_group_stop"):
     except BaseException:
         record_cleanup_failure(stage,process_uncertain=True)
         raise
+
+def finalize_owned_emulator(proc,stderr_collector,primary_error):
+    """Stop the owned group, prove stderr EOF, then attach only fixed hints."""
+    cleanup_ok=True
+    original_error=primary_error
+    try: stop_group(proc,"emulator_process_group_stop")
+    except BaseException as error:
+        cleanup_ok=False
+        if is_runner_cancellation(error) and original_error is None:
+            primary_error=original_error=error
+    if stderr_collector is None:
+        record_cleanup_failure("emulator_stderr_collector_stop")
+        return False,primary_error
+    try:
+        collector_ok,diagnostic=stderr_collector.finish()
+        if not collector_ok or diagnostic is None:
+            record_cleanup_failure("emulator_stderr_collector_stop")
+            return False,original_error
+        if not stderr_collector.close_finished_stream():
+            record_cleanup_failure("emulator_stderr_collector_stop")
+            return False,original_error
+        if primary_error is not None:
+            primary_error=enrich_emulator_process_refusal(primary_error,diagnostic)
+    except BaseException as error:
+        record_cleanup_failure("emulator_stderr_collector_stop")
+        if is_runner_cancellation(error) and original_error is None:
+            original_error=error
+        return False,original_error
+    return cleanup_ok,primary_error
+
 TABLET_ROTATION_PREFIX=b"SUPERMEGA_TABLET_ROTATE"
 TABLET_ROTATION_STAGES=((b"setup_portrait",1),(b"basket_landscape",0))
 
@@ -2230,6 +2424,358 @@ def run_cleanup_failure_tests():
         globals()["OUTPUT_LIMIT"]=saved_output_limit
         RUN_PROGRESS.clear()
         RUN_PROGRESS.update(saved_progress)
+
+def run_emulator_stderr_diagnostic_tests():
+    # Pipe/thread fixtures only: no emulator, ADB, SDK, app, or network.
+    cases=0
+    def collect(chunks):
+        read_fd,write_fd=os.pipe()
+        stream=os.fdopen(read_fd,"rb",buffering=0)
+        collector=EmulatorStderrCollector(stream)
+        need(collector.start(),"offline_emulator_stderr_collector_start")
+        try:
+            for chunk in chunks:
+                need(type(chunk) is bytes,"offline_emulator_stderr_chunk_type")
+                view=memoryview(chunk)
+                while view:
+                    written=os.write(write_fd,view)
+                    need(written>0,"offline_emulator_stderr_fixture_write")
+                    view=view[written:]
+        finally:
+            os.close(write_fd)
+        proven,diagnostic=collector.finish()
+        need(proven and collector.total<=EMULATOR_STDERR_CAPTURE_LIMIT+1 and
+             collector.tail==b"" and collector.close_finished_stream(),
+             "offline_emulator_stderr_collector_finish")
+        return diagnostic
+
+    diagnostic=collect(())
+    need(diagnostic=={
+          "schema":"supermega.emulator_exit_diagnostic.v1",
+          "captureState":"empty","signals":["empty"],
+          "rawOutputIncluded":False},
+         "offline_emulator_stderr_empty")
+    cases+=1
+
+    for label,markers in EMULATOR_STDERR_MARKERS:
+        diagnostic=collect((b"PRIVATE PREFIX\n",markers[0],b"\nPRIVATE SUFFIX"))
+        encoded=json.dumps(diagnostic)
+        need(diagnostic["captureState"]=="complete" and
+             diagnostic["signals"]==[label] and
+             all(secret not in encoded for secret in ("PRIVATE","PREFIX","SUFFIX")),
+             "offline_emulator_stderr_allowlist")
+        cases+=1
+
+    diagnostic=collect((
+        b"KVM acceleration is not available\n",
+        b"address already in use\naddress already in use\n",
+    ))
+    need(diagnostic["signals"]==["socket_bind_conflict","acceleration_unavailable"],
+         "offline_emulator_stderr_order_or_dedupe")
+    cases+=1
+
+    secret=b"access_token=PRIVATE_SECRET /private/customer/path"
+    diagnostic=collect((secret,))
+    need(diagnostic["signals"]==["unclassified"] and
+         all(value not in json.dumps(diagnostic) for value in
+             ("PRIVATE_SECRET","access_token","customer","/private")),
+         "offline_emulator_stderr_unknown_leaked")
+    cases+=1
+
+    diagnostic=collect((b"x"*EMULATOR_STDERR_CAPTURE_LIMIT,))
+    need(diagnostic["captureState"]=="complete" and
+         diagnostic["signals"]==["unclassified"],
+         "offline_emulator_stderr_exact_cap")
+    cases+=1
+
+    diagnostic=collect((b"x"*(EMULATOR_STDERR_CAPTURE_LIMIT+1),))
+    need(diagnostic["captureState"]=="truncated" and
+         diagnostic["signals"]==["unclassified"],
+         "offline_emulator_stderr_over_cap")
+    cases+=1
+
+    # More than a typical pipe capacity is drained without retaining raw bytes;
+    # classification remains streaming even when the marker arrives after the cap.
+    diagnostic=collect((b"x"*(EMULATOR_STDERR_CAPTURE_LIMIT*4),
+                        b"No space left on device"))
+    need(diagnostic["captureState"]=="truncated" and
+         diagnostic["signals"]==["disk_exhausted"],
+         "offline_emulator_stderr_late_marker")
+    cases+=1
+
+    marker=b"address already in use"
+    diagnostic=collect((b"ordinary "+marker[:9],marker[9:]+b" trailing"))
+    need(diagnostic["signals"]==["socket_bind_conflict"],
+         "offline_emulator_stderr_split_marker")
+    cases+=1
+
+    read_fd,write_fd=os.pipe()
+    stream=os.fdopen(read_fd,"rb",buffering=0)
+    collector=EmulatorStderrCollector(stream)
+    need(collector.start(),"offline_emulator_stderr_unjoined_start")
+    proven,diagnostic=collector.finish(.01)
+    need(not proven and diagnostic is None and not collector.close_finished_stream(),
+         "offline_emulator_stderr_unjoined_passed")
+    os.close(write_fd)
+    proven,diagnostic=collector.finish()
+    need(proven and diagnostic["captureState"]=="empty" and
+         collector.close_finished_stream(),
+         "offline_emulator_stderr_unjoined_recovery")
+    cases+=1
+
+    class ErrorStream:
+        closed=False
+        def read(self,_size): raise OSError("PRIVATE_READ_FAILURE")
+        def close(self): self.closed=True
+    error_stream=ErrorStream(); collector=EmulatorStderrCollector(error_stream)
+    need(collector.start(),"offline_emulator_stderr_error_start")
+    proven,diagnostic=collector.finish()
+    need(not proven and diagnostic is None and collector.close_finished_stream() and
+         "PRIVATE_READ_FAILURE" not in json.dumps({"diagnostic":diagnostic}),
+         "offline_emulator_stderr_read_error_passed")
+    cases+=1
+
+    class EmptyStream:
+        closed=False
+        def read(self,_size): return b""
+        def close(self): self.closed=True
+    saved_thread=threading.Thread
+    try:
+        def fail_thread(**_kwargs): raise RuntimeError("PRIVATE_THREAD_FAILURE")
+        threading.Thread=fail_thread
+        collector=EmulatorStderrCollector(EmptyStream())
+        need(not collector.start() and collector.finish()==(False,None),
+             "offline_emulator_stderr_start_failure_passed")
+    finally:
+        threading.Thread=saved_thread
+        collector.stream.close()
+    cases+=1
+
+    saved_cancel=CANCEL_PENDING
+    try:
+        globals()["CANCEL_PENDING"]=True
+        def cancel_thread(**_kwargs): raise Refuse("runner_cancelled")
+        threading.Thread=cancel_thread
+        collector=EmulatorStderrCollector(EmptyStream())
+        try: collector.start()
+        except Refuse as error:
+            need(is_runner_cancellation(error) and not collector.started,
+                 "offline_emulator_stderr_start_cancellation_changed")
+        else: raise Refuse("offline_emulator_stderr_start_cancellation_swallowed")
+    finally:
+        threading.Thread=saved_thread
+        globals()["CANCEL_PENDING"]=saved_cancel
+        collector.stream.close()
+    cases+=1
+
+    complete={"schema":"supermega.emulator_exit_diagnostic.v1",
+              "captureState":"complete","signals":["socket_bind_conflict"],
+              "rawOutputIncluded":False}
+    original=emulator_process_refusal(1)
+    enriched=enrich_emulator_process_refusal(original,complete)
+    need(enriched is not original and enriched.primary_failure==original.primary_failure and
+         enriched.child_failure=={
+           "operation":"emulator_process","exitCode":1,
+           "emulatorExitDiagnostics":complete},
+         "offline_emulator_stderr_exit_enrichment")
+    cases+=1
+    other=emulator_process_refusal(17)
+    need(enrich_emulator_process_refusal(other,complete) is other,
+         "offline_emulator_stderr_non_target_exit_changed")
+    cases+=1
+    try:
+        enrich_emulator_process_refusal(original,{**complete,"private":"PRIVATE"})
+    except Refuse as error:
+        need(str(error)=="emulator_exit_diagnostic_invalid" and
+             "PRIVATE" not in json.dumps({"reason":str(error)}),
+             "offline_emulator_stderr_invalid_diagnostic_reason")
+    else: raise Refuse("offline_emulator_stderr_invalid_diagnostic_accepted")
+    cases+=1
+
+    events=[]
+    class FinalizeProcess: pid=123456
+    class FinalizeCollector:
+        def finish(self):
+            events.append("collector_finish")
+            return True,complete
+        def close_finished_stream(self):
+            events.append("collector_close")
+            return True
+    saved_stop=globals()["stop_group"]
+    try:
+        def fixture_stop(_proc,stage="child_process_group_stop"):
+            need(stage=="emulator_process_group_stop",
+                 "offline_emulator_stderr_stop_stage")
+            events.append("process_group_stop")
+        globals()["stop_group"]=fixture_stop
+        early=emulator_process_refusal(1)
+        cleanup_ok,finished=finalize_owned_emulator(
+            FinalizeProcess(),FinalizeCollector(),early)
+        need(cleanup_ok and events==[
+              "process_group_stop","collector_finish","collector_close"] and
+             finished.child_failure["emulatorExitDiagnostics"]==complete,
+             "offline_emulator_stderr_early_exit_finalize_order")
+        cases+=1
+
+        events[:]=["adb_probe_completed"]
+        post_probe=emulator_process_refusal(1)
+        cleanup_ok,finished=finalize_owned_emulator(
+            FinalizeProcess(),FinalizeCollector(),post_probe)
+        need(cleanup_ok and events==[
+              "adb_probe_completed","process_group_stop",
+              "collector_finish","collector_close"] and
+             finished.child_failure["emulatorExitDiagnostics"]==complete,
+             "offline_emulator_stderr_post_probe_exit_finalize_order")
+        cases+=1
+
+        events.clear(); non_exit=Refuse("adb_device_listing_invalid")
+        cleanup_ok,finished=finalize_owned_emulator(
+            FinalizeProcess(),FinalizeCollector(),non_exit)
+        need(cleanup_ok and finished is non_exit and events==[
+              "process_group_stop","collector_finish","collector_close"],
+             "offline_emulator_stderr_non_exit_changed")
+        cases+=1
+
+        events.clear(); exit_other=emulator_process_refusal(17)
+        cleanup_ok,finished=finalize_owned_emulator(
+            FinalizeProcess(),FinalizeCollector(),exit_other)
+        need(cleanup_ok and finished is exit_other and events==[
+              "process_group_stop","collector_finish","collector_close"],
+             "offline_emulator_stderr_other_exit_changed")
+        cases+=1
+
+        helper_progress=dict(RUN_PROGRESS)
+        helper_progress["cleanupFailureStages"]=list(
+            RUN_PROGRESS.get("cleanupFailureStages",[]))
+        class RaisingCollector:
+            def finish(self):
+                events.append("collector_finish")
+                raise RuntimeError("PRIVATE_JOIN_FAILURE")
+            def close_finished_stream(self):
+                raise AssertionError("collector_close_must_not_run")
+        try:
+            RUN_PROGRESS.clear(); RUN_PROGRESS.update({
+              "currentLocale":"my","phase":"avd_prepare","attemptedLocales":[],
+              "completedLocales":["en"],"cleanupProven":True,
+              "cleanupFailureStages":[]})
+            events.clear(); original_failure=emulator_process_refusal(1)
+            cleanup_ok,finished=finalize_owned_emulator(
+                FinalizeProcess(),RaisingCollector(),original_failure)
+            events.append("caller_continued")
+            need(not cleanup_ok and finished is original_failure and events==[
+                  "process_group_stop","collector_finish","caller_continued"] and
+                 RUN_PROGRESS["cleanupFailureStages"]==[
+                   "emulator_stderr_collector_stop"] and
+                 RUN_PROGRESS["cleanupProven"] is False and
+                 "PRIVATE_JOIN_FAILURE" not in json.dumps(RUN_PROGRESS),
+                 "offline_emulator_stderr_raising_finish_escaped")
+        finally:
+            RUN_PROGRESS.clear(); RUN_PROGRESS.update(helper_progress)
+        cases+=1
+
+        helper_progress=dict(RUN_PROGRESS)
+        helper_progress["cleanupFailureStages"]=list(
+            RUN_PROGRESS.get("cleanupFailureStages",[]))
+        class CancellationCollector(FinalizeCollector): pass
+        try:
+            RUN_PROGRESS.clear(); RUN_PROGRESS.update({
+              "currentLocale":"my","phase":"avd_prepare","attemptedLocales":[],
+              "completedLocales":["en"],"cleanupProven":True,
+              "cleanupFailureStages":[]})
+            events.clear()
+            def cancelling_stop(_proc,stage="child_process_group_stop"):
+                events.append("process_group_stop")
+                record_cleanup_failure(stage,process_uncertain=True)
+                raise Refuse("runner_cancelled")
+            globals()["stop_group"]=cancelling_stop
+            cleanup_ok,finished=finalize_owned_emulator(
+                FinalizeProcess(),CancellationCollector(),None)
+            wrapped=cleanup_failure_refusal(finished)
+            need(not cleanup_ok and is_runner_cancellation(finished) and
+                 events==["process_group_stop","collector_finish","collector_close"] and
+                 wrapped.primary_failure=={
+                   "kind":"runner_refusal","reasonCode":"runner_cancelled"} and
+                 wrapped.cleanup_failure_stages==(
+                   "emulator_process_group_stop",),
+                 "offline_emulator_stderr_cleanup_cancellation_lost")
+        finally:
+            RUN_PROGRESS.clear(); RUN_PROGRESS.update(helper_progress)
+            globals()["stop_group"]=fixture_stop
+        cases+=1
+
+        helper_progress=dict(RUN_PROGRESS)
+        helper_progress["cleanupFailureStages"]=list(
+            RUN_PROGRESS.get("cleanupFailureStages",[]))
+        class CloseCancellationCollector(FinalizeCollector):
+            def close_finished_stream(self):
+                events.append("collector_close")
+                raise Refuse("runner_cancelled")
+        try:
+            RUN_PROGRESS.clear(); RUN_PROGRESS.update({
+              "currentLocale":"my","phase":"avd_prepare","attemptedLocales":[],
+              "completedLocales":["en"],"cleanupProven":True,
+              "cleanupFailureStages":[]})
+            events.clear()
+            cleanup_ok,finished=finalize_owned_emulator(
+                FinalizeProcess(),CloseCancellationCollector(),None)
+            wrapped=cleanup_failure_refusal(finished)
+            need(not cleanup_ok and is_runner_cancellation(finished) and
+                 events==["process_group_stop","collector_finish","collector_close"] and
+                 wrapped.primary_failure=={
+                   "kind":"runner_refusal","reasonCode":"runner_cancelled"} and
+                 wrapped.cleanup_failure_stages==(
+                   "emulator_stderr_collector_stop",),
+                 "offline_emulator_stderr_close_cancellation_lost")
+        finally:
+            RUN_PROGRESS.clear(); RUN_PROGRESS.update(helper_progress)
+        cases+=1
+    finally:
+        globals()["stop_group"]=saved_stop
+
+    saved_progress=dict(RUN_PROGRESS)
+    saved_progress["cleanupFailureStages"]=list(
+        RUN_PROGRESS.get("cleanupFailureStages",[]))
+    try:
+        RUN_PROGRESS.clear(); RUN_PROGRESS.update({
+          "currentLocale":"my","phase":"avd_prepare","attemptedLocales":[],
+          "completedLocales":["en"],"cleanupProven":False,
+          "cleanupFailureStages":[]})
+        record_cleanup_failure("emulator_stderr_collector_stop")
+        wrapped=cleanup_failure_refusal(enriched)
+        encoded=json.dumps({"primary":wrapped.primary_failure,
+          "child":wrapped.child_failure,"stages":wrapped.cleanup_failure_stages})
+        need(str(wrapped)=="owned_cleanup_unproven" and
+             wrapped.primary_failure==original.primary_failure and
+             wrapped.child_failure==enriched.child_failure and
+             wrapped.cleanup_failure_stages==("emulator_stderr_collector_stop",) and
+             "PRIVATE" not in encoded,
+             "offline_emulator_stderr_cleanup_wrapper")
+    finally:
+        RUN_PROGRESS.clear(); RUN_PROGRESS.update(saved_progress)
+    cases+=1
+
+    source=Path(__file__).read_text("utf-8")
+    locale_source=source[source.rindex("def run_locale("):
+                         source.rindex("def bounded_time(")]
+    finalize_start=source.index("\ndef finalize_owned_emulator(")+1
+    finalize_source=source[finalize_start:
+                           source.index("\nTABLET_ROTATION_PREFIX=",finalize_start)]
+    need(locale_source.count("proc=subprocess.Popen")==1 and
+         locale_source.index("stderr=subprocess.PIPE")<
+             locale_source.index("stderr_collector=EmulatorStderrCollector")<
+             locale_source.index("stderr_collector.start()")<
+             locale_source.index("wait_for_owned_emulator_device") and
+         locale_source.index("finalize_owned_emulator(")<
+             locale_source.index('[str(adb),"kill-server"]') and
+         'if is_runner_cancellation(error): raise' in locale_source and
+         finalize_source.index('stop_group(proc,"emulator_process_group_stop")')<
+             finalize_source.index("stderr_collector.finish()")<
+             finalize_source.index("enrich_emulator_process_refusal") and
+         '"-port","5554"' in locale_source and
+         ADB_DEVICE_READY_SECONDS==90 and EMULATOR_STDERR_JOIN_SECONDS==5,
+         "offline_emulator_stderr_lifecycle_or_deadline_changed")
+    cases+=1
+    return cases
 
 def run_emulator_readiness_tests():
     saved_run=globals()["run"]
@@ -3489,6 +4035,9 @@ def run_self_tests():
     deadline_process_cases=run_flutter_drive_deadline_process_tests()
     need(deadline_process_cases==7,"offline_drive_deadline_process_case_count")
     cases+=deadline_process_cases
+    stderr_cases=run_emulator_stderr_diagnostic_tests()
+    need(stderr_cases==30,"offline_emulator_stderr_case_count")
+    cases+=stderr_cases
     readiness_cases=run_emulator_readiness_tests()
     need(readiness_cases==21,"offline_emulator_readiness_case_count")
     cases+=readiness_cases
@@ -4140,9 +4689,7 @@ def wait_for_owned_emulator_device(proc,adb,serial,root,e,deadline):
     while True:
         exit_code=proc.poll()
         if exit_code is not None:
-            child=child_failure_record("emulator_process",exit_code)
-            raise Refuse("child_failed",child_failure=child,
-              primary_failure={"kind":"child_exit",**child})
+            raise emulator_process_refusal(exit_code)
         remaining=ready_deadline-time.monotonic()
         if remaining<=0:
             raise child_timeout_refusal("adb_wait_for_device")
@@ -4151,9 +4698,7 @@ def wait_for_owned_emulator_device(proc,adb,serial,root,e,deadline):
         device_state=parse_expected_adb_device_state(raw,serial)
         exit_code=proc.poll()
         if exit_code is not None:
-            child=child_failure_record("emulator_process",exit_code)
-            raise Refuse("child_failed",child_failure=child,
-              primary_failure={"kind":"child_exit",**child})
+            raise emulator_process_refusal(exit_code)
         if device_state=="device": return
         remaining=ready_deadline-time.monotonic()
         if remaining<=0:
@@ -4257,7 +4802,7 @@ def run_locale(root,task,sdk,emulator,adb,locale,deadline):
     need(not driver.exists() and not driver.is_symlink(),"driver_path_conflict")
     driver.write_text(DRIVER_SOURCE,encoding="utf-8")
     os.chmod(driver,0o600)
-    proc=None; adb_started=False; start=time.monotonic()
+    proc=None; stderr_collector=None; adb_started=False; start=time.monotonic()
     try:
         RUN_PROGRESS["cleanupProven"]=False
         adb_started=True
@@ -4268,12 +4813,20 @@ def run_locale(root,task,sdk,emulator,adb,locale,deadline):
           "-no-snapshot","-no-window","-no-audio","-no-boot-anim",
           "-gpu","swiftshader_indirect","-accel","on"],
           cwd=str(task),env=e,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,
-          stderr=subprocess.DEVNULL,start_new_session=True,close_fds=True)
+          stderr=subprocess.PIPE,start_new_session=True,close_fds=True,bufsize=0)
+        try:
+            stderr_collector=EmulatorStderrCollector(proc.stderr)
+            need(stderr_collector.start(),"emulator_stderr_capture_unproven")
+        except BaseException as error:
+            record_cleanup_failure("emulator_stderr_collector_stop")
+            if is_runner_cancellation(error): raise
+            raise Refuse("emulator_stderr_capture_unproven") from None
         serial="emulator-5554"
         wait_for_owned_emulator_device(proc,adb,serial,root,e,deadline)
         boot=min(deadline,time.monotonic()+150)
         while time.monotonic()<boot:
-            need(proc.poll() is None,"emulator_exited")
+            exit_code=proc.poll()
+            if exit_code is not None: raise emulator_process_refusal(exit_code)
             if run([str(adb),"-s",serial,"shell","getprop","sys.boot_completed"],
                    root,e,bounded_time(deadline,10),True,
                    operation="adb_boot_probe").decode("ascii","replace").strip()=="1": break
@@ -4318,12 +4871,14 @@ def run_locale(root,task,sdk,emulator,adb,locale,deadline):
                 "reportData":report}
     finally:
         primary_error=sys.exc_info()[1]
+        enriched_error=None
         cleanup_ok=True
         if proc is not None:
-            try: stop_group(proc,"emulator_process_group_stop")
-            except BaseException:
-                record_cleanup_failure("emulator_process_group_stop",process_uncertain=True)
-                cleanup_ok=False
+            prior_error=primary_error
+            emulator_cleanup_ok,primary_error=finalize_owned_emulator(
+                proc,stderr_collector,primary_error)
+            cleanup_ok=cleanup_ok and emulator_cleanup_ok
+            if primary_error is not prior_error: enriched_error=primary_error
         if adb_started:
             try: run([str(adb),"kill-server"],root,e,10)
             except BaseException:
@@ -4347,6 +4902,8 @@ def run_locale(root,task,sdk,emulator,adb,locale,deadline):
             raise cleanup_failure_refusal(primary_error) from None
         if not mark_cleanup_proven():
             raise cleanup_failure_refusal(primary_error) from None
+        if enriched_error is not None:
+            raise enriched_error from None
 
 def bounded_time(deadline,limit):
     remaining=deadline-time.monotonic()
