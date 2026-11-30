@@ -5,9 +5,9 @@ import errno
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
-BASE="0e907e0a2d3f717df0effaa953e2cd4babc0ebd3"
-BASE_TREE="38dd7c1ea9df4ad193fbe9f9bb78ab24b42fb89d"
-BASE_NATIVE_TREE="c6bd092accdf0d3532db524fbc060848c17a6203"
+BASE="fbe21d35301c785273b8ae6ba3f6add6611373cf"
+BASE_TREE="4de3453663d7720f147613c25da7ab64e376b95b"
+BASE_NATIVE_TREE="bafbaf0aaaefe6b5969734a12a3635948e3ee23d"
 BASE_REF="codex/shop-main-integration-20261022"
 BASE_SHA="4977d4caafa6921e83c97c950a154d3bd8aaf584"
 APP=Path("mobile/shop_pos")
@@ -20,9 +20,11 @@ LOCK_SHA="772540b8f7fee17c0e7a9f0185c0366775ce5d61f7c94a5ab894beeb69605ccb"
 # The guarded runner executes the passing source widget regression before AVD setup.
 SOURCE_WIDGET_ONLY=False
 WIDGET_TEST=APP/"test/widget_test_support.dart"
-WIDGET_TEST_SHA="9a010d8c9fa992bea9c2902d11cafa3518545f1067132b1a043fa58d10a6119a"
+WIDGET_TEST_SHA="9c7e773c403f5c06fb3a0e159c64233195a43f185e9451549e4b52c9b5d520b3"
 CART_HEIGHT_TEST=APP/"test/cart_panel_constrained_height_test.dart"
 CART_HEIGHT_TEST_SHA="52c70cab8ca7f468f55e0a5aa66741bdc0bbc197010ad2df804c9940f5f2f392"
+SHOP_TODAY=APP/"lib/shop_today_screen.dart"
+SHOP_TODAY_SHA="a2f6ce47898bf239ed723aecf817708b97669de27b355be159db30b13dc010cc"
 MAIN=APP/"lib/main.dart"
 MAIN_SHA="909ca1d0c63c8395943d894fe9dbf74f5975479eb054fef4818c897169f88055"
 PRINTER_SERVICES=APP/"lib/printer_services.dart"
@@ -33,6 +35,8 @@ SHOP_DATABASE=APP/"lib/shop_database.dart"
 SHOP_DATABASE_SHA="4ea7fde0e31dd72cfd16861202a5a969b8b4d4d6923a2492f24b2654c5f5d81b"
 WORKFLOW=Path(".github/workflows/shop-first-sale-integration.yml")
 WORKFLOW_SHA="d772082750980877fdf29a798cfdca0920d7da71052928eabd84a31874f1370b"
+CURRENT_STATUS=Path("CURRENT.md")
+CURRENT_STATUS_SHA="0dedd47d9072793520930367f764fb4eb65925029f6ff7794515d9d77217e6c1"
 IMAGE="system-images;android-35;default;x86_64"
 TABLET_DEVICE_ID="medium_tablet"
 TABLET_DEVICE_NAME="Medium Tablet"
@@ -88,7 +92,8 @@ REPORT_KEYS={
  "tabletEvidence"
 }
 ALLOWED_CHANGED={
-  "mobile/shop_pos/integration_test/first_sale_persistence_test.dart",
+  "CURRENT.md",
+  "mobile/shop_pos/lib/shop_today_screen.dart",
   "mobile/shop_pos/test/widget_test_support.dart",
   "tools/run_shop_first_sale_integration.py",
 }
@@ -1652,9 +1657,9 @@ def validate_source_digest(actual,expected):
          "source_digest_mismatch")
 
 def check_source(root):
-    need(all(valid_sha(v) for v in (TEST_SHA,PUB_SHA,LOCK_SHA,WIDGET_TEST_SHA,CART_HEIGHT_TEST_SHA,MAIN_SHA,PRINTER_SERVICES_SHA,RECENT_SALES_SHA,SHOP_DATABASE_SHA,WORKFLOW_SHA,IMAGE_SHA256,
+    need(all(valid_sha(v) for v in (TEST_SHA,PUB_SHA,LOCK_SHA,WIDGET_TEST_SHA,CART_HEIGHT_TEST_SHA,SHOP_TODAY_SHA,MAIN_SHA,PRINTER_SERVICES_SHA,RECENT_SALES_SHA,SHOP_DATABASE_SHA,WORKFLOW_SHA,CURRENT_STATUS_SHA,IMAGE_SHA256,
          IMAGE_ARCHIVE_SHA256,IMAGE_MANIFEST_SHA256)),"source_bindings_pending")
-    for path,digest in ((TEST,TEST_SHA),(PUB,PUB_SHA),(LOCK,LOCK_SHA),(WIDGET_TEST,WIDGET_TEST_SHA),(CART_HEIGHT_TEST,CART_HEIGHT_TEST_SHA),(MAIN,MAIN_SHA),(PRINTER_SERVICES,PRINTER_SERVICES_SHA),(RECENT_SALES,RECENT_SALES_SHA),(SHOP_DATABASE,SHOP_DATABASE_SHA),(WORKFLOW,WORKFLOW_SHA)):
+    for path,digest in ((TEST,TEST_SHA),(PUB,PUB_SHA),(LOCK,LOCK_SHA),(WIDGET_TEST,WIDGET_TEST_SHA),(CART_HEIGHT_TEST,CART_HEIGHT_TEST_SHA),(SHOP_TODAY,SHOP_TODAY_SHA),(MAIN,MAIN_SHA),(PRINTER_SERVICES,PRINTER_SERVICES_SHA),(RECENT_SALES,RECENT_SALES_SHA),(SHOP_DATABASE,SHOP_DATABASE_SHA),(WORKFLOW,WORKFLOW_SHA),(CURRENT_STATUS,CURRENT_STATUS_SHA)):
         full=root/path
         need(full.is_file() and not full.is_symlink(),"source_file_invalid")
         run(["git","ls-files","--error-unmatch",str(path)],root,os.environ,10)
@@ -1663,6 +1668,20 @@ def check_source(root):
     required=("binding.reportData",*sorted(REPORT_KEYS))
     need(all(token in test_text for token in required)
          and "SHOP_AVD_PROFILE_ID" in test_text,"test_report_contract_invalid")
+    widget_text=(root/WIDGET_TEST).read_text("utf-8")
+    need("task rail keeps every destination reachable at the cash-dialog height" in widget_text
+         and "Size(190, 92)" in widget_text
+         and "settings.hitTestable()" in widget_text,
+         "task_rail_regression_contract_invalid")
+    shop_today_text=(root/SHOP_TODAY).read_text("utf-8")
+    need("scrollable: true" in shop_today_text
+         and "minExtendedWidth: 190" in shop_today_text,
+         "task_rail_source_contract_invalid")
+    current_status_text=(root/CURRENT_STATUS).read_text("utf-8")
+    need("Last verified: 2026-11-30" in current_status_text
+         and "database_rehearsal_evidence_stale" in current_status_text
+         and "190 × 92 logical dp" in current_status_text,
+         "current_status_contract_invalid")
     pub_text=(root/PUB).read_text("utf-8")
     need(re.search(r"(?m)^dev_dependencies:\s*$",pub_text)
          and re.search(r"(?m)^  integration_test:\s*\n    sdk: flutter\s*$",pub_text),
@@ -3520,8 +3539,15 @@ def execute(root,head,lock):
         set_phase("source_widget_preflight")
         run(["dart","format","--output=none","--set-exit-if-changed",
              str(TEST.relative_to(APP)),str(WIDGET_TEST.relative_to(APP)),
-             str(CART_HEIGHT_TEST.relative_to(APP))],
+             str(CART_HEIGHT_TEST.relative_to(APP)),
+             str(SHOP_TODAY.relative_to(APP))],
             root/APP,e,bounded_time(deadline,30),operation="dart_format_check")
+        run(["flutter","test","--no-pub","test/widget_shell_test.dart",
+             "--plain-name",
+             "task rail keeps every destination reachable at the cash-dialog height",
+             "--reporter","expanded","--timeout","60s"],
+            root/APP,e,bounded_time(deadline,90),
+            operation="flutter_task_rail_preflight")
         run(["flutter","test","--no-pub","test/cart_panel_constrained_height_test.dart",
              "--reporter","expanded","--timeout","60s"],
             root/APP,e,bounded_time(deadline,90),operation="flutter_cart_height_preflight")
@@ -3687,10 +3713,12 @@ def main():
         facts={**source_identity_facts(root,head),
                "testSha256":TEST_SHA,"widgetTestSha256":WIDGET_TEST_SHA,
                "cartHeightTestSha256":CART_HEIGHT_TEST_SHA,
+               "shopTodaySha256":SHOP_TODAY_SHA,
                "mainSha256":MAIN_SHA,
                "printerServicesSha256":PRINTER_SERVICES_SHA,
                "recentSalesSha256":RECENT_SALES_SHA,
                "shopDatabaseSha256":SHOP_DATABASE_SHA,
+               "currentStatusSha256":CURRENT_STATUS_SHA,
                "workflowSha256":WORKFLOW_SHA,
                "pubspecSha256":PUB_SHA,"lockSha256":lock,
                "systemImagePackage":IMAGE,

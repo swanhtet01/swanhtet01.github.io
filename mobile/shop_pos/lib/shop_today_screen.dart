@@ -78,6 +78,7 @@ class ShopTaskRail extends StatelessWidget {
     color: Colors.white,
     child: NavigationRail(
       extended: extended,
+      scrollable: true,
       minWidth: 76,
       minExtendedWidth: 190,
       selectedIndex: selectedIndex,

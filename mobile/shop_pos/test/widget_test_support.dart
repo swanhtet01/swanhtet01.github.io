@@ -328,6 +328,56 @@ enum WidgetTestPartition { shellAndRecovery, checkoutFirst, checkoutSecond }
 
 void registerWidgetTests(WidgetTestPartition partition) {
   if (partition == WidgetTestPartition.shellAndRecovery) {
+    testWidgets(
+      'task rail keeps every destination reachable at the cash-dialog height',
+      (tester) async {
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(190, 92);
+        tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+
+        for (final myanmar in [false, true]) {
+          var selectedIndex = -1;
+          await tester.pumpWidget(
+            MaterialApp(
+              home: SizedBox(
+                width: 190,
+                height: 92,
+                child: ShopTaskRail(
+                  myanmar: myanmar,
+                  extended: true,
+                  selectedIndex: 1,
+                  onDestinationSelected: (index) => selectedIndex = index,
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          expect(tester.takeException(), isNull);
+          final navigation = find.byType(NavigationRail);
+          expect(navigation, findsOneWidget);
+          expect(tester.widget<NavigationRail>(navigation).scrollable, isTrue);
+          final settings = find.text(myanmar ? 'ဆက်တင်များ' : 'Settings');
+          await tester.scrollUntilVisible(
+            settings,
+            72,
+            scrollable: find.descendant(
+              of: navigation,
+              matching: find.byType(Scrollable),
+            ),
+          );
+          expect(settings.hitTestable(), findsOneWidget);
+          await tester.tap(settings);
+          await tester.pump();
+          expect(selectedIndex, 4);
+          expect(tester.takeException(), isNull);
+        }
+      },
+    );
+
     testWidgets('managed staff context reaches stock and shift commands', (
       tester,
     ) async {
