@@ -9579,6 +9579,40 @@ END
               expect(saleEffects.single.productId, product.id);
               await checkStage('simulated IME sale completion', settle);
               expectOuterScaffoldInsets(600);
+              final completionScroll = find.byKey(
+                const ValueKey('shop-sale-completion-scroll'),
+              );
+              expect(completionScroll, findsOneWidget);
+              final completionScrollable = find.descendant(
+                of: completionScroll,
+                matching: find.byType(Scrollable),
+              );
+              expect(completionScrollable, findsOneWidget);
+              final completionPosition = tester
+                  .state<ScrollableState>(completionScrollable)
+                  .position;
+              expect(
+                completionPosition.pixels,
+                closeTo(completionPosition.minScrollExtent, 0.01),
+              );
+              final saleStatus = find.byKey(
+                const ValueKey('shop-sale-completion-sale-status'),
+              );
+              expect(saleStatus, findsOneWidget);
+              final completionViewport = tester.getRect(completionScroll);
+              final receiptActionRect = tester.getRect(receiptAction);
+              expect(
+                receiptActionRect.top,
+                greaterThanOrEqualTo(completionViewport.top - 0.01),
+              );
+              expect(
+                receiptActionRect.bottom,
+                lessThanOrEqualTo(completionViewport.bottom + 0.01),
+              );
+              expect(
+                receiptActionRect.bottom,
+                lessThanOrEqualTo(tester.getRect(saleStatus).top + 0.01),
+              );
               expectControlAboveSimulatedKeyboard(receiptAction);
               expect(receiptAction.hitTestable(), findsOneWidget);
               expect(

@@ -1908,6 +1908,29 @@ class _ShopHomeState extends State<ShopHome> {
                   ),
                 ],
               ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                children: [
+                  Semantics(
+                    identifier: 'shop.sale-completion.view-receipt',
+                    child: TextButton.icon(
+                      key: const ValueKey('shop-sale-completion-view'),
+                      onPressed: () => _openSavedReceipt(receipt),
+                      icon: const Icon(Icons.receipt_long_outlined),
+                      label: Text(
+                        shopCopy(
+                          widget.myanmar,
+                          'View saved receipt',
+                          'သိမ်းထားသောပြေစာ ကြည့်ရန်',
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
               Text(
                 shopCopy(
                   widget.myanmar,
@@ -1941,27 +1964,12 @@ class _ShopHomeState extends State<ShopHome> {
                 ),
                 key: const ValueKey('shop-sale-completion-print-status'),
               ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 4,
-                children: [
-                  Semantics(
-                    identifier: 'shop.sale-completion.view-receipt',
-                    child: TextButton.icon(
-                      key: const ValueKey('shop-sale-completion-view'),
-                      onPressed: () => _openSavedReceipt(receipt),
-                      icon: const Icon(Icons.receipt_long_outlined),
-                      label: Text(
-                        shopCopy(
-                          widget.myanmar,
-                          'View saved receipt',
-                          'သိမ်းထားသောပြေစာ ကြည့်ရန်',
-                        ),
-                      ),
-                    ),
-                  ),
-                  if (reprintLabel != null)
+              if (reprintLabel != null) ...[
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: [
                     Semantics(
                       identifier: 'shop.sale-completion.reprint',
                       child: FilledButton.tonal(
@@ -1980,8 +1988,9 @@ class _ShopHomeState extends State<ShopHome> {
                         child: Text(reprintLabel),
                       ),
                     ),
-                ],
-              ),
+                  ],
+                ),
+              ],
             ],
           ),
         ),

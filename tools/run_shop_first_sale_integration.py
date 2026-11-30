@@ -5,9 +5,9 @@ import errno
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
-BASE="0069f379ddfb2b159dd578b1d47025b316431644"
-BASE_TREE="39860b5fe02ec6431b4f24b59a77c1fcbac3d8cd"
-BASE_NATIVE_TREE="7005acccb03df0c22b6cdaf1f615bd14b5fa11a1"
+BASE="cb2cbcd075459c9dae264f08726f23e7c3277e53"
+BASE_TREE="62e75362908ce97c59453011c180663846e0c8cb"
+BASE_NATIVE_TREE="ba068724ba64aadd2296b013c94676f40579ea42"
 BASE_REF="codex/shop-main-integration-20261022"
 BASE_SHA="4977d4caafa6921e83c97c950a154d3bd8aaf584"
 APP=Path("mobile/shop_pos")
@@ -20,11 +20,11 @@ LOCK_SHA="772540b8f7fee17c0e7a9f0185c0366775ce5d61f7c94a5ab894beeb69605ccb"
 # The guarded runner executes the passing source widget regression before AVD setup.
 SOURCE_WIDGET_ONLY=False
 WIDGET_TEST=APP/"test/widget_test_support.dart"
-WIDGET_TEST_SHA="710a46b1671fe267c2fa968554567e98ac65dc4f61a3e406254df9810fc35d8b"
+WIDGET_TEST_SHA="debb66004f343272f2351ca658ddf85adcbb72ed16f14ec869c5402cb2c71513"
 CART_HEIGHT_TEST=APP/"test/cart_panel_constrained_height_test.dart"
 CART_HEIGHT_TEST_SHA="52c70cab8ca7f468f55e0a5aa66741bdc0bbc197010ad2df804c9940f5f2f392"
 MAIN=APP/"lib/main.dart"
-MAIN_SHA="e35a972456cfbaca5bb5f79a2928c9921dcc38b830290eb46109c20097082ef1"
+MAIN_SHA="909ca1d0c63c8395943d894fe9dbf74f5975479eb054fef4818c897169f88055"
 PRINTER_SERVICES=APP/"lib/printer_services.dart"
 PRINTER_SERVICES_SHA="9cae2ea67a118ec90b11270375f20fc46d5a166f593038442633232d94f6fbb6"
 RECENT_SALES=APP/"lib/recent_sales_screen.dart"
@@ -88,15 +88,9 @@ REPORT_KEYS={
  "tabletEvidence"
 }
 ALLOWED_CHANGED={
-  ".github/workflows/shop-native-ci.yml",
-  "mobile/shop_pos/integration_test/first_sale_persistence_test.dart",
   "mobile/shop_pos/lib/main.dart",
-  "mobile/shop_pos/lib/printer_services.dart",
-  "mobile/shop_pos/lib/recent_sales_screen.dart",
-  "mobile/shop_pos/lib/shop_database.dart",
   "mobile/shop_pos/test/widget_test_support.dart",
   "tools/run_shop_first_sale_integration.py",
-  "tools/verify_shop_native_ci_contract.mjs",
 }
 FIRST_SALE_STAGES=(
     "portrait_ready", "setup_start_tapped", "setup_confirm_tapped",
@@ -641,6 +635,42 @@ def flutter_drive_diagnostics(stdout,stderr):
             "tabletException":tablet_exception_diagnostic(stdout+b"\n"+stderr),
             "rawOutputIncluded":False}
 
+def flutter_widget_diagnostics(stdout,stderr):
+    # Fixed failure classes and allowlisted source aliases only; never raw text.
+    need(type(stdout) is bytes and type(stderr) is bytes and
+         len(stdout)+len(stderr)<=OUTPUT_LIMIT,
+         "flutter_widget_diagnostic_output_invalid")
+    combined=(stdout+b"\n"+stderr).lower().replace(b"\\",b"/")
+    signals=[]
+    for label,marker in (
+        ("flutter_test_failure",b"testfailure"),
+        ("flutter_test_exception",b"exception caught by flutter test framework"),
+        ("flutter_render_flex_overflow",b"a renderflex overflowed by "),
+        ("flutter_some_tests_failed",b"some tests failed"),
+    ):
+        if marker in combined: signals.append(label)
+    if (b"_hittestablewidgetfinder" in combined and
+        b"found 0 widgets" in combined):
+        signals.append("widget_not_hit_testable")
+    locations=[]
+    source_paths=[(b"test/widget_test_support.dart","widget_test_support")]
+    if b"a renderflex overflowed by " in combined:
+        source_paths.append((b"lib/main.dart","main"))
+    for path,alias in source_paths:
+        pattern=(rb"(?<![a-z0-9_.-])"+re.escape(path)+
+                 rb"(?::|[ \t]+)([0-9]{1,6}):([0-9]{1,6})(?![0-9])")
+        for match in re.finditer(pattern,combined):
+            line,column=(int(value) for value in match.groups())
+            location={"source":alias,"line":line,"column":column}
+            if line>0 and column>0 and location not in locations:
+                locations.append(location)
+            if len(locations)==8: break
+        if len(locations)==8: break
+    return {"schema":"supermega.flutter_widget_diagnostic.v1",
+            "stdoutBytes":len(stdout),"stderrBytes":len(stderr),
+            "signals":signals or ["unclassified"],
+            "sourceLocations":locations,"rawOutputIncluded":False}
+
 def child_failed_refusal(operation, exit_code, *, stdout=None, stderr=None):
     if operation is None: return Refuse("child_failed")
     child=child_failure_record(operation,exit_code)
@@ -648,6 +678,8 @@ def child_failed_refusal(operation, exit_code, *, stdout=None, stderr=None):
         child["avdDiagnostics"]=avd_create_diagnostics(stdout,stderr)
     if operation=="flutter_drive" and stdout is not None and stderr is not None:
         child["flutterDriveDiagnostics"]=flutter_drive_diagnostics(stdout,stderr)
+    if operation=="flutter_widget_preflight" and stdout is not None and stderr is not None:
+        child["flutterWidgetDiagnostics"]=flutter_widget_diagnostics(stdout,stderr)
     return Refuse("child_failed",child_failure=child)
 
 def captured_child_diagnostics(operation,stdout,stderr):
@@ -657,6 +689,9 @@ def captured_child_diagnostics(operation,stdout,stderr):
     if operation=="flutter_drive":
         return {"operation":operation,
                 "flutterDriveDiagnostics":flutter_drive_diagnostics(stdout,stderr)}
+    if operation=="flutter_widget_preflight":
+        return {"operation":operation,
+                "flutterWidgetDiagnostics":flutter_widget_diagnostics(stdout,stderr)}
     return None
 
 def libpulse_query_state(raw):
@@ -875,7 +910,7 @@ def run(argv,cwd,env,timeout=60,capture=False,input_data=None,accepted=(0,),capt
     if operation is not None:
         need(type(operation) is str and operation in CHILD_DIAGNOSTIC_OPERATIONS,
              "child_operation_invalid")
-    capture=capture or operation=="avd_create"
+    capture=capture or operation in ("avd_create","flutter_widget_preflight")
     p=subprocess.Popen(argv,cwd=str(cwd),env=env,
       stdin=subprocess.PIPE if input_data is not None else subprocess.DEVNULL,
       stdout=subprocess.PIPE if capture else subprocess.DEVNULL,
@@ -973,6 +1008,74 @@ def run(argv,cwd,env,timeout=60,capture=False,input_data=None,accepted=(0,),capt
     if capture_pair: return bytes(out),bytes(err)
     return bytes(out) if capture else b""
 
+def run_flutter_widget_diagnostic_tests():
+    # Pure sanitizer/routing checks; no child, Flutter, SDK, app or network.
+    cases=0
+    private_raw=(
+        b"TestFailure access_token=PRIVATE_SECRET\n"
+        b"Actual: _HitTestableWidgetFinder:<Found 0 widgets>\n"
+        b"file:///private/repo/mobile/shop_pos/test/widget_test_support.dart:9583:15\n"
+        b"Some tests failed. receipt=PRIVATE_RECEIPT"
+    )
+    expected=flutter_widget_diagnostics(private_raw,b"")
+    need(expected=={
+          "schema":"supermega.flutter_widget_diagnostic.v1",
+          "stdoutBytes":len(private_raw),"stderrBytes":0,
+          "signals":["flutter_test_failure","flutter_some_tests_failed",
+                     "widget_not_hit_testable"],
+          "sourceLocations":[{"source":"widget_test_support","line":9583,
+                              "column":15}],
+          "rawOutputIncluded":False},
+         "offline_widget_diagnostic_shape_invalid")
+    encoded=json.dumps(expected)
+    need(all(token not in encoded for token in
+             ("PRIVATE_SECRET","PRIVATE_RECEIPT","/private","widget_test_support.dart")),
+         "offline_widget_diagnostic_private_detail_leaked")
+    cases+=1
+    flex_raw=(b"A RenderFlex overflowed by 48 pixels on the right.\n"
+              b"file:///private/mobile/shop_pos/lib/main.dart:3138:20")
+    flex=flutter_widget_diagnostics(b"",flex_raw)
+    need(flex["signals"]==["flutter_render_flex_overflow"] and
+         flex["sourceLocations"]==[{"source":"main","line":3138,"column":20}],
+         "offline_widget_diagnostic_flex_shape_invalid")
+    cases+=1
+    unknown=flutter_widget_diagnostics(b"PRIVATE_UNKNOWN",b"")
+    need(unknown["signals"]==["unclassified"] and
+         unknown["sourceLocations"]==[] and
+         "PRIVATE_UNKNOWN" not in json.dumps(unknown),
+         "offline_widget_diagnostic_unknown_leaked")
+    cases+=1
+    exact=(private_raw+b"x"*(OUTPUT_LIMIT-len(private_raw)))
+    for stdout,stderr in ((exact,b""),(b"",exact),
+                          (exact[:OUTPUT_LIMIT//2],exact[OUTPUT_LIMIT//2:])):
+        diagnostic=flutter_widget_diagnostics(stdout,stderr)
+        need(diagnostic["stdoutBytes"]+diagnostic["stderrBytes"]==OUTPUT_LIMIT and
+             "flutter_test_failure" in diagnostic["signals"] and
+             diagnostic["rawOutputIncluded"] is False and
+             len(json.dumps(diagnostic))<2048,
+             "offline_widget_diagnostic_exact_limit_invalid")
+        cases+=1
+    try: flutter_widget_diagnostics(b"x"*(OUTPUT_LIMIT+1),b"")
+    except Refuse as error:
+        need(str(error)=="flutter_widget_diagnostic_output_invalid",
+             "offline_widget_diagnostic_overlimit_wrong_reason")
+    else: raise Refuse("offline_widget_diagnostic_overlimit_expected_refusal")
+    cases+=1
+    refusal=child_failed_refusal("flutter_widget_preflight",23,
+                                 stdout=private_raw,stderr=b"")
+    need(str(refusal)=="child_failed" and refusal.child_failure=={
+          "operation":"flutter_widget_preflight","exitCode":23,
+          "flutterWidgetDiagnostics":expected},
+         "offline_widget_diagnostic_child_failure_invalid")
+    cases+=1
+    need(captured_child_diagnostics("flutter_widget_preflight",private_raw,b"")=={
+          "operation":"flutter_widget_preflight",
+          "flutterWidgetDiagnostics":expected} and
+         captured_child_diagnostics("dart_format_check",private_raw,b"") is None,
+         "offline_widget_diagnostic_routing_invalid")
+    cases+=1
+    return cases
+
 def run_child_diagnostic_process_tests():
     # Disposable Python children only; no SDK/AVD/app/network invocation.
     cases=0
@@ -1003,13 +1106,23 @@ def run_child_diagnostic_process_tests():
     for operation,channel in (("dart_format_check","stdout"),
                               ("flutter_cart_height_preflight","stdout"),
                               ("flutter_widget_preflight","stderr")):
-        source=("import sys;sys."+channel+".write('PRIVATE_SOURCE_PREFLIGHT');sys.exit(23)")
+        message=("TestFailure access_token=PRIVATE_SOURCE_PREFLIGHT\n"
+                 "Actual: _HitTestableWidgetFinder:<Found 0 widgets>\n"
+                 "file:///private/mobile/shop_pos/test/widget_test_support.dart:9583:15\n"
+                 "Some tests failed."
+                 if operation=="flutter_widget_preflight" else
+                 "PRIVATE_SOURCE_PREFLIGHT")
+        source=("import sys;sys."+channel+".write("+repr(message)+");sys.exit(23)")
+        capture_options={} if operation=="flutter_widget_preflight" else {"capture":True}
         try:
             run([sys.executable,"-I","-S","-c",source],Path.cwd(),{},5,
-                capture=True,operation=operation)
+                operation=operation,**capture_options)
         except Refuse as error:
-            need(str(error)=="child_failed" and error.child_failure=={
-                 "operation":operation,"exitCode":23} and
+            expected={"operation":operation,"exitCode":23}
+            if operation=="flutter_widget_preflight":
+                expected["flutterWidgetDiagnostics"]=flutter_widget_diagnostics(
+                    b"",message.encode("ascii"))
+            need(str(error)=="child_failed" and error.child_failure==expected and
                  error.child_diagnostics is None and
                  "PRIVATE_SOURCE_PREFLIGHT" not in json.dumps(error.child_failure),
                  "offline_source_widget_preflight_output_leaked")
@@ -2316,6 +2429,9 @@ def run_self_tests():
         cases+=1
     cases+=run_tablet_user_rotation_tests()
     cases+=run_tablet_exception_diagnostic_tests()
+    widget_diagnostic_cases=run_flutter_widget_diagnostic_tests()
+    need(widget_diagnostic_cases==9,"offline_widget_diagnostic_case_count")
+    cases+=widget_diagnostic_cases
     fs_cases=run_emulator_metadata_filesystem_tests()
     need(fs_cases==6,"offline_emulator_metadata_fs_case_count")
     cases+=fs_cases
