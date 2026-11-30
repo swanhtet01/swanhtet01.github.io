@@ -41,7 +41,7 @@ globalThis.fetch=async input=>{
  if(mode==='missing-source'&&u.pathname==='/contact/') html=html.replaceAll('source.value=location.href','REMOVED');
  if(mode==='missing-offer'&&u.pathname==='/shop/') html=html.replaceAll('class="platform-image shop-checkout-visual"','REMOVED');
  if(mode==='missing-landing-contact'&&u.pathname==='/shop/') html=html.replace('class="shop-contact-link" href="/contact/?product=shop"','class="shop-contact-link" href="/missing/"');
- if(mode==='missing-action'&&u.pathname==='/') html=html.replace('href="/shop/">See Shop details</a>','REMOVED');
+ if(mode==='missing-action'&&u.pathname==='/') html=html.replace('href="/shop/#shop-preview">See the Shop screen</a>','REMOVED');
  if(mode==='missing-guided') html += '<a href="https://app.supermega.dev/login">Login</a>';
  if(mode==='missing-assisted') html=html.replaceAll('>Contact</a>','>REMOVED</a>');
  if(mode==='plant-marketing'&&u.pathname==='/') html+='<a href="/plant/">Plant</a>';

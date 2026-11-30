@@ -194,7 +194,8 @@ test('three service-first doors retain product identity through uncertain delive
     assert.equal(state.calls[1].headers['x-idempotency-key'], state.calls[0].headers['x-idempotency-key'])
     assert.match(state.fields.get('[data-form-status]').textContent, /Request received: LEAD-0123456789ABCDEF/)
     assert.match(state.fields.get('[data-form-status]').textContent, /Keep this reference/)
-    assert.match(state.fields.get('[data-form-status]').textContent, /Next: review of scope, price and timing/)
+    assert.match(state.fields.get('[data-form-status]').textContent, /Keep this reference if you follow up/)
+    assert.doesNotMatch(state.fields.get('[data-form-status]').textContent, /scope, price, timing|setup|pilot access/i)
     assert.doesNotMatch(state.fields.get('[data-form-status]').textContent, /account created|payment received|website published/i)
     assert.doesNotMatch(state.fields.get('[data-form-status]').textContent, /No action is needed now|will .*reply|email (sent|delivered)/i)
     assert.equal(state.resets(), 1)
@@ -399,7 +400,7 @@ test('confirmed handoff resets entry guidance only when no later edits remain', 
     assert.equal(state.headings.has('[data-contact-copy-heading]'), false)
     if (edited) assert.equal(state.fields.get('[name="goal"]').value, 'Later unsent brief')
     else {
-      assert.equal(state.fields.get('button[type="submit"]').textContent, 'Send another request')
+      assert.equal(state.fields.get('button[type="submit"]').textContent, 'Send another enquiry')
       assert.equal(state.headings.get('[data-contact-lede]').textContent, 'Reference: '+receipt.request_id+'. Keep this for follow-up.')
     }
     assert.match(state.fields.get('[data-form-status]').textContent, /Request received: LEAD-/)

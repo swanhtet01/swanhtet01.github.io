@@ -113,8 +113,9 @@ test('saved Plant setup survives visibility projection byte-for-byte', () => {
 test('generated public home offers only Shop and keeps other product routes internal', async () => {
   const home = main(await html('index.html')), contact = main(await html('contact/index.html'))
   assert.match(home, /Business software for Myanmar operators\./)
-  assert.match(home, /Shop is in development\. Pilot access is not open yet\./)
-  assert.match(home, /href="\/shop\/">See Shop details<\/a>/)
+  assert.match(home, /In development\. Pilot access is not open yet\./)
+  assert.match(home, /href="\/shop\/#shop-preview">See the Shop screen<\/a>/)
+  assert.match(home, /The pictured Shop screen shows products and on-hand counts\./)
   assert.doesNotMatch(home, /class="platform-image"|id="(?:website|ecommerce|plant)"|href="\/(?:website|ecommerce|plant)\//)
   assert.match(contact, /<input type="hidden" name="product" value="guide"/)
   assert.doesNotMatch(contact, /<option value="(?:guide|shop|ecommerce|website)">/)

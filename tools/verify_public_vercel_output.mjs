@@ -287,7 +287,7 @@ if (publicObservability.indexOf("window.si('beforeSend'") > publicObservability.
 if (/(?:conversion|contact-form|customer|email|payment|proof_|window\.va\('event')/i.test(publicObservability)) fail('public_observability_private_or_custom_event_surface')
 
 const home = pages.get('/')?.html || ''
-const expectedHomeDescription = 'SuperMega builds business software. Shop is its customer-facing product. Shop is in development and pilot access is not open yet.'
+const expectedHomeDescription = 'SuperMega builds business software. Shop is its product for Myanmar shops. It is in development; pilot access is not open yet.'
 if (homePage?.file !== 'index.html') fail('home_manifest_entry_invalid')
 if (homePage.title !== 'SuperMega | Business software') fail('home_manifest_title_drift')
 if (homePage.description !== expectedHomeDescription) fail('home_manifest_description_source_drift')
@@ -300,7 +300,7 @@ for (const staleToken of [
   if (home.includes(staleToken)) fail('stale_home_metadata_present', { token: staleToken })
 }
 if (/\.brand-name\s*\{[^}]*display\s*:\s*none/i.test(home)) fail('mobile_brand_name_hidden')
-for (const token of ['Business software for Myanmar operators.', 'We are developing Shop for counter sales, order follow-up and stock management in Myanmar.', 'Shop is in development. Pilot access is not open yet.', 'See Shop details', 'href="/shop/"', 'Contact SuperMega', 'href="/contact/"']) {
+for (const token of ['Business software for Myanmar operators.', 'Shop is a SuperMega product for counter sales, order follow-up and stock management in Myanmar.', 'In development. Pilot access is not open yet.', 'The pictured Shop screen shows products and on-hand counts.', 'See the Shop screen', 'href="/shop/#shop-preview"', 'Contact SuperMega', 'href="/contact/"']) {
   if (!home.includes(token)) fail('homepage_contract_missing', { token })
 }
 for (const token of ['Illustrative Shop preview', 'A sample screen shows a product list, on-hand counts and a sale summary.', 'Sample records only. No sale or payment is processed here.', 'home-preview-note']) {
@@ -349,17 +349,17 @@ for (const [route, html] of [['/', home], ...publicProducts.map(product => [`/${
   const internalDirectRoute = ['/website/', '/ecommerce/'].includes(route)
   if (!['/', '/my/'].includes(route) && !internalDirectRoute && !body.includes('class="platform-image"') && !body.includes('class="platform-image shop-checkout-visual"')) fail('product_visual_missing', { route })
   if (route === '/shop/') {
-    for (const token of ['Sales, orders and stock for a shop counter', 'Shop is in development for Myanmar shops, with work focused on counter sales, order follow-up and stock management.', 'Shop is in development. Pilot access is not open yet.', 'Areas in development', 'Record a counter sale', 'Follow up an order', 'Review stock to reorder', 'Pilot access is not open yet.', 'Static app-interface render using synthetic sample records. No sale or payment is processed here.', 'shop-checkout-820-en.png', 'shop-checkout-1200-en.png', 'Explore Shop', 'Contact SuperMega']) {
+    for (const token of ['Sales, orders and stock for a shop counter', 'Shop is a SuperMega product for Myanmar shops. Development focuses on counter sales, order follow-up and stock management.', 'Pilot access is not open yet.', 'Current focus', 'Record a counter sale', 'Follow up an order', 'Review stock to reorder', 'Illustrative sample workflow', 'From a product to a sample basket', 'Bananas (bunch) · sample on-hand count 34', '2 bananas + 1 mango to the sample basket', 'Sample total: 8,500 (fictional example)', 'All names, quantities and amounts here are synthetic examples. This page does not record a sale or take payment; this is not installed or merchant-test evidence.', 'Static app-interface render using synthetic sample records. No sale or payment is processed here.', 'shop-checkout-820-en.png', 'shop-checkout-1200-en.png', 'Explore Shop', 'href="#shop-focus"', 'id="shop-focus"', 'Contact SuperMega']) {
       if (!body.includes(token)) fail('shop_development_disclosure_missing', { route, token })
     }
     if (!body.includes('href="/contact/"')) fail('shop_contact_path_missing', { route })
     if (body.includes('class="feature-line"')) fail('shop_status_feature_line_present', { route })
     if (body.includes('Part of the SuperMega platform.')) fail('shop_platform_filler_present', { route })
   } else if (route === '/') {
-    for (const token of ['Business software for Myanmar operators.', 'We are developing Shop for counter sales, order follow-up and stock management in Myanmar.', 'Shop is in development. Pilot access is not open yet.', 'See Shop details', 'Contact SuperMega']) {
+    for (const token of ['Business software for Myanmar operators.', 'Shop is a SuperMega product for counter sales, order follow-up and stock management in Myanmar.', 'In development. Pilot access is not open yet.', 'The pictured Shop screen shows products and on-hand counts.', 'See the Shop screen', 'Contact SuperMega']) {
       if (!body.includes(token)) fail('homepage_status_copy_missing', { route, token })
     }
-    if (!body.includes('href="/shop/"')) fail('homepage_shop_details_path_missing', { route })
+    if (!body.includes('href="/shop/#shop-preview"')) fail('homepage_shop_screen_preview_path_missing', { route })
     if (body.includes('See a sample Shop product list beside a sale summary.') || body.includes('id="products"') || body.includes('class="platform-image')) fail('homepage_shop_preview_duplicated', { route })
     if (body.includes('id="website"') || body.includes('id="ecommerce"')) fail('homepage_internal_product_pitch_present', { route })
     if (body.includes('class="feature-line"')) fail('homepage_feature_availability_claim_present', { route })
@@ -373,13 +373,14 @@ for (const [route, html] of [['/', home], ...publicProducts.map(product => [`/${
 }
 
 const contact = pages.get('/contact/')?.html || ''
-for (const token of ['data-contact-form', 'action="/api/contact-submissions"', 'name="name"', 'name="email"', 'name="company"', 'name="product"', 'name="template"', 'name="goal"', 'name="idempotency_key"', 'name="proof_contract"', 'name="proof_version"', 'name="proof_digest"', 'name="proof_product"', 'name="proof_template"', 'name="proof_readiness"', 'name="proof_sources"', 'name="proof_behavior"', 'name="proof_decisions"', 'proof_outcome', 'proof_outcome_digest', 'proof_outcome_accepted', 'name="proof_raw_records"', 'class="contact-honeypot" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" inert', 'x-idempotency-key', 'rate_limited', 'trial_proof_invalid', 'Tell us what your business needs.', 'scope, price and timing', '<input type="hidden" name="template" maxlength="120"', '>Send message</button>', 'We use your email to reply about this request.', 'data-contact-heading', 'data-contact-lede', 'data-contact-copy-heading', 'data-contact-copy', 'data-trial-proof', 'Request summary', 'it does not verify a managed account.', 'digest-bound aggregate summary', 'location.hash.slice(1)', `${JSON.stringify(['guide', ...publicProducts.map(product => product.id)])}.includes(requestedProduct||'')`, "handoff.get('company')", "handoff.get('goal')", "history.replaceState(null,'',location.pathname+location.search)", "heading.textContent='Finish your '+productName+' request.'", 'Add your contact details, review your brief, and send.', 'An aggregate summary is attached. Raw business records and account details are not included.', 'Your brief will be sent with your contact details.', 'Request summary attached for review. Nothing has been sent.', 'Attached summary removed. Review the updated request before sending.', 'Your brief is ready. Nothing has been sent.', 'Request received:', 'Keep this for follow-up.', 'Too many requests from this connection. Please wait ten minutes and try again.', 'We could not confirm receipt. Your details are still here.', 'receipt_unconfirmed', 'Promise.race', 'controller.abort()', 'clearTimeout(deadline)']) {
+for (const token of ['data-contact-form', 'action="/api/contact-submissions"', 'name="name"', 'name="email"', 'name="company"', 'name="product"', 'name="template"', 'name="goal"', 'name="idempotency_key"', 'name="proof_contract"', 'name="proof_version"', 'name="proof_digest"', 'name="proof_product"', 'name="proof_template"', 'name="proof_readiness"', 'name="proof_sources"', 'name="proof_behavior"', 'name="proof_decisions"', 'proof_outcome', 'proof_outcome_digest', 'proof_outcome_accepted', 'name="proof_raw_records"', 'class="contact-honeypot" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" inert', 'x-idempotency-key', 'rate_limited', 'trial_proof_invalid', 'Tell us what your business needs.', 'Keep this reference if you follow up.', 'Send another enquiry', '<input type="hidden" name="template" maxlength="120"', '>Send message</button>', 'We use your email to reply about this request.', 'data-contact-heading', 'data-contact-lede', 'data-contact-copy-heading', 'data-contact-copy', 'data-trial-proof', 'Request summary', 'it does not verify a managed account.', 'digest-bound aggregate summary', 'location.hash.slice(1)', `${JSON.stringify(['guide', ...publicProducts.map(product => product.id)])}.includes(requestedProduct||'')`, "handoff.get('company')", "handoff.get('goal')", "history.replaceState(null,'',location.pathname+location.search)", "heading.textContent='Finish your '+productName+' request.'", 'Add your contact details, review your brief, and send.', 'An aggregate summary is attached. Raw business records and account details are not included.', 'Your brief will be sent with your contact details.', 'Request summary attached for review. Nothing has been sent.', 'Attached summary removed. Review the updated request before sending.', 'Your brief is ready. Nothing has been sent.', 'Request received:', 'Keep this for follow-up.', 'Too many requests from this connection. Please wait ten minutes and try again.', 'We could not confirm receipt. Your details are still here.', 'receipt_unconfirmed', 'Promise.race', 'controller.abort()', 'clearTimeout(deadline)']) {
   if (!contact.includes(token)) fail('contact_contract_missing', { token })
 }
 const contactSurface = contact.slice(contact.indexOf('<main class="frame contact-page"'), contact.indexOf('</main>') + '</main>'.length)
-for (const token of ['<label>Name<input name="name"', '<label>Email<input name="email"', '<label class="wide">Company<input name="company"', '<label class="wide">Message<textarea name="goal"', '<input type="hidden" name="product" value="guide"', 'We use your email to reply about this request.']) {
+for (const token of ['<label>Name<input name="name"', '<label>Email<input name="email"', '<label class="wide">Company (optional)<input name="company" autocomplete="organization" maxlength="180"', '<label class="wide">Message<textarea name="goal"', '<input type="hidden" name="product" value="guide"', 'We use your email to reply about this request.']) {
   if (!contactSurface.includes(token)) fail('contact_simple_form_field_missing', { token })
 }
+if (/<input\b(?=[^>]*\bname="company")(?=[^>]*\brequired\b)[^>]*>/i.test(contactSurface)) fail('contact_company_not_optional')
 for (const token of ['<select', 'Choose a service', 'What would you like us to prepare?', 'Brief tips', 'Attached request details', 'trial-proof-summary', 'data-contact-service', 'data-contact-brief']) {
   if (contactSurface.includes(token)) fail('contact_simple_form_clutter_present', { token })
 }
@@ -465,7 +466,8 @@ for (const pair of localePairs.filter(pair => !pair.noindex)) {
   if (/<meta name="description" content="[^"]{20,}" \/>/.test(html) === false) fail('localized_description_missing', { route: pair.myanmarRoute })
 }
 const localizedShop = readStatic('my/shop/index.html')
-for (const token of ['ဆိုင်ကောင်တာအတွက် အရောင်း၊ အော်ဒါနှင့် လက်ကျန်စာရင်း', 'ဖွံ့ဖြိုးတည်ဆောက်နေဆဲ နယ်ပယ်များ', 'ကောင်တာအရောင်းတစ်ခု မှတ်တမ်းတင်ရန်', 'အော်ဒါတစ်ခုကို နောက်ဆက်တွဲ ဆောင်ရွက်ရန်', 'ပြန်မှာယူရန် လက်ကျန်ကို စစ်ဆေးရန်', 'aria-label="Shop ဖွံ့ဖြိုးရေး အာရုံစိုက်ရာများ"', 'Shop အကြောင်း လေ့လာရန်', 'SuperMega သို့ ဆက်သွယ်ရန်', 'href="/my/contact/"']) {
+if (!localizedShop.includes('<a class="button primary" href="#shop-focus">Shop ကို လေ့လာရန်</a>') || !localizedShop.includes('id="shop-focus"') || !localizedShop.includes('class="shop-sample-workflow"')) fail('localized_shop_focus_workflow_anchor_missing')
+for (const token of ['ဆိုင်ကောင်တာအတွက် အရောင်း၊ အော်ဒါနှင့် လက်ကျန်စာရင်း', 'လက်ရှိ အာရုံစိုက်ရာများ', 'ကောင်တာအရောင်းတစ်ခု မှတ်တမ်းတင်ရန်', 'အော်ဒါတစ်ခုကို နောက်ဆက်တွဲ ဆောင်ရွက်ရန်', 'ပြန်မှာယူရန် လက်ကျန်ကို စစ်ဆေးရန်', 'aria-label="Shop ၏ လက်ရှိ အာရုံစိုက်ရာများ"', 'Shop ကို လေ့လာရန်', 'နမူနာလုပ်ငန်းစဉ် သရုပ်ပြချက်', 'ကုန်ပစ္စည်းမှ နမူနာခြင်းတောင်းအထိ', 'ငှက်ပျောသီး (တစ်ဖီး) · နမူနာလက်ကျန် ၃၄', 'နမူနာစုစုပေါင်း: ၈,၅၀၀ (စိတ်ကူးနမူနာ)', 'SuperMega သို့ ဆက်သွယ်ရန်', 'href="/my/contact/"']) {
   if (!localizedShop.includes(token)) fail('localized_shop_scope_missing', { token })
 }
 const localizedShopBody = localizedShop.match(/<main\b[\s\S]*?<\/main>/)?.[0] || ''

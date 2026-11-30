@@ -265,7 +265,7 @@ const sharedStyle = `
   .contact-page .contact-copy[open] { padding-bottom: 20px; }
   .contact-page .contact-form h3 { display: none; }
   .contact-page .page-hero h1 { font-size: clamp(32px, 5vw, 48px); }
-  .contact-page .form-note { font-size: 12px; line-height: 1.5; }
+  .contact-page .form-note { color: #49465f; font-size: 14px; line-height: 1.55; }
   .contact-page .contact-copy { padding-top: 0; }
   .contact-page .contact-copy h2 { font-size: 24px; }
   .contact-page .contact-copy p { font-size: 16px; }
@@ -282,15 +282,15 @@ const sharedStyle = `
   .direct-links a:hover { color: var(--ink); }
   .contact-form { display: grid; gap: 18px; border: 1px solid var(--line-strong); border-radius: var(--radius); padding: 30px; background: var(--panel); box-shadow: var(--shadow); }
   .field-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px; }
-  label { display: grid; gap: 7px; color: var(--muted); font-size: 14px; font-weight: 700; }
+  label { display: grid; gap: 7px; color: #49465f; font-size: 14px; font-weight: 700; }
   label.wide { grid-column: 1/-1; }
   .contact-service { grid-column: 1/-1; }
   .contact-service summary { min-height: 44px; align-content: center; cursor: pointer; font-size: 13px; color: var(--muted); }
-  input, select, textarea { width: 100%; min-width: 0; border: 1px solid var(--line); border-radius: 11px; padding: 13px 14px; background: #fff; color: var(--ink); outline: none; }
+  input, select, textarea { width: 100%; min-width: 0; border: 1.5px solid #77758a; border-radius: 11px; padding: 13px 14px; background: #fff; color: var(--ink); outline: none; }
   input:focus, select:focus, textarea:focus { border-color: var(--green); box-shadow: 0 0 0 3px rgba(91,78,232,.1); }
   textarea { min-height: 150px; resize: vertical; }
   .form-note, .form-status { margin: 0; color: var(--quiet); }
-  .form-note { font-size: 12px; }
+  .form-note { font-size: 14px; line-height: 1.55; }
   .form-status { min-height: 2.4em; color: var(--green); font-size: 14px; line-height: 1.5; }
   .contact-honeypot { position: absolute; left: -9999px; }
   .prose { max-width: 820px; padding-bottom: 100px; }
@@ -431,11 +431,12 @@ const sharedStyle = `
   @media (max-width: 760px) { .offer-model-grid { grid-template-columns: 1fr; } .offer-model-lane { padding: 24px 0; } .offer-model-lane + .offer-model-lane { border-top: 1px solid var(--line-strong); border-left: 0; padding-left: 0; } .offer-model-action { align-items: stretch; flex-direction: column; } .offer-model-action .button { width: 100%; } }
   .editorial-hero {padding:100px 0 64px;max-width:940px}
   .editorial-hero h1 {font-size:clamp(48px,7.5vw,100px);line-height:1.02;letter-spacing:-.065em;margin:20px 0 28px;font-weight:650}
-  .home-identity { display:grid; grid-template-columns:minmax(0,1.45fr) minmax(280px,.55fr); align-items:end; gap:clamp(32px,6vw,82px); max-width:1080px; padding:clamp(88px,13vh,136px) 0 88px; }
+  .home-identity { display:grid; grid-template-columns:minmax(0,1.45fr) minmax(280px,.55fr); align-items:start; gap:clamp(32px,6vw,82px); max-width:1080px; padding:clamp(88px,13vh,136px) 0 88px; }
   .home-identity h1 { max-width:760px; margin:20px 0 0; font-size:clamp(52px,6vw,82px); line-height:1.04; letter-spacing:-.06em; }
   .home-explanation { max-width:680px; margin:24px 0 0; color:var(--muted); font-size:18px; line-height:1.65; }
   .home-next-step { border-left:1px solid var(--line-strong); padding:8px 0 10px 24px; }
   .home-next-step .home-status { margin:14px 0 18px; }
+  .home-evidence { margin:18px 0 0; color:var(--muted); font-size:14px; line-height:1.6; }
   .home-actions { display:flex; align-items:center; flex-wrap:wrap; gap:12px 20px; }
   .home-contact { min-height:44px; display:inline-flex; align-items:center; color:var(--ink); font-weight:700; text-underline-offset:4px; }
   @media(min-width:761px){.home-shell > main{display:flex;flex-direction:column}.home-shell > main > .home-identity{flex:1;align-content:center;padding-block:56px}}
@@ -476,6 +477,15 @@ const sharedStyle = `
   .shop-scope-card { min-height:104px; display:flex; flex-direction:column; justify-content:space-between; border:1px solid var(--line); border-radius:16px; padding:18px 20px; background:var(--panel-solid); }
   .shop-scope-card .card-index { color:var(--blue); }
   .shop-scope-card h3 { max-width:250px; margin:18px 0 0; font-size:clamp(17px,1.8vw,21px); line-height:1.35; }
+  .shop-sample-workflow { margin-top:20px; border:1px solid var(--line-strong); border-radius:18px; padding:22px; background:var(--blue-soft); }
+  .shop-sample-workflow h3 { margin:7px 0 8px; font-size:clamp(20px,2.4vw,26px); }
+  .shop-sample-workflow > p { max-width:760px; margin:0; color:var(--muted); line-height:1.6; }
+  .shop-sample-steps { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin:18px 0 0; padding:0; list-style:none; counter-reset:sample-step; }
+  .shop-sample-steps li { min-height:90px; border:1px solid var(--line); border-radius:13px; padding:14px; background:var(--panel-solid); line-height:1.5; }
+  .shop-sample-steps strong { display:block; margin-bottom:5px; color:var(--ink); }
+  .shop-sample-disclosure { margin-top:14px !important; font-size:13px; }
+  html[lang="my"] .shop-sample-workflow h3 { line-height:1.6; }
+  html[lang="my"] .shop-sample-steps li { line-height:1.8; }
   .product-story {padding:80px 0;border-top:1px solid var(--line)}
   .story-heading {display:grid;grid-template-columns:1fr 1fr;gap:48px;align-items:end;margin-bottom:32px}
   .story-heading h2 {font-size:clamp(32px,4vw,52px);letter-spacing:-.045em;line-height:1.12;margin:12px 0 0}
@@ -486,9 +496,9 @@ const sharedStyle = `
   @media(max-width:560px){.shop-checkout-visual.platform-image{padding:10px}}
   @media(max-width:760px){.header-inner{gap:8px}.header-actions{gap:2px}.locale-switch{margin-left:2px}.nav{gap:0}.nav-link{padding-inline:7px;font-size:12px}.editorial-hero{padding:64px 0 40px}.editorial-hero .lede{font-size:18px}.story-heading{grid-template-columns:1fr;gap:18px}.product-story{padding:48px 0}.platform-image{padding:10px;border-radius:14px}.platform-image img{border-radius:8px}.feature-line{gap:12px 20px}}
   @media(max-width:420px){.header-inner{flex-wrap:wrap;padding-block:8px}.header-actions{width:100%;justify-content:space-between}.nav-link{padding-inline:9px}.locale-switch{margin-left:auto}}
-  @media(max-width:760px){.shop-page-hero{grid-template-columns:1fr;gap:22px;padding:32px 0 28px}.shop-page-hero .shop-hero-proof{display:none}.shop-page-hero h1{font-size:clamp(36px,8vw,46px);line-height:1.13;letter-spacing:-.025em}.shop-page-hero .lede{font-size:17px;margin-top:12px}.shop-page-hero .home-status{margin-top:12px}.shop-scope{padding:18px 0 42px}.shop-scope-heading{display:block}.shop-scope-grid{grid-template-columns:1fr;gap:8px}.shop-scope-card{min-height:72px;padding:13px 16px}.shop-scope-card h3{margin-top:10px;font-size:18px}}
+  @media(max-width:760px){.shop-page-hero{grid-template-columns:1fr;gap:22px;padding:32px 0 28px}.shop-page-hero .shop-hero-proof{min-width:0}.shop-page-hero .shop-checkout-picture{height:clamp(340px,100vw,410px);overflow:hidden;border-radius:var(--radius)}.shop-page-hero .shop-checkout-picture img{width:180%;max-width:none;max-height:none;margin:-20px 0 0;border-radius:0}.shop-page-hero h1{font-size:clamp(36px,8vw,46px);line-height:1.13;letter-spacing:-.025em}.shop-page-hero .lede{font-size:17px;margin-top:12px}.shop-page-hero .home-status{margin-top:12px}.shop-scope{padding:18px 0 42px}.shop-scope-heading{display:block}.shop-scope-grid{grid-template-columns:1fr;gap:8px}.shop-scope-card{min-height:72px;padding:13px 16px}.shop-scope-card h3{margin-top:10px;font-size:18px}.shop-sample-workflow{padding:17px}.shop-sample-steps{grid-template-columns:1fr;gap:8px}.shop-sample-steps li{min-height:0}}
   @media(min-width:761px) and (max-width:900px){.shop-page-hero{grid-template-columns:1fr;gap:32px}}
-  @media(min-width:901px){.shop-page-hero{grid-template-columns:minmax(0,1fr);align-items:start;gap:24px}}
+  @media(min-width:901px){.shop-page-hero{grid-template-columns:minmax(0,.82fr) minmax(0,1.18fr);align-items:center;gap:clamp(28px,5vw,64px)}}
   @media(max-width:760px){.home-identity{padding:64px 0 48px;gap:28px}.home-identity h1{font-size:clamp(36px,9vw,48px);line-height:1.12;letter-spacing:-.035em}.home-next-step{padding-top:18px}}
 
 `
@@ -613,7 +623,7 @@ assert(typeof homePage.title === 'string' && homePage.title.includes('SuperMega'
 assert(typeof homePage.description === 'string' && homePage.description.length >= 40, 'home_page_description_invalid')
 
 const stories = {
- shop: {title:'Sales, orders and stock for a shop counter', body:'Shop is in development for Myanmar shops, with work focused on counter sales, order follow-up and stock management.', features:[]},
+ shop: {title:'Sales, orders and stock for a shop counter', body:'Shop is a SuperMega product for Myanmar shops. Development focuses on counter sales, order follow-up and stock management.', features:[]},
  website: {title:'A website that works for you.', body:'Manage your pages, services and inquiries without rebuilding your website.', image:'platform-pages.jpg', alt:'Page editor with page paths and content checks', features:['Page editing','Search metadata','Inquiry inbox']},
  ecommerce: {title:'Turn your catalog into orders.', body:'Browse products and send an order. Your team confirms each order and payment. Arrange delivery with your customer. Manage stock in Shop.', image:'platform-catalog.jpg', alt:'Catalog with product cards, prices and cart controls', features:['Product catalog','Cart and requests','Order follow-through']},
 }
@@ -624,17 +634,18 @@ function productStory(id, standalone = false, story = stories[id]) {
 }
 const homeHtml = documentHtml({route:'/',title:homePage.title,description:homePage.description,
  schema:{'@type':'Organization',name:'SuperMega',url:canonical('/'),description:homePage.description},
- content:`<main class="frame" id="content"><section class="editorial-hero home-identity"><div class="home-copy"><span class="eyebrow">SuperMega</span><h1>${escapeHtml(manifest.company.positioning)}</h1><p class="home-explanation">We are developing Shop for counter sales, order follow-up and stock management in Myanmar.</p></div><aside class="home-next-step" aria-label="Shop information"><span class="eyebrow">Shop</span><p class="home-status">Shop is in development. Pilot access is not open yet.</p><div class="home-actions"><a class="button primary" href="/shop/">See Shop details</a><a class="home-contact" href="/contact/">Contact SuperMega</a></div></aside></section></main>`,
+ content:`<main class="frame" id="content"><section class="editorial-hero home-identity"><div class="home-copy"><span class="eyebrow">SuperMega</span><h1>${escapeHtml(manifest.company.positioning)}</h1><p class="home-explanation">Shop is a SuperMega product for counter sales, order follow-up and stock management in Myanmar.</p></div><aside class="home-next-step" aria-label="Shop information"><span class="eyebrow">Shop</span><p class="home-status">In development. Pilot access is not open yet.</p><p class="home-evidence">The pictured Shop screen shows products and on-hand counts.</p><div class="home-actions"><a class="button primary" href="/shop/#shop-preview">See the Shop screen</a><a class="home-contact" href="/contact/">Contact SuperMega</a></div></aside></section></main>`,
+
 })
 
 function productLandingHtml(product,page,{discoverable=true}={}) {
  const description=discoverable?(page.description||product.description):'Direct internal review route. Not listed for public discovery.'
  const title=discoverable?page.title:'Internal review | SuperMega'
  const internalOfferRoute=!discoverable&&['website','ecommerce'].includes(product.id)
- const shopVisual = `<figure class="platform-image shop-checkout-visual" aria-label="Illustrative Shop checkout screen"><picture class="shop-checkout-picture"><source media="(max-width: 760px)" srcset="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs="><source media="(max-width: 900px)" srcset="/images/shop-checkout-820-en.png" type="image/png"><img src="/images/shop-checkout-1200-en.png" alt="Shop checkout screen showing grocery products, a sample sale total and payment choices" width="1200" height="900" loading="eager" fetchpriority="high" decoding="async"></picture><figcaption>Static app-interface render using synthetic sample records. No sale or payment is processed here.</figcaption></figure>`
- const shopScope = `<section class="shop-scope" id="shop-focus" aria-label="Shop development focus"><div class="shop-scope-heading"><div><span class="eyebrow">Shop</span><h2>Areas in development</h2></div></div><div class="shop-scope-grid"><article class="shop-scope-card"><span class="card-index">01</span><h3>Record a counter sale</h3></article><article class="shop-scope-card"><span class="card-index">02</span><h3>Follow up an order</h3></article><article class="shop-scope-card"><span class="card-index">03</span><h3>Review stock to reorder</h3></article></div></section>`
+ const shopVisual = `<figure class="platform-image shop-checkout-visual" id="shop-preview" aria-label="Illustrative Shop app screen"><picture class="shop-checkout-picture"><source media="(max-width: 900px)" srcset="/images/shop-checkout-820-en.png" type="image/png"><img src="/images/shop-checkout-1200-en.png" alt="Shop app screen showing sample grocery products and prices" width="1200" height="900" loading="eager" fetchpriority="high" decoding="async"></picture><figcaption>Static app-interface render using synthetic sample records. No sale or payment is processed here.</figcaption></figure>`
+ const shopScope = `<section class="shop-scope" id="shop-focus" aria-label="Shop current focus"><div class="shop-scope-heading"><div><span class="eyebrow">Shop</span><h2>Current focus</h2></div></div><div class="shop-scope-grid"><article class="shop-scope-card"><span class="card-index">01</span><h3>Record a counter sale</h3></article><article class="shop-scope-card"><span class="card-index">02</span><h3>Follow up an order</h3></article><article class="shop-scope-card"><span class="card-index">03</span><h3>Review stock to reorder</h3></article></div><aside class="shop-sample-workflow" aria-label="Illustrative sample workflow"><span class="eyebrow">Illustrative sample workflow</span><h3>From a product to a sample basket</h3><p>One example of the counter workflow shown in the Shop interface.</p><ol class="shop-sample-steps"><li><strong>1 · Find</strong>Bananas (bunch) · sample on-hand count 34</li><li><strong>2 · Add</strong>2 bananas + 1 mango to the sample basket</li><li><strong>3 · Review</strong>Sample total: 8,500 (fictional example)</li></ol><p class="shop-sample-disclosure">All names, quantities and amounts here are synthetic examples. This page does not record a sale or take payment; this is not installed or merchant-test evidence.</p></aside></section>`
  const shopProof = `<div class="shop-hero-proof" data-shop-locale-proof="english-only">${shopVisual}</div>`
- const shopContent = `<main class="frame" id="content"><section class="page-hero shop-page-hero"><div class="shop-hero-copy"><span class="eyebrow">SuperMega / Shop</span><h1>${stories.shop.title}</h1><p class="lede">${stories.shop.body}</p><div class="shop-page-actions"><a class="button primary" href="#shop-focus">Explore Shop</a><a class="shop-contact-link" href="/contact/?product=shop">Contact SuperMega</a></div><p class="home-status">Shop is in development. Pilot access is not open yet.</p></div>${shopProof}</section>${shopScope}</main>`
+ const shopContent = `<main class="frame" id="content"><section class="page-hero shop-page-hero"><div class="shop-hero-copy"><span class="eyebrow">SuperMega / Shop</span><h1>${stories.shop.title}</h1><p class="lede">${stories.shop.body}</p><div class="shop-page-actions"><a class="button primary" href="#shop-focus">Explore Shop</a><a class="shop-contact-link" href="/contact/?product=shop">Contact SuperMega</a></div><p class="home-status">Pilot access is not open yet.</p></div>${shopProof}</section>${shopScope}</main>`
  const content=internalOfferRoute
   ? `<main class="frame" id="content"><section class="editorial-hero"><span class="eyebrow">Internal review route</span><h1>Internal review route</h1><p class="lede">This direct route is retained for internal reference and is not a current product offer.</p><p class="home-status">This direct route is not listed for public discovery.</p></section></main>`
   : product.id === 'shop' ? shopContent : `<main class="frame" id="content"><section class="editorial-hero"><span class="eyebrow">${discoverable?`SuperMega / ${escapeHtml(product.name)}`:'Internal review route'}</span><h1>${stories[product.id].title}</h1><p class="lede">${stories[product.id].body}</p>${discoverable?'':'<p class="home-status">This direct route is not listed for public discovery.</p>'}</section>${productStory(product.id, true)}<p class="platform-note">Part of the SuperMega platform.</p></main>`
@@ -680,7 +691,7 @@ const contactScript = `<script>(function(){
     if(!proof)return;
     if(proof.proof_product===(product&&product.value||'')&&proof.proof_template===(template&&template.value.trim().toLowerCase()||''))return;
     proof=null;proofNames.forEach(function(name){var input=form.querySelector('[name="'+name+'"]');if(input)input.value=''});if(proofSummary)proofSummary.hidden=true;
-    if(copyHeading)copyHeading.textContent='Your brief is ready to review.';if(copy)copy.textContent='Only the company and goal remain attached. The attached summary was removed because the product or template changed.';status.textContent='Attached summary removed. Review the updated request before sending.';
+    if(copyHeading)copyHeading.textContent='Your brief is ready to review.';if(copy)copy.textContent='Your message remains. The attached summary was removed because the product or template changed.';status.textContent='Attached summary removed. Review the updated request before sending.';
   }
   function updateBriefHint(){
     if(!goal)return;
@@ -712,7 +723,7 @@ const contactScript = `<script>(function(){
   var unconfirmedPayload=null,submittedFields=null;
   function warnUnconfirmedNavigation(event){if(unconfirmedPayload){event.preventDefault();event.returnValue=true;}}
   form.addEventListener('submit',async function(event){
-    event.preventDefault();if(submit.disabled)return;if(heading&&heading.textContent==='Request received.'){heading.textContent='Send another request.';if(lede)lede.textContent='Previous request — '+lede.textContent;submit.textContent='Request setup';}status.textContent='Sending...';submit.disabled=true;var deadline;
+    event.preventDefault();if(submit.disabled)return;if(heading&&heading.textContent==='Request received.'){heading.textContent='Send another request.';if(lede)lede.textContent='Previous request — '+lede.textContent;submit.textContent='Send another enquiry';}status.textContent='Sending...';submit.disabled=true;var deadline;
     try{
       if(!requestKey.value)requestKey.value=newKey();source.value=location.href;referrer.value=document.referrer||'';
       if(!unconfirmedPayload){submittedFields=JSON.stringify(Object.fromEntries(new FormData(form).entries()));unconfirmedPayload=submittedFields;}
@@ -722,7 +733,7 @@ const contactScript = `<script>(function(){
       var controller=new AbortController();
       var pending=fetch('/api/contact-submissions',{method:'POST',headers:{'content-type':'application/json','accept':'application/json','x-idempotency-key':requestKey.value},body:payload,signal:controller.signal}).then(async function(response){return {response:response,body:await response.json().catch(function(){return null})}});
       var result=await Promise.race([pending,new Promise(function(resolve,reject){deadline=setTimeout(function(){reject(new Error('receipt_unconfirmed'));controller.abort()},20000)})]);
-var response=result.response,body=result.body;if(!response.ok){if(response.status===400&&body&&body.status==='error'&&['invalid_request','required_fields_missing','product_not_supported','trial_proof_invalid','idempotency_key_required'].includes(body.reason)){unconfirmedPayload=null;submittedFields=null;requestKey.value='';status.textContent=body.reason==='trial_proof_invalid'?'The attached request summary is invalid. Your brief is still here. Reopen the request from SuperMega without the invalid summary.':'This brief was rejected before delivery. Your details are still here. Check the required fields and product, then submit your corrected brief.';return;}throw new Error(body&&body.reason||'send_failed');}if(!body||body.status!=='ready'||typeof body.request_id!=='string'||!/^LEAD-[0-9A-F]{16}$/.test(body.request_id)||typeof body.proof_bound!=='boolean')throw new Error('receipt_unconfirmed');var edited=JSON.stringify(Object.fromEntries(new FormData(form).entries()))!==submittedFields;if(!edited){form.reset();proof=null;proofNames.forEach(function(name){var input=form.querySelector('[name="'+name+'"]');if(input)input.value=''});if(proofSummary)proofSummary.hidden=true;updateBriefHint();updateServiceSummary();if(serviceChoice)serviceChoice.open=true;if(heading)heading.textContent='Request received.';if(lede)lede.textContent='Reference: '+body.request_id+'. Keep this for follow-up.';if(copyHeading)copyHeading.textContent='What to include';if(copy)copy.textContent='Include your products or services, location and contact details.';submit.textContent='Send another request';}requestKey.value='';unconfirmedPayload=null;submittedFields=null;status.textContent='Request received: '+body.request_id+'. Keep this reference. Next: review of scope, price and timing.'+(edited?' Your later edits are still here and have not been sent. Submit them separately if needed.':'');
+var response=result.response,body=result.body;if(!response.ok){if(response.status===400&&body&&body.status==='error'&&['invalid_request','required_fields_missing','product_not_supported','trial_proof_invalid','idempotency_key_required'].includes(body.reason)){unconfirmedPayload=null;submittedFields=null;requestKey.value='';status.textContent=body.reason==='trial_proof_invalid'?'The attached request summary is invalid. Your brief is still here. Reopen the request from SuperMega without the invalid summary.':'This brief was rejected before delivery. Your details are still here. Check the required fields and product, then submit your corrected brief.';return;}throw new Error(body&&body.reason||'send_failed');}if(!body||body.status!=='ready'||typeof body.request_id!=='string'||!/^LEAD-[0-9A-F]{16}$/.test(body.request_id)||typeof body.proof_bound!=='boolean')throw new Error('receipt_unconfirmed');var edited=JSON.stringify(Object.fromEntries(new FormData(form).entries()))!==submittedFields;if(!edited){form.reset();proof=null;proofNames.forEach(function(name){var input=form.querySelector('[name="'+name+'"]');if(input)input.value=''});if(proofSummary)proofSummary.hidden=true;updateBriefHint();updateServiceSummary();if(serviceChoice)serviceChoice.open=true;if(heading)heading.textContent='Request received.';if(lede)lede.textContent='Reference: '+body.request_id+'. Keep this for follow-up.';if(copyHeading)copyHeading.textContent='What to include';if(copy)copy.textContent='Include your products or services, location and contact details.';submit.textContent='Send another enquiry';}requestKey.value='';unconfirmedPayload=null;submittedFields=null;status.textContent='Request received: '+body.request_id+'. Keep this reference if you follow up.'+(edited?' Your later edits are still here and have not been sent. Submit them separately if needed.':'');
     }catch(error){status.textContent=error&&error.message==='rate_limited'?'Too many requests from this connection. Please wait ten minutes and try again.':error&&error.message==='trial_proof_invalid'?'The attached request summary changed or does not match this request. Open the request again from SuperMega.':'We could not confirm receipt. Your details are still here. Please try again; the same request reference will be reused.';if(unconfirmedPayload)status.textContent+=' Retry sends the original brief, not later edits. Later edits stay here until the original receipt is confirmed. Keep this page open and retry here; reloading or closing it loses this retry state.';}finally{clearTimeout(deadline);if(!unconfirmedPayload)window.removeEventListener('beforeunload',warnUnconfirmedNavigation);submit.disabled=false;}
   });
 })();</script>`
@@ -744,14 +755,14 @@ const contactHtml = documentHtml({
   route: '/contact/',
   title: 'Contact | SuperMega',
   description: 'Tell SuperMega which company workflow should run better.',
-  content: `<main class="frame contact-page" id="content"><section class="page-hero"><span class="eyebrow">Contact SuperMega</span><h1 data-contact-heading>Tell us what your business needs.</h1><p class="lede" data-contact-lede>Products, partnerships or a question. We’re here.</p></section><section class="contact-layout"><form class="contact-form" action="/api/contact-submissions" method="post" data-contact-form><h3>Send a message</h3><div class="field-grid"><label>Name<input name="name" autocomplete="name" required maxlength="120" /></label><label>Email<input name="email" type="email" autocomplete="email" required maxlength="180" /></label><label class="wide">Company<input name="company" autocomplete="organization" required maxlength="180" /></label><label class="wide">Message<textarea name="goal" required maxlength="4000" placeholder="How can we help?"></textarea></label></div><input type="hidden" name="product" value="guide" /><input type="hidden" name="template" maxlength="120" /><input type="hidden" name="source_url" /><input type="hidden" name="referrer" /><input type="hidden" name="idempotency_key" /><input type="hidden" name="trial_claim_code" /><input type="hidden" name="proof_contract" /><input type="hidden" name="proof_version" /><input type="hidden" name="proof_digest" /><input type="hidden" name="proof_product" /><input type="hidden" name="proof_template" /><input type="hidden" name="proof_readiness" /><input type="hidden" name="proof_sources" /><input type="hidden" name="proof_behavior" /><input type="hidden" name="proof_decisions" /><input type="hidden" name="proof_raw_records" /><input type="hidden" name="proof_context_contract" /><input type="hidden" name="proof_context_digest" /><input type="hidden" name="proof_context_outcome_digest" /><input type="hidden" name="proof_context_approved" /><input type="hidden" name="proof_context_raw_records" /><input class="contact-honeypot" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" inert /><button class="button primary" type="submit">Send message</button><p class="form-note">We use your email to reply about this request.</p><p class="form-status" data-form-status aria-live="polite"></p></form></section></main>${contactScript}`,
+  content: `<main class="frame contact-page" id="content"><section class="page-hero"><span class="eyebrow">Contact SuperMega</span><h1 data-contact-heading>Tell us what your business needs.</h1><p class="lede" data-contact-lede>Products, partnerships or a question. We’re here.</p></section><section class="contact-layout"><form class="contact-form" action="/api/contact-submissions" method="post" data-contact-form><h3>Send a message</h3><div class="field-grid"><label>Name<input name="name" autocomplete="name" required maxlength="120" /></label><label>Email<input name="email" type="email" autocomplete="email" required maxlength="180" /></label><label class="wide">Company (optional)<input name="company" autocomplete="organization" maxlength="180" /></label><label class="wide">Message<textarea name="goal" required maxlength="4000" placeholder="How can we help?"></textarea></label></div><input type="hidden" name="product" value="guide" /><input type="hidden" name="template" maxlength="120" /><input type="hidden" name="source_url" /><input type="hidden" name="referrer" /><input type="hidden" name="idempotency_key" /><input type="hidden" name="trial_claim_code" /><input type="hidden" name="proof_contract" /><input type="hidden" name="proof_version" /><input type="hidden" name="proof_digest" /><input type="hidden" name="proof_product" /><input type="hidden" name="proof_template" /><input type="hidden" name="proof_readiness" /><input type="hidden" name="proof_sources" /><input type="hidden" name="proof_behavior" /><input type="hidden" name="proof_decisions" /><input type="hidden" name="proof_raw_records" /><input type="hidden" name="proof_context_contract" /><input type="hidden" name="proof_context_digest" /><input type="hidden" name="proof_context_outcome_digest" /><input type="hidden" name="proof_context_approved" /><input type="hidden" name="proof_context_raw_records" /><input class="contact-honeypot" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" inert /><button class="button primary" type="submit">Send message</button><p class="form-note">We use your email to reply about this request.</p><p class="form-status" data-form-status aria-live="polite"></p></form></section></main>${contactScript}`,
 })
 
 const privacyHtml = documentHtml({
   route: '/privacy/',
   title: 'Privacy | SuperMega',
   description: 'How SuperMega handles public contact requests and product implementation data.',
-  content: `<main class="frame" id="content"><section class="page-hero"><span class="eyebrow">Privacy</span><h1>Collect what the work requires. Protect the rest.</h1><p class="lede">The public site uses the details you choose to send so SuperMega can respond to your request.</p></section><div class="prose"><section><h3>Site measurement</h3><p>On the production SuperMega public site, first-party Vercel Web Analytics records aggregate page views and Speed Insights measures Core Web Vitals. Before either tool starts, SuperMega allows only the seven English page paths and four Burmese public counterparts and removes query strings and fragments from the URL. SuperMega supplies no custom or conversion event, contact-form value, identity, free text, customer record, payment, or commercial proof in its measurement event fields. Vercel may add a timestamp, referrer, approximate location, browser, operating system, and device information to its aggregate reporting. Source code or a reachable script does not prove that provider telemetry was observed.</p></section><section><h3>Contact requests</h3><p>We receive your name, email address, company, selected product or template, request, source page, referrer, and an optional attached request summary, outcome status, and digest, plus an approved AI context digest and no-raw-record boundary when you attach them. We use them to reply, qualify the workflow, and prepare the next agreed step.</p></section><section><h3>Product data</h3><p>An attached request summary includes bounded readiness, source, behavior, reviewed-decision counts, and a digest-bound aggregate outcome. It excludes raw product records, questions, approval contents, and account details. Sending a request does not create an account or connect a source.</p></section><section><h3>AI processing</h3><p>Governed assistance is configured only against approved sources and roles. Consequential external actions remain behind explicit approval.</p></section><section><h3>Sharing</h3><p>We do not sell contact details. Service providers are used only where needed to host, secure, communicate, or deliver the agreed system.</p></section><section><h3>Privacy requests</h3><p>Email <a href="mailto:swanhtet@supermega.dev">swanhtet@supermega.dev</a> to ask about correcting or deleting a public contact record. This page does not change or delete records, and no handling time is promised.</p></section></div></main>`,
+  content: `<main class="frame" id="content"><section class="page-hero"><span class="eyebrow">Privacy</span><h1>Collect what the work requires. Protect the rest.</h1><p class="lede">The public site uses the details you choose to send so SuperMega can respond to your request.</p></section><div class="prose"><section><h3>Site measurement</h3><p>On the production SuperMega public site, first-party Vercel Web Analytics records aggregate page views and Speed Insights measures Core Web Vitals. Before either tool starts, SuperMega allows only the seven English page paths and four Burmese public counterparts and removes query strings and fragments from the URL. SuperMega supplies no custom or conversion event, contact-form value, identity, free text, customer record, payment, or commercial proof in its measurement event fields. Vercel may add a timestamp, referrer, approximate location, browser, operating system, and device information to its aggregate reporting. Source code or a reachable script does not prove that provider telemetry was observed.</p></section><section><h3>Contact requests</h3><p>We receive your name, email address, message, company name if provided, selected product or template, source page, referrer, and an optional attached request summary, outcome status, and digest, plus an approved AI context digest and no-raw-record boundary when you attach them. We use them to reply, qualify the workflow, and prepare the next agreed step.</p></section><section><h3>Product data</h3><p>An attached request summary includes bounded readiness, source, behavior, reviewed-decision counts, and a digest-bound aggregate outcome. It excludes raw product records, questions, approval contents, and account details. Sending a request does not create an account or connect a source.</p></section><section><h3>AI processing</h3><p>Governed assistance is configured only against approved sources and roles. Consequential external actions remain behind explicit approval.</p></section><section><h3>Sharing</h3><p>We do not sell contact details. Service providers are used only where needed to host, secure, communicate, or deliver the agreed system.</p></section><section><h3>Privacy requests</h3><p>Email <a href="mailto:swanhtet@supermega.dev">swanhtet@supermega.dev</a> to ask about correcting or deleting a public contact record. This page does not change or delete records, and no handling time is promised.</p></section></div></main>`,
 })
 
 const notFoundHtml = documentHtml({
@@ -807,6 +818,22 @@ const inFlightRequests = new Map()
 const rateBuckets = new Map()
 
 const text = (value, max = 4000) => String(value || '').trim().slice(0, max)
+// Preserve Unicode names while preventing line/control injection into display fields.
+const notificationLabel = (value, max = 120) => {
+  const clean = String(value || '')
+    .replace(/[\\p{Cc}\\p{Bidi_Control}\\u206a-\\u206f]/gu, ' ')
+    .replace(/\\s+/gu, ' ')
+    .trim()
+  // Array.from splits by code point; discard any lone surrogate inherited from
+  // the request field's UTF-16 length bound before using it in a display field.
+  return Array.from(clean)
+    .filter((character) => {
+      const point = character.codePointAt(0)
+      return point < 0xd800 || point > 0xdfff
+    })
+    .slice(0, max)
+    .join('')
+}
 const env = (name) => text(process.env[name], 2000)
 const emailOk = (value) => /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(value)
 const idempotencySecret = () => {
@@ -1191,8 +1218,10 @@ async function sendResend(record) {
   if (!key) return { status: 'skipped' }
   const to = env('SUPERMEGA_CONTACT_NOTIFY_EMAIL') || 'swanhtet@supermega.dev'
   const from = env('SUPERMEGA_CONTACT_FROM_EMAIL') || 'SuperMega <leads@supermega.dev>'
-  const body = ['New SuperMega request', '', 'Product: ' + record.workflow, 'Template: ' + (record.requested_package || 'not selected'), 'Company: ' + record.company, 'Name: ' + record.name, 'Email: ' + record.email].concat(record.raw.trial_claim_code ? ['Trial claim code: ' + record.raw.trial_claim_code] : []).concat(['', 'Operator next step: ' + record.next_step, '', 'Customer brief:', record.goal, '', 'Source: ' + record.source_url, 'Lead: ' + record.lead_id]).join('\\n')
-  const response = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { authorization: 'Bearer ' + key, 'content-type': 'application/json', 'idempotency-key': 'supermega-contact-email/' + record.lead_id }, body: JSON.stringify({ from, to: [to], reply_to: record.email, subject: 'SuperMega request — ' + record.company, text: body }), redirect: 'error', signal: AbortSignal.timeout(9000) })
+  const displayName = notificationLabel(record.name) || record.lead_id
+  const displayCompany = notificationLabel(record.company)
+  const body = ['New SuperMega request', '', 'Product: ' + record.workflow, 'Template: ' + (record.requested_package || 'not selected'), 'Company: ' + (displayCompany || 'Not provided'), 'Name: ' + displayName, 'Email: ' + record.email].concat(record.raw.trial_claim_code ? ['Trial claim code: ' + record.raw.trial_claim_code] : []).concat(['', 'Operator next step: ' + record.next_step, '', 'Customer brief:', record.goal, '', 'Source: ' + record.source_url, 'Lead: ' + record.lead_id]).join('\\n')
+  const response = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { authorization: 'Bearer ' + key, 'content-type': 'application/json', 'idempotency-key': 'supermega-contact-email/' + record.lead_id }, body: JSON.stringify({ from, to: [to], reply_to: record.email, subject: 'SuperMega request — ' + (displayCompany || displayName), text: body }), redirect: 'error', signal: AbortSignal.timeout(9000) })
   if (!response.ok) throw new Error('email_' + response.status)
   return { status: 'ready', channel: 'email' }
 }
@@ -1201,7 +1230,9 @@ async function sendTelegram(record) {
   const token = env('TELEGRAM_BOT_TOKEN')
   const chatId = env('TELEGRAM_CHAT_ID')
   if (!token || !chatId) return { status: 'skipped' }
-  const message = ['New SuperMega request', record.company + ' · ' + record.name, record.email, 'Product: ' + record.workflow, 'Template: ' + (record.requested_package || 'not selected')].concat(record.raw.trial_claim_code ? ['Claim: ' + record.raw.trial_claim_code] : []).concat(['', 'Next: ' + record.next_step, '', 'Customer brief:', record.goal, '', record.lead_id]).join('\\n').slice(0, 3900)
+  const displayName = notificationLabel(record.name) || record.lead_id
+  const displayCompany = notificationLabel(record.company)
+  const message = ['New SuperMega request', (displayCompany ? displayCompany + ' · ' : '') + displayName, record.email, 'Product: ' + record.workflow, 'Template: ' + (record.requested_package || 'not selected')].concat(record.raw.trial_claim_code ? ['Claim: ' + record.raw.trial_claim_code] : []).concat(['', 'Next: ' + record.next_step, '', 'Customer brief:', record.goal, '', record.lead_id]).join('\\n').slice(0, 3900)
   const response = await fetch('https://api.telegram.org/bot' + token + '/sendMessage', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ chat_id: chatId, text: message, disable_web_page_preview: true }), redirect: 'error', signal: AbortSignal.timeout(9000) })
   if (!response.ok) throw new Error('telegram_' + response.status)
   return { status: 'ready', channel: 'telegram' }
@@ -1237,7 +1268,9 @@ async function sendCustomerAcknowledgement(record) {
   if (!emailOk(record.email)) return { status: 'skipped' }
   const from = env('SUPERMEGA_CONTACT_FROM_EMAIL') || 'SuperMega <leads@supermega.dev>'
   const replyTo = env('SUPERMEGA_CONTACT_NOTIFY_EMAIL') || 'swanhtet@supermega.dev'
-  const body = ['Hi ' + record.name + ',', '', 'We received your request for ' + record.company + '.', '', acknowledgementPlan(record.workflow), '', 'Next: we review your requirements and confirm scope, price and timing.', '', 'Reference: ' + record.lead_id].concat(record.raw.trial_claim_code ? ['Workspace reference: ' + record.raw.trial_claim_code] : []).concat(['', 'Reply to this email with questions or corrections. Please do not include passwords or customer records.', '', 'SuperMega - https://supermega.dev']).join('\\n')
+  const displayName = notificationLabel(record.name) || record.lead_id
+  const displayCompany = notificationLabel(record.company)
+  const body = ['Hi ' + displayName + ',', '', 'We received your request' + (displayCompany ? ' for ' + displayCompany : '') + '.', '', acknowledgementPlan(record.workflow), '', 'Keep this reference if you follow up.', '', 'Reference: ' + record.lead_id].concat(record.raw.trial_claim_code ? ['Workspace reference: ' + record.raw.trial_claim_code] : []).concat(['', 'Reply to this email with questions or corrections. Please do not include passwords or customer records.', '', 'SuperMega - https://supermega.dev']).join('\\n')
   const response = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { authorization: 'Bearer ' + key, 'content-type': 'application/json', 'idempotency-key': 'supermega-contact-ack/' + record.lead_id }, body: JSON.stringify({ from, to: [record.email], reply_to: replyTo, subject: 'We received your request - SuperMega', text: body }), redirect: 'error', signal: AbortSignal.timeout(9000) })
   if (!response.ok) throw new Error('ack_email_' + response.status)
   return { status: 'ready', channel: 'ack_email' }
@@ -1260,7 +1293,7 @@ module.exports = async function handler(req, res) {
     send(res, 400, { status: 'error', reason: error?.message === 'trial_proof_invalid' ? 'trial_proof_invalid' : 'invalid_request' })
     return
   }
-  if (!safe.name || !safe.company || !safe.goal || !emailOk(safe.email)) { send(res, 400, { status: 'error', reason: 'required_fields_missing' }); return }
+  if (!safe.name || !safe.goal || !emailOk(safe.email)) { send(res, 400, { status: 'error', reason: 'required_fields_missing' }); return }
   if (!safe.product) { send(res, 400, { status: 'error', reason: 'product_not_supported' }); return }
   if (!idempotencySecret()) { send(res, 503, { status: 'error', reason: 'contact_controls_unavailable', fallback_email: 'swanhtet@supermega.dev' }); return }
   const idempotencyKey = idempotencyKeyFrom(payload, req)
@@ -1385,7 +1418,7 @@ function localizeMyanmarPage(englishHtml, pair) {
     html = html.replace(/<section class="product-story" id="shop">[\s\S]*?<\/section>/, '')
   }
   if (pair.englishRoute === '/shop/') {
-    const myanmarProof = `<div class="shop-hero-proof" data-shop-locale-proof="myanmar"><figure class="platform-image shop-checkout-visual" aria-label="Illustrative Shop checkout screen"><picture class="shop-checkout-picture"><source media="(max-width: 760px)" srcset="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs="><source media="(max-width: 900px)" srcset="/images/shop-checkout-820-my.png" type="image/png"><img src="/images/shop-checkout-1200-my.png" alt="Burmese-language Shop app checkout screen showing sample grocery products, a sample sale total and payment choices" width="1200" height="900" loading="eager" fetchpriority="high" decoding="async"></picture><figcaption>Static Burmese-language app-interface render using synthetic sample records. No sale or payment is processed here.</figcaption></figure></div>`
+    const myanmarProof = `<div class="shop-hero-proof" data-shop-locale-proof="myanmar"><figure class="platform-image shop-checkout-visual" id="shop-preview" aria-label="Illustrative Shop app screen"><picture class="shop-checkout-picture"><source media="(max-width: 900px)" srcset="/images/shop-checkout-820-my.png" type="image/png"><img src="/images/shop-checkout-1200-my.png" alt="Shop app screen showing sample grocery products and prices" width="1200" height="900" loading="eager" fetchpriority="high" decoding="async"></picture><figcaption>Static Burmese-language app-interface render using synthetic sample records. No sale or payment is processed here.</figcaption></figure></div>`
     html = html.replace(/<div class="shop-hero-proof" data-shop-locale-proof="english-only">[\s\S]*?<\/div>/, translatePublicHtmlCopy(myanmarProof))
   }
   return html

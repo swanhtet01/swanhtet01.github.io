@@ -18,9 +18,15 @@ const handler = loadHandler()
 
 const englishPrivacy = readFileSync('.vercel/output/static/privacy/index.html', 'utf8')
 const burmesePrivacy = readFileSync('.vercel/output/static/my/privacy/index.html', 'utf8')
+const englishContact = readFileSync('.vercel/output/static/contact/index.html', 'utf8')
+const burmeseContact = readFileSync('.vercel/output/static/my/contact/index.html', 'utf8')
+assert.match(englishContact, /Company \(optional\)<input name="company" autocomplete="organization" maxlength="180"/)
+assert.match(burmeseContact, /ကုမ္ပဏီ \(မဖြည့်လည်းရသည်\)<input name="company" autocomplete="organization" maxlength="180"/)
 assert.match(englishPrivacy, /Privacy requests/)
+assert.match(englishPrivacy, /company name if provided/)
 assert.match(englishPrivacy, /to ask about correcting or deleting a public contact record\. This page does not change or delete records, and no handling time is promised\./)
 assert.match(burmesePrivacy, /ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ မေးမြန်းချက်များ/)
+assert.match(burmesePrivacy, /ထည့်သွင်းထားပါက ကုမ္ပဏီအမည်/)
 assert.match(burmesePrivacy, /ဤစာမျက်နှာမှ မှတ်တမ်းများကို တိုက်ရိုက် ပြင်ဆင်ခြင်း သို့မဟုတ် ဖျက်ခြင်း မပြုနိုင်ပါ။ ဆောင်ရွက်မည့်အချိန်ကိုလည်း ကတိမပေးထားပါ။/)
 
 const environmentNames = [
@@ -439,10 +445,15 @@ try {
   process.env.RESEND_API_KEY = 're_test_only_key'
   enableFixtureStore()
   const resendMail = []
+  const telegramMessages = []
   globalThis.fetch = async (url, options) => {
     assert.equal(options.redirect, 'error', 'private delivery must refuse redirects')
     const stored = retainedFixtureResponse(url, options)
     if (stored) return stored
+    if (String(url).startsWith('https://api.telegram.org/bot')) {
+      telegramMessages.push(JSON.parse(options.body))
+      return { ok: true, status: 200 }
+    }
     assert.equal(String(url), 'https://api.resend.com/emails')
     resendMail.push({ headers: options.headers, body: JSON.parse(options.body) })
     return { ok: true, status: 200, json: async () => ({ id: 'email-' + resendMail.length }) }
@@ -464,7 +475,8 @@ try {
   assert.ok(customerAck.body.text.includes(ackAccepted.body.request_id))
   assert.ok(customerAck.body.text.includes('Workspace reference: SM-2CDE-4FGH'))
   assert.ok(customerAck.body.subject.includes('We received your request'))
-  assert.match(customerAck.body.text, /confirm scope, price and timing/)
+  assert.match(customerAck.body.text, /Keep this reference if you follow up/)
+  assert.doesNotMatch(customerAck.body.text, /scope, price, timing|response within|setup|pilot access/i)
   assert.match(customerAck.body.text, /Please do not include passwords or customer records/)
   assert.doesNotMatch(customerAck.body.text.split('\n').slice(1).join('\n'), /demo|preview|trial|account created|payment received/i)
   assert.doesNotMatch(customerAck.body.text, /one business day|founder|trial keeps working/)
@@ -483,11 +495,90 @@ try {
     assert.deepEqual(acknowledgement.body.to, [validSubmission.email])
     assert.ok(acknowledgement.body.text.includes(accepted.body.request_id))
     assert.match(acknowledgement.body.text, expectedPlan)
-    assert.match(acknowledgement.body.text, /confirm scope, price and timing/)
+    assert.match(acknowledgement.body.text, /Keep this reference if you follow up/)
+    assert.doesNotMatch(acknowledgement.body.text, /scope, price, timing|response within|setup|pilot access/i)
     assert.match(acknowledgement.body.text, /Reply to this email with questions or corrections/)
     assert.doesNotMatch(acknowledgement.body.text, /Prepare our setup for review/)
     assert.doesNotMatch(acknowledgement.body.text, /Your trial claim code|one business day|founder|trial keeps working/)
   }
+
+  const { company: _omittedCompany, ...noCompanySubmission } = validSubmission
+  process.env.TELEGRAM_BOT_TOKEN = 'test-only-telegram-token'
+  process.env.TELEGRAM_CHAT_ID = 'test-only-chat-id'
+  const beforeNoCompanyMail = resendMail.length
+  const noCompanyHeaders = withKey(403, { 'x-forwarded-for': '203.0.113.43' })
+  const noCompanyAccepted = await invoke({ body: noCompanySubmission, headers: noCompanyHeaders, activeHandler: loadHandler({ fresh: true }) })
+  assert.equal(noCompanyAccepted.status, 202)
+  assert.equal(notificationFixtureRows.get(noCompanyAccepted.body.request_id)?.company, '')
+  assert.equal(resendMail.length, beforeNoCompanyMail + 2)
+  assert.match(resendMail.at(-2).body.text, /Company: Not provided/)
+  assert.equal(resendMail.at(-2).body.subject, 'SuperMega request — Trial Operator')
+  assert.match(resendMail.at(-1).body.text, /We received your request\./)
+  assert.doesNotMatch(resendMail.at(-1).body.text, /request for \./)
+  assert.equal(telegramMessages.length, 1)
+  assert.equal(telegramMessages[0].text.split('\n')[1], 'Trial Operator')
+  const blankCompanyReplay = await invoke({ body: { ...noCompanySubmission, company: '' }, headers: noCompanyHeaders, activeHandler: loadHandler({ fresh: true }) })
+  assert.equal(blankCompanyReplay.status, 202)
+  assert.equal(blankCompanyReplay.headers['x-idempotent-replay'], 'true')
+  assert.equal(blankCompanyReplay.body.request_id, noCompanyAccepted.body.request_id)
+  assert.equal(resendMail.length, beforeNoCompanyMail + 2)
+  assert.equal(telegramMessages.length, 1)
+  const companyConflict = await invoke({ body: validSubmission, headers: noCompanyHeaders, activeHandler: loadHandler({ fresh: true }) })
+  assert.equal(companyConflict.status, 409)
+  assert.equal(companyConflict.body.reason, 'idempotency_conflict')
+  assert.equal(resendMail.length, beforeNoCompanyMail + 2)
+  assert.equal(telegramMessages.length, 1)
+
+  const hostileName = 'Retailer\r\nBcc: injected@example.invalid\u0000\u061c\u202e\u206a\u206f\tOperator'
+  const displayName = 'Retailer Bcc: injected@example.invalid Operator'
+  const hostileNoCompany = await invoke({
+    body: { ...noCompanySubmission, name: hostileName },
+    headers: withKey(404, { 'x-forwarded-for': '203.0.113.44' }),
+    activeHandler: loadHandler({ fresh: true }),
+  })
+  assert.equal(hostileNoCompany.status, 202)
+  assert.equal(notificationFixtureRows.get(hostileNoCompany.body.request_id)?.name, hostileName, 'stored request stays byte-faithful')
+  assert.equal(resendMail.at(-2).body.subject, 'SuperMega request — ' + displayName)
+  assert.equal(telegramMessages.at(-1).text.split('\n')[1], displayName)
+  assert.match(resendMail.at(-1).body.text, new RegExp('^Hi ' + displayName + ',$', 'm'))
+  assert.doesNotMatch(resendMail.at(-2).body.subject, /[\p{Cc}\p{Bidi_Control}\u206a-\u206f]/u)
+  assert.ok(resendMail.at(-2).body.subject.length <= 'SuperMega request — '.length + 120)
+
+  const hostileCompany = 'Store\r\nX-Fake: yes\u007f\u061c\u206a'
+  const hostileCompanyAccepted = await invoke({
+    body: { ...validSubmission, company: hostileCompany },
+    headers: withKey(405, { 'x-forwarded-for': '203.0.113.45' }),
+    activeHandler: loadHandler({ fresh: true }),
+  })
+  assert.equal(hostileCompanyAccepted.status, 202)
+  assert.equal(resendMail.at(-2).body.subject, 'SuperMega request — Store X-Fake: yes')
+  assert.equal(telegramMessages.at(-1).text.split('\n')[1], 'Store X-Fake: yes · Trial Operator')
+  assert.match(resendMail.at(-1).body.text, /We received your request for Store X-Fake: yes\./)
+  assert.doesNotMatch(resendMail.at(-2).body.subject, /[\p{Cc}\p{Bidi_Control}\u206a-\u206f]/u)
+
+  const boundaryCompany = 'A'.repeat(119) + '😀'
+  const boundaryAccepted = await invoke({
+    body: { ...validSubmission, company: boundaryCompany },
+    headers: withKey(406, { 'x-forwarded-for': '203.0.113.46' }),
+    activeHandler: loadHandler({ fresh: true }),
+  })
+  assert.equal(boundaryAccepted.status, 202)
+  assert.equal(resendMail.at(-2).body.subject, 'SuperMega request — ' + boundaryCompany)
+  assert.equal(Array.from(resendMail.at(-2).body.subject.slice('SuperMega request — '.length)).length, 120)
+  assert.equal(telegramMessages.at(-1).text.split('\n')[1], boundaryCompany + ' · Trial Operator')
+  assert.doesNotMatch(resendMail.at(-2).body.subject, /[\uD800-\uDFFF]$/u)
+
+  const boundaryName = 'N'.repeat(119) + '😀'
+  const boundaryNameAccepted = await invoke({
+    body: { ...noCompanySubmission, name: boundaryName },
+    headers: withKey(407, { 'x-forwarded-for': '203.0.113.47' }),
+    activeHandler: loadHandler({ fresh: true }),
+  })
+  assert.equal(boundaryNameAccepted.status, 202)
+  assert.equal(resendMail.at(-2).body.subject, 'SuperMega request — ' + 'N'.repeat(119))
+  assert.doesNotMatch(resendMail.at(-2).body.subject, /[\uD800-\uDFFF]$/u)
+  delete process.env.TELEGRAM_BOT_TOKEN
+  delete process.env.TELEGRAM_CHAT_ID
 
   // The acknowledgement is best-effort: its failure must never fail a delivered lead.
   let ackAttempted = false
@@ -791,17 +882,28 @@ try {
         deliveredEvent = JSON.parse(options.body)
         return { ok: true, status: 200 }
       }
+      const { company: _company, ...withoutCompany } = validSubmission
+      const submission = product === 'shop' ? withoutCompany : { ...validSubmission, company: product === 'website' ? '' : validSubmission.company }
       const response = await invoke({
         activeHandler: loadHandler({ fresh: true }),
-        body: { ...validSubmission, product, template: '', goal: 'Prepare our ' + product + ' for review', source_url: 'https://supermega.dev/contact/?product=' + product },
+        body: { ...submission, product, template: '', goal: 'Prepare our ' + product + ' for review', source_url: 'https://supermega.dev/contact/?product=' + product },
         headers: { 'x-idempotency-key': randomUUID() },
       })
       assert.equal(response.status, 202)
       assert.equal(deliveryCount, 1)
       assert.equal(deliveredEvent.record.lead_id, response.body.request_id)
       assert.equal(deliveredEvent.record.goal, 'Prepare our ' + product + ' for review')
+      assert.equal(deliveredEvent.record.company, product === 'ecommerce' ? validSubmission.company : '')
+      const pendingReview = buildClientContactReviewTemplate(deliveredEvent)
+      assert.equal(pendingReview.companyReviewed, false)
+      if (product === 'shop') {
+        await assert.rejects(
+          initializeClientWorkspaceFromContact({ directory: resolve(integrationRoot, 'unreviewed'), event: deliveredEvent, review: { ...pendingReview, reviewedAt: new Date().toISOString() } }),
+          /client_contact_review_approval_required/,
+        )
+      }
       const review = {
-        ...buildClientContactReviewTemplate(deliveredEvent),
+        ...pendingReview,
         workspace: 'Synthetic handoff workspace', implementationOwner: 'Synthetic reviewer',
         companyReviewed: true, goalReviewed: true, privateWorkspaceApproved: true,
         reviewedAt: new Date().toISOString(),
