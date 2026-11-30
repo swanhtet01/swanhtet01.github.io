@@ -5,8 +5,8 @@ import errno
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
-BASE="267ea3150b5554102df5be9c299d8bda731e373e"
-BASE_TREE="64491171d2d1c9e0d50a848c3f8543ea9578a31f"
+BASE="1a3de73dc7e56df27bdf8af788285d756b38a765"
+BASE_TREE="544e093886b7b7f156abe5a2d176fc64b01c6c7f"
 BASE_NATIVE_TREE="06cc5cea38c22c8f62e7527a6819ed5232db9fb5"
 BASE_REF="codex/shop-main-integration-20261022"
 BASE_SHA="4977d4caafa6921e83c97c950a154d3bd8aaf584"
@@ -136,6 +136,7 @@ CANCEL_PENDING=False
 OWNED_CLEANUP_STAGES=frozenset((
     "child_process_group_stop","emulator_process_group_stop",
     "adb_server_stop","adb_server_port_still_open","adb_server_port_check",
+    "emulator_fixed_port_check",
     "kvm_acl_close","build_identity_restore","task_directory_retained",
     "task_directory_handle_close","checkout_clean_check","unknown_cleanup",
 ))
@@ -145,6 +146,8 @@ ADB_SERVER_PORT_RUN_SLOTS=5000
 # Setup deliberately aliases English: English's bind refuses an unexpected ADB
 # listener started during setup. Burmese gets a distinct post-English port.
 ADB_SERVER_PORT_CONTEXT_OFFSETS={"setup":0,"en":0,"my":1}
+EMULATOR_FIXED_PORTS=(("console",5554),("transport",5555))
+EMULATOR_FIXED_PORT_STATES=frozenset(("available","occupied","uninspectable"))
 
 def record_cleanup_failure(stage, *, process_uncertain=False):
     if type(stage) is not str or stage not in OWNED_CLEANUP_STAGES:
@@ -278,6 +281,214 @@ def run_adb_server_port_check_tests():
         RUN_PROGRESS.clear()
         RUN_PROGRESS.update(saved_progress)
     return cases
+
+def emulator_fixed_port_observation():
+    states={}; sockets=[]; close_failed=False
+    for label,port in EMULATOR_FIXED_PORTS:
+        state="uninspectable"; probe=None
+        try:
+            probe=socket.socket(socket.AF_INET,socket.SOCK_STREAM)
+            sockets.append(probe)
+            probe.bind(("127.0.0.1",port))
+            state="available"
+        except OSError as error:
+            state="occupied" if error.errno==errno.EADDRINUSE else "uninspectable"
+        except BaseException:
+            state="uninspectable"
+        states[label]=state
+    for probe in reversed(sockets):
+        try: probe.close()
+        except BaseException: close_failed=True
+    if close_failed:
+        states={label:"uninspectable" for label,_port in EMULATOR_FIXED_PORTS}
+    return {**states,"rawDetailIncluded":False}
+
+def emulator_fixed_ports_available(observation):
+    expected={label for label,_port in EMULATOR_FIXED_PORTS}
+    return (type(observation) is dict and
+            set(observation)==expected|{"rawDetailIncluded"} and
+            observation.get("rawDetailIncluded") is False and
+            all(type(observation.get(label)) is str and
+                observation[label] in EMULATOR_FIXED_PORT_STATES
+                for label in expected) and
+            all(observation[label]=="available" for label in expected))
+
+def record_emulator_fixed_port_observation(locale,phase):
+    need(locale in ("en","my") and phase in ("before_launch","after_teardown"),
+         "emulator_fixed_port_context_invalid")
+    observations=RUN_PROGRESS.get("emulatorFixedPorts")
+    if observations is None:
+        observations=[]; RUN_PROGRESS["emulatorFixedPorts"]=observations
+    need(type(observations) is list and len(observations)<4,
+         "emulator_fixed_port_observation_limit")
+    expected=(("en","before_launch"),("en","after_teardown"),
+              ("my","before_launch"),("my","after_teardown"))
+    need((locale,phase)==expected[len(observations)],
+         "emulator_fixed_port_observation_order")
+    observation=emulator_fixed_port_observation()
+    need(set(observation)=={"console","transport","rawDetailIncluded"} and
+         observation["console"] in EMULATOR_FIXED_PORT_STATES and
+         observation["transport"] in EMULATOR_FIXED_PORT_STATES and
+         observation["rawDetailIncluded"] is False,
+         "emulator_fixed_port_observation_invalid")
+    observations.append({"locale":locale,"phase":phase,**observation})
+    return observation
+
+def check_emulator_fixed_ports(locale,phase):
+    observation=record_emulator_fixed_port_observation(locale,phase)
+    available=emulator_fixed_ports_available(observation)
+    if phase=="before_launch":
+        need(available,"emulator_fixed_ports_unavailable")
+    elif not available:
+        record_cleanup_failure("emulator_fixed_port_check")
+    return available
+
+def run_emulator_fixed_port_tests():
+    saved_socket=socket.socket
+    saved_progress=json.loads(json.dumps(RUN_PROGRESS))
+    cases=0
+    class FakeSocket:
+        def __init__(self,config,created,events,index):
+            self.bind_error=config.get("bindError")
+            self.close_error=config.get("closeError")
+            self.created=created; self.events=events; self.index=index; self.closed=False
+        def bind(self,address):
+            need(address in (("127.0.0.1",5554),("127.0.0.1",5555)) and
+                 (self.index%2==0 or not self.created[self.index-1].closed),
+                 "offline_emulator_fixed_port_hold_invalid")
+            self.events.append(("bind",address))
+            if self.bind_error is not None: raise self.bind_error
+        def close(self):
+            self.events.append(("close",None)); self.closed=True
+            if self.close_error is not None: raise self.close_error
+    def install(configs):
+        queue=list(configs); created=[]; events=[]
+        def factory(family,kind):
+            need(family==socket.AF_INET and kind==socket.SOCK_STREAM and queue,
+                 "offline_emulator_fixed_port_socket_invalid")
+            config=queue.pop(0)
+            if isinstance(config,BaseException): raise config
+            probe=FakeSocket(config,created,events,len(created))
+            created.append(probe); return probe
+        socket.socket=factory
+        return queue,created,events
+    def reset_progress():
+        RUN_PROGRESS.clear()
+        RUN_PROGRESS.update({"cleanupProven":True,"cleanupFailureStages":[]})
+    try:
+        queue,created,events=install(({},{}))
+        observation=emulator_fixed_port_observation()
+        need(not queue and len(created)==2 and all(item.closed for item in created) and
+             events[:2]==[("bind",("127.0.0.1",5554)),
+                         ("bind",("127.0.0.1",5555))] and
+             observation=={"console":"available","transport":"available",
+                           "rawDetailIncluded":False} and
+             emulator_fixed_ports_available(observation),
+             "offline_emulator_fixed_port_available_invalid")
+        cases+=1
+
+        for index,label in enumerate(("console","transport")):
+            configs=[{},{}]
+            configs[index]={"bindError":OSError(
+                errno.EADDRINUSE,"PRIVATE_FIXED_PORT_DETAIL")}
+            queue,_created,_events=install(configs)
+            observation=emulator_fixed_port_observation()
+            other="transport" if label=="console" else "console"
+            need(not queue and observation[label]=="occupied" and
+                 observation[other]=="available" and
+                 not emulator_fixed_ports_available(observation) and
+                 "PRIVATE_FIXED_PORT_DETAIL" not in json.dumps(observation),
+                 "offline_emulator_fixed_port_occupied_invalid")
+            cases+=1
+
+        queue,_created,_events=install((
+            {"bindError":PermissionError(errno.EACCES,"PRIVATE_BIND_DETAIL")},{}))
+        observation=emulator_fixed_port_observation()
+        need(not queue and observation["console"]=="uninspectable" and
+             observation["transport"]=="available" and
+             "PRIVATE_BIND_DETAIL" not in json.dumps(observation),
+             "offline_emulator_fixed_port_error_redaction_invalid")
+        cases+=1
+
+        queue,_created,_events=install((
+            {"closeError":OSError(errno.EIO,"PRIVATE_CLOSE_DETAIL")},{}))
+        observation=emulator_fixed_port_observation()
+        need(not queue and observation=={
+              "console":"uninspectable","transport":"uninspectable",
+              "rawDetailIncluded":False} and
+             "PRIVATE_CLOSE_DETAIL" not in json.dumps(observation),
+             "offline_emulator_fixed_port_close_invalid")
+        cases+=1
+
+        queue,_created,_events=install((
+            OSError(errno.EMFILE,"PRIVATE_SOCKET_DETAIL"),{}))
+        observation=emulator_fixed_port_observation()
+        need(not queue and observation["console"]=="uninspectable" and
+             observation["transport"]=="available" and
+             "PRIVATE_SOCKET_DETAIL" not in json.dumps(observation),
+             "offline_emulator_fixed_port_create_invalid")
+        cases+=1
+
+        reset_progress(); queue,_created,_events=install(({},{}))
+        need(check_emulator_fixed_ports("en","before_launch") is True and not queue,
+             "offline_emulator_fixed_port_before_available_invalid")
+        cases+=1
+
+        reset_progress(); queue,_created,_events=install((
+            {"bindError":OSError(errno.EADDRINUSE,"PRIVATE_BEFORE_DETAIL")},{}))
+        try: check_emulator_fixed_ports("en","before_launch")
+        except Refuse as error:
+            need(str(error)=="emulator_fixed_ports_unavailable" and not queue and
+                 RUN_PROGRESS["cleanupFailureStages"]==[] and
+                 RUN_PROGRESS["emulatorFixedPorts"]==[{
+                   "locale":"en","phase":"before_launch","console":"occupied",
+                   "transport":"available","rawDetailIncluded":False}] and
+                 "PRIVATE_BEFORE_DETAIL" not in json.dumps(RUN_PROGRESS),
+                 "offline_emulator_fixed_port_before_refusal_invalid")
+        else: raise Refuse("offline_emulator_fixed_port_before_expected_refusal")
+        cases+=1
+
+        reset_progress(); queue,_created,_events=install(({}, {},
+            {"bindError":OSError(errno.EADDRINUSE,"PRIVATE_AFTER_DETAIL")},{}))
+        need(check_emulator_fixed_ports("en","before_launch") is True and
+             check_emulator_fixed_ports("en","after_teardown") is False and
+             not queue and RUN_PROGRESS["cleanupProven"] is False and
+             RUN_PROGRESS["cleanupFailureStages"]==["emulator_fixed_port_check"] and
+             len(RUN_PROGRESS["emulatorFixedPorts"])==2 and
+             "PRIVATE_AFTER_DETAIL" not in json.dumps(RUN_PROGRESS),
+             "offline_emulator_fixed_port_after_refusal_invalid")
+        cases+=1
+
+        reset_progress(); queue,_created,_events=install(({}, {}, {}, {}, {}, {}, {}, {}))
+        for locale,phase in (("en","before_launch"),("en","after_teardown"),
+                             ("my","before_launch"),("my","after_teardown")):
+            need(check_emulator_fixed_ports(locale,phase) is True,
+                 "offline_emulator_fixed_port_order_control_invalid")
+        need(not queue and len(RUN_PROGRESS["emulatorFixedPorts"])==4,
+             "offline_emulator_fixed_port_record_count_invalid")
+        try: check_emulator_fixed_ports("my","after_teardown")
+        except Refuse as error:
+            need(str(error)=="emulator_fixed_port_observation_limit",
+                 "offline_emulator_fixed_port_limit_wrong_reason")
+        else: raise Refuse("offline_emulator_fixed_port_limit_expected_refusal")
+        cases+=1
+
+        source=Path(__file__).read_text("utf-8")
+        locale_source=source[source.rindex("def run_locale("):
+                             source.rindex("def bounded_time(")]
+        need(locale_source.index('operation="adb_start_server"')<
+             locale_source.index('check_emulator_fixed_ports(locale,"before_launch")')<
+             locale_source.index("proc=subprocess.Popen") and
+             locale_source.index('stop_group(proc,"emulator_process_group_stop")')<
+             locale_source.index('[str(adb),"kill-server"]')<
+             locale_source.index("if not adb_server_port_closed(port)")<
+             locale_source.index('check_emulator_fixed_ports(locale,"after_teardown")'),
+             "offline_emulator_fixed_port_lifecycle_order_invalid")
+        cases+=1
+        return cases
+    finally:
+        socket.socket=saved_socket
+        RUN_PROGRESS.clear(); RUN_PROGRESS.update(saved_progress)
 
 def mark_cleanup_proven():
     if RUN_PROGRESS.get("cleanupFailureStages"):
@@ -3293,6 +3504,9 @@ def run_self_tests():
     port_cases=run_adb_server_port_check_tests()
     need(port_cases==7,"offline_adb_server_port_case_count")
     cases+=port_cases
+    fixed_port_cases=run_emulator_fixed_port_tests()
+    need(fixed_port_cases==11,"offline_emulator_fixed_port_case_count")
+    cases+=fixed_port_cases
     port_mapping_cases=run_adb_server_port_mapping_tests()
     need(port_mapping_cases==5,"offline_adb_server_port_mapping_case_count")
     cases+=port_mapping_cases
@@ -4049,6 +4263,7 @@ def run_locale(root,task,sdk,emulator,adb,locale,deadline):
         adb_started=True
         run([str(adb),"start-server"],root,e,bounded_time(deadline,15),
             operation="adb_start_server")
+        check_emulator_fixed_ports(locale,"before_launch")
         proc=subprocess.Popen([str(emulator),"-avd",name,"-port","5554","-wipe-data",
           "-no-snapshot","-no-window","-no-audio","-no-boot-anim",
           "-gpu","swiftshader_indirect","-accel","on"],
@@ -4115,6 +4330,13 @@ def run_locale(root,task,sdk,emulator,adb,locale,deadline):
                 record_cleanup_failure("adb_server_stop")
                 cleanup_ok=False
             if not adb_server_port_closed(port):
+                cleanup_ok=False
+        if proc is not None:
+            try:
+                if not check_emulator_fixed_ports(locale,"after_teardown"):
+                    cleanup_ok=False
+            except BaseException:
+                record_cleanup_failure("emulator_fixed_port_check")
                 cleanup_ok=False
         if RUN_PROGRESS.get("ownedChildCleanupUncertain") is True:
             cleanup_ok=False
