@@ -349,9 +349,14 @@ for (const [route, html] of [['/', home], ...publicProducts.map(product => [`/${
   const internalDirectRoute = ['/website/', '/ecommerce/'].includes(route)
   if (!['/', '/my/'].includes(route) && !internalDirectRoute && !body.includes('class="platform-image"') && !body.includes('class="platform-image shop-checkout-visual"')) fail('product_visual_missing', { route })
   if (route === '/shop/') {
-    for (const token of ['Sales, orders and stock for a shop counter', 'Shop is a SuperMega product for Myanmar shops. Development focuses on counter sales, order follow-up and stock management.', 'Pilot access is not open yet.', 'Current focus', 'Record a counter sale', 'Follow up an order', 'Review stock to reorder', 'Illustrative sample workflow', 'From a product to a sample basket', 'Bananas (bunch) · sample on-hand count 34', '2 bananas + 1 mango to the sample basket', 'Sample total: 8,500 (fictional example)', 'All names, quantities and amounts here are synthetic examples. This page does not record a sale or take payment; this is not installed or merchant-test evidence.', 'Static app-interface render using synthetic sample records. No sale or payment is processed here.', 'shop-checkout-820-en.png', 'shop-checkout-1200-en.png', 'Explore Shop', 'href="#shop-focus"', 'id="shop-focus"', 'Contact SuperMega']) {
+    for (const token of ['Sales, orders and stock for a shop counter', 'Shop is a SuperMega product for Myanmar shops. Development focuses on counter sales, order follow-up and stock management.', 'Pilot access is not open yet.', 'A counter sale, step by step', 'Choose a product', 'Add the requested items to a basket', 'Review the items and total', 'Illustrative screen and flow use synthetic records. This page does not record a real sale or accept payment; installed or merchant use has not been verified.', 'shop-checkout-820-en.png', 'shop-checkout-1200-en.png', 'See the counter flow', 'href="#shop-focus"', 'id="shop-focus"', 'Contact SuperMega']) {
       if (!body.includes(token)) fail('shop_development_disclosure_missing', { route, token })
     }
+    if (countOccurrences(body, 'class="shop-sample-disclosure"') !== 1 || countOccurrences(body, 'class="home-status"') !== 1) fail('shop_single_disclosure_or_status_missing', { route })
+    for (const repeated of ['Bananas (bunch) · sample on-hand count 34', '2 bananas + 1 mango to the sample basket', 'Sample total: 8,500 (fictional example)', 'Current focus', 'Illustrative sample workflow', 'Static app-interface render using synthetic sample records. No sale or payment is processed here.']) {
+      if (body.includes(repeated)) fail('shop_repeats_sample_screen_copy', { route, repeated })
+    }
+    if (!body.includes('aria-label="Illustrative Shop counter flow"') || !body.includes('class="shop-sample-steps"')) fail('shop_cta_target_does_not_describe_flow', { route })
     if (!body.includes('href="/contact/"')) fail('shop_contact_path_missing', { route })
     if (body.includes('class="feature-line"')) fail('shop_status_feature_line_present', { route })
     if (body.includes('Part of the SuperMega platform.')) fail('shop_platform_filler_present', { route })
@@ -466,16 +471,18 @@ for (const pair of localePairs.filter(pair => !pair.noindex)) {
   if (/<meta name="description" content="[^"]{20,}" \/>/.test(html) === false) fail('localized_description_missing', { route: pair.myanmarRoute })
 }
 const localizedShop = readStatic('my/shop/index.html')
-if (!localizedShop.includes('<a class="button primary" href="#shop-focus">Shop ကို လေ့လာရန်</a>') || !localizedShop.includes('id="shop-focus"') || !localizedShop.includes('class="shop-sample-workflow"')) fail('localized_shop_focus_workflow_anchor_missing')
-for (const token of ['ဆိုင်ကောင်တာအတွက် အရောင်း၊ အော်ဒါနှင့် လက်ကျန်စာရင်း', 'လက်ရှိ အာရုံစိုက်ရာများ', 'ကောင်တာအရောင်းတစ်ခု မှတ်တမ်းတင်ရန်', 'အော်ဒါတစ်ခုကို နောက်ဆက်တွဲ ဆောင်ရွက်ရန်', 'ပြန်မှာယူရန် လက်ကျန်ကို စစ်ဆေးရန်', 'aria-label="Shop ၏ လက်ရှိ အာရုံစိုက်ရာများ"', 'Shop ကို လေ့လာရန်', 'နမူနာလုပ်ငန်းစဉ် သရုပ်ပြချက်', 'ကုန်ပစ္စည်းမှ နမူနာခြင်းတောင်းအထိ', 'ငှက်ပျောသီး (တစ်ဖီး) · နမူနာလက်ကျန် ၃၄', 'နမူနာစုစုပေါင်း: ၈,၅၀၀ (စိတ်ကူးနမူနာ)', 'SuperMega သို့ ဆက်သွယ်ရန်', 'href="/my/contact/"']) {
+if (!localizedShop.includes('<a class="button primary" href="#shop-focus">ကောင်တာအရောင်းလုပ်ငန်းစဉ်ကို ကြည့်ရန်</a>') || !localizedShop.includes('id="shop-focus"') || !localizedShop.includes('class="shop-sample-steps"')) fail('localized_shop_flow_anchor_missing')
+for (const token of ['ဆိုင်ကောင်တာအတွက် အရောင်း၊ အော်ဒါနှင့် လက်ကျန်စာရင်း', 'ကောင်တာအရောင်းကို အဆင့်လိုက် ကြည့်ရန်', 'ကုန်ပစ္စည်းတစ်ခု ရွေးချယ်ရန်', 'လိုအပ်သောပစ္စည်းများကို ခြင်းတောင်းထဲ ထည့်ရန်', 'ပစ္စည်းများနှင့် စုစုပေါင်းကို ပြန်လည်စစ်ဆေးရန်', 'aria-label="Shop ကောင်တာအရောင်း နမူနာလုပ်ငန်းစဉ်"', 'SuperMega သို့ ဆက်သွယ်ရန်', 'href="/my/contact/"']) {
   if (!localizedShop.includes(token)) fail('localized_shop_scope_missing', { token })
 }
 const localizedShopBody = localizedShop.match(/<main\b[\s\S]*?<\/main>/)?.[0] || ''
 if (['shop-checkout-820-my.png', 'shop-checkout-1200-my.png'].some(asset => !localizedShop.includes(`/images/${asset}`))
   || ['shop-checkout-390-en.png', 'shop-checkout-390-sale-sheet-en.png', 'shop-checkout-820-en.png', 'shop-checkout-1200-en.png'].some(asset => localizedShop.includes(asset))
   || !localizedShop.includes('data-shop-locale-proof="myanmar"')
-  || !localizedShop.includes('မြန်မာဘာသာနမူနာမှတ်တမ်းများဖြင့် ဖန်တီးထားသော အက်ပ်မျက်နှာပြင်ပုံသေသရုပ်ပြဖြစ်သည်။')
-  || !localizedShop.includes('ဤနေရာတွင် အရောင်း သို့မဟုတ် ငွေပေးချေမှု မလုပ်ဆောင်ပါ။')) fail('localized_shop_capture_or_disclosure_invalid')
+  || countOccurrences(localizedShopBody, 'class="shop-sample-disclosure"') !== 1
+  || !localizedShopBody.includes('သရုပ်ပြမျက်နှာပြင်နှင့် လုပ်ငန်းစဉ်တွင် ဖန်တီးထားသော နမူနာမှတ်တမ်းများကို အသုံးပြုထားပါသည်။')
+  || !localizedShopBody.includes('စမ်းသပ်အသုံးပြုခွင့်ကို မဖွင့်ရသေးပါ။')
+  || localizedShopBody.includes('ငှက်ပျောသီး (တစ်ဖီး) · နမူနာလက်ကျန် ၃၄')) fail('localized_shop_capture_or_disclosure_invalid')
 const localizedContact = readStatic('my/contact/index.html')
 for (const token of ['name="product"', 'name="template"', 'name="idempotency_key"', 'name="proof_contract"', 'data-contact-form', 'data-form-status']) {
   if (!localizedContact.includes(token)) fail('localized_contact_machine_contract_missing', { token })
