@@ -5,8 +5,8 @@ import errno
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
-BASE="2ab6c1612ce4e47c98662485d3b8b00a6a5f9782"
-BASE_TREE="a93dcd650aa94ff0d5051c74e4b9cf16849dc262"
+BASE="267ea3150b5554102df5be9c299d8bda731e373e"
+BASE_TREE="64491171d2d1c9e0d50a848c3f8543ea9578a31f"
 BASE_NATIVE_TREE="06cc5cea38c22c8f62e7527a6819ed5232db9fb5"
 BASE_REF="codex/shop-main-integration-20261022"
 BASE_SHA="4977d4caafa6921e83c97c950a154d3bd8aaf584"
@@ -324,7 +324,7 @@ FLUTTER_WIDGET_OPERATIONS=frozenset((
 ))
 CHILD_DIAGNOSTIC_OPERATIONS=frozenset((
     "sdkmanager_install_emulator","avdmanager_list_devices","avd_create","adb_start_server",
-    "adb_wait_for_device","adb_boot_probe","adb_devices",
+    "emulator_process","adb_wait_for_device","adb_boot_probe","adb_devices",
     "adb_set_font_scale","adb_read_display_size","adb_read_display_density",
     "adb_read_font_scale","flutter_drive",
     "adb_read_ignore_orientation","adb_read_fixed_rotation",
@@ -2020,6 +2020,193 @@ def run_cleanup_failure_tests():
         RUN_PROGRESS.clear()
         RUN_PROGRESS.update(saved_progress)
 
+def run_emulator_readiness_tests():
+    saved_run=globals()["run"]
+    saved_monotonic=time.monotonic
+    saved_sleep=time.sleep
+    cases=0
+    class Clock:
+        def __init__(self): self.now=100.0; self.sleeps=[]
+        def monotonic(self): return self.now
+        def sleep(self,value):
+            need(type(value) in (int,float) and 0<value<=ADB_DEVICE_POLL_SECONDS,
+                 "offline_emulator_readiness_sleep_invalid")
+            self.sleeps.append(value); self.now+=value
+    class Process:
+        def __init__(self,values=(None,)): self.values=list(values); self.polls=0
+        def poll(self):
+            self.polls+=1
+            if len(self.values)>1: return self.values.pop(0)
+            return self.values[0]
+    def fixture(outputs,clock,calls):
+        queue=list(outputs)
+        def fixture_run(args,cwd,env,timeout=60,capture=False,*_args,operation=None,**_kwargs):
+            need(args==["/adb","devices"] and cwd==Path("/source") and env=={}
+                 and type(timeout) in (int,float) and 0<timeout<=5 and capture is True
+                 and operation=="adb_devices" and queue,
+                 "offline_emulator_readiness_probe_invalid")
+            calls.append(timeout)
+            value=queue.pop(0)
+            if isinstance(value,BaseException): raise value
+            if type(value) is tuple:
+                value,advance=value
+                need(type(advance) in (int,float) and advance>=0,
+                     "offline_emulator_readiness_probe_advance_invalid")
+                clock.now+=advance
+            return value
+        globals()["run"]=fixture_run
+        time.monotonic=clock.monotonic
+        time.sleep=clock.sleep
+        return queue
+    try:
+        positive=((b"List of devices attached\n\n","absent"),
+                  (b"List of devices attached\nemulator-5554\toffline\n","offline"),
+                  (b"List of devices attached\r\nemulator-5554\tdevice\r\n","device"))
+        for raw,expected in positive:
+            need(parse_expected_adb_device_state(raw,"emulator-5554")==expected,
+                 "offline_adb_device_listing_positive")
+            cases+=1
+
+        invalid=(b"",b"x"*(ADB_DEVICE_LIST_LIMIT+1),b"\xff",
+          b"private header\n",
+          b"List of devices attached\nphysical-device\tdevice\n",
+          b"List of devices attached\nemulator-5554\tdevice\nemulator-5554\toffline\n",
+          b"List of devices attached\nemulator-5554\tunauthorized\n",
+          b"List of devices attached\nemulator-5554\tdevice private-detail\n")
+        for raw in invalid:
+            try: parse_expected_adb_device_state(raw,"emulator-5554")
+            except Refuse as error:
+                need(str(error)=="adb_device_listing_invalid" and
+                     "private" not in json.dumps({"reason":str(error)}),
+                     "offline_adb_device_listing_wrong_reason")
+            else: raise Refuse("offline_adb_device_listing_expected_refusal")
+            cases+=1
+
+        clock=Clock(); calls=[]
+        queue=fixture([positive[2][0]],clock,calls)
+        process=Process()
+        wait_for_owned_emulator_device(
+            process,Path("/adb"),"emulator-5554",Path("/source"),{},190.0)
+        need(not queue and len(calls)==1 and not clock.sleeps and process.polls==2,
+             "offline_emulator_readiness_immediate_invalid")
+        cases+=1
+
+        clock=Clock(); calls=[]
+        queue=fixture([positive[0][0],positive[1][0],positive[2][0]],clock,calls)
+        process=Process()
+        wait_for_owned_emulator_device(
+            process,Path("/adb"),"emulator-5554",Path("/source"),{},190.0)
+        need(not queue and len(calls)==3 and clock.sleeps==[1,1]
+             and process.polls==6,
+             "offline_emulator_readiness_transition_invalid")
+        cases+=1
+
+        clock=Clock(); calls=[]; fixture([],clock,calls); process=Process((17,))
+        try:
+            wait_for_owned_emulator_device(
+                process,Path("/adb"),"emulator-5554",Path("/source"),{},190.0)
+        except Refuse as error:
+            need(str(error)=="child_failed" and
+                 error.child_failure=={"operation":"emulator_process","exitCode":17} and
+                 error.primary_failure=={"kind":"child_exit",
+                   "operation":"emulator_process","exitCode":17} and not calls,
+                 "offline_emulator_readiness_exit_invalid")
+        else: raise Refuse("offline_emulator_readiness_exit_expected_refusal")
+        cases+=1
+
+        clock=Clock(); calls=[]
+        fixture([positive[0][0]],clock,calls); process=Process((None,17))
+        try:
+            wait_for_owned_emulator_device(
+                process,Path("/adb"),"emulator-5554",Path("/source"),{},190.0)
+        except Refuse as error:
+            need(error.primary_failure=={"kind":"child_exit",
+                   "operation":"emulator_process","exitCode":17} and
+                 len(calls)==1 and not clock.sleeps and process.polls==2,
+                 "offline_emulator_readiness_late_exit_invalid")
+        else: raise Refuse("offline_emulator_readiness_late_exit_expected_refusal")
+        cases+=1
+
+        clock=Clock(); calls=[]
+        fixture([(positive[0][0],2)],clock,calls); process=Process((None,23))
+        try:
+            wait_for_owned_emulator_device(
+                process,Path("/adb"),"emulator-5554",Path("/source"),{},102.0)
+        except Refuse as error:
+            need(error.primary_failure=={"kind":"child_exit",
+                   "operation":"emulator_process","exitCode":23} and
+                 len(calls)==1 and clock.now==102.0 and process.polls==2,
+                 "offline_emulator_readiness_deadline_exit_invalid")
+        else: raise Refuse("offline_emulator_readiness_deadline_exit_expected_refusal")
+        cases+=1
+
+        clock=Clock(); calls=[]
+        fixture([(positive[0][0],90)],clock,calls); process=Process()
+        try:
+            wait_for_owned_emulator_device(
+                process,Path("/adb"),"emulator-5554",Path("/source"),{},1000.0)
+        except Refuse as error:
+            need(error.primary_failure=={"kind":"child_timeout",
+                   "operation":"adb_wait_for_device"} and len(calls)==1 and
+                 clock.now==190.0 and process.polls==2,
+                 "offline_emulator_readiness_ninety_second_cap_invalid")
+        else: raise Refuse("offline_emulator_readiness_ninety_second_cap_expected_refusal")
+        cases+=1
+
+        clock=Clock(); calls=[]
+        fixture([positive[0][0],positive[0][0]],clock,calls); process=Process()
+        try:
+            wait_for_owned_emulator_device(
+                process,Path("/adb"),"emulator-5554",Path("/source"),{},102.0)
+        except Refuse as error:
+            need(str(error)=="child_timeout" and
+                 error.primary_failure=={"kind":"child_timeout",
+                                         "operation":"adb_wait_for_device"} and
+                 len(calls)==2 and clock.now==102.0,
+                 "offline_emulator_readiness_timeout_invalid")
+        else: raise Refuse("offline_emulator_readiness_timeout_expected_refusal")
+        cases+=1
+
+        clock=Clock(); calls=[]
+        probe_timeout=child_timeout_refusal("adb_devices")
+        fixture([probe_timeout],clock,calls); process=Process()
+        try:
+            wait_for_owned_emulator_device(
+                process,Path("/adb"),"emulator-5554",Path("/source"),{},190.0)
+        except Refuse as error:
+            need(error is probe_timeout and len(calls)==1 and not clock.sleeps,
+                 "offline_emulator_readiness_probe_timeout_invalid")
+        else: raise Refuse("offline_emulator_readiness_probe_timeout_expected_refusal")
+        cases+=1
+
+        clock=Clock(); calls=[]
+        fixture([positive[2][0]],clock,calls); process=Process()
+        wait_for_owned_emulator_device(
+            process,Path("/adb"),"emulator-5554",Path("/source"),{},100.25)
+        need(len(calls)==1 and math.isclose(calls[0],0.25,rel_tol=0,abs_tol=0.0001),
+             "offline_emulator_readiness_global_deadline_invalid")
+        cases+=1
+
+        clock=Clock(); calls=[]
+        fixture([b"List of devices attached\nprivate-serial\tdevice\n"],clock,calls)
+        process=Process()
+        try:
+            wait_for_owned_emulator_device(
+                process,Path("/adb"),"emulator-5554",Path("/source"),{},190.0)
+        except Refuse as error:
+            encoded=json.dumps({"reason":str(error),"primary":error.primary_failure,
+                                "child":error.child_failure})
+            need(str(error)=="adb_device_listing_invalid" and
+                 "private-serial" not in encoded and len(calls)==1,
+                 "offline_emulator_readiness_raw_output_leaked")
+        else: raise Refuse("offline_emulator_readiness_listing_expected_refusal")
+        cases+=1
+        return cases
+    finally:
+        globals()["run"]=saved_run
+        time.monotonic=saved_monotonic
+        time.sleep=saved_sleep
+
 def git(root,*args):
     return run(["git",*args],root,os.environ,10,True).decode("ascii").strip()
 def source_identity_facts(root,head):
@@ -3091,6 +3278,9 @@ def run_self_tests():
     deadline_process_cases=run_flutter_drive_deadline_process_tests()
     need(deadline_process_cases==7,"offline_drive_deadline_process_case_count")
     cases+=deadline_process_cases
+    readiness_cases=run_emulator_readiness_tests()
+    need(readiness_cases==21,"offline_emulator_readiness_case_count")
+    cases+=readiness_cases
     registered_fs_cases=run_registered_emulator_filesystem_tests()
     need(registered_fs_cases==12,"offline_registered_fs_case_count")
     cases+=registered_fs_cases
@@ -3705,6 +3895,57 @@ def verify_tablet_profile(manager,root,e,deadline):
             bounded_time(deadline,15),True,operation="avdmanager_list_devices")
     return parse_tablet_profile_listing(raw)
 
+ADB_DEVICE_LIST_LIMIT=64*1024
+ADB_DEVICE_READY_SECONDS=90
+ADB_DEVICE_POLL_SECONDS=1
+def parse_expected_adb_device_state(raw,serial):
+    need(type(raw) is bytes and 0<len(raw)<=ADB_DEVICE_LIST_LIMIT and
+         serial=="emulator-5554","adb_device_listing_invalid")
+    try: lines=raw.decode("ascii","strict").splitlines()
+    except UnicodeError: raise Refuse("adb_device_listing_invalid") from None
+    need(lines and lines[0]=="List of devices attached",
+         "adb_device_listing_invalid")
+    records=[]
+    for line in lines[1:]:
+        if line=="": continue
+        match=re.fullmatch(r"([^\s]+)\s+(device|offline)",line)
+        need(match is not None,"adb_device_listing_invalid")
+        records.append((match.group(1),match.group(2)))
+    need(len(records)<=1 and all(name==serial for name,_state in records),
+         "adb_device_listing_invalid")
+    return "absent" if not records else records[0][1]
+
+def wait_for_owned_emulator_device(proc,adb,serial,root,e,deadline):
+    need(callable(getattr(proc,"poll",None)) and isinstance(adb,Path) and
+         isinstance(root,Path) and type(e) is dict and serial=="emulator-5554" and
+         type(deadline) in (int,float) and math.isfinite(deadline),
+         "emulator_readiness_context_invalid")
+    started=time.monotonic()
+    need(deadline>started,"job_budget")
+    ready_deadline=min(deadline,started+ADB_DEVICE_READY_SECONDS)
+    while True:
+        exit_code=proc.poll()
+        if exit_code is not None:
+            child=child_failure_record("emulator_process",exit_code)
+            raise Refuse("child_failed",child_failure=child,
+              primary_failure={"kind":"child_exit",**child})
+        remaining=ready_deadline-time.monotonic()
+        if remaining<=0:
+            raise child_timeout_refusal("adb_wait_for_device")
+        raw=run([str(adb),"devices"],root,e,min(5,remaining),True,
+                operation="adb_devices")
+        device_state=parse_expected_adb_device_state(raw,serial)
+        exit_code=proc.poll()
+        if exit_code is not None:
+            child=child_failure_record("emulator_process",exit_code)
+            raise Refuse("child_failed",child_failure=child,
+              primary_failure={"kind":"child_exit",**child})
+        if device_state=="device": return
+        remaining=ready_deadline-time.monotonic()
+        if remaining<=0:
+            raise child_timeout_refusal("adb_wait_for_device")
+        time.sleep(min(ADB_DEVICE_POLL_SECONDS,remaining))
+
 def parse_tablet_display(size_raw,density_raw,font_scale_raw):
     try:
         size_text=size_raw.decode("ascii","strict").strip()
@@ -3814,9 +4055,7 @@ def run_locale(root,task,sdk,emulator,adb,locale,deadline):
           cwd=str(task),env=e,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,
           stderr=subprocess.DEVNULL,start_new_session=True,close_fds=True)
         serial="emulator-5554"
-        run([str(adb),"-s",serial,"wait-for-device"],root,e,
-            min(90,max(1,deadline-time.monotonic())),
-            operation="adb_wait_for_device")
+        wait_for_owned_emulator_device(proc,adb,serial,root,e,deadline)
         boot=min(deadline,time.monotonic()+150)
         while time.monotonic()<boot:
             need(proc.poll() is None,"emulator_exited")
