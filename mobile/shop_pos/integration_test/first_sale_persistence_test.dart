@@ -1,9 +1,12 @@
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart' as foundation;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' as rendering;
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart' as widgets;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:supermega_shop/main.dart' as shop;
@@ -19,6 +22,171 @@ const _locale = String.fromEnvironment(
   defaultValue: 'en',
 );
 
+const _tabletRenderFlexPrefix = 'SUPERMEGA_TABLET_RENDER_FLEX_V1:';
+const _tabletRenderFlexNodeLimit = 16;
+const _tabletRenderFlexAncestorLimit = 8;
+const _tabletRenderFlexRecordLimit = 2048;
+const _tabletRenderFlexDimensionLimit = 32768.0;
+
+Map<String, Object?> _tabletRenderFlexStatus(String status) =>
+    <String, Object?>{'status': status};
+
+int? _boundedMilliDp(double value) {
+  if (!value.isFinite || value < 0 || value > _tabletRenderFlexDimensionLimit) {
+    return null;
+  }
+  return (value * 1000).round();
+}
+
+Map<String, Object>? _boundedMaximum(double value) {
+  if (value == double.infinity) {
+    return <String, Object>{'kind': 'unbounded'};
+  }
+  final milliDp = _boundedMilliDp(value);
+  if (milliDp == null) {
+    return null;
+  }
+  return <String, Object>{'kind': 'finite', 'milliDp': milliDp};
+}
+
+String _renderAlias(rendering.RenderObject value) {
+  if (value is rendering.RenderFlex) return 'flex';
+  if (value is rendering.RenderPadding) return 'padding';
+  if (value is rendering.RenderConstrainedBox) return 'constrainedBox';
+  if (value is rendering.RenderPositionedBox) return 'positionedBox';
+  if (value is rendering.RenderDecoratedBox) return 'decoratedBox';
+  if (value is rendering.RenderWrap) return 'wrap';
+  if (value is rendering.RenderStack) return 'stack';
+  if (value is rendering.RenderBox) return 'box';
+  return 'renderObject';
+}
+
+String? _widgetAlias(rendering.RenderObject renderObject) {
+  final creator = renderObject.debugCreator;
+  if (creator is! widgets.DebugCreator) return null;
+  if (!identical(creator.element.renderObject, renderObject)) {
+    throw StateError('debug_creator_identity_invalid');
+  }
+  final widget = creator.element.widget;
+  if (widget is widgets.Row) return 'row';
+  if (widget is widgets.Column) return 'column';
+  if (widget is widgets.Flex) return 'flex';
+  if (widget is widgets.Padding) return 'padding';
+  if (widget is widgets.SizedBox) return 'sizedBox';
+  if (widget is widgets.ConstrainedBox) return 'constrainedBox';
+  if (widget is widgets.DecoratedBox) return 'decoratedBox';
+  if (widget is widgets.Center) return 'center';
+  if (widget is widgets.Align) return 'align';
+  if (widget is widgets.Wrap) return 'wrap';
+  if (widget is widgets.Stack) return 'stack';
+  if (widget is widgets.ListView) return 'listView';
+  if (widget is widgets.SingleChildScrollView) return 'singleChildScrollView';
+  if (widget is widgets.Semantics) return 'semantics';
+  if (widget is widgets.SafeArea) return 'safeArea';
+  return null;
+}
+
+@foundation.visibleForTesting
+Map<String, Object?> collectTabletRenderFlexDiagnosticForTesting(
+  foundation.FlutterErrorDetails details,
+) {
+  final collector = details.informationCollector;
+  if (collector == null) {
+    return _tabletRenderFlexStatus('collector_unavailable');
+  }
+  rendering.RenderFlex? renderFlex;
+  var nodeCount = 0;
+  try {
+    final nodes = collector();
+    for (final node in nodes) {
+      nodeCount += 1;
+      if (nodeCount > _tabletRenderFlexNodeLimit) {
+        return _tabletRenderFlexStatus('node_limit');
+      }
+      final value = node.value;
+      if (value is rendering.RenderFlex) {
+        if (renderFlex != null) {
+          return _tabletRenderFlexStatus('render_flex_ambiguous');
+        }
+        renderFlex = value;
+      }
+    }
+  } catch (_) {
+    return _tabletRenderFlexStatus('collector_error');
+  }
+  if (renderFlex == null) {
+    return _tabletRenderFlexStatus('render_flex_missing');
+  }
+
+  try {
+    if (!renderFlex.hasSize) {
+      return _tabletRenderFlexStatus('geometry_invalid');
+    }
+    final constraints = renderFlex.constraints;
+    final size = renderFlex.size;
+    final minWidth = _boundedMilliDp(constraints.minWidth);
+    final minHeight = _boundedMilliDp(constraints.minHeight);
+    final maxWidth = _boundedMaximum(constraints.maxWidth);
+    final maxHeight = _boundedMaximum(constraints.maxHeight);
+    final width = _boundedMilliDp(size.width);
+    final height = _boundedMilliDp(size.height);
+    if (!constraints.isNormalized ||
+        minWidth == null ||
+        minHeight == null ||
+        maxWidth == null ||
+        maxHeight == null ||
+        width == null ||
+        height == null ||
+        !constraints.isSatisfiedBy(size)) {
+      return _tabletRenderFlexStatus('geometry_invalid');
+    }
+
+    final seen = HashSet<rendering.RenderObject>.identity()..add(renderFlex);
+    final ancestors = <Map<String, Object>>[];
+    var ancestor = renderFlex.parent;
+    while (ancestor != null &&
+        ancestors.length < _tabletRenderFlexAncestorLimit) {
+      if (!seen.add(ancestor)) {
+        return _tabletRenderFlexStatus('ancestry_invalid');
+      }
+      final entry = <String, Object>{'render': _renderAlias(ancestor)};
+      final widgetAlias = _widgetAlias(ancestor);
+      if (widgetAlias != null) entry['widget'] = widgetAlias;
+      ancestors.add(entry);
+      ancestor = ancestor.parent;
+    }
+    if (ancestor != null && seen.contains(ancestor)) {
+      return _tabletRenderFlexStatus('ancestry_invalid');
+    }
+
+    final result = <String, Object?>{
+      'status': 'captured',
+      'axis': renderFlex.direction == Axis.horizontal
+          ? 'horizontal'
+          : 'vertical',
+      'constraints': <String, Object>{
+        'minWidthMilliDp': minWidth,
+        'maxWidth': maxWidth,
+        'minHeightMilliDp': minHeight,
+        'maxHeight': maxHeight,
+      },
+      'size': <String, Object>{'widthMilliDp': width, 'heightMilliDp': height},
+      'ancestors': ancestors,
+      'ancestorsTruncated': ancestor != null,
+    };
+    final widgetAlias = _widgetAlias(renderFlex);
+    if (widgetAlias != null) result['widget'] = widgetAlias;
+    final encoded = utf8.encode(jsonEncode(result));
+    if (encoded.length > _tabletRenderFlexRecordLimit ||
+        encoded.any((value) => value > 0x7f)) {
+      return _tabletRenderFlexStatus('geometry_invalid');
+    }
+    return result;
+  } catch (_) {
+    return _tabletRenderFlexStatus('ancestry_invalid');
+  }
+}
+
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
@@ -26,6 +194,45 @@ void main() {
     tester,
   ) async {
     final semantics = tester.ensureSemantics();
+    final originalFlutterErrorHandler = foundation.FlutterError.onError;
+    if (originalFlutterErrorHandler == null) {
+      semantics.dispose();
+      throw StateError('flutter_error_handler_unavailable');
+    }
+    var cashRenderFlexArmed = false;
+    var cashRenderFlexAttempted = false;
+    var cashRenderFlexEmitted = false;
+    Map<String, Object?>? cashRenderFlexRecord;
+    void emitCashRenderFlexRecord() {
+      if (cashRenderFlexEmitted) return;
+      final record = cashRenderFlexRecord;
+      if (record == null) return;
+      cashRenderFlexEmitted = true;
+      debugPrint('$_tabletRenderFlexPrefix${jsonEncode(record)}');
+    }
+
+    late final foundation.FlutterExceptionHandler cashFlutterErrorHandler;
+    cashFlutterErrorHandler = (details) {
+      try {
+        if (cashRenderFlexArmed &&
+            details.library == 'rendering library' &&
+            details.exception is foundation.FlutterError) {
+          if (cashRenderFlexAttempted) {
+            cashRenderFlexRecord = _tabletRenderFlexStatus('record_ambiguous');
+          } else {
+            cashRenderFlexAttempted = true;
+            cashRenderFlexRecord = collectTabletRenderFlexDiagnosticForTesting(
+              details,
+            );
+          }
+        }
+      } catch (_) {
+        cashRenderFlexRecord = _tabletRenderFlexStatus('collector_error');
+      } finally {
+        originalFlutterErrorHandler(details);
+      }
+    };
+    foundation.FlutterError.onError = cashFlutterErrorHandler;
     try {
       final myanmar = _locale == 'my';
       var explicitTapCalls = 0;
@@ -509,6 +716,7 @@ void main() {
             : find.byKey(const ValueKey('shop-cart-sheet')),
         matching: find.bySemanticsIdentifier('shop.checkout.cash'),
       );
+      cashRenderFlexArmed = true;
       await tapOnce(cashSale);
       await tester.pumpAndSettle(
         const Duration(milliseconds: 100),
@@ -565,6 +773,8 @@ void main() {
               'Cash confirmation must remain above the observed OS keyboard.',
         );
       }
+      cashRenderFlexArmed = false;
+      emitCashRenderFlexRecord();
       expectNoFlutterException('cash_dialog');
       await tapOnce(confirm);
       await tester.pumpAndSettle(
@@ -714,6 +924,9 @@ void main() {
         },
       };
     } finally {
+      cashRenderFlexArmed = false;
+      foundation.FlutterError.onError = originalFlutterErrorHandler;
+      emitCashRenderFlexRecord();
       semantics.dispose();
     }
   });

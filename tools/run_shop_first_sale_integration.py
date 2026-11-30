@@ -5,14 +5,14 @@ import errno
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
-BASE="cb2cbcd075459c9dae264f08726f23e7c3277e53"
-BASE_TREE="62e75362908ce97c59453011c180663846e0c8cb"
-BASE_NATIVE_TREE="ba068724ba64aadd2296b013c94676f40579ea42"
+BASE="0e907e0a2d3f717df0effaa953e2cd4babc0ebd3"
+BASE_TREE="38dd7c1ea9df4ad193fbe9f9bb78ab24b42fb89d"
+BASE_NATIVE_TREE="c6bd092accdf0d3532db524fbc060848c17a6203"
 BASE_REF="codex/shop-main-integration-20261022"
 BASE_SHA="4977d4caafa6921e83c97c950a154d3bd8aaf584"
 APP=Path("mobile/shop_pos")
 TEST=APP/"integration_test/first_sale_persistence_test.dart"
-TEST_SHA="07037dfe912c633a768c1c9ca7c3d40ac70a88bd293344376660045355b11593"
+TEST_SHA="6e40c8ca0f8c9857f82fb00e8b1c45e505938418fb6caf542909b7c8655d002f"
 PUB=APP/"pubspec.yaml"
 PUB_SHA="228f2c2b2d1478d0546a80dbedf4c4393dd8d6700f01ff350b6ebe58a68c1f8a"
 LOCK=APP/"pubspec.lock"
@@ -20,7 +20,7 @@ LOCK_SHA="772540b8f7fee17c0e7a9f0185c0366775ce5d61f7c94a5ab894beeb69605ccb"
 # The guarded runner executes the passing source widget regression before AVD setup.
 SOURCE_WIDGET_ONLY=False
 WIDGET_TEST=APP/"test/widget_test_support.dart"
-WIDGET_TEST_SHA="debb66004f343272f2351ca658ddf85adcbb72ed16f14ec869c5402cb2c71513"
+WIDGET_TEST_SHA="9a010d8c9fa992bea9c2902d11cafa3518545f1067132b1a043fa58d10a6119a"
 CART_HEIGHT_TEST=APP/"test/cart_panel_constrained_height_test.dart"
 CART_HEIGHT_TEST_SHA="52c70cab8ca7f468f55e0a5aa66741bdc0bbc197010ad2df804c9940f5f2f392"
 MAIN=APP/"lib/main.dart"
@@ -88,7 +88,7 @@ REPORT_KEYS={
  "tabletEvidence"
 }
 ALLOWED_CHANGED={
-  "mobile/shop_pos/lib/main.dart",
+  "mobile/shop_pos/integration_test/first_sale_persistence_test.dart",
   "mobile/shop_pos/test/widget_test_support.dart",
   "tools/run_shop_first_sale_integration.py",
 }
@@ -574,6 +574,95 @@ def first_sale_stage_diagnostic(stdout):
     return {"status":"captured","lastObserved":observed[-1],
             "observedCount":len(observed)}
 
+TABLET_RENDER_FLEX_STATUSES=frozenset((
+    "collector_unavailable","collector_error","node_limit",
+    "render_flex_missing","render_flex_ambiguous","record_ambiguous",
+    "geometry_invalid","ancestry_invalid",
+))
+TABLET_RENDER_KINDS=frozenset((
+    "flex","padding","constrainedBox","positionedBox","decoratedBox",
+    "wrap","stack","box","renderObject",
+))
+TABLET_WIDGET_ALIASES=frozenset((
+    "row","column","flex","padding","sizedBox","constrainedBox",
+    "decoratedBox","align","center","wrap","stack","listView",
+    "singleChildScrollView","semantics","safeArea",
+))
+
+def _tablet_render_bound(value):
+    if type(value) is not dict or set(value) not in ({"kind"},{"kind","milliDp"}):
+        return None
+    if value.get("kind")=="unbounded" and set(value)=={"kind"}:
+        return ("unbounded",None)
+    if (value.get("kind")=="finite" and set(value)=={"kind","milliDp"} and
+        type(value.get("milliDp")) is int and 0<=value["milliDp"]<=32_768_000):
+        return ("finite",value["milliDp"])
+    return None
+
+def tablet_render_flex_diagnostic(raw):
+    # Structured typed geometry only. Never accept rendered diagnostics text.
+    need(type(raw) is bytes and len(raw)<=OUTPUT_LIMIT+1,
+         "tablet_render_flex_input_invalid")
+    marker=b"SUPERMEGA_TABLET_RENDER_FLEX_V1:"
+    count=raw.count(marker)
+    if count==0: return {"status":"not_observed"}
+    if count>4: return {"status":"flooded"}
+    if count!=1: return {"status":"ambiguous","markerCount":count}
+    line=raw.split(marker,1)[1].split(b"\n",1)[0].split(b"\r",1)[0]
+    if len(line)>2048: return {"status":"invalid"}
+    try:
+        data=json.loads(line.decode("ascii","strict"),
+                        object_pairs_hook=_unique_json_pairs)
+    except Exception:
+        return {"status":"invalid"}
+    if type(data) is not dict or type(data.get("status")) is not str:
+        return {"status":"invalid"}
+    status=data["status"]
+    if status!="captured":
+        return data if set(data)=={"status"} and status in TABLET_RENDER_FLEX_STATUSES else {
+            "status":"invalid"}
+    required={"status","axis","constraints","size","ancestors","ancestorsTruncated"}
+    if set(data) not in (required,required|{"widget"}): return {"status":"invalid"}
+    if data["axis"] not in ("horizontal","vertical"): return {"status":"invalid"}
+    if "widget" in data and data["widget"] not in TABLET_WIDGET_ALIASES:
+        return {"status":"invalid"}
+    constraints=data["constraints"]
+    if (type(constraints) is not dict or set(constraints)!={
+        "minWidthMilliDp","maxWidth","minHeightMilliDp","maxHeight"} or
+        type(constraints["minWidthMilliDp"]) is not int or
+        type(constraints["minHeightMilliDp"]) is not int or
+        not 0<=constraints["minWidthMilliDp"]<=32_768_000 or
+        not 0<=constraints["minHeightMilliDp"]<=32_768_000):
+        return {"status":"invalid"}
+    max_width=_tablet_render_bound(constraints["maxWidth"])
+    max_height=_tablet_render_bound(constraints["maxHeight"])
+    if max_width is None or max_height is None: return {"status":"invalid"}
+    if ((max_width[0]=="finite" and max_width[1]<constraints["minWidthMilliDp"]) or
+        (max_height[0]=="finite" and max_height[1]<constraints["minHeightMilliDp"])):
+        return {"status":"invalid"}
+    size=data["size"]
+    if (type(size) is not dict or set(size)!={"widthMilliDp","heightMilliDp"} or
+        type(size["widthMilliDp"]) is not int or
+        type(size["heightMilliDp"]) is not int or
+        not 0<=size["widthMilliDp"]<=32_768_000 or
+        not 0<=size["heightMilliDp"]<=32_768_000 or
+        size["widthMilliDp"]<constraints["minWidthMilliDp"] or
+        size["heightMilliDp"]<constraints["minHeightMilliDp"] or
+        (max_width[0]=="finite" and size["widthMilliDp"]>max_width[1]) or
+        (max_height[0]=="finite" and size["heightMilliDp"]>max_height[1])):
+        return {"status":"invalid"}
+    ancestors=data["ancestors"]
+    if type(ancestors) is not list or len(ancestors)>8:
+        return {"status":"invalid"}
+    for ancestor in ancestors:
+        if (type(ancestor) is not dict or
+            set(ancestor) not in ({"render"},{"render","widget"}) or
+            ancestor.get("render") not in TABLET_RENDER_KINDS or
+            ("widget" in ancestor and ancestor["widget"] not in TABLET_WIDGET_ALIASES)):
+            return {"status":"invalid"}
+    if type(data["ancestorsTruncated"]) is not bool: return {"status":"invalid"}
+    return data
+
 def flutter_drive_diagnostics(stdout,stderr):
     # Hints only: fixed labels and whitelisted source aliases/integers, never text.
     need(type(stdout) is bytes and type(stderr) is bytes and
@@ -626,13 +715,14 @@ def flutter_drive_diagnostics(stdout,stderr):
                 locations.append(location)
             if len(locations)==8: break
         if len(locations)==8: break
-    return {"schema":"supermega.flutter_drive_diagnostic.v4",
+    return {"schema":"supermega.flutter_drive_diagnostic.v5",
             "stdoutBytes":len(stdout),"stderrBytes":len(stderr),
             "signals":signals or ["unclassified"],"sourceLocations":locations,
             "firstSaleStage":first_sale_stage_diagnostic(stdout),
             "tabletViewport":tablet_viewport_diagnostic(stdout+b"\n"+stderr),
             "tabletLandscapeViewport":tablet_viewport_diagnostic(stdout+b"\n"+stderr,landscape=True),
             "tabletException":tablet_exception_diagnostic(stdout+b"\n"+stderr),
+            "tabletStructuredFlex":tablet_render_flex_diagnostic(stdout+b"\n"+stderr),
             "rawOutputIncluded":False}
 
 def flutter_widget_diagnostics(stdout,stderr):
@@ -670,6 +760,130 @@ def flutter_widget_diagnostics(stdout,stderr):
             "stdoutBytes":len(stdout),"stderrBytes":len(stderr),
             "signals":signals or ["unclassified"],
             "sourceLocations":locations,"rawOutputIncluded":False}
+
+def run_tablet_structured_render_flex_tests():
+    cases=0
+    marker=b"SUPERMEGA_TABLET_RENDER_FLEX_V1:"
+    captured={
+        "status":"captured","axis":"horizontal","widget":"row",
+        "constraints":{
+            "minWidthMilliDp":0,
+            "maxWidth":{"kind":"finite","milliDp":319700},
+            "minHeightMilliDp":0,
+            "maxHeight":{"kind":"unbounded"},
+        },
+        "size":{"widthMilliDp":319700,"heightMilliDp":48000},
+        "ancestors":[
+            {"render":"padding","widget":"padding"},
+            {"render":"positionedBox","widget":"center"},
+        ],
+        "ancestorsTruncated":False,
+    }
+    diagnostic=flutter_drive_diagnostics(
+        marker+json.dumps(captured,separators=(",",":")).encode("ascii"),b"")
+    need(diagnostic.get("tabletStructuredFlex")==captured,
+         "offline_tablet_structured_render_flex_missing")
+    cases+=1
+    vertical={**captured,"axis":"vertical","widget":"column",
+              "constraints":{**captured["constraints"],
+                  "maxWidth":{"kind":"unbounded"},
+                  "maxHeight":{"kind":"finite","milliDp":800000}},
+              "size":{"widthMilliDp":320000,"heightMilliDp":48000},
+              "ancestors":[],"ancestorsTruncated":True}
+    need(tablet_render_flex_diagnostic(marker+json.dumps(vertical).encode("ascii"))==vertical,
+         "offline_tablet_structured_render_flex_vertical")
+    cases+=1
+    for status in sorted(TABLET_RENDER_FLEX_STATUSES):
+        need(tablet_render_flex_diagnostic(marker+json.dumps({"status":status}).encode())==
+             {"status":status},"offline_tablet_structured_render_flex_fixed_status")
+        cases+=1
+    invalids=(b"",b"{",b"null",b"[]",b"\xff",
+        b'{"status":"captured","status":"collector_error"}',
+        json.dumps({**captured,"private":"PRIVATE"}).encode(),
+        json.dumps({**captured,"axis":"diagonal"}).encode(),
+        json.dumps({**captured,"widget":"PrivateCheckout"}).encode(),
+        json.dumps({**captured,"constraints":{**captured["constraints"],
+            "minWidthMilliDp":True}}).encode(),
+        json.dumps({**captured,"constraints":{**captured["constraints"],
+            "minWidthMilliDp":-1}}).encode(),
+        json.dumps({**captured,"constraints":{**captured["constraints"],
+            "maxWidth":{"kind":"finite","milliDp":-1}}}).encode(),
+        json.dumps({**captured,"constraints":{**captured["constraints"],
+            "maxWidth":{"kind":"finite","milliDp":1}}}).encode(),
+        json.dumps({**captured,"size":{**captured["size"],"widthMilliDp":True}}).encode(),
+        json.dumps({**captured,"size":{**captured["size"],"widthMilliDp":400000}}).encode(),
+        json.dumps({**captured,"ancestors":[{"render":"PrivateRender"}]}).encode(),
+        json.dumps({**captured,"ancestors":[{"render":"padding","widget":"Text: PRIVATE"}]}).encode(),
+        json.dumps({**captured,"ancestors":[{"render":"padding","key":"PRIVATE"}]}).encode(),
+        json.dumps({**captured,"ancestors":[{"render":"padding"}]*9}).encode(),
+        json.dumps({**captured,"ancestorsTruncated":1}).encode(),
+        json.dumps(captured).encode()+b" PRIVATE_TRAILING")
+    for raw in invalids:
+        parsed=tablet_render_flex_diagnostic(marker+raw)
+        need(parsed=={"status":"invalid"} and "PRIVATE" not in json.dumps(parsed),
+             "offline_tablet_structured_render_flex_invalid")
+        cases+=1
+    encoded=json.dumps(captured,separators=(",",":")).encode("ascii")
+    need(tablet_render_flex_diagnostic(marker+encoded+b"\n"+marker+encoded)==
+         {"status":"ambiguous","markerCount":2},
+         "offline_tablet_structured_render_flex_ambiguous")
+    cases+=1
+    need(tablet_render_flex_diagnostic(marker*5)=={"status":"flooded"},
+         "offline_tablet_structured_render_flex_flooded")
+    cases+=1
+    need(tablet_render_flex_diagnostic(b"PRIVATE")=={"status":"not_observed"},
+         "offline_tablet_structured_render_flex_absent")
+    cases+=1
+    need(tablet_render_flex_diagnostic(marker+b"{"+b"x"*2049)=={"status":"invalid"},
+         "offline_tablet_structured_render_flex_record_cap")
+    cases+=1
+    for bad in (None,"PRIVATE",b"x"*(OUTPUT_LIMIT+2)):
+        try: tablet_render_flex_diagnostic(bad)
+        except Refuse as error:
+            need(str(error)=="tablet_render_flex_input_invalid",
+                 "offline_tablet_structured_render_flex_input_reason")
+        else: raise Refuse("offline_tablet_structured_render_flex_input_expected_refusal")
+        cases+=1
+    return cases
+
+def run_cash_handler_preservation_source_test():
+    # Static guard only: this diagnostic must not replace Flutter's handler or
+    # alter the existing takeException assertion. It is not a widget run.
+    data=Path(TEST).read_bytes()
+    structured_start=data.index(
+        b"Map<String, Object?> collectTabletRenderFlexDiagnosticForTesting(")
+    structured_end=data.index(b"void main()",structured_start)
+    structured=data[structured_start:structured_end]
+    hook_start=data.index(
+        b"final originalFlutterErrorHandler = foundation.FlutterError.onError;")
+    hook_end=data.index(
+        b"foundation.FlutterError.onError = cashFlutterErrorHandler;",hook_start)
+    hook=data[hook_start:hook_end]
+    finalizer_start=data.rindex(b"    } finally {")
+    finalizer=data[finalizer_start:]
+    forbidden=(b".toString(",b".toDescription(",b".toJson",b".getProperties(",
+               b".getChildren(",b"runtimeType",b"details.stack",b"details.exception.")
+    need(structured.count(b"final nodes = collector();")==1 and
+         structured.count(b"final value = node.value;")==1 and
+         all(token not in structured for token in forbidden) and
+         b"_tabletRenderFlexNodeLimit = 16" in data and
+         b"_tabletRenderFlexAncestorLimit = 8" in data and
+         b"_tabletRenderFlexRecordLimit = 2048" in data and
+         b"if (originalFlutterErrorHandler == null)" in hook and
+         hook.count(b"originalFlutterErrorHandler(details);")==1 and
+         data.count(b"foundation.FlutterError.onError = originalFlutterErrorHandler;")==1 and
+         data.count(b"emitCashRenderFlexRecord();")==2 and
+         data.count(b"debugPrint('$_tabletRenderFlexPrefix${jsonEncode(record)}');")==1 and
+         data.index(b"if (cashRenderFlexEmitted) return;")<
+             data.index(b"cashRenderFlexEmitted = true;")<
+             data.index(b"debugPrint('$_tabletRenderFlexPrefix${jsonEncode(record)}');") and
+         finalizer.index(b"foundation.FlutterError.onError = originalFlutterErrorHandler;")<
+             finalizer.index(b"emitCashRenderFlexRecord();") and
+         data.index(b"cashRenderFlexArmed = true;")<data.index(b"await tapOnce(cashSale);") and
+         data.index(b"emitCashRenderFlexRecord();")<
+             data.index(b"expectNoFlutterException('cash_dialog');"),
+         "offline_structured_flex_source_privacy_and_lifecycle")
+    return 1
 
 def child_failed_refusal(operation, exit_code, *, stdout=None, stderr=None):
     if operation is None: return Refuse("child_failed")
@@ -1968,10 +2182,11 @@ def run_self_tests():
         diagnostic=flutter_drive_diagnostics(raw,b"")
         need(diagnostic["signals"]==[expected] and
              diagnostic["stdoutBytes"]==len(raw) and diagnostic["stderrBytes"]==0 and
-             set(diagnostic)=={"schema","stdoutBytes","stderrBytes","signals","sourceLocations","firstSaleStage","tabletViewport","tabletLandscapeViewport","tabletException","rawOutputIncluded"} and
+             set(diagnostic)=={"schema","stdoutBytes","stderrBytes","signals","sourceLocations","firstSaleStage","tabletViewport","tabletLandscapeViewport","tabletException","tabletStructuredFlex","rawOutputIncluded"} and
              diagnostic["firstSaleStage"]=={"status":"not_observed"} and
              diagnostic["tabletLandscapeViewport"]=={"status":"not_observed"} and
              diagnostic["tabletException"]=={"status":"not_observed"} and
+             diagnostic["tabletStructuredFlex"]=={"status":"not_observed"} and
              not diagnostic["rawOutputIncluded"] and
              all(secret not in json.dumps(diagnostic) for secret in
                  ("private","access_token","integration_test_driver.dart")),
@@ -2170,13 +2385,15 @@ def run_self_tests():
     need(drive_failure.child_failure=={
              "operation":"flutter_drive","exitCode":23,
              "flutterDriveDiagnostics":{
-                 "schema":"supermega.flutter_drive_diagnostic.v4","stdoutBytes":0,
+                 "schema":"supermega.flutter_drive_diagnostic.v5","stdoutBytes":0,
                  "stderrBytes":len(b"Error: access_token=private-value"),
                  "signals":["unclassified"],"sourceLocations":[],
                  "firstSaleStage":{"status":"not_observed"},
                  "tabletViewport":{"status":"not_observed"},
                  "tabletLandscapeViewport":{"status":"not_observed"},
-                 "tabletException":{"status":"not_observed"},"rawOutputIncluded":False}},
+                 "tabletException":{"status":"not_observed"},
+                 "tabletStructuredFlex":{"status":"not_observed"},
+                 "rawOutputIncluded":False}},
          "offline_flutter_drive_child_failure")
     cases+=1
     diagnostic=avd_create_diagnostics(b"private-stdout-path",b"Error: Package path is not valid. private-stderr-path")
@@ -2429,6 +2646,8 @@ def run_self_tests():
         cases+=1
     cases+=run_tablet_user_rotation_tests()
     cases+=run_tablet_exception_diagnostic_tests()
+    cases+=run_tablet_structured_render_flex_tests()
+    cases+=run_cash_handler_preservation_source_test()
     widget_diagnostic_cases=run_flutter_widget_diagnostic_tests()
     need(widget_diagnostic_cases==9,"offline_widget_diagnostic_case_count")
     cases+=widget_diagnostic_cases

@@ -5302,6 +5302,40 @@ void registerWidgetTests(WidgetTestPartition partition) {
         final database = ShopDatabase(NativeDatabase.memory());
         final thirdSendRelease = Completer<void>();
         final fifthSendRelease = Completer<void>();
+        final reprintControl = find.byKey(
+          const ValueKey('shop-sale-completion-reprint'),
+        );
+
+        Future<void> openReprintConfirmation() async {
+          final printStatus = find.byKey(
+            const ValueKey('shop-sale-completion-print-status'),
+          );
+          final completionScrollable = find.descendant(
+            of: find.byKey(const ValueKey('shop-sale-completion-scroll')),
+            matching: find.byType(Scrollable),
+          );
+          expect(printStatus, findsOneWidget);
+          expect(reprintControl, findsOneWidget);
+          expect(completionScrollable, findsOneWidget);
+          expect(
+            tester.getRect(printStatus).bottom,
+            lessThanOrEqualTo(tester.getRect(reprintControl).top),
+          );
+          await tester.scrollUntilVisible(
+            reprintControl,
+            80,
+            scrollable: completionScrollable,
+          );
+          await tester.pumpAndSettle();
+          expect(reprintControl.hitTestable(), findsOneWidget);
+          expect(
+            tester.getSize(reprintControl).shortestSide,
+            greaterThanOrEqualTo(48),
+          );
+          await tester.tap(reprintControl);
+          await tester.pumpAndSettle();
+        }
+
         try {
           await database.addProduct(
             id: 'tea-ambiguous-print',
@@ -5417,22 +5451,19 @@ void registerWidgetTests(WidgetTestPartition partition) {
           expect(await database.countOutboxOperations(), outboxBefore + 1);
 
           expect(find.text('Print saved receipt'), findsOneWidget);
-          await tester.tap(find.text('Print saved receipt'));
-          await tester.pumpAndSettle();
+          await openReprintConfirmation();
           expect(find.text('Check the paper before resending'), findsOneWidget);
           expect(sentReceiptIds, hasLength(1));
           await tester.tap(find.text('Back'));
           await tester.pumpAndSettle();
           expect(sentReceiptIds, hasLength(1));
 
-          await tester.tap(find.text('Print saved receipt'));
-          await tester.pumpAndSettle();
+          await openReprintConfirmation();
           await tester.tapAt(const Offset(4, 4));
           await tester.pumpAndSettle();
           expect(sentReceiptIds, hasLength(1));
 
-          await tester.tap(find.text('Print saved receipt'));
-          await tester.pumpAndSettle();
+          await openReprintConfirmation();
           expect(sentReceiptIds, hasLength(1));
           await tester.tap(
             find.byKey(const ValueKey('shop-reprint-paper-checked-confirm')),
@@ -5453,8 +5484,7 @@ void registerWidgetTests(WidgetTestPartition partition) {
           );
           expect(await database.countOutboxOperations(), outboxBefore + 1);
 
-          await tester.tap(find.text('Print saved receipt'));
-          await tester.pumpAndSettle();
+          await openReprintConfirmation();
           expect(sentReceiptIds, hasLength(2));
           await tester.tap(
             find.byKey(const ValueKey('shop-reprint-paper-checked-confirm')),
@@ -5534,28 +5564,19 @@ void registerWidgetTests(WidgetTestPartition partition) {
             find.byKey(ValueKey('shop-sale-completion:$secondReceiptId')),
             findsOneWidget,
           );
-          await tester.tap(
-            find.byKey(const ValueKey('shop-sale-completion-reprint')),
-          );
-          await tester.pumpAndSettle();
+          await openReprintConfirmation();
           expect(find.text('Check the paper before resending'), findsOneWidget);
           expect(sentReceiptIds, hasLength(4));
           await tester.tap(find.text('Back'));
           await tester.pumpAndSettle();
           expect(sentReceiptIds, hasLength(4));
 
-          await tester.tap(
-            find.byKey(const ValueKey('shop-sale-completion-reprint')),
-          );
-          await tester.pumpAndSettle();
+          await openReprintConfirmation();
           await tester.tapAt(const Offset(4, 4));
           await tester.pumpAndSettle();
           expect(sentReceiptIds, hasLength(4));
 
-          await tester.tap(
-            find.byKey(const ValueKey('shop-sale-completion-reprint')),
-          );
-          await tester.pumpAndSettle();
+          await openReprintConfirmation();
           expect(sentReceiptIds, hasLength(4));
           await tester.tap(
             find.byKey(const ValueKey('shop-reprint-paper-checked-confirm')),
@@ -5586,10 +5607,7 @@ void registerWidgetTests(WidgetTestPartition partition) {
           fifthSendRelease.complete();
           await tester.pumpAndSettle();
           expect(find.text('Receipt sent to printer.'), findsOneWidget);
-          await tester.tap(
-            find.byKey(const ValueKey('shop-sale-completion-reprint')),
-          );
-          await tester.pumpAndSettle();
+          await openReprintConfirmation();
           expect(find.text('Check the paper before resending'), findsOneWidget);
           expect(sentReceiptIds, hasLength(5));
           await tester.tap(find.text('Back'));
@@ -9264,10 +9282,15 @@ END
     testWidgets(
       'tablet first sale survives portrait to landscape in EN and MY',
       (tester) async {
+        final previousPlatform = debugDefaultTargetPlatformOverride;
+        debugDefaultTargetPlatformOverride = TargetPlatform.android;
         addTearDown(tester.view.resetPhysicalSize);
         addTearDown(tester.view.resetDevicePixelRatio);
         addTearDown(tester.view.resetViewInsets);
         addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        addTearDown(
+          () => debugDefaultTargetPlatformOverride = previousPlatform,
+        );
         // Use the bundled text faces from visual_capture_test.dart. FontLoader
         // registration is isolate-wide, so keep this regression last in
         // checkoutFirst to leave preceding widget tests on their normal fonts.
@@ -9391,7 +9414,6 @@ END
           }
 
           void expectControlAboveSimulatedKeyboard(Finder control) {
-            const keyboardTop = 500.0;
             final devicePixelRatio = tester.view.devicePixelRatio;
             final logicalWidth =
                 tester.view.physicalSize.width / devicePixelRatio;
@@ -9399,7 +9421,7 @@ END
                 tester.view.physicalSize.height / devicePixelRatio;
             final logicalInset =
                 tester.view.viewInsets.bottom / devicePixelRatio;
-            expect(logicalHeight - logicalInset, closeTo(keyboardTop, 0.01));
+            final keyboardTop = logicalHeight - logicalInset;
             final rect = tester.getRect(control);
             expect(rect.left, greaterThanOrEqualTo(0));
             expect(rect.right, lessThanOrEqualTo(logicalWidth));
@@ -9471,6 +9493,7 @@ END
             expect((await database.readActiveProducts()).single.onHand, 3);
             final stockMovementsBeforeSale = await database
                 .countStockMovements();
+            final outboxBeforeSale = await database.countOutboxOperations();
 
             tester.view.physicalSize = const Size(2560, 1600);
             await checkStage('landscape basket', settle);
@@ -9530,16 +9553,41 @@ END
             late final String savedReceiptId;
             final originalViewInsets = tester.view.viewInsets;
             try {
-              // TestFlutterView.viewInsets is physical pixels: at DPR 2, 600
-              // pixels represent a 300 logical-pixel IME layout inset. This
+              // TestFlutterView.viewInsets is physical pixels: at DPR 2, 840
+              // pixels represent a 420 logical-pixel IME layout inset. This
               // simulates geometry only; it does not show or test an OS IME.
-              tester.view.viewInsets = const FakeViewPadding(bottom: 600);
+              tester.view.viewInsets = const FakeViewPadding(bottom: 840);
               await checkStage('simulated IME cash dialog', settle);
               expect(
                 find.text(myanmar ? 'ငွေသားရပြီလား။' : 'Cash received?'),
                 findsOneWidget,
               );
-              expectOuterScaffoldInsets(600);
+              expectOuterScaffoldInsets(840);
+              final cashGiven = find.byKey(const ValueKey('shop-cash-given'));
+              await checkStage(
+                'enter exact cash under simulated IME',
+                () async {
+                  await tester.enterText(cashGiven, '2500');
+                  await settle();
+                },
+              );
+              final cashChange = find.byKey(const ValueKey('shop-cash-change'));
+              expect(cashChange, findsOneWidget);
+              expect(
+                tester.widget<Text>(cashChange).data,
+                myanmar ? '၀ ကျပ်' : '0 MMK',
+              );
+              expect(await database.countSales(), 0);
+              expect((await database.readActiveProducts()).single.onHand, 3);
+              expect(
+                await database.countStockMovements(),
+                stockMovementsBeforeSale,
+              );
+              expect(await database.countOutboxOperations(), outboxBeforeSale);
+              await checkStage('reveal exact-cash confirmation', () async {
+                await tester.ensureVisible(confirmControl);
+                await settle();
+              });
               expectControlAboveSimulatedKeyboard(confirmControl);
               expect(confirmControl.hitTestable(), findsOneWidget);
               expect(
@@ -9560,11 +9608,17 @@ END
                 await database.countStockMovements(),
                 stockMovementsBeforeSale + 1,
               );
+              expect(
+                await database.countOutboxOperations(),
+                outboxBeforeSale + 1,
+              );
               final receipts = await database.readRecentSales();
               expect(receipts, hasLength(1));
               final receipt = receipts.single;
               savedReceiptId = receipt.id;
               expect(receipt.totalMmk, 2500);
+              expect(receipt.cashTenderedMmk, 2500);
+              expect(receipt.cashChangeMmk, 0);
               expect(receipt.lines, hasLength(1));
               expect(receipt.lines.single.productId, product.id);
               expect(receipt.lines.single.quantity, 1);
@@ -9578,7 +9632,7 @@ END
               expect(saleEffects.single.quantityDelta, -1);
               expect(saleEffects.single.productId, product.id);
               await checkStage('simulated IME sale completion', settle);
-              expectOuterScaffoldInsets(600);
+              expectOuterScaffoldInsets(840);
               final completionScroll = find.byKey(
                 const ValueKey('shop-sale-completion-scroll'),
               );
@@ -9671,6 +9725,10 @@ END
                   stockMovementsBeforeSale + 1,
                 );
                 expect(
+                  await database.countOutboxOperations(),
+                  outboxBeforeSale + 1,
+                );
+                expect(
                   (await database.readRecentSales()).single.id,
                   savedReceiptId,
                 );
@@ -9744,6 +9802,7 @@ END
             }
           }
         }
+        debugDefaultTargetPlatformOverride = previousPlatform;
       },
     );
   }
