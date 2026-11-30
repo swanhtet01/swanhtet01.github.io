@@ -22,6 +22,7 @@ const readStatic = (path) => readFileSync(resolve(staticDir, path), 'utf8')
 const publicObservabilitySource = readStatic('vercel-insights.js')
 const publicGeneratorSource = readFileSync(resolve(root, 'tools/create_public_vercel_output.mjs'), 'utf8')
 const skipLinkTouchTargetCss = '.skip-link { position: fixed; z-index: 60; top: 12px; left: 12px; min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; padding: 10px 14px; border-radius: 10px; background: var(--ink); color: #ffffff; font-size: 13px; font-weight: 720; text-decoration: none; transform: translateY(-160%); }'
+const narrowNavigationCss = '@media (max-width: 360px) { .header-inner { flex-wrap: wrap; justify-content: center; gap: 0 8px; padding-block: 6px; } .header-inner > .brand { flex-basis: 100%; justify-content: center; min-height: 36px; } .header-actions { width: 100%; justify-content: space-between; } .nav { flex: 1; justify-content: flex-start; } .nav-link { padding-inline: 8px; } .locale-switch { margin-left: auto; } }'
 
 let checks = 0
 function check(condition, label) {
@@ -39,6 +40,8 @@ function countOccurrences(source, token) {
 const landingPages = manifest.pages.filter((page) => page.productId)
 check(landingPages.map((page) => page.route).join(',') === '/shop/,/plant/,/website/,/ecommerce/', 'landing_route_set')
 check(countOccurrences(publicGeneratorSource, skipLinkTouchTargetCss) === 1, 'landing_skip_link_touch_target_source_contract')
+check(countOccurrences(publicGeneratorSource, narrowNavigationCss) === 1
+  && !publicGeneratorSource.includes('@media (max-width: 360px) { .nav-link { display: none; }'), 'landing_narrow_navigation_remains_visible_source_contract')
 check(publicGeneratorSource.includes('.locale-switch a { min-width: 44px; min-height: 44px;')
   && !publicGeneratorSource.includes('.locale-switch a{min-width:36px}')
   && publicGeneratorSource.includes('.locale-switch a:focus-visible, .nav-link:focus-visible'), 'locale_switch_target_and_focus_source_contract')
@@ -111,6 +114,10 @@ for (const page of landingPages) {
   check(html.includes('<meta name="twitter:card" content="summary_large_image" />') && html.includes(`<meta name="twitter:image" content="${shareImage}" />`), `landing_twitter_card:${page.route}`)
   check(html.includes('<a class="skip-link" href="#content">Skip to content</a>') && html.includes('id="content"'), `landing_skip_link:${page.route}`)
   check(countOccurrences(html, skipLinkTouchTargetCss) === 1, `landing_skip_link_touch_target_output_contract:${page.route}`)
+  check(countOccurrences(html, narrowNavigationCss) === 1
+    && html.includes('aria-label="Primary navigation"')
+    && html.includes('class="nav-link" href="/shop/"')
+    && html.includes('class="nav-link" href="/contact/"'), `landing_narrow_header_navigation:${page.route}`)
   const schemaBlocks = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)]
   check(schemaBlocks.length === 1, `landing_structured_data_count:${page.route}`)
   const schema = JSON.parse(schemaBlocks[0]?.[1] || '{}')
@@ -131,7 +138,7 @@ for (const page of landingPages) {
     check(!html.includes('/images/platform-stock.jpg'), 'landing_shop_does_not_scale_old_stock_image')
     check(html.includes('<a class="button primary" href="#shop-focus">Explore Shop</a>'), 'landing_shop_has_workflow_next_step')
     check(html.includes('.shop-my-focus-list { display:grid; gap:12px;'), 'landing_shop_myanmar_focus_card_layout')
-    check(html.includes('<a class="shop-contact-link" href="/contact/">Contact SuperMega</a>'), 'landing_shop_has_contact_path')
+    check(html.includes('<a class="shop-contact-link" href="/contact/?product=shop">Contact SuperMega</a>'), 'landing_shop_contact_preserves_product_intent')
     check(html.indexOf('class="shop-hero-proof"') < html.indexOf('class="shop-scope"'), 'landing_shop_proof_precedes_workflow_detail')
     check(html.includes('loading="eager" fetchpriority="high"'), 'landing_shop_hero_proof_loads_eagerly')
     check(html.indexOf('class="shop-hero-copy"') < html.indexOf('class="shop-hero-proof"')
@@ -152,6 +159,15 @@ for (const page of landingPages) {
   check(html.includes('href="/contact/">Contact</a>') && html.includes('href="/privacy/">Privacy</a>'), `landing_footer_parity:${page.route}`)
   check(html.includes('aria-label="SuperMega home"'), `landing_home_navigation:${page.route}`)
 }
+const shopContact = readStatic('contact/index.html')
+const myanmarShop = readStatic('my/shop/index.html')
+check(shopContact.includes("var requestedProduct=query.get('product');if(product&&[\"guide\",\"shop\",\"ecommerce\",\"website\"].includes(requestedProduct||''))product.value=requestedProduct;"), 'landing_shop_contact_query_selects_shop_in_form')
+check(myanmarShop.includes('href="/my/contact/?product=shop">'), 'landing_myanmar_shop_contact_preserves_product_intent')
+check(myanmarShop.includes('class="shop-my-photo-grid"')
+  && ['banana.png', 'mango.png', 'apple.png', 'onion.png', 'tomato.png'].every((name) => myanmarShop.includes(`/images/shop-grocery-photos/${name}`)), 'landing_myanmar_shop_uses_product_photography')
+check(myanmarShop.includes('နမူနာကုန်ပစ္စည်းဓာတ်ပုံများသာဖြစ်ပြီး အက်ပ်မျက်နှာပြင်ပုံ မဟုတ်ပါ။')
+  && !myanmarShop.includes('data-shop-locale-proof="english-only"')
+  && !myanmarShop.includes('/images/shop-checkout-1200-en.png'), 'landing_myanmar_shop_visual_is_honest_about_no_localized_capture')
 check(new Set(descriptions).size === descriptions.length, 'landing_descriptions_unique')
 const titles = manifest.pages.map((page) => page.title)
 check(new Set(titles).size === titles.length, 'page_titles_unique')
