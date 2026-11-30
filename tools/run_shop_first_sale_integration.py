@@ -5,8 +5,8 @@ import errno
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
-BASE="62174f8d955ef89739f9b1449ed22ade80e99533"
-BASE_TREE="85e50de5563160196f7f589cf3bc32693f232740"
+BASE="2ab6c1612ce4e47c98662485d3b8b00a6a5f9782"
+BASE_TREE="a93dcd650aa94ff0d5051c74e4b9cf16849dc262"
 BASE_NATIVE_TREE="06cc5cea38c22c8f62e7527a6819ed5232db9fb5"
 BASE_REF="codex/shop-main-integration-20261022"
 BASE_SHA="4977d4caafa6921e83c97c950a154d3bd8aaf584"
@@ -136,8 +136,8 @@ CANCEL_PENDING=False
 OWNED_CLEANUP_STAGES=frozenset((
     "child_process_group_stop","emulator_process_group_stop",
     "adb_server_stop","adb_server_port_still_open","adb_server_port_check",
-    "kvm_acl_close","build_identity_restore","task_directory_remove",
-    "checkout_clean_check","unknown_cleanup",
+    "kvm_acl_close","build_identity_restore","task_directory_retained",
+    "task_directory_handle_close","checkout_clean_check","unknown_cleanup",
 ))
 PRIMARY_FAILURE_CODES=frozenset(("child_failed","child_timeout","child_output_limit"))
 ADB_SERVER_PORT_BASE=15000
@@ -390,6 +390,55 @@ def cleanup_failure_refusal(error=None, *, operation=None, child_exit_code=None,
     return Refuse("owned_cleanup_unproven",child_failure=child,
                   child_diagnostics=diagnostics,primary_failure=primary,
                   cleanup_failure_stages=safe_stages)
+
+TASK_DIRECTORY_STATES=frozenset((
+    "absent","same_owned_directory","identity_changed","uninspectable",
+))
+def task_directory_state(task,parent,task_identity,parent_identity):
+    if not (isinstance(task,Path) and isinstance(parent,Path) and
+            task.is_absolute() and parent.is_absolute() and task.parent==parent and
+            type(task_identity) is tuple and len(task_identity)==2 and
+            type(parent_identity) is tuple and len(parent_identity)==2 and
+            all(type(value) is int for value in (*task_identity,*parent_identity))):
+        return "uninspectable"
+    try:
+        parent_info=os.stat(parent,follow_symlinks=False)
+    except OSError:
+        return "uninspectable"
+    if (not stat.S_ISDIR(parent_info.st_mode) or
+        (parent_info.st_dev,parent_info.st_ino)!=parent_identity):
+        return "identity_changed"
+    try:
+        task_info=os.stat(task,follow_symlinks=False)
+    except FileNotFoundError:
+        return "absent"
+    except OSError:
+        return "uninspectable"
+    if (not stat.S_ISDIR(task_info.st_mode) or
+        (task_info.st_dev,task_info.st_ino)!=task_identity or
+        task_info.st_dev!=parent_info.st_dev):
+        return "identity_changed"
+    return "same_owned_directory"
+
+def task_directory_owned_state(task,parent,task_handle,task_identity,parent_identity):
+    state=task_directory_state(task,parent,task_identity,parent_identity)
+    if state!="same_owned_directory": return state
+    if type(task_handle) is not int or task_handle<0: return "uninspectable"
+    try:
+        owned_info=os.fstat(task_handle)
+    except OSError:
+        return "uninspectable"
+    if (not stat.S_ISDIR(owned_info.st_mode) or
+        (owned_info.st_dev,owned_info.st_ino)!=task_identity or
+        owned_info.st_nlink<=0):
+        return "identity_changed"
+    return "same_owned_directory"
+
+def task_directory_retention_evidence(residual_state):
+    need(residual_state in TASK_DIRECTORY_STATES,
+         "task_directory_retention_state_invalid")
+    return {"status":"retained_for_ephemeral_runner_teardown",
+            "residualState":residual_state,"rawDetailIncluded":False}
 
 def need(ok, reason):
     if not ok: raise Refuse(reason)
@@ -972,6 +1021,12 @@ def captured_child_diagnostics(operation,stdout,stderr):
                 "flutterWidgetDiagnostics":flutter_widget_diagnostics(stdout,stderr)}
     return None
 
+def child_timeout_refusal(operation,stdout=b"",stderr=b""):
+    primary=primary_failure_facts(Refuse("child_timeout"),operation=operation)
+    return Refuse("child_timeout",primary_failure=primary,
+                  child_diagnostics=captured_child_diagnostics(
+                      operation,stdout,stderr))
+
 def libpulse_query_state(raw):
     expected=("ii \t"+PULSE).encode("ascii")
     if raw==expected: return "installed_exact"
@@ -1326,15 +1381,14 @@ def run(argv,cwd,env,timeout=60,capture=False,input_data=None,accepted=(0,),capt
                 primary=child_failed_refusal(operation,p.returncode,
                     stdout=bytes(out),stderr=bytes(err))
                 raise cleanup_failure_refusal(primary,operation=operation) from None
-            primary=None if process_completed else Refuse("child_timeout")
+            primary=(None if process_completed else
+                     child_timeout_refusal(operation,bytes(out),bytes(err)))
             diagnostics=(captured_child_diagnostics(operation,bytes(out),bytes(err))
                          if process_completed else None)
             raise cleanup_failure_refusal(primary,operation=operation,
                 child_exit_code=p.returncode if process_completed else None,
                 child_diagnostics=diagnostics) from None
-        primary=Refuse("child_timeout",
-          child_diagnostics=captured_child_diagnostics(
-            operation,bytes(out),bytes(err)))
+        primary=child_timeout_refusal(operation,bytes(out),bytes(err))
         try: cleanup()
         except BaseException:
             raise cleanup_failure_refusal(primary,operation=operation) from None
@@ -1575,7 +1629,8 @@ def run_flutter_drive_deadline_process_tests():
                 tablet_rotation=controller,flutter_drive_deadline_cap=cap)
         except Refuse as error:
             need(str(error)=="child_timeout" and
-                 error.primary_failure is None and
+                 error.primary_failure=={"kind":"child_timeout",
+                                         "operation":"flutter_drive"} and
                  error.child_diagnostics["operation"]=="flutter_drive" and
                  RUN_PROGRESS.get("flutterDriveDeadlinePhase")=="pre_launch" and
                  RUN_PROGRESS["cleanupProven"] is True,
@@ -1603,6 +1658,8 @@ def run_flutter_drive_deadline_process_tests():
                 tablet_rotation=controller,flutter_drive_deadline_cap=cap)
         except Refuse as error:
             need(str(error)=="child_timeout" and
+                 error.primary_failure=={"kind":"child_timeout",
+                                         "operation":"flutter_drive"} and
                  RUN_PROGRESS.get("flutterDriveDeadlinePhase")=="post_launch" and
                  RUN_PROGRESS["cleanupProven"] is True,
                  "offline_drive_deadline_global_cap_not_enforced")
@@ -1890,6 +1947,67 @@ def run_cleanup_failure_tests():
         finally:
             globals()["OUTPUT_LIMIT"]=saved_limit
         cases+=1
+
+        reset_progress()
+        timeout=child_timeout_refusal("adb_wait_for_device")
+        record_cleanup_failure("task_directory_retained")
+        wrapped=cleanup_failure_refusal(timeout)
+        need(str(wrapped)=="owned_cleanup_unproven" and
+             wrapped.primary_failure=={"kind":"child_timeout",
+                                       "operation":"adb_wait_for_device"} and
+             wrapped.cleanup_failure_stages==("task_directory_retained",),
+             "offline_outer_cleanup_lost_timeout_operation")
+        cases+=1
+
+        with tempfile.TemporaryDirectory(prefix="shop-task-cleanup-fixture-") as temporary:
+            parent=Path(temporary)
+            parent_info=os.stat(parent,follow_symlinks=False)
+            parent_identity=(parent_info.st_dev,parent_info.st_ino)
+
+            owned=parent/"owned-state"; owned.mkdir()
+            owned_info=os.stat(owned,follow_symlinks=False)
+            owned_identity=(owned_info.st_dev,owned_info.st_ino)
+            state=task_directory_state(
+                owned,parent,owned_identity,parent_identity)
+            evidence=task_directory_retention_evidence(state)
+            need(state=="same_owned_directory" and evidence=={
+                  "status":"retained_for_ephemeral_runner_teardown",
+                  "residualState":"same_owned_directory","rawDetailIncluded":False},
+                 "offline_task_cleanup_state_invalid")
+            cases+=1
+
+            original_identity=owned_identity
+            owned.rename(parent/"moved-owned"); owned.mkdir()
+            state=task_directory_state(
+                owned,parent,original_identity,parent_identity)
+            evidence=task_directory_retention_evidence(state)
+            need(evidence=={
+                  "status":"retained_for_ephemeral_runner_teardown",
+                  "residualState":"identity_changed","rawDetailIncluded":False},
+                 "offline_task_cleanup_identity_drift_not_classified")
+            cases+=1
+
+            replaced=parent/"replaced-state"; replaced.mkdir()
+            replaced_info=os.stat(replaced,follow_symlinks=False)
+            replaced_identity=(replaced_info.st_dev,replaced_info.st_ino)
+            replaced_handle=os.open(
+                replaced,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW|os.O_CLOEXEC)
+            try:
+                moved_replaced=parent/"moved-replaced-state"
+                replaced.rename(moved_replaced)
+                replaced.mkdir()
+                shutil.rmtree(moved_replaced)
+                state=task_directory_owned_state(
+                    replaced,parent,replaced_handle,replaced_identity,parent_identity)
+                evidence=task_directory_retention_evidence(state)
+                need(evidence=={
+                      "status":"retained_for_ephemeral_runner_teardown",
+                      "residualState":"identity_changed","rawDetailIncluded":False} and
+                     replaced.is_dir(),
+                     "offline_task_cleanup_replacement_not_detected")
+            finally:
+                os.close(replaced_handle)
+            cases+=1
         return cases
     finally:
         subprocess.Popen=saved_popen
@@ -2980,7 +3098,7 @@ def run_self_tests():
     need(home_fs_cases==4,"offline_android_home_case_count")
     cases+=home_fs_cases
     cleanup_cases=run_cleanup_failure_tests()
-    need(cleanup_cases==8,"offline_cleanup_failure_case_count")
+    need(cleanup_cases==12,"offline_cleanup_failure_case_count")
     cases+=cleanup_cases
     port_cases=run_adb_server_port_check_tests()
     need(port_cases==7,"offline_adb_server_port_case_count")
@@ -3816,17 +3934,30 @@ def execute(root,head,lock):
     need(temp.is_absolute() and temp.is_dir() and not temp.is_symlink()
          and sdk and Path(sdk).is_dir() and not Path(sdk).is_symlink(),
          "runner_paths_invalid")
+    temp_info=os.stat(temp,follow_symlinks=False)
+    need(stat.S_ISDIR(temp_info.st_mode),"runner_paths_invalid")
+    task_parent_identity=(temp_info.st_dev,temp_info.st_ino)
     set_phase("capacity_preflight")
     free=shutil.disk_usage(temp).free; sdkfree=shutil.disk_usage(sdk).free
     need(free>=16*1024**3 and sdkfree>=16*1024**3,"capacity_insufficient")
     need(temp.stat().st_dev==Path(sdk).stat().st_dev,"sdk_device_mismatch")
-    task=None
+    task=None; task_identity=None; task_handle=None
     deadline=time.monotonic()+18*60; results=[]; acl=None; clean=True; result=None
     identity=root/APP/"lib/shop_build_identity.g.dart"
     identity_preimage=None; identity_identity=None; identity_digest=None
     try:
         set_phase("task_create")
         task=Path(tempfile.mkdtemp(prefix="shop-first-sale-",dir=temp)); os.chmod(task,0o700)
+        task_info=os.stat(task,follow_symlinks=False)
+        need(stat.S_ISDIR(task_info.st_mode) and task_info.st_dev==temp_info.st_dev,
+             "task_identity_invalid")
+        task_identity=(task_info.st_dev,task_info.st_ino)
+        task_handle=os.open(
+            task,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW|os.O_CLOEXEC)
+        task_handle_info=os.fstat(task_handle)
+        need(stat.S_ISDIR(task_handle_info.st_mode) and
+             (task_handle_info.st_dev,task_handle_info.st_ino)==task_identity,
+             "task_identity_invalid")
         set_phase("task_environment")
         e=child_env(task,adb_server_port(os.environ.get("QA_RUN_ID"),"setup"))
         set_phase("flutter_version")
@@ -3968,10 +4099,19 @@ def execute(root,head,lock):
             except BaseException:
                 record_cleanup_failure("build_identity_restore")
                 clean=False
-        if clean and task is not None:
-            try: shutil.rmtree(task)
+        if task is not None:
+            residual=task_directory_owned_state(
+                task,temp,task_handle,task_identity,task_parent_identity)
+            RUN_PROGRESS["taskDirectoryCleanup"]=task_directory_retention_evidence(
+                residual)
+            record_cleanup_failure("task_directory_retained")
+            clean=False
+        if task_handle is not None:
+            try:
+                os.close(task_handle)
+                task_handle=None
             except BaseException:
-                record_cleanup_failure("task_directory_remove")
+                record_cleanup_failure("task_directory_handle_close")
                 clean=False
         if clean:
             try: need(git(root,"status","--porcelain","--untracked-files=all")=="",
