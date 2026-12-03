@@ -7,23 +7,26 @@ const root = resolve(import.meta.dirname, '..')
 const output = resolve(root, '.vercel/output/static')
 const read = file => readFileSync(resolve(output, file), 'utf8')
 
-test('Myanmar Shop page uses localized static desktop and tablet checkout renders', () => {
+test('Shop page uses locale-matched static phone, tablet and desktop checkout renders', () => {
   const english = read('shop/index.html')
   const myanmar = read('my/shop/index.html')
   const myanmarBody = myanmar.match(/<main\b[\s\S]*?<\/main>/)?.[0] || ''
   assert.match(english, /<html lang="en">/)
   assert.match(myanmar, /<html lang="my">/)
-  for (const image of ['shop-checkout-820-en.png', 'shop-checkout-1200-en.png']) {
+  for (const image of ['shop-checkout-390-en.png', 'shop-checkout-820-en.png', 'shop-checkout-1200-en.png']) {
     assert.ok(english.includes(`/images/${image}`))
   }
+  assert.match(english, /<source media="\(max-width: 480px\)" srcset="\/images\/shop-checkout-390-en\.png"/)
   assert.match(english, /<a class="button primary" href="#shop-focus">See the counter flow<\/a>/)
   assert.match(english, /A counter sale, step by step/)
   assert.match(english, /Illustrative screen and flow use synthetic records/)
   assert.equal((english.match(/class="shop-sample-disclosure"/g) || []).length, 1)
   assert.equal((english.match(/class="home-status"/g) || []).length, 1)
+  assert.ok(myanmar.includes('/images/shop-checkout-390-my.png'))
   assert.ok(myanmar.includes('/images/shop-checkout-820-my.png'))
   assert.ok(myanmar.includes('/images/shop-checkout-1200-my.png'))
-  assert.ok(!myanmar.includes('/images/shop-checkout-390-'))
+  assert.match(myanmar, /<source media="\(max-width: 480px\)" srcset="\/images\/shop-checkout-390-my\.png"/)
+  assert.ok(!myanmar.includes('/images/shop-checkout-390-en.png'))
   assert.ok(myanmar.includes('data-shop-locale-proof="myanmar"'))
   assert.match(myanmarBody, /<source media="\(max-width: 900px\)" srcset="\/images\/shop-checkout-820-my\.png"/)
   assert.ok(!myanmar.includes('id="shop"'))
@@ -79,32 +82,41 @@ test('Myanmar company home offers the localized Shop screen path without duplica
   assert.match(shop, /ကုန်ပစ္စည်းတစ်ခု ရွေးချယ်ရန်/)
 })
 
-test('localized header accessible name and privacy email description match each locale', () => {
+test('localized header accessible name and Privacy field disclosures match each locale', () => {
   const englishHome = read('index.html')
   const myanmarHome = read('my/index.html')
   const englishPrivacy = read('privacy/index.html')
   const myanmarPrivacy = read('my/privacy/index.html')
+  const englishCollection = englishPrivacy.match(/We receive your name([\s\S]*?)<\/p>/)?.[0] ?? ''
+  const myanmarCollection = myanmarPrivacy.match(/သင့်အမည်([\s\S]*?)<\/p>/)?.[0] ?? ''
   assert.match(englishHome, /aria-label="SuperMega home"/)
   assert.match(myanmarHome, /aria-label="SuperMega ပင်မစာမျက်နှာ"/)
   assert.doesNotMatch(myanmarHome, /aria-label="SuperMega home"/)
-  assert.match(englishPrivacy, /your name, email address, company/)
+  for (const field of ['your name', 'email address', 'message', 'company name if provided']) {
+    assert.ok(englishCollection.includes(field), `English Privacy disclosure includes ${field}`)
+  }
+  for (const field of ['အီးမေးလ်လိပ်စာ', 'မက်ဆေ့ချ်', 'ထည့်သွင်းထားပါက ကုမ္ပဏီအမည်']) {
+    assert.ok(myanmarCollection.includes(field), `Myanmar Privacy disclosure includes ${field}`)
+  }
   assert.doesNotMatch(englishPrivacy, /work email/)
   assert.match(myanmarPrivacy, /အီးမေးလ်လိပ်စာ/)
   assert.doesNotMatch(myanmarPrivacy, /လုပ်ငန်းသုံးအီးမေးလ်/)
 })
 
-test('contact status messages use readable size and line spacing', () => {
-  const contact = read('contact/index.html')
-  const styles = [...contact.matchAll(/\.form-status\s*\{[^}]+\}/g)].map(match => match[0]).join('\n')
-  assert.ok(styles.includes('.form-status'), 'form-status rule exists')
-  assert.match(styles, /font-size:\s*14px/)
-  assert.match(styles, /line-height:\s*1\.5/)
-  assert.doesNotMatch(styles, /font-size:\s*12px/)
-})
-
-test('contact form container stretches to fill the mobile contact layout', () => {
-  const contact = read('contact/index.html')
-  assert.match(contact, /\.contact-page \.contact-layout\s*\{[^}]*align-items:\s*stretch/)
+test('Contact pages stay visibly closed and link to locale-matched Privacy without submission controls', () => {
+  const english = read('contact/index.html')
+  const myanmar = read('my/contact/index.html')
+  for (const [html, language, status, href, label] of [
+    [english, 'en', 'Online Contact submissions are currently closed.', 'href="/privacy/"', 'Privacy notice'],
+    [myanmar, 'my', 'လက်ရှိ အွန်လိုင်းမှ ဆက်သွယ်မေးမြန်းမှုများကို လက်မခံသေးပါ။', 'href="/my/privacy/"', 'ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ အသိပေးချက်'],
+  ]) {
+    assert.ok(html.includes(`<html lang="${language}">`))
+    assert.ok(html.includes(status))
+    assert.ok(html.includes(href))
+    assert.ok(html.includes(label))
+    assert.doesNotMatch(html, /<form\b|<button\b[^>]*type=["']submit|<input\b|<textarea\b|data-contact-form|\/api\/contact-submissions|fetch\(/i)
+  }
+  assert.match(english, /\.contact-page \.contact-closed\s*\{/)
 })
 
 test('site manifest positioning matches the limited public Shop preview', () => {

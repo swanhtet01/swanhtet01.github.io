@@ -11,6 +11,8 @@ export const MY_PUBLIC_COPY = Object.freeze([
   ['SuperMega | Business software', 'SuperMega | လုပ်ငန်းသုံးဆော့ဖ်ဝဲ'],
   ['Shop | SuperMega', 'Shop | SuperMega'],
   ['Contact | SuperMega', 'ဆက်သွယ်ရန် | SuperMega'],
+  ['Online Contact submissions are currently closed. Please check back later.', 'လက်ရှိ အွန်လိုင်းမှ ဆက်သွယ်မေးမြန်းမှုများကို လက်မခံသေးပါ။ နောက်မှ ပြန်လည်စစ်ဆေးပါ။'],
+  ['Privacy notice', 'ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ အသိပေးချက်'],
   ['Privacy | SuperMega', 'ကိုယ်ရေးအချက်အလက် | SuperMega'],
   ['Collect what the work requires. Protect the rest.', 'လုပ်ငန်းအတွက် လိုအပ်သည့်အချက်အလက်ကိုသာ စုဆောင်းပြီး ကျန်အချက်အလက်များကို ကာကွယ်ပါသည်။'],
   ['The public site uses the details you choose to send so SuperMega can respond to your request.', 'SuperMega က သင့်မေးမြန်းချက်ကို ပြန်လည်ဖြေကြားနိုင်ရန် အများပြည်သူသုံး ဝဘ်ဆိုက်မှ သင်ပေးပို့ရန် ရွေးချယ်ထားသော အချက်အလက်များကို အသုံးပြုပါသည်။'],

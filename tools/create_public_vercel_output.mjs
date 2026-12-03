@@ -260,6 +260,8 @@ const sharedStyle = `
   .contact-page .page-hero .lede { font-size: 18px; }
   .contact-page { max-width: 680px; }
   .contact-page .contact-layout { display: flex; flex-direction: column; align-items: stretch; gap: 20px; }
+  .contact-page .contact-closed { border: 1px solid var(--line-strong); border-radius: var(--radius); padding: 24px; background: var(--panel); box-shadow: var(--shadow); color: var(--ink); }
+  .contact-page .contact-closed-message { margin: 0 0 14px; color: var(--muted); font-size: 18px; line-height: 1.55; }
   .contact-page .contact-form { padding: 24px; }
   .contact-page .contact-copy summary { cursor: pointer; min-height: 44px; align-content: center; color: var(--muted); }
   .contact-page .contact-copy[open] { padding-bottom: 20px; }
@@ -649,10 +651,10 @@ function productLandingHtml(product,page,{discoverable=true}={}) {
  const description=discoverable?(page.description||product.description):'Direct internal review route. Not listed for public discovery.'
  const title=discoverable?page.title:'Internal review | SuperMega'
  const internalOfferRoute=!discoverable&&['website','ecommerce'].includes(product.id)
- const shopVisual = `<figure class="platform-image shop-checkout-visual" id="shop-preview" aria-label="Illustrative Shop app screen"><picture class="shop-checkout-picture"><source media="(max-width: 900px)" srcset="/images/shop-checkout-820-en.png" type="image/png"><img src="/images/shop-checkout-1200-en.png" alt="Shop app screen showing sample grocery products and prices" width="1200" height="900" loading="eager" fetchpriority="high" decoding="async"></picture><figcaption>Illustrative Shop screen with sample records. No sale or payment is processed here.</figcaption></figure>`
+ const shopVisual = `<figure class="platform-image shop-checkout-visual" id="shop-preview" aria-label="Illustrative Shop app screen"><picture class="shop-checkout-picture"><source media="(max-width: 480px)" srcset="/images/shop-checkout-390-en.png" type="image/png"><source media="(max-width: 900px)" srcset="/images/shop-checkout-820-en.png" type="image/png"><img src="/images/shop-checkout-1200-en.png" alt="Shop app screen showing sample grocery products and prices" width="1200" height="900" loading="eager" fetchpriority="high" decoding="async"></picture><figcaption>Illustrative Shop screen with sample records. No sale or payment is processed here.</figcaption></figure>`
  const shopScope = `<section class="shop-scope" id="shop-focus" aria-label="Illustrative Shop counter flow"><div class="shop-scope-heading"><div><span class="eyebrow">Shop</span><h2>A counter sale, step by step</h2></div></div><ol class="shop-sample-steps"><li><strong>1 · Find</strong>Choose a product</li><li><strong>2 · Add</strong>Add the requested items to a basket</li><li><strong>3 · Review</strong>Review the items and total</li></ol><p class="shop-sample-disclosure">Illustrative screen and flow use synthetic records. This page does not record a real sale or accept payment; installed or merchant use has not been verified.</p></section>`
  const shopProof = `<div class="shop-hero-proof" data-shop-locale-proof="english-only">${shopVisual}</div>`
- const shopContent = `<main class="frame" id="content"><section class="page-hero shop-page-hero"><div class="shop-hero-copy"><span class="eyebrow">SuperMega / Shop</span><h1>${stories.shop.title}</h1><p class="lede">${stories.shop.body}</p><div class="shop-page-actions"><a class="button primary" href="#shop-focus">See the counter flow</a><a class="shop-contact-link" href="/contact/?product=shop">Contact SuperMega</a></div><p class="home-status">Pilot access is not open yet.</p></div>${shopProof}</section>${shopScope}</main>`
+ const shopContent = `<main class="frame" id="content"><section class="page-hero shop-page-hero"><div class="shop-hero-copy"><span class="eyebrow">SuperMega / Shop</span><h1>${stories.shop.title}</h1><p class="lede">${stories.shop.body}</p><div class="shop-page-actions"><a class="button primary" href="#shop-focus">See the counter flow</a><a class="shop-contact-link" href="/contact/">Contact SuperMega</a></div><p class="home-status">Pilot access is not open yet.</p></div>${shopProof}</section>${shopScope}</main>`
  const content=internalOfferRoute
   ? `<main class="frame" id="content"><section class="editorial-hero"><span class="eyebrow">Internal review route</span><h1>Internal review route</h1><p class="lede">This direct route is retained for internal reference and is not a current product offer.</p><p class="home-status">This direct route is not listed for public discovery.</p></section></main>`
   : product.id === 'shop' ? shopContent : `<main class="frame" id="content"><section class="editorial-hero"><span class="eyebrow">${discoverable?`SuperMega / ${escapeHtml(product.name)}`:'Internal review route'}</span><h1>${stories[product.id].title}</h1><p class="lede">${stories[product.id].body}</p>${discoverable?'':'<p class="home-status">This direct route is not listed for public discovery.</p>'}</section>${productStory(product.id, true)}<p class="platform-note">Part of the SuperMega platform.</p></main>`
@@ -746,11 +748,8 @@ var response=result.response,body=result.body;if(!response.ok){if(response.statu
 })();</script>`
 
 const inlineDigest = (value) => createHash('sha256').update(value).digest('base64')
-const contactScriptBody = contactScript.slice('<script>'.length, -'</script>'.length)
-const contactScriptMy = translatePublicHtmlCopy(contactScript)
-const contactScriptBodyMy = contactScriptMy.slice('<script>'.length, -'</script>'.length)
 const publicSecurityHeaders = {
-  'content-security-policy': `default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' 'sha256-${inlineDigest(contactScriptBody)}' 'sha256-${inlineDigest(contactScriptBodyMy)}'; script-src-attr 'none'; style-src 'self' 'sha256-${inlineDigest(sharedStyle)}'; style-src-attr 'none'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; media-src 'none'; worker-src 'none'; manifest-src 'self'`,
+  'content-security-policy': `default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; script-src-attr 'none'; style-src 'self' 'sha256-${inlineDigest(sharedStyle)}'; style-src-attr 'none'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; media-src 'none'; worker-src 'none'; manifest-src 'self'`,
   'cross-origin-opener-policy': 'same-origin',
   'cross-origin-resource-policy': 'same-origin',
   'permissions-policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
@@ -761,8 +760,8 @@ const publicSecurityHeaders = {
 const contactHtml = documentHtml({
   route: '/contact/',
   title: 'Contact | SuperMega',
-  description: 'Tell SuperMega which company workflow should run better.',
-  content: `<main class="frame contact-page" id="content"><section class="page-hero"><span class="eyebrow">Contact SuperMega</span><h1 data-contact-heading>Tell us what your business needs.</h1><p class="lede" data-contact-lede>Products, partnerships or a question. We’re here.</p></section><section class="contact-layout"><form class="contact-form" action="/api/contact-submissions" method="post" data-contact-form><h3>Send a message</h3><div class="field-grid"><label>Name<input name="name" autocomplete="name" required maxlength="120" /></label><label>Email<input name="email" type="email" autocomplete="email" required maxlength="180" /></label><label class="wide">Company (optional)<input name="company" autocomplete="organization" maxlength="180" /></label><label class="wide">Message<textarea name="goal" required maxlength="4000" placeholder="How can we help?"></textarea></label></div><input type="hidden" name="product" value="guide" /><input type="hidden" name="template" maxlength="120" /><input type="hidden" name="source_url" /><input type="hidden" name="referrer" /><input type="hidden" name="idempotency_key" /><input type="hidden" name="trial_claim_code" /><input type="hidden" name="proof_contract" /><input type="hidden" name="proof_version" /><input type="hidden" name="proof_digest" /><input type="hidden" name="proof_product" /><input type="hidden" name="proof_template" /><input type="hidden" name="proof_readiness" /><input type="hidden" name="proof_sources" /><input type="hidden" name="proof_behavior" /><input type="hidden" name="proof_decisions" /><input type="hidden" name="proof_raw_records" /><input type="hidden" name="proof_context_contract" /><input type="hidden" name="proof_context_digest" /><input type="hidden" name="proof_context_outcome_digest" /><input type="hidden" name="proof_context_approved" /><input type="hidden" name="proof_context_raw_records" /><input class="contact-honeypot" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" inert /><button class="button primary" type="submit">Send message</button><p class="form-note">We use your email to reply about this request.</p><p class="form-status" data-form-status aria-live="polite"></p></form></section></main>${contactScript}`,
+  description: 'Contact information and current submission status for SuperMega.',
+  content: `<main class="frame contact-page" id="content"><section class="page-hero"><span class="eyebrow">Contact SuperMega</span><h1>Contact SuperMega</h1><p class="lede">Online Contact submissions are currently closed. Please check back later.</p></section><section class="contact-layout"><div class="contact-closed" role="status"><p class="contact-closed-message">Online Contact submissions are currently closed. Please check back later.</p><a href="/privacy/">Privacy notice</a></div></section></main>`,
 })
 
 const privacyHtml = documentHtml({
@@ -1425,7 +1424,7 @@ function localizeMyanmarPage(englishHtml, pair) {
     html = html.replace(/<section class="product-story" id="shop">[\s\S]*?<\/section>/, '')
   }
   if (pair.englishRoute === '/shop/') {
-    const myanmarProof = `<div class="shop-hero-proof" data-shop-locale-proof="myanmar"><figure class="platform-image shop-checkout-visual" id="shop-preview" aria-label="Illustrative Shop app screen"><picture class="shop-checkout-picture"><source media="(max-width: 900px)" srcset="/images/shop-checkout-820-my.png" type="image/png"><img src="/images/shop-checkout-1200-my.png" alt="Shop app screen showing sample grocery products and prices" width="1200" height="900" loading="eager" fetchpriority="high" decoding="async"></picture><figcaption>Illustrative Shop screen with sample records. No sale or payment is processed here.</figcaption></figure></div>`
+    const myanmarProof = `<div class="shop-hero-proof" data-shop-locale-proof="myanmar"><figure class="platform-image shop-checkout-visual" id="shop-preview" aria-label="Illustrative Shop app screen"><picture class="shop-checkout-picture"><source media="(max-width: 480px)" srcset="/images/shop-checkout-390-my.png" type="image/png"><source media="(max-width: 900px)" srcset="/images/shop-checkout-820-my.png" type="image/png"><img src="/images/shop-checkout-1200-my.png" alt="Shop app screen showing sample grocery products and prices" width="1200" height="900" loading="eager" fetchpriority="high" decoding="async"></picture><figcaption>Illustrative Shop screen with sample records. No sale or payment is processed here.</figcaption></figure></div>`
     html = html.replace(/<div class="shop-hero-proof" data-shop-locale-proof="english-only">[\s\S]*?<\/div>/, translatePublicHtmlCopy(myanmarProof))
   }
   if (pair.englishRoute === '/') {
@@ -1446,8 +1445,6 @@ const vercelConfig = {
   version: 3,
   routes: [
     { src: '^/(.*)$', headers: publicSecurityHeaders, continue: true },
-    { src: '^/api/contact-submissions/status/?$', dest: '/api/contact-submissions.js' },
-    { src: '^/api/contact-submissions/?$', dest: '/api/contact-submissions.js' },
     { src: '^/api/health/?$', dest: '/api/health.js' },
     { src: '^/api/(.*)$', dest: '/api/not-found.js' },
     ...manifest.redirects.map((redirect) => ({ src: redirect.source, status: 308, headers: { Location: manifest.customerProducts.some(product => product.publicAnchor === redirect.destination && !discoverableProductIds.includes(product.id)) ? `/${manifest.customerProducts.find(product => product.publicAnchor === redirect.destination).id}/` : redirect.destination } })),
@@ -1483,7 +1480,7 @@ await mkdir(functionsDir, { recursive: true })
 
 for (const [relativePath, content] of pageFiles) await writeStatic(relativePath, content)
 for (const image of ['platform-pages.jpg','platform-catalog.jpg']) await writeStatic(`images/${image}`, await readFile(resolve(root,'tools/public-assets',image)))
-for (const image of ['shop-checkout-820-en.png','shop-checkout-1200-en.png','shop-checkout-820-my.png','shop-checkout-1200-my.png']) await writeStatic(`images/${image}`, await readFile(resolve(root,'tools/public-assets','native-shop-checkout',image)))
+for (const image of ['shop-checkout-390-en.png','shop-checkout-390-my.png','shop-checkout-820-en.png','shop-checkout-1200-en.png','shop-checkout-820-my.png','shop-checkout-1200-my.png']) await writeStatic(`images/${image}`, await readFile(resolve(root,'tools/public-assets','native-shop-checkout',image)))
 await writeStatic('favicon.svg', faviconSvg)
 await writeStatic('vercel-insights.js', publicObservabilityScript)
 await writeFile(resolve(staticDir, 'og-card.png'), ogCardPng)
@@ -1496,7 +1493,6 @@ await writeStatic('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlse
 await writeStatic('site.webmanifest', `${JSON.stringify({ name: 'SuperMega', short_name: 'SuperMega', start_url: '/', display: 'browser', background_color: '#ffffff', theme_color: '#ffffff', icons: [{ src: '/favicon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' }] }, null, 2)}\n`)
 
 await writeFunction('health.js', healthFunction)
-await writeFunction('contact-submissions.js', contactFunction)
 await writeFunction('not-found.js', notFoundFunction)
 await writeFile(resolve(outputDir, 'config.json'), `${JSON.stringify(vercelConfig, null, 2)}\n`, 'utf8')
 

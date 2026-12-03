@@ -97,6 +97,8 @@ const expectedStaticFiles = new Set([
   'vercel-insights.js',
   'images/platform-pages.jpg',
   'images/platform-catalog.jpg',
+  'images/shop-checkout-390-en.png',
+  'images/shop-checkout-390-my.png',
   'images/shop-checkout-820-en.png',
   'images/shop-checkout-1200-en.png',
   'images/shop-checkout-820-my.png',
@@ -239,7 +241,7 @@ if (new Set(pageTitles).size !== pageTitles.length) fail('page_titles_not_unique
 const jsonLdBlocks = (html) => [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((match) => match[1])
 const executableScriptCount = (html) => (html.match(/<script(?![^>]*type="application\/ld\+json")[\s>]/g) || []).length
 for (const [route, page] of pages) {
-  const expectedExecutable = route === '/contact/' ? 2 : 1
+  const expectedExecutable = 1
   if (executableScriptCount(page.html) !== expectedExecutable) fail('unexpected_executable_script_element', { route, expected: expectedExecutable })
   const blocks = jsonLdBlocks(page.html)
   const landingProduct = discoverableProductIds.includes(route.split('/')[1])
@@ -380,30 +382,21 @@ for (const [route, html] of [['/', home], ...publicProducts.map(product => [`/${
 }
 
 const contact = pages.get('/contact/')?.html || ''
-for (const token of ['data-contact-form', 'action="/api/contact-submissions"', 'name="name"', 'name="email"', 'name="company"', 'name="product"', 'name="template"', 'name="goal"', 'name="idempotency_key"', 'name="proof_contract"', 'name="proof_version"', 'name="proof_digest"', 'name="proof_product"', 'name="proof_template"', 'name="proof_readiness"', 'name="proof_sources"', 'name="proof_behavior"', 'name="proof_decisions"', 'proof_outcome', 'proof_outcome_digest', 'proof_outcome_accepted', 'name="proof_raw_records"', 'class="contact-honeypot" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" inert', 'x-idempotency-key', 'rate_limited', 'trial_proof_invalid', 'Tell us what your business needs.', 'Keep this reference if you follow up.', 'Send another enquiry', '<input type="hidden" name="template" maxlength="120"', '>Send message</button>', 'We use your email to reply about this request.', 'data-contact-heading', 'data-contact-lede', 'data-contact-copy-heading', 'data-contact-copy', 'data-trial-proof', 'Request summary', 'it does not verify a managed account.', 'digest-bound aggregate summary', 'location.hash.slice(1)', `${JSON.stringify(['guide', ...publicProducts.map(product => product.id)])}.includes(requestedProduct||'')`, "handoff.get('company')", "handoff.get('goal')", "history.replaceState(null,'',location.pathname+location.search)", "heading.textContent='Finish your '+productName+' request.'", 'Add your contact details, review your brief, and send.', 'An aggregate summary is attached. Raw business records and account details are not included.', 'Your brief will be sent with your contact details.', 'Request summary attached for review. Nothing has been sent.', 'Attached summary removed. Review the updated request before sending.', 'Your brief is ready. Nothing has been sent.', 'Request received:', 'Keep this for follow-up.', 'Too many requests from this connection. Please wait ten minutes and try again.', 'We could not confirm receipt. Your details are still here.', 'receipt_unconfirmed', 'Promise.race', 'controller.abort()', 'clearTimeout(deadline)']) {
-  if (!contact.includes(token)) fail('contact_contract_missing', { token })
+const localizedContact = readStatic('my/contact/index.html')
+for (const [route, html, status, privacyPath, privacyLabel] of [
+  ['/contact/', contact, 'Online Contact submissions are currently closed.', '/privacy/', 'Privacy notice'],
+  ['/my/contact/', localizedContact, 'လက်ရှိ အွန်လိုင်းမှ ဆက်သွယ်မေးမြန်းမှုများကို လက်မခံသေးပါ။', '/my/privacy/', 'ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ အသိပေးချက်'],
+]) {
+  const main = html.slice(html.indexOf('<main'), html.indexOf('</main>') + '</main>'.length)
+  if (!html.includes(`<html lang=\"${route.startsWith('/my/') ? 'my' : 'en'}\">`)) fail('contact_locale_missing', { route })
+  if (!main || !main.includes('role=\"status\"') || !main.includes(status)) fail('contact_closed_state_missing', { route })
+  if (!main.includes(`href=\"${privacyPath}\">${privacyLabel}</a>`)) fail('contact_privacy_link_missing', { route })
+  if (/<form\b|<button\b[^>]*type=[\"']submit|<input\b|<textarea\b|data-contact-form|\/api\/contact-submissions|fetch\(/i.test(main)) fail('contact_interactive_control_present', { route })
 }
-const contactSurface = contact.slice(contact.indexOf('<main class="frame contact-page"'), contact.indexOf('</main>') + '</main>'.length)
-for (const token of ['<label>Name<input name="name"', '<label>Email<input name="email"', '<label class="wide">Company (optional)<input name="company" autocomplete="organization" maxlength="180"', '<label class="wide">Message<textarea name="goal"', '<input type="hidden" name="product" value="guide"', 'We use your email to reply about this request.']) {
-  if (!contactSurface.includes(token)) fail('contact_simple_form_field_missing', { token })
-}
-if (/<input\b(?=[^>]*\bname="company")(?=[^>]*\brequired\b)[^>]*>/i.test(contactSurface)) fail('contact_company_not_optional')
-for (const token of ['<select', 'Choose a service', 'What would you like us to prepare?', 'Brief tips', 'Attached request details', 'trial-proof-summary', 'data-contact-service', 'data-contact-brief']) {
-  if (contactSurface.includes(token)) fail('contact_simple_form_clutter_present', { token })
-}
-for (const token of ['Template, if known', '>Send workflow</button>', "body.request_id||'confirmed'"]) {
-  if (contact.includes(token)) fail('retired_contact_contract_present', { token })
-}
+const contactFunctionPath = resolve(functionsDir, 'contact-submissions.js.func')
+if (existsSync(contactFunctionPath)) fail('closed_contact_function_present')
+if (existsSync(resolve(functionsDir, 'contact-submissions.js.func', 'index.js'))) fail('closed_contact_handler_present')
 if (contact.includes('mailto:') || contact.includes('tel:') || contact.includes('Email swanhtet@supermega.dev')) fail('contact_bypass_links_returned')
-for (const token of ['Request managed company intelligence.', "submit.textContent='Request managed pilot'", 'managedIntelligenceRequest']) {
-  if (contact.includes(token)) fail('retired_managed_pilot_pitch_present', { token })
-}
-if (!contact.includes('source.value=location.href')) fail('contact_source_attribution_missing')
-
-if (/<(?:input|textarea)\b(?=[^>]*\bname="(?:name|email|company|template|goal)")(?=[^>]*\bvalue=)[^>]*>/i.test(contact)
-  || /<textarea\b(?=[^>]*\bname="goal")[^>]*>\s*[^<\s]/i.test(contact)) fail('contact_user_field_prefilled')
-if (contact.includes('value="agents"') || contact.includes('>AI Agent Solutions<')) fail('shared_capability_listed_as_contact_product')
-if (/<[^>]+\sstyle=/.test(contact)) fail('contact_inline_style_returned')
 
 const privacy = pages.get('/privacy/')?.html || ''
 const privacyRequestTokens = [
@@ -478,18 +471,15 @@ for (const token of ['ဆိုင်ကောင်တာအတွက် အရ
   if (!localizedShop.includes(token)) fail('localized_shop_scope_missing', { token })
 }
 const localizedShopBody = localizedShop.match(/<main\b[\s\S]*?<\/main>/)?.[0] || ''
-if (['shop-checkout-820-my.png', 'shop-checkout-1200-my.png'].some(asset => !localizedShop.includes(`/images/${asset}`))
+if (['shop-checkout-390-my.png', 'shop-checkout-820-my.png', 'shop-checkout-1200-my.png'].some(asset => !localizedShop.includes(`/images/${asset}`))
   || ['shop-checkout-390-en.png', 'shop-checkout-390-sale-sheet-en.png', 'shop-checkout-820-en.png', 'shop-checkout-1200-en.png'].some(asset => localizedShop.includes(asset))
+  || !localizedShop.includes('<source media="(max-width: 480px)" srcset="/images/shop-checkout-390-my.png"')
   || !localizedShop.includes('data-shop-locale-proof="myanmar"')
   || countOccurrences(localizedShopBody, 'class="shop-sample-disclosure"') !== 1
   || !localizedShopBody.includes('သရုပ်ပြမျက်နှာပြင်နှင့် လုပ်ငန်းစဉ်တွင် ဖန်တီးထားသော နမူနာမှတ်တမ်းများကို အသုံးပြုထားပါသည်။')
   || !localizedShopBody.includes('စမ်းသပ်အသုံးပြုခွင့်ကို မဖွင့်ရသေးပါ။')
   || !localizedShopBody.includes('<figcaption>နမူနာမှတ်တမ်းများပါသော Shop နမူနာမျက်နှာပြင်ဖြစ်သည်။ ဤနေရာတွင် အရောင်း သို့မဟုတ် ငွေပေးချေမှု မလုပ်ဆောင်ပါ။</figcaption>')
   || localizedShopBody.includes('ငှက်ပျောသီး (တစ်ဖီး) · နမူနာလက်ကျန် ၃၄')) fail('localized_shop_capture_or_disclosure_invalid')
-const localizedContact = readStatic('my/contact/index.html')
-for (const token of ['name="product"', 'name="template"', 'name="idempotency_key"', 'name="proof_contract"', 'data-contact-form', 'data-form-status']) {
-  if (!localizedContact.includes(token)) fail('localized_contact_machine_contract_missing', { token })
-}
 for (const page of manifest.pages) {
   const canonical = new URL(page.route, `${manifest.release.productionDomain}/`).href
   if (!discoverablePages.includes(page)) {
@@ -517,7 +507,7 @@ for (const page of manifest.pages) {
 }
 
 const functionNames = readdirSync(functionsDir, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort()
-const expectedFunctionNames = ['contact-submissions.js.func', 'health.js.func', 'not-found.js.func']
+const expectedFunctionNames = ['health.js.func', 'not-found.js.func']
 if (functionNames.join(',') !== expectedFunctionNames.join(',')) fail('public_function_set_drift', { expectedFunctionNames, functionNames })
 for (const name of expectedFunctionNames) {
   const functionDir = resolve(functionsDir, name)
@@ -525,12 +515,9 @@ for (const name of expectedFunctionNames) {
   const functionConfig = JSON.parse(readFileSync(resolve(functionDir, '.vc-config.json'), 'utf8'))
   if (functionConfig.handler !== 'index.js' || functionConfig.runtime !== 'nodejs24.x') fail('function_runtime_drift', { name, functionConfig })
 }
-const contactFunction = readFileSync(resolve(functionsDir, 'contact-submissions.js.func', 'index.js'), 'utf8')
-for (const token of ['supermega_leads', 'SUPABASE_SERVICE_ROLE_KEY', 'RESEND_API_KEY', 'TELEGRAM_BOT_TOKEN', 'SUPERMEGA_LEAD_WEBHOOK_URL', 'SUPERMEGA_CONTACT_IDEMPOTENCY_SECRET', 'required_fields_missing', 'product_not_supported', 'idempotency_key_required', 'idempotency_conflict', 'rate_limited', 'supermega.managed_trial_proof.v2', 'proof_outcome', 'proof_outcome_digest', 'proof_outcome_accepted', 'trial_proof_invalid', 'client_provided_summary', 'CONTACT_FINGERPRINT_CURRENT_VERSION', 'proof_bound', 'privacyUrl', 'resolution=ignore-duplicates,return=representation', "'idempotency-key'"]) {
-  if (!contactFunction.includes(token)) fail('contact_runtime_contract_missing', { token })
-}
-if (/\bvision\b/i.test(contactFunction)) fail('retired_product_present_in_contact_runtime')
-if (/require\(['"]pg['"]\)|DATABASE_URL|postgres/i.test(contactFunction)) fail('public_contact_has_direct_postgres_access')
+const contactFunctionDir = resolve(functionsDir, 'contact-submissions.js.func')
+if (existsSync(contactFunctionDir)) fail('closed_contact_function_present')
+
 
 const config = JSON.parse(readFileSync(configPath, 'utf8'))
 if (config.version !== 3 || !Array.isArray(config.routes)) fail('vercel_config_shape_invalid')
@@ -541,8 +528,7 @@ const csp = securityRoute.headers['content-security-policy']
 const styleBody = contact.match(/<style>([\s\S]*?)<\/style>/)?.[1] ?? ''
 const scriptBody = contact.match(/<script>([\s\S]*?)<\/script>/)?.[1] ?? ''
 const expectedStyleHash = `'sha256-${createHash('sha256').update(styleBody).digest('base64')}'`
-const expectedScriptHash = `'sha256-${createHash('sha256').update(scriptBody).digest('base64')}'`
-for (const token of ["default-src 'self'", "base-uri 'none'", "object-src 'none'", "frame-ancestors 'none'", "form-action 'self'", "script-src-attr 'none'", "style-src-attr 'none'", expectedStyleHash, expectedScriptHash]) {
+for (const token of ["default-src 'self'", "base-uri 'none'", "object-src 'none'", "frame-ancestors 'none'", "form-action 'self'", "script-src 'self'", "script-src-attr 'none'", "style-src-attr 'none'", expectedStyleHash]) {
   if (!csp.includes(token)) fail('public_csp_contract_missing', { token })
 }
 if (csp.includes("'unsafe-inline'") || csp.includes("'unsafe-eval'")) fail('public_csp_unsafe_policy')
@@ -555,13 +541,8 @@ for (const redirect of manifest.redirects) {
   const destination = internal ? `/${internal.id}/` : redirect.destination
   if (route?.status !== 308 || route?.headers?.Location !== destination) fail('retired_route_redirect_missing', { redirect, actual: route })
 }
-for (const route of [
-  ['^/api/contact-submissions/status/?$', '/api/contact-submissions.js'],
-  ['^/api/contact-submissions/?$', '/api/contact-submissions.js'],
-  ['^/api/health/?$', '/api/health.js'],
-]) {
-  if (!config.routes.some((entry) => entry.src === route[0] && entry.dest === route[1])) fail('public_api_route_missing', { route })
-}
+if (config.routes.some((entry) => /contact-submissions/.test(entry.src || '') || /contact-submissions/.test(entry.dest || ''))) fail('closed_contact_route_present')
+if (!config.routes.some((entry) => entry.src === '^/api/health/?$' && entry.dest === '/api/health.js')) fail('public_api_route_missing', { path: '/api/health' })
 if (!config.routes.some((entry) => entry.src === '^/vercel-insights\\.js$' && entry.continue === true && entry.headers?.['cache-control'] === 'no-store, max-age=0')) fail('public_observability_no_store_route_missing')
 if (!config.routes.some((entry) => entry.src === '^/(?:favicon\\.svg|site\\.webmanifest|og-card(?:-(?:shop|plant|website|ecommerce))?\\.png)$' && entry.continue === true && entry.headers?.['cache-control'])) fail('static_asset_cache_route_missing')
 if (!config.routes.some((entry) => entry.handle === 'filesystem')) fail('filesystem_route_missing')
@@ -590,9 +571,11 @@ for (const path of retiredApiPaths) {
   const match = firstApiMatch(path)
   if (match?.dest !== '/api/not-found.js') fail('retired_api_path_not_retired', { path, match })
 }
-for (const path of ['/api/health', '/api/contact-submissions', '/api/contact-submissions/status']) {
+const healthMatch = firstApiMatch('/api/health')
+if (healthMatch?.dest !== '/api/health.js') fail('public_api_route_missing', { path: '/api/health', match: healthMatch })
+for (const path of ['/api/contact-submissions', '/api/contact-submissions/status']) {
   const match = firstApiMatch(path)
-  if (match?.dest === '/api/not-found.js' || !match?.dest) fail('active_api_path_retired', { path, match })
+  if (match?.dest !== '/api/not-found.js') fail('closed_contact_api_route_present', { path, match })
 }
 const notFoundFunction = readFileSync(resolve(functionsDir, 'not-found.js.func', 'index.js'), 'utf8')
 if (!notFoundFunction.includes('res.statusCode = 404')

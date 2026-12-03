@@ -8,7 +8,7 @@ byte. The current English landing page uses the desktop and tablet captures
 only. The phone source and crop remain documented here but are not emitted to
 the website.
 
-The Burmese desktop and tablet Shop checkout images are copied unchanged from
+The Burmese desktop, tablet, and phone Shop checkout images are copied unchanged from
 private Native run `46336555808`, artifact `15343341073`,
 `supermega-shop-flutter-renders-680c896a2f7d02df90110fbd29bdca943ce4b535`,
 bound to Shop source `fbe21d35301c785273b8ae6ba3f6add6611373cf`. The downloaded
@@ -20,6 +20,7 @@ PNG identities:
 | --- | --- | ---: | --- |
 | `shop-checkout-820-my.png` | 820 x 1000 | 148,498 | `d2b7a96c979f18c23f8a802a84b4a6e46b0a28e842321e5ce6ab141c3b752327` |
 | `shop-checkout-1200-my.png` | 1200 x 900 | 169,919 | `56bb2e3cf450a10998168e9cfd766de4a9a640a04c3581fc6197aa85c2a57cdb` |
+| `shop-checkout-390-my.png` | 390 x 844 | 66,375 | `69cd596eb126acb032edad6c74da399ffac02688ff00bafc394fdf6f672ea675` |
 
 All captures show synthetic product records and sample MMK values. They are
 static Flutter widget renders, not installed-app, payment integration, live
@@ -29,9 +30,10 @@ needs fluent review.
 
 ## Visual-use review for this candidate
 
-- The 1200 x 900 desktop and 820 x 1000 tablet images are the exact localized
-  Flutter captures listed above. At phone widths (760 px and below), the hero
-  image is hidden; the page is text-first and does not use a phone screenshot.
+- The 1200 x 900 desktop, 820 x 1000 tablet, and 390 x 844 phone images are
+  exact localized Flutter captures. At phone widths up to 480 px, the Shop
+  page uses the phone capture; 481–900 px uses the tablet capture, and wider
+  pages use the desktop capture.
 - The single caption says the images are static app-interface renders using
   synthetic records and that no sale or payment is processed. Neither image nor
   caption claims hosted/shared data, synchronization, device-only storage,
@@ -84,7 +86,8 @@ The earlier English phone landing-page crop, `shop-checkout-390-sale-sheet-en.pn
 was a literal 390 x 420 pixel crop at x=0, y=424 from the unchanged 390 x 844
 native render above. No pixel retouching or UI reconstruction was applied. Its
 SHA-256 is `e81ee0b9b53fa7abaef8b2d227185aac0fc0ebf5c5e9e0c083a5412335e577d2`.
-The current candidate does not emit a phone screenshot to the website.
+The full phone capture is emitted in this private candidate at phone widths; this
+earlier crop remains excluded.
 
 The earlier Burmese page used a language-neutral strip made from five 58 x 58
 pixel crops of grocery photographs already embedded in the 1200 x 900 render.
