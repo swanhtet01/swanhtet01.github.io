@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
-import { previewProfile, validatePreviewContact, validatePreviewLinks, validatePreviewDeployment } from './public_preview_profile.mjs'
+import { previewProfile, validatePreviewContact, validatePreviewLinks, validatePreviewLocaleContent, validatePreviewDeployment } from './public_preview_profile.mjs'
 import { validateShopBusinessTemplates } from '../showroom/src/products/shop/business-templates.ts'
 
 const manifest = JSON.parse(await readFile(new URL('../site-manifest.json', import.meta.url), 'utf8'))
@@ -9,6 +9,8 @@ const baseUrl = String(process.env.PUBLIC_BASE_URL || '').replace(/\/$/, '')
 const expectedCommit = String(process.env.EXPECTED_RELEASE_COMMIT || '').toLowerCase()
 const policy = previewProfile({ profile: process.env.PUBLIC_PREVIEW_PROFILE || 'production-contract',
   expectedCommit, appBinding: process.env.SUPERMEGA_PREVIEW_APP_BINDING })
+const publicOnlyPreview = policy.profile === 'public-only-preview'
+const publicProjectId = 'prj_Yaf0cZYbiFXcLkMcKaAm4alPWMhR'
 const vercelToken = String(process.env.VERCEL_TOKEN || '').trim()
 const cliEnv = vercelToken ? { ...process.env, VERCEL_TOKEN: vercelToken } : process.env
 const maxAttempts = 6
@@ -17,6 +19,9 @@ const retryWaitBuffer = new Int32Array(new SharedArrayBuffer(4))
 
 if (!baseUrl.startsWith('https://')) throw new Error('public_preview_url_required')
 if (policy.app && (!/^https:\/\/supermega-public-[a-z0-9]{9}-swanhtet01s-projects\.vercel\.app$/.test(baseUrl)
+  || !/^dpl_[A-Za-z0-9]{8,80}$/.test(process.env.PUBLIC_PREVIEW_DEPLOYMENT_ID || ''))) throw new Error('public_preview_identity_required')
+if (publicOnlyPreview && (!/^https:\/\/supermega-public-[a-z0-9]{9}-swanhtet01s-projects\.vercel\.app$/.test(baseUrl)
+  || process.env.PUBLIC_PREVIEW_PROJECT_ID !== publicProjectId
   || !/^dpl_[A-Za-z0-9]{8,80}$/.test(process.env.PUBLIC_PREVIEW_DEPLOYMENT_ID || ''))) throw new Error('public_preview_identity_required')
 
 function describeFailure(error) {
@@ -54,18 +59,28 @@ function get(path) {
   throw new Error(`protected_preview_request_failed:${path}:attempts=${maxAttempts}:${lastFailure}`)
 }
 
-for (const page of manifest.pages) {
-  const html = get(page.route)
-  validatePreviewLinks(html, policy, manifest.customerProducts, { ...linkOptions, requireActions: false })
+const routeList = publicOnlyPreview
+  ? manifest.publicLocaleRoutes.filter(pair => !pair.noindex).flatMap(pair => [pair.englishRoute, pair.myanmarRoute])
+  : manifest.pages.map(page => page.route)
+const verifiedPages = new Map()
+for (const route of routeList) {
+  const html = get(route)
+  verifiedPages.set(route, html)
+  validatePreviewLinks(html, policy, manifest.customerProducts, linkOptions)
   for (const token of [
     `meta name="supermega-brand-version" content="${manifest.brand.version}"`,
     `meta name="supermega-context-version" content="${manifest.contextVersion}"`,
-    'aria-label="SuperMega home"',
+    route.startsWith('/my/') ? 'aria-label="SuperMega ပင်မစာမျက်နှာ"' : 'aria-label="SuperMega home"',
   ]) {
-    if (!html.includes(token)) throw new Error(`preview_shared_contract_missing:${page.route}:${token}`)
+    if (!html.includes(token)) throw new Error(`preview_shared_contract_missing:${route}:${token}`)
   }
   for (const retired of manifest.retiredPublicNames) {
-    if (html.toLowerCase().includes(retired.toLowerCase())) throw new Error(`retired_context_preview:${page.route}:${retired}`)
+    if (html.toLowerCase().includes(retired.toLowerCase())) throw new Error(`retired_context_preview:${route}:${retired}`)
+  }
+}
+if (publicOnlyPreview) {
+  for (const pair of manifest.publicLocaleRoutes.filter(pair => !pair.noindex)) {
+    validatePreviewLocaleContent(verifiedPages.get(pair.englishRoute), verifiedPages.get(pair.myanmarRoute), pair.myanmarRoute)
   }
 }
 
@@ -97,7 +112,10 @@ try {
   throw new Error(`protected_preview_inspect_failed:${describeFailure(error)}`)
 }
 const deployment = JSON.parse(deploymentOutput)
-if (policy.app) {
+if (publicOnlyPreview) {
+  validatePreviewDeployment(deployment, { origin: baseUrl, projectId: publicProjectId,
+    deploymentId: process.env.PUBLIC_PREVIEW_DEPLOYMENT_ID, commit: expectedCommit })
+} else if (policy.app) {
   validatePreviewDeployment(deployment, { origin: baseUrl, projectId: 'prj_Yaf0cZYbiFXcLkMcKaAm4alPWMhR',
     deploymentId: process.env.PUBLIC_PREVIEW_DEPLOYMENT_ID, commit: expectedCommit })
   const appArgs = [...inspectExecutableArgs]
@@ -118,6 +136,6 @@ const deploymentFunctions = (deployment.builds || [])
 const expectedFunctions = ['api/contact-submissions.js', 'api/health.js', 'api/not-found.js']
 if (JSON.stringify(deploymentFunctions) !== JSON.stringify(expectedFunctions)) throw new Error(`deployment_function_surface_wrong:${deploymentFunctions.join(',')}`)
 
-console.log(JSON.stringify({ ok: true, contract: 'supermega_public_preview.v2', profile: policy.profile, baseUrl,
-  pages: manifest.pages.map((page) => page.route), release, contact: contact.status, navigation, deploymentFunctions,
+console.log(JSON.stringify({ ok: true, contract: 'supermega_public_preview.v3', profile: policy.profile, baseUrl,
+  pages: routeList, release, contact: contact.status, accepting: contact.accepting, navigation, deploymentFunctions,
   browserTransitionProven: false, environmentIsolationProven: false, hostedCustomerAcceptanceProven: false }, null, 2))

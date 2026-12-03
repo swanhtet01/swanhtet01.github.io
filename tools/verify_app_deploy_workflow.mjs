@@ -426,9 +426,18 @@ requireContract('CI verifies exact-source desktop and 390px journeys for three a
   && renderedJourneyVerifier.includes('ok: missingText.length === 0 && drawerSettled && Boolean(state?.payment && state?.openOrderChoice && state?.total && state?.reviewButton)')
   && !ciWorkflow.includes('actions/upload-artifact'))
 requireContract('remote dependency install contract', config.installCommand === 'npm --prefix showroom ci' && generator.includes("installCommand: 'npm --prefix showroom ci'"))
+const rootInstallStepIndex = workflow.indexOf('      - name: Install migration verifier')
+const showroomVerificationStep = '      - name: Install Showroom verification dependencies\n        run: npm --prefix showroom ci --ignore-scripts'
+const showroomVerificationStepIndex = workflow.indexOf(showroomVerificationStep)
+const prebuiltStepIndex = workflow.indexOf('      - name: Generate and verify the prebuilt artifact')
 requireContract('coordinated release avoids redundant local app install',
   !workflow.includes('Install app dependencies')
   && !workflow.includes('working-directory: showroom\n        run: npm ci')
+  && workflow.split('      - name: Install Showroom verification dependencies\n').length === 2
+  && workflow.includes(showroomVerificationStep)
+  && rootInstallStepIndex !== -1
+  && rootInstallStepIndex < showroomVerificationStepIndex
+  && showroomVerificationStepIndex < prebuiltStepIndex
   && workflow.includes('npx --yes vercel@56.1.0 build --prod --standalone --yes --token="$VERCEL_TOKEN"'))
 requireContract('remote security inputs are included', generator.includes("'!.env.app.example'"))
 requireContract('canonical output directory', config.outputDirectory === 'showroom/dist')

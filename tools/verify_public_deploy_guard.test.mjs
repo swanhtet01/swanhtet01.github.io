@@ -66,10 +66,8 @@ for (const [path, token, failure] of [
   ['tools/verify_public_preview_live.mjs', 'validatePreviewLinks(html, policy, manifest.customerProducts,', 'preview_navigation_consumer_missing'],
   ['tools/public_preview_profile.mjs', 'public_preview_production_escape', 'preview_navigation_policy_missing'],
   ['tools/public_preview_profile.mjs', 'public_preview_retired_entry', 'preview_navigation_policy_missing'],
-  ['tools/public_preview_profile.mjs', 'public_preview_app_route_invalid', 'preview_navigation_policy_missing'],
-  ['tools/public_preview_profile.mjs', 'public_preview_action_missing', 'preview_navigation_policy_missing'],
+  ['tools/public_preview_profile.mjs', 'public_preview_app_link_unavailable', 'preview_navigation_policy_missing'],
   ['tools/verify_public_release_live.mjs', 'homepage_shop_action_missing', 'live_navigation_contract_missing'],
-  ['tools/verify_public_release_live.mjs', 'guided_product_route_missing', 'live_navigation_contract_missing'],
   ['tools/verify_public_release_live.mjs', 'retired_product_marketed', 'live_navigation_contract_missing'],
   ...['retired_shop_action_present', 'interface_image_reference_missing', 'interface_image_http_error', 'interface_image_content_type_wrong', 'interface_image_invalid', 'interface_image_release_mismatch'].map(token => ['tools/verify_public_release_live.mjs', token, 'live_navigation_contract_missing']),
 ]) {

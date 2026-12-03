@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { createHash, randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { buildClientContactReviewTemplate, initializeClientWorkspaceFromContact, prepareClientDemo, verifyClientDemoPreparation } from './prepare_client_demo.mjs'
@@ -14,6 +15,19 @@ const loadHandler = ({ fresh = false } = {}) => {
   return require(resolvedPath)
 }
 const handler = loadHandler()
+
+const englishPrivacy = readFileSync('.vercel/output/static/privacy/index.html', 'utf8')
+const burmesePrivacy = readFileSync('.vercel/output/static/my/privacy/index.html', 'utf8')
+const englishContact = readFileSync('.vercel/output/static/contact/index.html', 'utf8')
+const burmeseContact = readFileSync('.vercel/output/static/my/contact/index.html', 'utf8')
+assert.match(englishContact, /Company \(optional\)<input name="company" autocomplete="organization" maxlength="180"/)
+assert.match(burmeseContact, /ကုမ္ပဏီ \(မဖြည့်လည်းရသည်\)<input name="company" autocomplete="organization" maxlength="180"/)
+assert.match(englishPrivacy, /Privacy requests/)
+assert.match(englishPrivacy, /company name if provided/)
+assert.match(englishPrivacy, /to ask about correcting or deleting a public contact record\. This page does not change or delete records, and no handling time is promised\./)
+assert.match(burmesePrivacy, /ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ မေးမြန်းချက်များ/)
+assert.match(burmesePrivacy, /ထည့်သွင်းထားပါက ကုမ္ပဏီအမည်/)
+assert.match(burmesePrivacy, /ဤစာမျက်နှာမှ မှတ်တမ်းများကို တိုက်ရိုက် ပြင်ဆင်ခြင်း သို့မဟုတ် ဖျက်ခြင်း မပြုနိုင်ပါ။ ဆောင်ရွက်မည့်အချိန်ကိုလည်း ကတိမပေးထားပါ။/)
 
 const environmentNames = [
   'SUPERMEGA_CONTACT_IDEMPOTENCY_SECRET',
@@ -203,7 +217,10 @@ try {
   const readyStatus = await invoke({ method: 'GET' })
   assert.equal(readyStatus.body.accepting, true)
 
-  const accepted = await invoke({ body: { ...validSubmission, product: 'guide' }, headers: withKey(3) })
+  const accepted = await invoke({
+    body: { ...validSubmission, product: 'guide' },
+    headers: withKey(3, { 'user-agent': 'Synthetic privacy-test user agent' }),
+  })
   assert.equal(accepted.status, 202)
   assert.match(accepted.body.request_id, /^LEAD-[A-F0-9]{16}$/)
   assert.equal(fetchCalls, 1)
@@ -215,6 +232,9 @@ try {
   assert.equal(event.record.workflow, 'guide')
   assert.equal(event.record.email, 'operator@example.com')
   assert.equal(event.record.source, 'supermega.dev')
+  assert.equal(Object.hasOwn(event.record.raw, 'user_agent'), false)
+  assert.equal(JSON.stringify(event.record.raw).includes('Synthetic privacy-test user agent'), false)
+  assert.equal(JSON.stringify(accepted.body).includes('Synthetic privacy-test user agent'), false)
   assert.equal(event.record.next_step, 'Choose the smallest suitable product path and return one scoped setup recommendation.')
   assert.equal(accepted.body.proof_bound, false)
 
@@ -425,10 +445,15 @@ try {
   process.env.RESEND_API_KEY = 're_test_only_key'
   enableFixtureStore()
   const resendMail = []
+  const telegramMessages = []
   globalThis.fetch = async (url, options) => {
     assert.equal(options.redirect, 'error', 'private delivery must refuse redirects')
     const stored = retainedFixtureResponse(url, options)
     if (stored) return stored
+    if (String(url).startsWith('https://api.telegram.org/bot')) {
+      telegramMessages.push(JSON.parse(options.body))
+      return { ok: true, status: 200 }
+    }
     assert.equal(String(url), 'https://api.resend.com/emails')
     resendMail.push({ headers: options.headers, body: JSON.parse(options.body) })
     return { ok: true, status: 200, json: async () => ({ id: 'email-' + resendMail.length }) }
@@ -450,7 +475,8 @@ try {
   assert.ok(customerAck.body.text.includes(ackAccepted.body.request_id))
   assert.ok(customerAck.body.text.includes('Workspace reference: SM-2CDE-4FGH'))
   assert.ok(customerAck.body.subject.includes('We received your request'))
-  assert.match(customerAck.body.text, /confirm scope, price and timing/)
+  assert.match(customerAck.body.text, /Keep this reference if you follow up/)
+  assert.doesNotMatch(customerAck.body.text, /scope, price, timing|response within|setup|pilot access/i)
   assert.match(customerAck.body.text, /Please do not include passwords or customer records/)
   assert.doesNotMatch(customerAck.body.text.split('\n').slice(1).join('\n'), /demo|preview|trial|account created|payment received/i)
   assert.doesNotMatch(customerAck.body.text, /one business day|founder|trial keeps working/)
@@ -469,11 +495,90 @@ try {
     assert.deepEqual(acknowledgement.body.to, [validSubmission.email])
     assert.ok(acknowledgement.body.text.includes(accepted.body.request_id))
     assert.match(acknowledgement.body.text, expectedPlan)
-    assert.match(acknowledgement.body.text, /confirm scope, price and timing/)
+    assert.match(acknowledgement.body.text, /Keep this reference if you follow up/)
+    assert.doesNotMatch(acknowledgement.body.text, /scope, price, timing|response within|setup|pilot access/i)
     assert.match(acknowledgement.body.text, /Reply to this email with questions or corrections/)
     assert.doesNotMatch(acknowledgement.body.text, /Prepare our setup for review/)
     assert.doesNotMatch(acknowledgement.body.text, /Your trial claim code|one business day|founder|trial keeps working/)
   }
+
+  const { company: _omittedCompany, ...noCompanySubmission } = validSubmission
+  process.env.TELEGRAM_BOT_TOKEN = 'test-only-telegram-token'
+  process.env.TELEGRAM_CHAT_ID = 'test-only-chat-id'
+  const beforeNoCompanyMail = resendMail.length
+  const noCompanyHeaders = withKey(403, { 'x-forwarded-for': '203.0.113.43' })
+  const noCompanyAccepted = await invoke({ body: noCompanySubmission, headers: noCompanyHeaders, activeHandler: loadHandler({ fresh: true }) })
+  assert.equal(noCompanyAccepted.status, 202)
+  assert.equal(notificationFixtureRows.get(noCompanyAccepted.body.request_id)?.company, '')
+  assert.equal(resendMail.length, beforeNoCompanyMail + 2)
+  assert.match(resendMail.at(-2).body.text, /Company: Not provided/)
+  assert.equal(resendMail.at(-2).body.subject, 'SuperMega request — Trial Operator')
+  assert.match(resendMail.at(-1).body.text, /We received your request\./)
+  assert.doesNotMatch(resendMail.at(-1).body.text, /request for \./)
+  assert.equal(telegramMessages.length, 1)
+  assert.equal(telegramMessages[0].text.split('\n')[1], 'Trial Operator')
+  const blankCompanyReplay = await invoke({ body: { ...noCompanySubmission, company: '' }, headers: noCompanyHeaders, activeHandler: loadHandler({ fresh: true }) })
+  assert.equal(blankCompanyReplay.status, 202)
+  assert.equal(blankCompanyReplay.headers['x-idempotent-replay'], 'true')
+  assert.equal(blankCompanyReplay.body.request_id, noCompanyAccepted.body.request_id)
+  assert.equal(resendMail.length, beforeNoCompanyMail + 2)
+  assert.equal(telegramMessages.length, 1)
+  const companyConflict = await invoke({ body: validSubmission, headers: noCompanyHeaders, activeHandler: loadHandler({ fresh: true }) })
+  assert.equal(companyConflict.status, 409)
+  assert.equal(companyConflict.body.reason, 'idempotency_conflict')
+  assert.equal(resendMail.length, beforeNoCompanyMail + 2)
+  assert.equal(telegramMessages.length, 1)
+
+  const hostileName = 'Retailer\r\nBcc: injected@example.invalid\u0000\u061c\u202e\u206a\u206f\tOperator'
+  const displayName = 'Retailer Bcc: injected@example.invalid Operator'
+  const hostileNoCompany = await invoke({
+    body: { ...noCompanySubmission, name: hostileName },
+    headers: withKey(404, { 'x-forwarded-for': '203.0.113.44' }),
+    activeHandler: loadHandler({ fresh: true }),
+  })
+  assert.equal(hostileNoCompany.status, 202)
+  assert.equal(notificationFixtureRows.get(hostileNoCompany.body.request_id)?.name, hostileName, 'stored request stays byte-faithful')
+  assert.equal(resendMail.at(-2).body.subject, 'SuperMega request — ' + displayName)
+  assert.equal(telegramMessages.at(-1).text.split('\n')[1], displayName)
+  assert.match(resendMail.at(-1).body.text, new RegExp('^Hi ' + displayName + ',$', 'm'))
+  assert.doesNotMatch(resendMail.at(-2).body.subject, /[\p{Cc}\p{Bidi_Control}\u206a-\u206f]/u)
+  assert.ok(resendMail.at(-2).body.subject.length <= 'SuperMega request — '.length + 120)
+
+  const hostileCompany = 'Store\r\nX-Fake: yes\u007f\u061c\u206a'
+  const hostileCompanyAccepted = await invoke({
+    body: { ...validSubmission, company: hostileCompany },
+    headers: withKey(405, { 'x-forwarded-for': '203.0.113.45' }),
+    activeHandler: loadHandler({ fresh: true }),
+  })
+  assert.equal(hostileCompanyAccepted.status, 202)
+  assert.equal(resendMail.at(-2).body.subject, 'SuperMega request — Store X-Fake: yes')
+  assert.equal(telegramMessages.at(-1).text.split('\n')[1], 'Store X-Fake: yes · Trial Operator')
+  assert.match(resendMail.at(-1).body.text, /We received your request for Store X-Fake: yes\./)
+  assert.doesNotMatch(resendMail.at(-2).body.subject, /[\p{Cc}\p{Bidi_Control}\u206a-\u206f]/u)
+
+  const boundaryCompany = 'A'.repeat(119) + '😀'
+  const boundaryAccepted = await invoke({
+    body: { ...validSubmission, company: boundaryCompany },
+    headers: withKey(406, { 'x-forwarded-for': '203.0.113.46' }),
+    activeHandler: loadHandler({ fresh: true }),
+  })
+  assert.equal(boundaryAccepted.status, 202)
+  assert.equal(resendMail.at(-2).body.subject, 'SuperMega request — ' + boundaryCompany)
+  assert.equal(Array.from(resendMail.at(-2).body.subject.slice('SuperMega request — '.length)).length, 120)
+  assert.equal(telegramMessages.at(-1).text.split('\n')[1], boundaryCompany + ' · Trial Operator')
+  assert.doesNotMatch(resendMail.at(-2).body.subject, /[\uD800-\uDFFF]$/u)
+
+  const boundaryName = 'N'.repeat(119) + '😀'
+  const boundaryNameAccepted = await invoke({
+    body: { ...noCompanySubmission, name: boundaryName },
+    headers: withKey(407, { 'x-forwarded-for': '203.0.113.47' }),
+    activeHandler: loadHandler({ fresh: true }),
+  })
+  assert.equal(boundaryNameAccepted.status, 202)
+  assert.equal(resendMail.at(-2).body.subject, 'SuperMega request — ' + 'N'.repeat(119))
+  assert.doesNotMatch(resendMail.at(-2).body.subject, /[\uD800-\uDFFF]$/u)
+  delete process.env.TELEGRAM_BOT_TOKEN
+  delete process.env.TELEGRAM_CHAT_ID
 
   // The acknowledgement is best-effort: its failure must never fail a delivered lead.
   let ackAttempted = false
@@ -608,6 +713,52 @@ try {
     durableRecord.raw.contact_idempotency.payload_fingerprint,
   )
 
+  // Failed delivery emits a limited runtime signal after the durable insert.
+  // It does not create a durable operator queue or alter the public receipt.
+  process.env.RESEND_API_KEY = 'test-only-contact-delivery-key'
+  const fetchBeforeNotificationTest = globalThis.fetch
+  const consoleErrorBeforeNotificationTest = console.error
+  const notificationSignals = []
+  const rowsBeforeNotificationTest = persistedLeads.size
+  let failedOperatorEmailAttempts = 0
+  console.error = (line) => notificationSignals.push(String(line))
+  globalThis.fetch = async (url, options) => {
+    const target = new URL(String(url))
+    if (target.origin === 'https://api.resend.com') {
+      if (options.headers['idempotency-key'].startsWith('supermega-contact-email/')) {
+        failedOperatorEmailAttempts++
+        return { ok: false, status: 503, json: async () => ({ message: 'provider-detail-must-not-be-logged' }) }
+      }
+      return { ok: true, status: 200, json: async () => ({ id: 'synthetic-ack' }) }
+    }
+    return fetchBeforeNotificationTest(url, options)
+  }
+  let notificationFailureReceipt
+  try {
+    notificationFailureReceipt = await invoke({ activeHandler: loadHandler({ fresh: true }), body: validSubmission, headers: withKey(205, { 'x-forwarded-for': '203.0.113.101' }) })
+  } finally {
+    console.error = consoleErrorBeforeNotificationTest
+    globalThis.fetch = fetchBeforeNotificationTest
+    delete process.env.RESEND_API_KEY
+  }
+  assert.equal(notificationFailureReceipt.status, 202)
+  assert.match(notificationFailureReceipt.body.request_id, /^LEAD-[A-F0-9]{16}$/)
+  assert.equal(persistedLeads.size, rowsBeforeNotificationTest + 1)
+  assert.equal(failedOperatorEmailAttempts, 1)
+  assert.equal(notificationSignals.length, 1)
+  assert.match(notificationSignals[0], /^supermega_contact_notification_runtime_signal_only /)
+  const notificationSignal = JSON.parse(notificationSignals[0].slice('supermega_contact_notification_runtime_signal_only '.length))
+  assert.equal(notificationSignal.signal_only, true)
+  assert.equal(notificationSignal.request_id, notificationFailureReceipt.body.request_id)
+  assert.equal(notificationSignal.request_id_kind, 'pseudonymous_linkable_metadata')
+  assert.deepEqual(notificationSignal.channels, { operator_email: 'failed', telegram: 'skipped', webhook: 'skipped', requester_ack: 'ready' })
+  assert.doesNotMatch(notificationSignals[0], /Trial Operator|operator@example\.com|Example Works|provider-detail-must-not-be-logged/)
+  const externalCallsBeforeReplay = unexpectedDeliveryCalls
+  const failedDeliveryReplay = await invoke({ activeHandler: loadHandler({ fresh: true }), body: validSubmission, headers: withKey(205, { 'x-forwarded-for': '203.0.113.102' }) })
+  assert.equal(failedDeliveryReplay.status, 202)
+  assert.equal(failedDeliveryReplay.body.request_id, notificationFailureReceipt.body.request_id)
+  assert.equal(unexpectedDeliveryCalls, externalCallsBeforeReplay, 'cold replay does not resend or recreate runtime signal')
+
   const durableProofSubmission = {
     ...validSubmission,
     ...trialProofFields(),
@@ -731,17 +882,28 @@ try {
         deliveredEvent = JSON.parse(options.body)
         return { ok: true, status: 200 }
       }
+      const { company: _company, ...withoutCompany } = validSubmission
+      const submission = product === 'shop' ? withoutCompany : { ...validSubmission, company: product === 'website' ? '' : validSubmission.company }
       const response = await invoke({
         activeHandler: loadHandler({ fresh: true }),
-        body: { ...validSubmission, product, template: '', goal: 'Prepare our ' + product + ' for review', source_url: 'https://supermega.dev/contact/?product=' + product },
+        body: { ...submission, product, template: '', goal: 'Prepare our ' + product + ' for review', source_url: 'https://supermega.dev/contact/?product=' + product },
         headers: { 'x-idempotency-key': randomUUID() },
       })
       assert.equal(response.status, 202)
       assert.equal(deliveryCount, 1)
       assert.equal(deliveredEvent.record.lead_id, response.body.request_id)
       assert.equal(deliveredEvent.record.goal, 'Prepare our ' + product + ' for review')
+      assert.equal(deliveredEvent.record.company, product === 'ecommerce' ? validSubmission.company : '')
+      const pendingReview = buildClientContactReviewTemplate(deliveredEvent)
+      assert.equal(pendingReview.companyReviewed, false)
+      if (product === 'shop') {
+        await assert.rejects(
+          initializeClientWorkspaceFromContact({ directory: resolve(integrationRoot, 'unreviewed'), event: deliveredEvent, review: { ...pendingReview, reviewedAt: new Date().toISOString() } }),
+          /client_contact_review_approval_required/,
+        )
+      }
       const review = {
-        ...buildClientContactReviewTemplate(deliveredEvent),
+        ...pendingReview,
         workspace: 'Synthetic handoff workspace', implementationOwner: 'Synthetic reviewer',
         companyReviewed: true, goalReviewed: true, privateWorkspaceApproved: true,
         reviewedAt: new Date().toISOString(),

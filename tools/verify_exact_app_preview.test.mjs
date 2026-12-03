@@ -531,7 +531,6 @@ test('builds and validates the exact twenty-eight-case technical preview proof',
     'Your business.',
     'Working together.',
     'Shop. Sites. Commerce. One SuperMega account.',
-    'Login',
   ])
   assert.deepEqual(
     derivePublicHomepageExpectedText({ manifest, generatorSource }),
@@ -546,7 +545,6 @@ test('builds and validates the exact twenty-eight-case technical preview proof',
   for (const binding of [
     '<h1>Your business.<br>Working together.</h1>',
     '<p class="lede">Manage sales and stock. Publish your website. Take orders online.</p>',
-    'href="https://app.supermega.dev/login">Login</a>',
   ]) {
     assert.throws(
       () => derivePublicHomepageExpectedText({

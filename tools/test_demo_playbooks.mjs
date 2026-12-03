@@ -49,9 +49,10 @@ const packageManifest = JSON.parse(read('package.json'))
 const derived = new Set()
 
 check(manifest.release?.productionDomain === 'https://supermega.dev', 'manifest_production_domain')
-// The public surface presents products through screenshots and one Login.
-// Historical contact links below remain valid app/support routes, not public CTAs.
-check(generator.includes('href="https://app.supermega.dev/login">Login</a>'), 'generator_single_login_route')
+// The public surface presents products through screenshots and keeps account
+// access out of public navigation while login is unavailable.
+check(!generator.includes('href="https://app.supermega.dev/login">Login</a>'), 'generator_has_no_unavailable_login_cta')
+check(generator.includes('href="/contact/">Contact</a>'), 'generator_contact_navigation_retained')
 check(generator.includes('class="platform-image"'), 'generator_product_screenshots')
 check(!generator.includes('function assistedSetupAction('), 'generator_setup_funnel_removed')
 check(!generator.includes('Open Shop Profit Control'), 'generator_profit_control_action_removed')
@@ -124,8 +125,8 @@ for (const file of files) {
     check(text.includes(`eyebrow \`${product.eyebrow}\``), `${file}:eyebrow_drift`)
   } else {
     check(text.includes(`\`${page.title}\``), `${file}:public_title_drift`)
-    check(text.includes('one Login'), `${file}:single_login_navigation_missing`)
   }
+  if (productId === 'shop') check(text.includes('no public login'), `${file}:unavailable_login_boundary_missing`)
   check(text.includes(`- \`${renderedDescription}\``), `${file}:description_drift`)
   check(text.includes(`\`${product.secondaryCta.label}\``), `${file}:assisted_setup_label_missing`)
   check(text.includes(`\`${product.secondaryCta.url}\``), `${file}:assisted_setup_route_missing`)
