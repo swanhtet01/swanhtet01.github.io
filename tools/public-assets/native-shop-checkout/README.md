@@ -1,14 +1,12 @@
-# Shop checkout preview image provenance
+# Shop preview image provenance
 
-The existing English Shop checkout images were first sourced from private
-native-render artifact `14733431477`, run `44966413579`, at source
-`fcf8f3190b6245097c1b828633adbd05cce26814`. Their desktop and tablet PNG
-hashes were then compared with the exact-head render below; both match byte for
-byte. The current English landing page uses the desktop and tablet captures
-only. The phone source and crop remain documented here but are not emitted to
-the website.
+The English Shop checkout images were first sourced from private Native
+render artifact `14733431477`, run `44966413579`, at source
+`fcf8f3190b6245097c1b828633adbd05cce26814`. Their desktop and tablet PNGs
+remain byte-identical to the exact-current-source render below. The old phone
+checkout image remains documented for history and is not emitted to the site.
 
-The Burmese desktop, tablet, and phone Shop checkout images are copied unchanged from
+The Burmese desktop and tablet Shop checkout images are copied unchanged from
 private Native run `46336555808`, artifact `15343341073`,
 `supermega-shop-flutter-renders-680c896a2f7d02df90110fbd29bdca943ce4b535`,
 bound to Shop source `fbe21d35301c785273b8ae6ba3f6add6611373cf`. The downloaded
@@ -20,7 +18,26 @@ PNG identities:
 | --- | --- | ---: | --- |
 | `shop-checkout-820-my.png` | 820 x 1000 | 148,498 | `d2b7a96c979f18c23f8a802a84b4a6e46b0a28e842321e5ce6ab141c3b752327` |
 | `shop-checkout-1200-my.png` | 1200 x 900 | 169,919 | `56bb2e3cf450a10998168e9cfd766de4a9a640a04c3581fc6197aa85c2a57cdb` |
-| `shop-checkout-390-my.png` | 390 x 844 | 66,375 | `69cd596eb126acb032edad6c74da399ffac02688ff00bafc394fdf6f672ea675` |
+| `shop-checkout-390-my.png` (historical; not emitted) | 390 x 844 | 66,375 | `69cd596eb126acb032edad6c74da399ffac02688ff00bafc394fdf6f672ea675` |
+
+## Current phone captures and exact-current-source binding
+
+The phone slot now uses the clean Sell-screen frames from Native run
+`46440577146`, artifact `15392102885`, on the exact current Shop PR #752 head
+`66229b44ad8723063eb4b854b4b508f07571e9f4`. The Native artifact is 1,688,488
+bytes with SHA-256
+`805924ab7ed7d7ceabd1c82411339e0381c213fa201fd1c5c9baed969644bf6d`.
+The run produced synthetic Flutter widget renders; it does not establish a
+completed sale, installed-app behavior, device acceptance, or merchant use.
+
+| Native archive filename | Website source filename | Pixels | Bytes | SHA-256 |
+| --- | --- | ---: | ---: | --- |
+| `shop_sell_390_en.png` | `shop-sell-390-en.png` | 390 x 844 | 87,387 | `a90bb0826e8a3ebb47af4106576f52770fa6dec4cc6127a94a18dc2b3a93e99a` |
+| `shop_sell_390_my.png` | `shop-sell-390-my.png` | 390 x 844 | 99,133 | `f88e7ec2ec7666f242e410653c86b14227bd9db21dd4ff9b5ca61f3b8b0ecf2f` |
+
+All six selected phone/tablet/desktop files were read from that same artifact;
+the four wider checkout images match the existing English and Burmese website
+assets byte for byte. The phone frame is a Sell screen, not a checkout screen.
 
 All captures show synthetic product records and sample MMK values. They are
 static Flutter widget renders, not installed-app, payment integration, live
@@ -30,14 +47,15 @@ needs fluent review.
 
 ## Visual-use review for this candidate
 
-- The 1200 x 900 desktop, 820 x 1000 tablet, and 390 x 844 phone images are
-  exact localized Flutter captures. At phone widths up to 480 px, the Shop
-  page uses the phone capture; 481–900 px uses the tablet capture, and wider
-  pages use the desktop capture.
-- The single caption says the images are static app-interface renders using
-  synthetic records and that no sale or payment is processed. Neither image nor
-  caption claims hosted/shared data, synchronization, device-only storage,
-  payment settlement, or an installed product.
+- The 390 x 844 phone Sell frames are from exact current Shop PR #752 head
+  `66229b44ad8723063eb4b854b4b508f07571e9f4`; the 820 x 1000 tablet and
+  1200 x 900 desktop checkout frames are byte-identical to images in the same
+  Native artifact. At widths up to 480 px the page uses the Sell frame;
+  481–900 px uses the tablet checkout frame, and wider pages use desktop.
+- The single caption says the phone and wider images show different static
+  screens, use synthetic records, and do not process sales or payments. It
+  makes no claim of installed, hosted, synchronized, device, payment-settlement,
+  or merchant behavior.
 - Each route shows one image and one caption. The old repeated crop strip and
   phone crop are not emitted. The full-width desktop placement keeps the
   interface type larger than the earlier two-column hero treatment.
@@ -74,7 +92,7 @@ Viewport captures:
 
 | File | Pixels | SHA-256 |
 | --- | --- | --- |
-| `shop-checkout-390-en.png` | 390 x 844 | `4ac85b9bbbeb9bd05b30f1e86501bffb04a83a998d09607d978ab4d7bd4baf20` |
+| `shop-checkout-390-en.png` (historical; not emitted) | 390 x 844 | `4ac85b9bbbeb9bd05b30f1e86501bffb04a83a998d09607d978ab4d7bd4baf20` |
 | `shop-checkout-820-en.png` | 820 x 1000 | `13bc517a8601cae077ed41722e4f12356ea9d358528aa629b27c15d686f72e41` |
 | `shop-checkout-1200-en.png` | 1200 x 900 | `c773b8bc6f6ba9d51292829dbfac2e0b940d80aa46776279b37bfea485364402` |
 | `shop-checkout-820-my.png` | 820 x 1000 | `d2b7a96c979f18c23f8a802a84b4a6e46b0a28e842321e5ce6ab141c3b752327` |
@@ -86,8 +104,9 @@ The earlier English phone landing-page crop, `shop-checkout-390-sale-sheet-en.pn
 was a literal 390 x 420 pixel crop at x=0, y=424 from the unchanged 390 x 844
 native render above. No pixel retouching or UI reconstruction was applied. Its
 SHA-256 is `e81ee0b9b53fa7abaef8b2d227185aac0fc0ebf5c5e9e0c083a5412335e577d2`.
-The full phone capture is emitted in this private candidate at phone widths; this
-earlier crop remains excluded.
+The full English phone capture and its crop are historical assets and are not
+emitted in this candidate; the exact-current-source Sell frame above is used at
+phone widths.
 
 The earlier Burmese page used a language-neutral strip made from five 58 x 58
 pixel crops of grocery photographs already embedded in the 1200 x 900 render.

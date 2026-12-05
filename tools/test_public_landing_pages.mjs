@@ -137,13 +137,14 @@ for (const page of landingPages) {
     for (const image of ['shop-checkout-820-en.png', 'shop-checkout-1200-en.png']) {
       check(html.includes(`/images/${image}`), `landing_shop_uses_native_checkout_render:${image}`)
     }
-    check(html.includes('<source media="(max-width: 480px)" srcset="/images/shop-checkout-390-en.png"')
+    check(html.includes('<source media="(max-width: 480px)" srcset="/images/shop-sell-390-en.png"')
       && html.includes('<source media="(max-width: 900px)" srcset="/images/shop-checkout-820-en.png"')
+      && !html.includes('shop-checkout-390-en.png')
       && !html.includes('shop-checkout-390-sale-sheet-en.png')
       && !html.includes('data:image/gif;base64'), 'landing_shop_phone_and_tablet_use_full_native_captures')
     check(html.includes('@media(min-width:761px) and (max-width:900px){.shop-page-hero{grid-template-columns:1fr;gap:32px}}'), 'landing_shop_tablet_proof_uses_full_width')
-    check(html.includes('aria-label="Illustrative Shop app screen"') && html.includes('alt="Shop app screen showing sample grocery products and prices"'), 'landing_shop_catalog_proof_is_labeled_without_hidden_sale_details')
-    check(html.includes('<figcaption>Illustrative Shop screen with sample records. No sale or payment is processed here.</figcaption>'), 'landing_shop_figure_has_visible_sample_caption')
+    check(html.includes('aria-label="Illustrative Shop app screen"') && html.includes('alt="Shop sell screen showing sample products and counts"'), 'landing_shop_phone_proof_is_labeled_as_sell_screen')
+    check(html.includes('<figcaption>Static Shop renders use synthetic records. At phone width the image shows the Sell screen; wider images show a checkout screen. No sale or payment is processed here.</figcaption>'), 'landing_shop_figure_has_visible_sample_caption')
     check(!html.includes('/images/platform-stock.jpg'), 'landing_shop_does_not_scale_old_stock_image')
     check(html.includes('<a class="button primary" href="#shop-focus">View the sample counter flow</a>') && html.includes('id="shop-focus"') && html.includes('aria-label="Illustrative Shop counter flow"') && html.includes('class="shop-sample-steps"'), 'landing_shop_primary_action_matches_counter_flow_destination')
     check(html.includes('@media(min-width:901px){.shop-page-hero{grid-template-columns:minmax(0,.7fr) minmax(0,1.3fr);align-items:center;gap:clamp(28px,5vw,64px)}}'), 'landing_shop_desktop_proof_shares_hero_row')
@@ -175,21 +176,22 @@ const shopContact = readStatic('contact/index.html')
 const myanmarShop = readStatic('my/shop/index.html')
 check(shopContact.includes('Online Contact submissions are currently closed.') && shopContact.includes('href="/privacy/"'), 'landing_shop_contact_uses_closed_contact_page')
 check(myanmarShop.includes('href="/my/contact/">'), 'landing_myanmar_shop_contact_uses_closed_contact_page')
-check(myanmarShop.includes('/images/shop-checkout-390-my.png') && myanmarShop.includes('/images/shop-checkout-820-my.png') && myanmarShop.includes('/images/shop-checkout-1200-my.png')
-  && myanmarShop.includes('<source media="(max-width: 480px)" srcset="/images/shop-checkout-390-my.png"')
-  && !myanmarShop.includes('/images/shop-checkout-390-en.png')
+check(myanmarShop.includes('/images/shop-sell-390-my.png') && myanmarShop.includes('/images/shop-checkout-820-my.png') && myanmarShop.includes('/images/shop-checkout-1200-my.png')
+  && myanmarShop.includes('<source media="(max-width: 480px)" srcset="/images/shop-sell-390-my.png"')
+  && !myanmarShop.includes('/images/shop-sell-390-en.png')
+  && !myanmarShop.includes('/images/shop-checkout-390-my.png')
   && !myanmarShop.includes('data:image/gif;base64')
   && myanmarShop.includes('data-shop-locale-proof="myanmar"'), 'landing_myanmar_shop_uses_localized_phone_tablet_and_desktop_captures')
 check(myanmarShop.includes('<a class="button primary" href="#shop-focus">နမူနာကောင်တာအရောင်းလုပ်ငန်းစဉ်ကို ကြည့်ရန်</a>') && myanmarShop.includes('id="shop-focus"') && myanmarShop.includes('aria-label="Shop ကောင်တာအရောင်း နမူနာလုပ်ငန်းစဉ်"') && myanmarShop.includes('class="shop-sample-steps"'), 'landing_myanmar_shop_action_matches_counter_flow_destination')
 check(myanmarShop.includes('aria-label="Shop အက်ပ်မျက်နှာပြင် နမူနာ"')
-  && myanmarShop.includes('alt="Shop အက်ပ်မျက်နှာပြင်တွင် ကုန်စုံပစ္စည်းနမူနာများနှင့် ဈေးနှုန်းများကို ပြသထားသည်။"')
-  && myanmarShop.includes('သရုပ်ပြမျက်နှာပြင်နှင့် လုပ်ငန်းစဉ်တွင် ဖန်တီးထားသော နမူနာမှတ်တမ်းများကို အသုံးပြုထားပါသည်။ ဤစာမျက်နှာတွင် အမှန်တကယ်အရောင်း သို့မဟုတ် ငွေလက်ခံမှု မရှိပါ။ အက်ပ်ထည့်သွင်းအသုံးပြုမှု သို့မဟုတ် ကုန်သည်အသုံးပြုမှုကို မစစ်ဆေးရသေးပါ။')
+  && myanmarShop.includes('alt="နမူနာကုန်ပစ္စည်းများနှင့် အရေအတွက်များပါသော Shop အရောင်းမျက်နှာပြင်"')
+  && myanmarShop.includes('Shop နမူနာမျက်နှာပြင်များတွင် ဖန်တီးထားသော နမူနာမှတ်တမ်းများကို အသုံးပြုထားသည်။ ဖုန်းအကျယ်ပုံတွင် ပစ္စည်းရောင်းရန်မျက်နှာပြင်၊ ပိုကျယ်သောပုံများတွင် ငွေရှင်းမျက်နှာပြင်ကို ပြထားသည်။ ဤနေရာတွင် အရောင်း သို့မဟုတ် ငွေပေးချေမှု မလုပ်ဆောင်ပါ။')
   && countOccurrences(myanmarShop, 'class="shop-sample-disclosure"') === 1
   && countOccurrences(myanmarShop, 'class="home-status"') === 1
   && myanmarShop.includes('စမ်းသပ်အသုံးပြုခွင့်ကို မဖွင့်ရသေးပါ။')
   && !myanmarShop.includes('ငှက်ပျောသီး (တစ်ဖီး)')
   && !myanmarShop.includes('shop-grocery-photos/'), 'landing_myanmar_shop_flow_disclosure_is_localized_and_truthful')
-check(myanmarShop.includes('<figcaption>နမူနာမှတ်တမ်းများပါသော Shop နမူနာမျက်နှာပြင်ဖြစ်သည်။ ဤနေရာတွင် အရောင်း သို့မဟုတ် ငွေပေးချေမှု မလုပ်ဆောင်ပါ။</figcaption>'), 'landing_myanmar_shop_figure_has_visible_sample_caption')
+check(myanmarShop.includes('<figcaption>Shop နမူနာမျက်နှာပြင်များတွင် ဖန်တီးထားသော နမူနာမှတ်တမ်းများကို အသုံးပြုထားသည်။ ဖုန်းအကျယ်ပုံတွင် ပစ္စည်းရောင်းရန်မျက်နှာပြင်၊ ပိုကျယ်သောပုံများတွင် ငွေရှင်းမျက်နှာပြင်ကို ပြထားသည်။ ဤနေရာတွင် အရောင်း သို့မဟုတ် ငွေပေးချေမှု မလုပ်ဆောင်ပါ။</figcaption>'), 'landing_myanmar_shop_figure_has_visible_sample_caption')
 check(new Set(descriptions).size === descriptions.length, 'landing_descriptions_unique')
 const titles = manifest.pages.map((page) => page.title)
 check(new Set(titles).size === titles.length, 'page_titles_unique')
@@ -333,8 +335,8 @@ for (const filename of ['platform-pages.jpg', 'platform-catalog.jpg']) {
 for (const [filename, dimensions, sha256] of [
   ['shop-checkout-820-en.png', [820, 1000], '13bc517a8601cae077ed41722e4f12356ea9d358528aa629b27c15d686f72e41'],
   ['shop-checkout-1200-en.png', [1200, 900], 'c773b8bc6f6ba9d51292829dbfac2e0b940d80aa46776279b37bfea485364402'],
-  ['shop-checkout-390-en.png', [390, 844], '4ac85b9bbbeb9bd05b30f1e86501bffb04a83a998d09607d978ab4d7bd4baf20'],
-  ['shop-checkout-390-my.png', [390, 844], '69cd596eb126acb032edad6c74da399ffac02688ff00bafc394fdf6f672ea675'],
+  ['shop-sell-390-en.png', [390, 844], 'a90bb0826e8a3ebb47af4106576f52770fa6dec4cc6127a94a18dc2b3a93e99a'],
+  ['shop-sell-390-my.png', [390, 844], 'f88e7ec2ec7666f242e410653c86b14227bd9db21dd4ff9b5ca61f3b8b0ecf2f'],
   ['shop-checkout-820-my.png', [820, 1000], 'd2b7a96c979f18c23f8a802a84b4a6e46b0a28e842321e5ce6ab141c3b752327'],
   ['shop-checkout-1200-my.png', [1200, 900], '56bb2e3cf450a10998168e9cfd766de4a9a640a04c3581fc6197aa85c2a57cdb'],
 ]) {
@@ -508,9 +510,10 @@ check(localizedHome.includes('မြန်မာနိုင်ငံရှိ �
 check(localizedHome.includes('Shop သည် SuperMega ၏ သုံးစွဲသူများအတွက် ပထမဆုံးထုတ်ကုန်ဖြစ်ပြီး မြန်မာနိုင်ငံရှိ ကောင်တာအရောင်း၊ အော်ဒါနောက်ဆက်တွဲနှင့် လက်ကျန်စာရင်းအတွက် ဖွံ့ဖြိုးတည်ဆောက်နေပါသည်။'), 'localized_home_shop_first_product_scope')
 check(localizedHome.includes('Shop ကို လေ့လာရန်') && localizedHome.includes('href="/my/shop/"'), 'localized_home_shop_action_opens_localized_product_page')
 check(!localizedHomeMain.includes('home-preview') && !localizedHomeMain.includes('/images/shop-checkout-'), 'localized_home_does_not_duplicate_shop_landing_preview')
-check(localizedShop.includes('/images/shop-checkout-390-my.png') && localizedShop.includes('/images/shop-checkout-820-my.png') && localizedShop.includes('/images/shop-checkout-1200-my.png')
-  && localizedShop.includes('<source media="(max-width: 480px)" srcset="/images/shop-checkout-390-my.png"')
-  && !localizedShop.includes('/images/shop-checkout-390-en.png')
+check(localizedShop.includes('/images/shop-sell-390-my.png') && localizedShop.includes('/images/shop-checkout-820-my.png') && localizedShop.includes('/images/shop-checkout-1200-my.png')
+  && localizedShop.includes('<source media="(max-width: 480px)" srcset="/images/shop-sell-390-my.png"')
+  && !localizedShop.includes('/images/shop-sell-390-en.png')
+  && !localizedShop.includes('/images/shop-checkout-390-my.png')
   && localizedShop.includes('data-shop-locale-proof="myanmar"')
   && localizedShop.includes('class="shop-scope"')
   && localizedShop.includes('ကောင်တာအရောင်းကို အဆင့်လိုက် ကြည့်ရန်')

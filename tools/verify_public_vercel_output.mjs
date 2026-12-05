@@ -97,8 +97,8 @@ const expectedStaticFiles = new Set([
   'vercel-insights.js',
   'images/platform-pages.jpg',
   'images/platform-catalog.jpg',
-  'images/shop-checkout-390-en.png',
-  'images/shop-checkout-390-my.png',
+  'images/shop-sell-390-en.png',
+  'images/shop-sell-390-my.png',
   'images/shop-checkout-820-en.png',
   'images/shop-checkout-1200-en.png',
   'images/shop-checkout-820-my.png',
@@ -351,11 +351,12 @@ for (const [route, html] of [['/', home], ...publicProducts.map(product => [`/${
   const internalDirectRoute = ['/website/', '/ecommerce/'].includes(route)
   if (!['/', '/my/'].includes(route) && !internalDirectRoute && !body.includes('class="platform-image"') && !body.includes('class="platform-image shop-checkout-visual"')) fail('product_visual_missing', { route })
   if (route === '/shop/') {
-    for (const token of ['Sales, orders and stock for a shop counter', 'Shop is a SuperMega product for Myanmar shops. Development focuses on counter sales, order follow-up and stock management.', 'Pilot access is not open yet.', 'A counter sale, step by step', 'Choose a product', 'Add the requested items to a basket', 'Review the items and total', 'Illustrative screen and flow use synthetic records. This page does not record a real sale or accept payment; installed or merchant use has not been verified.', 'shop-checkout-820-en.png', 'shop-checkout-1200-en.png', 'View the sample counter flow', 'href="#shop-focus"', 'id="shop-focus"', 'Contact SuperMega']) {
+    for (const token of ['Sales, orders and stock for a shop counter', 'Shop is a SuperMega product for Myanmar shops. Development focuses on counter sales, order follow-up and stock management.', 'Pilot access is not open yet.', 'A counter sale, step by step', 'Choose a product', 'Add the requested items to a basket', 'Review the items and total', 'Illustrative screen and flow use synthetic records. This page does not record a real sale or accept payment; installed or merchant use has not been verified.', 'shop-sell-390-en.png', 'shop-checkout-820-en.png', 'shop-checkout-1200-en.png', 'View the sample counter flow', 'href="#shop-focus"', 'id="shop-focus"', 'Contact SuperMega']) {
       if (!body.includes(token)) fail('shop_development_disclosure_missing', { route, token })
     }
     if (countOccurrences(body, 'class="shop-sample-disclosure"') !== 1 || countOccurrences(body, 'class="home-status"') !== 1) fail('shop_single_disclosure_or_status_missing', { route })
-    if (!body.includes('<figcaption>Illustrative Shop screen with sample records. No sale or payment is processed here.</figcaption>')) fail('shop_visible_sample_caption_missing', { route })
+    if (!body.includes('<figcaption>Static Shop renders use synthetic records. At phone width the image shows the Sell screen; wider images show a checkout screen. No sale or payment is processed here.</figcaption>')) fail('shop_visible_sample_caption_missing', { route })
+    if (body.includes('shop-checkout-390-en.png')) fail('dimmed_shop_phone_capture_still_selected', { route })
     for (const repeated of ['Bananas (bunch) · sample on-hand count 34', '2 bananas + 1 mango to the sample basket', 'Sample total: 8,500 (fictional example)', 'Current focus', 'Illustrative sample workflow', 'Static app-interface render using synthetic sample records. No sale or payment is processed here.']) {
       if (body.includes(repeated)) fail('shop_repeats_sample_screen_copy', { route, repeated })
     }
@@ -477,14 +478,14 @@ for (const token of ['ဆိုင်ကောင်တာအတွက် အရ
   if (!localizedShop.includes(token)) fail('localized_shop_scope_missing', { token })
 }
 const localizedShopBody = localizedShop.match(/<main\b[\s\S]*?<\/main>/)?.[0] || ''
-if (['shop-checkout-390-my.png', 'shop-checkout-820-my.png', 'shop-checkout-1200-my.png'].some(asset => !localizedShop.includes(`/images/${asset}`))
-  || ['shop-checkout-390-en.png', 'shop-checkout-390-sale-sheet-en.png', 'shop-checkout-820-en.png', 'shop-checkout-1200-en.png'].some(asset => localizedShop.includes(asset))
-  || !localizedShop.includes('<source media="(max-width: 480px)" srcset="/images/shop-checkout-390-my.png"')
+if (['shop-sell-390-my.png', 'shop-checkout-820-my.png', 'shop-checkout-1200-my.png'].some(asset => !localizedShop.includes(`/images/${asset}`))
+  || ['shop-sell-390-en.png', 'shop-checkout-390-my.png', 'shop-checkout-390-sale-sheet-en.png', 'shop-checkout-820-en.png', 'shop-checkout-1200-en.png'].some(asset => localizedShop.includes(asset))
+  || !localizedShop.includes('<source media="(max-width: 480px)" srcset="/images/shop-sell-390-my.png"')
   || !localizedShop.includes('data-shop-locale-proof="myanmar"')
   || countOccurrences(localizedShopBody, 'class="shop-sample-disclosure"') !== 1
   || !localizedShopBody.includes('သရုပ်ပြမျက်နှာပြင်နှင့် လုပ်ငန်းစဉ်တွင် ဖန်တီးထားသော နမူနာမှတ်တမ်းများကို အသုံးပြုထားပါသည်။')
   || !localizedShopBody.includes('စမ်းသပ်အသုံးပြုခွင့်ကို မဖွင့်ရသေးပါ။')
-  || !localizedShopBody.includes('<figcaption>နမူနာမှတ်တမ်းများပါသော Shop နမူနာမျက်နှာပြင်ဖြစ်သည်။ ဤနေရာတွင် အရောင်း သို့မဟုတ် ငွေပေးချေမှု မလုပ်ဆောင်ပါ။</figcaption>')
+  || !localizedShopBody.includes('<figcaption>Shop နမူနာမျက်နှာပြင်များတွင် ဖန်တီးထားသော နမူနာမှတ်တမ်းများကို အသုံးပြုထားသည်။ ဖုန်းအကျယ်ပုံတွင် ပစ္စည်းရောင်းရန်မျက်နှာပြင်၊ ပိုကျယ်သောပုံများတွင် ငွေရှင်းမျက်နှာပြင်ကို ပြထားသည်။ ဤနေရာတွင် အရောင်း သို့မဟုတ် ငွေပေးချေမှု မလုပ်ဆောင်ပါ။</figcaption>')
   || localizedShopBody.includes('ငှက်ပျောသီး (တစ်ဖီး) · နမူနာလက်ကျန် ၃၄')) fail('localized_shop_capture_or_disclosure_invalid')
 for (const page of manifest.pages) {
   const canonical = new URL(page.route, `${manifest.release.productionDomain}/`).href
