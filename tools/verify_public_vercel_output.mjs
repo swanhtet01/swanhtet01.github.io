@@ -302,15 +302,15 @@ for (const staleToken of [
   if (home.includes(staleToken)) fail('stale_home_metadata_present', { token: staleToken })
 }
 if (/\.brand-name\s*\{[^}]*display\s*:\s*none/i.test(home)) fail('mobile_brand_name_hidden')
-for (const token of ['Business software for Myanmar operators.', 'Shop is a SuperMega product for counter sales, order follow-up and stock management in Myanmar.', 'In development. Pilot access is not open yet.', 'Explore Shop', 'href="#home-shop-preview"', 'Illustrative Shop screen with sample records. No sale or payment is processed here.', 'Contact SuperMega', 'href="/contact/"']) {
+for (const token of ['Business software for Myanmar operators.', 'Shop is SuperMega’s first customer-facing product, in development for counter sales, order follow-up and stock management in Myanmar.', 'In development. Pilot access is not open yet.', 'Explore Shop', 'href="/shop/"', 'Contact SuperMega', 'href="/contact/"']) {
   if (!home.includes(token)) fail('homepage_contract_missing', { token })
 }
 for (const token of ['Illustrative Shop preview', 'A sample screen shows a product list, on-hand counts and a sale summary.', 'Sample records only. No sale or payment is processed here.', 'home-preview-note']) {
   if (home.includes(token)) fail('homepage_illustrative_card_present', { token })
 }
 if (!home.includes('.locale-switch a { min-width: 44px; min-height: 44px;') || home.includes('.locale-switch a{min-width:36px}')) fail('locale_switch_target_too_small')
-if (home.includes('See a sample Shop product list beside a sale summary.') || home.includes('id="products"') || home.includes('id="shop"') || (home.match(/class="home-preview-visual"/g) || []).length !== 1) fail('homepage_shop_preview_missing_or_duplicated')
-if (!home.includes('<section class="editorial-hero home-identity">') || !home.includes('<aside class="home-next-step"') || !home.includes('id="home-shop-preview"') || !home.includes('class="home-preview-picture"')) fail('homepage_contract_missing', { token: 'company/product hierarchy and preview' })
+if (home.includes('See a sample Shop product list beside a sale summary.') || home.includes('id="products"') || home.includes('id="shop"') || home.includes('class="home-preview-visual"') || home.includes('/images/shop-checkout-')) fail('homepage_shop_preview_missing_or_duplicated')
+if (!home.includes('<section class="editorial-hero home-identity">') || !home.includes('<aside class="home-next-step"') || !home.includes('<a class="button primary" href="/shop/">Explore Shop</a>')) fail('homepage_contract_missing', { token: 'company/product hierarchy and Shop route' })
 if (!home.includes('<div class="shell home-shell">')) fail('homepage_contract_missing', { token: 'company layout wrapper' })
 if (home.includes('id="website"') || home.includes('id="ecommerce"')) fail('homepage_internal_product_pitch_present')
 if (home.includes('Sites is managed internally') || home.includes('Commerce is managed internally')) fail('homepage_internal_product_pitch_present')
@@ -351,7 +351,7 @@ for (const [route, html] of [['/', home], ...publicProducts.map(product => [`/${
   const internalDirectRoute = ['/website/', '/ecommerce/'].includes(route)
   if (!['/', '/my/'].includes(route) && !internalDirectRoute && !body.includes('class="platform-image"') && !body.includes('class="platform-image shop-checkout-visual"')) fail('product_visual_missing', { route })
   if (route === '/shop/') {
-    for (const token of ['Sales, orders and stock for a shop counter', 'Shop is a SuperMega product for Myanmar shops. Development focuses on counter sales, order follow-up and stock management.', 'Pilot access is not open yet.', 'A counter sale, step by step', 'Choose a product', 'Add the requested items to a basket', 'Review the items and total', 'Illustrative screen and flow use synthetic records. This page does not record a real sale or accept payment; installed or merchant use has not been verified.', 'shop-checkout-820-en.png', 'shop-checkout-1200-en.png', 'See the counter flow', 'href="#shop-focus"', 'id="shop-focus"', 'Contact SuperMega']) {
+    for (const token of ['Sales, orders and stock for a shop counter', 'Shop is a SuperMega product for Myanmar shops. Development focuses on counter sales, order follow-up and stock management.', 'Pilot access is not open yet.', 'A counter sale, step by step', 'Choose a product', 'Add the requested items to a basket', 'Review the items and total', 'Illustrative screen and flow use synthetic records. This page does not record a real sale or accept payment; installed or merchant use has not been verified.', 'shop-checkout-820-en.png', 'shop-checkout-1200-en.png', 'View the sample counter flow', 'href="#shop-focus"', 'id="shop-focus"', 'Contact SuperMega']) {
       if (!body.includes(token)) fail('shop_development_disclosure_missing', { route, token })
     }
     if (countOccurrences(body, 'class="shop-sample-disclosure"') !== 1 || countOccurrences(body, 'class="home-status"') !== 1) fail('shop_single_disclosure_or_status_missing', { route })
@@ -364,12 +364,12 @@ for (const [route, html] of [['/', home], ...publicProducts.map(product => [`/${
     if (body.includes('class="feature-line"')) fail('shop_status_feature_line_present', { route })
     if (body.includes('Part of the SuperMega platform.')) fail('shop_platform_filler_present', { route })
   } else if (route === '/') {
-    for (const token of ['Business software for Myanmar operators.', 'Shop is a SuperMega product for counter sales, order follow-up and stock management in Myanmar.', 'In development. Pilot access is not open yet.', 'Explore Shop', 'Contact SuperMega']) {
+    for (const token of ['Business software for Myanmar operators.', 'Shop is SuperMega’s first customer-facing product, in development for counter sales, order follow-up and stock management in Myanmar.', 'In development. Pilot access is not open yet.', 'Explore Shop', 'Contact SuperMega']) {
       if (!body.includes(token)) fail('homepage_status_copy_missing', { route, token })
     }
-    if (!body.includes('href="#home-shop-preview"') || !body.includes('id="home-shop-preview"')) fail('homepage_shop_screen_preview_path_missing', { route })
-    if (route === '/my/' && (!body.includes('Shop နမူနာမျက်နှာပြင်') || !body.includes('နမူနာမှတ်တမ်းများပါသော Shop နမူနာမျက်နှာပြင်'))) fail('homepage_myanmar_shop_preview_not_localized', { route })
-    if (body.includes('See a sample Shop product list beside a sale summary.') || body.includes('id="products"') || !body.includes('class="home-preview-picture"')) fail('homepage_shop_preview_missing', { route })
+    const shopHref = route === '/my/' ? 'href="/my/shop/"' : 'href="/shop/"'
+    if (!body.includes(shopHref) || body.includes('id="home-shop-preview"')) fail('homepage_shop_link_not_localized_or_meaningful', { route })
+    if (body.includes('See a sample Shop product list beside a sale summary.') || body.includes('id="products"') || body.includes('class="home-preview-picture"') || body.includes('/images/shop-checkout-')) fail('homepage_shop_preview_duplicated', { route })
     if (body.includes('id="website"') || body.includes('id="ecommerce"')) fail('homepage_internal_product_pitch_present', { route })
     if (body.includes('class="feature-line"')) fail('homepage_feature_availability_claim_present', { route })
   } else if (internalDirectRoute) {
@@ -465,8 +465,14 @@ for (const pair of localePairs.filter(pair => !pair.noindex)) {
   if (!html.includes('href="/my/"')) fail('localized_home_navigation_invalid', { route: pair.myanmarRoute })
   if (/<meta name="description" content="[^"]{20,}" \/>/.test(html) === false) fail('localized_description_missing', { route: pair.myanmarRoute })
 }
+const localizedHome = readStatic('my/index.html')
+const localizedHomeMain = localizedHome.match(/<main\b[\s\S]*?<\/main>/)?.[0] || ''
+for (const token of ['Shop သည် SuperMega ၏ သုံးစွဲသူများအတွက် ပထမဆုံးထုတ်ကုန်ဖြစ်ပြီး မြန်မာနိုင်ငံရှိ ကောင်တာအရောင်း၊ အော်ဒါနောက်ဆက်တွဲနှင့် လက်ကျန်စာရင်းအတွက် ဖွံ့ဖြိုးတည်ဆောက်နေပါသည်။', 'href="/my/shop/"', 'Shop ကို လေ့လာရန်', 'စမ်းသပ်အသုံးပြုခွင့်ကို မဖွင့်ရသေးပါ။']) {
+  if (!localizedHomeMain.includes(token)) fail('localized_home_shop_first_product_or_action_missing', { token })
+}
+if (localizedHomeMain.includes('home-preview') || localizedHomeMain.includes('/images/shop-checkout-')) fail('localized_home_shop_preview_duplicated')
 const localizedShop = readStatic('my/shop/index.html')
-if (!localizedShop.includes('<a class="button primary" href="#shop-focus">ကောင်တာအရောင်းလုပ်ငန်းစဉ်ကို ကြည့်ရန်</a>') || !localizedShop.includes('id="shop-focus"') || !localizedShop.includes('class="shop-sample-steps"')) fail('localized_shop_flow_anchor_missing')
+if (!localizedShop.includes('<a class="button primary" href="#shop-focus">နမူနာကောင်တာအရောင်းလုပ်ငန်းစဉ်ကို ကြည့်ရန်</a>') || !localizedShop.includes('id="shop-focus"') || !localizedShop.includes('class="shop-sample-steps"')) fail('localized_shop_flow_anchor_missing')
 for (const token of ['ဆိုင်ကောင်တာအတွက် အရောင်း၊ အော်ဒါနှင့် လက်ကျန်စာရင်း', 'ကောင်တာအရောင်းကို အဆင့်လိုက် ကြည့်ရန်', 'ကုန်ပစ္စည်းတစ်ခု ရွေးချယ်ရန်', 'လိုအပ်သောပစ္စည်းများကို ခြင်းတောင်းထဲ ထည့်ရန်', 'ပစ္စည်းများနှင့် စုစုပေါင်းကို ပြန်လည်စစ်ဆေးရန်', 'aria-label="Shop ကောင်တာအရောင်း နမူနာလုပ်ငန်းစဉ်"', 'SuperMega သို့ ဆက်သွယ်ရန်', 'href="/my/contact/"']) {
   if (!localizedShop.includes(token)) fail('localized_shop_scope_missing', { token })
 }

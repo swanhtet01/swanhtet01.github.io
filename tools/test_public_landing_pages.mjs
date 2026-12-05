@@ -145,7 +145,7 @@ for (const page of landingPages) {
     check(html.includes('aria-label="Illustrative Shop app screen"') && html.includes('alt="Shop app screen showing sample grocery products and prices"'), 'landing_shop_catalog_proof_is_labeled_without_hidden_sale_details')
     check(html.includes('<figcaption>Illustrative Shop screen with sample records. No sale or payment is processed here.</figcaption>'), 'landing_shop_figure_has_visible_sample_caption')
     check(!html.includes('/images/platform-stock.jpg'), 'landing_shop_does_not_scale_old_stock_image')
-    check(html.includes('<a class="button primary" href="#shop-focus">See the counter flow</a>') && html.includes('id="shop-focus"') && html.includes('aria-label="Illustrative Shop counter flow"') && html.includes('class="shop-sample-steps"'), 'landing_shop_primary_action_matches_counter_flow_destination')
+    check(html.includes('<a class="button primary" href="#shop-focus">View the sample counter flow</a>') && html.includes('id="shop-focus"') && html.includes('aria-label="Illustrative Shop counter flow"') && html.includes('class="shop-sample-steps"'), 'landing_shop_primary_action_matches_counter_flow_destination')
     check(html.includes('@media(min-width:901px){.shop-page-hero{grid-template-columns:minmax(0,.7fr) minmax(0,1.3fr);align-items:center;gap:clamp(28px,5vw,64px)}}'), 'landing_shop_desktop_proof_shares_hero_row')
     check(html.includes('.shop-my-focus-list { display:grid; gap:12px;'), 'landing_shop_myanmar_focus_card_layout')
     check(html.includes('<a class="shop-contact-link" href="/contact/">Contact SuperMega</a>'), 'landing_shop_contact_uses_closed_contact_page')
@@ -180,7 +180,7 @@ check(myanmarShop.includes('/images/shop-checkout-390-my.png') && myanmarShop.in
   && !myanmarShop.includes('/images/shop-checkout-390-en.png')
   && !myanmarShop.includes('data:image/gif;base64')
   && myanmarShop.includes('data-shop-locale-proof="myanmar"'), 'landing_myanmar_shop_uses_localized_phone_tablet_and_desktop_captures')
-check(myanmarShop.includes('<a class="button primary" href="#shop-focus">ကောင်တာအရောင်းလုပ်ငန်းစဉ်ကို ကြည့်ရန်</a>') && myanmarShop.includes('id="shop-focus"') && myanmarShop.includes('aria-label="Shop ကောင်တာအရောင်း နမူနာလုပ်ငန်းစဉ်"') && myanmarShop.includes('class="shop-sample-steps"'), 'landing_myanmar_shop_action_matches_counter_flow_destination')
+check(myanmarShop.includes('<a class="button primary" href="#shop-focus">နမူနာကောင်တာအရောင်းလုပ်ငန်းစဉ်ကို ကြည့်ရန်</a>') && myanmarShop.includes('id="shop-focus"') && myanmarShop.includes('aria-label="Shop ကောင်တာအရောင်း နမူနာလုပ်ငန်းစဉ်"') && myanmarShop.includes('class="shop-sample-steps"'), 'landing_myanmar_shop_action_matches_counter_flow_destination')
 check(myanmarShop.includes('aria-label="Shop အက်ပ်မျက်နှာပြင် နမူနာ"')
   && myanmarShop.includes('alt="Shop အက်ပ်မျက်နှာပြင်တွင် ကုန်စုံပစ္စည်းနမူနာများနှင့် ဈေးနှုန်းများကို ပြသထားသည်။"')
   && myanmarShop.includes('သရုပ်ပြမျက်နှာပြင်နှင့် လုပ်ငန်းစဉ်တွင် ဖန်တီးထားသော နမူနာမှတ်တမ်းများကို အသုံးပြုထားပါသည်။ ဤစာမျက်နှာတွင် အမှန်တကယ်အရောင်း သို့မဟုတ် ငွေလက်ခံမှု မရှိပါ။ အက်ပ်ထည့်သွင်းအသုံးပြုမှု သို့မဟုတ် ကုန်သည်အသုံးပြုမှုကို မစစ်ဆေးရသေးပါ။')
@@ -263,6 +263,7 @@ check(!contactConfig.routes.some(route => /contact-submissions/.test(route.src |
 
 // Homepage links each product to its landing page without replacing the guided sample CTA.
 const home = readStatic('index.html')
+const homeMain = home.match(/<main class="frame" id="content">[\s\S]*?<\/main>/)?.[0] || ''
 const homePage = manifest.pages.find((page) => page.route === '/')
 const expectedHomeDescription = 'SuperMega builds business software. Shop is its product for Myanmar shops. It is in development; pilot access is not open yet.'
 check(homePage?.file === 'index.html', 'home_manifest_entry_exact')
@@ -286,6 +287,8 @@ for (const staleToken of [
 }
 const shopLanding = readStatic('shop/index.html')
 const shopProduct = manifest.customerProducts.find(product => product.id === 'shop')
+const shopLandingMain = shopLanding.match(/<main class="frame" id="content">[\s\S]*?<\/main>/)?.[0] || ''
+check(!/\b(?:Sites|Commerce)\b/.test(homeMain) && !/\b(?:Sites|Commerce)\b/.test(shopLandingMain), 'home_and_shop_do_not_pitch_internal_products')
 for (const [route, html] of [['/', home], ['/shop/', shopLanding], ['/contact/', contact]]) {
   const header = html.match(/<header class="site-header">([\s\S]*?)<\/header>/)?.[0] || ''
   check(header.includes('<span class="brand-name">SuperMega</span>'), `shared_company_wordmark:${route}`)
@@ -295,16 +298,16 @@ for (const [route, html] of [['/', home], ['/shop/', shopLanding], ['/contact/',
   check(!header.includes('https://app.supermega.dev/login'), `shared_unavailable_login_hidden:${route}`)
 }
 check(home.includes('Business software for Myanmar operators.'), 'company_homepage_positioning_from_manifest')
-check(home.includes('Shop is a SuperMega product for counter sales, order follow-up and stock management in Myanmar.'), 'company_homepage_explains_shop_development_scope')
+check(home.includes('Shop is SuperMega’s first customer-facing product, in development for counter sales, order follow-up and stock management in Myanmar.'), 'company_homepage_explains_shop_first_product_scope')
 for (const token of ['Illustrative Shop preview', 'A sample screen shows a product list, on-hand counts and a sale summary.', 'Sample records only. No sale or payment is processed here.', 'class=\"home-preview-note\"']) {
   check(!home.includes(token), `homepage_illustrative_shop_copy_removed:${token}`)
 }
 check(home.includes('In development. Pilot access is not open yet.'), 'homepage_shop_status')
 check(home.includes('<section class="editorial-hero home-identity">') && home.includes('<aside class="home-next-step"'), 'homepage_company_and_product_hierarchy')
-check(home.includes('<a class="button primary" href="#home-shop-preview">Explore Shop</a>') && home.includes('id="home-shop-preview"'), 'homepage_shop_screen_preview_path')
+check(home.includes('<a class="button primary" href="/shop/">Explore Shop</a>') && !home.includes('id="home-shop-preview"'), 'homepage_shop_action_opens_product_page')
 check(home.includes('<a class="home-contact" href="/contact/">Contact SuperMega</a>'), 'homepage_contact_path')
 check(home.includes('<div class="shell home-shell">'), 'homepage_company_layout_fills_viewport')
-check(!home.includes('See a sample Shop product list beside a sale summary.') && !home.includes('id="products"') && home.includes('class="home-preview-picture"'), 'homepage_has_single_shop_preview')
+check(!homeMain.includes('See a sample Shop product list beside a sale summary.') && !homeMain.includes('id="products"') && !homeMain.includes('home-preview') && !homeMain.includes('/images/shop-checkout-'), 'homepage_does_not_duplicate_shop_landing_preview')
 check(!home.includes('id="website"') && !home.includes('id="ecommerce"'), 'homepage_internal_routes_not_customer_offerings')
 check(!home.includes('Sites is managed internally') && !home.includes('Commerce is managed internally'), 'homepage_no_internal_product_pitches')
 check(!home.includes('Manage sales and stock. Publish your website. Take orders online.'), 'homepage_old_availability_lede_absent')
@@ -491,18 +494,20 @@ for (const pair of manifest.publicLocaleRoutes) {
   check(!localizedNav.includes('href="/shop/"') && !localizedNav.includes('href="/contact/"'), `localized_internal_links_stay_local:${pair.myanmarRoute}`)
 }
 const localizedHome = readStatic('my/index.html')
+const localizedHomeMain = localizedHome.match(/<main class="frame" id="content">[\s\S]*?<\/main>/)?.[0] || ''
 const localizedShop = readStatic('my/shop/index.html')
 const localizedContact = readStatic('my/contact/index.html')
 const localizedPrivacy = readStatic('my/privacy/index.html')
+const localizedShopMain = localizedShop.match(/<main class="frame" id="content">[\s\S]*?<\/main>/)?.[0] || ''
+check(!/\b(?:Sites|Commerce)\b/.test(localizedHomeMain) && !/\b(?:Sites|Commerce)\b/.test(localizedShopMain), 'localized_home_and_shop_do_not_pitch_internal_products')
 const localizedTypeCss = localizedHome.match(/<style>([\s\S]*?)<\/style>/)?.[1] || ''
 check(localizedTypeCss.includes('html[lang="my"] .editorial-hero h1, html[lang="my"] .page-hero h1 { font-size: clamp(30px, 4vw, 46px); line-height: 1.4; letter-spacing: 0; }'), 'burmese_hero_type_hierarchy')
 check(localizedContact.includes('.contact-page .contact-closed {') && localizedContact.includes('padding: 24px;'), 'myanmar_contact_closed_card_style')
 check(readStatic('contact/index.html').includes('.contact-page .contact-closed {'), 'english_contact_closed_card_style')
 check(localizedHome.includes('မြန်မာနိုင်ငံရှိ လုပ်ငန်းလုပ်ကိုင်သူများအတွက် လုပ်ငန်းသုံးဆော့ဖ်ဝဲ။'), 'localized_home_company_positioning')
-check(localizedHome.includes('Shop ကို လေ့လာရန်') && localizedHome.includes('href="#home-shop-preview"'), 'localized_home_shop_screen_path')
-check(localizedHome.includes('href="#home-shop-preview"') && localizedHome.includes('Illustrative Shop screen with sample records.') === false && localizedHome.includes('/images/shop-checkout-820-my.png') && localizedHome.includes('/images/shop-checkout-1200-my.png'), 'localized_home_shop_evidence_and_screen_route')
-check(localizedHome.includes('နမူနာမှတ်တမ်းများပါသော Shop နမူနာမျက်နှာပြင်ဖြစ်သည်။'), 'localized_home_shop_preview_disclosure_next_to_image')
-check(!localizedHome.includes('id="products"') && !localizedHome.includes('id="shop"') && localizedHome.includes('class="home-preview-picture"') && localizedHome.includes('နမူနာမှတ်တမ်းများပါသော Shop နမူနာမျက်နှာပြင်'), 'localized_home_has_labeled_shop_screen_evidence')
+check(localizedHome.includes('Shop သည် SuperMega ၏ သုံးစွဲသူများအတွက် ပထမဆုံးထုတ်ကုန်ဖြစ်ပြီး မြန်မာနိုင်ငံရှိ ကောင်တာအရောင်း၊ အော်ဒါနောက်ဆက်တွဲနှင့် လက်ကျန်စာရင်းအတွက် ဖွံ့ဖြိုးတည်ဆောက်နေပါသည်။'), 'localized_home_shop_first_product_scope')
+check(localizedHome.includes('Shop ကို လေ့လာရန်') && localizedHome.includes('href="/my/shop/"'), 'localized_home_shop_action_opens_localized_product_page')
+check(!localizedHomeMain.includes('home-preview') && !localizedHomeMain.includes('/images/shop-checkout-'), 'localized_home_does_not_duplicate_shop_landing_preview')
 check(localizedShop.includes('/images/shop-checkout-390-my.png') && localizedShop.includes('/images/shop-checkout-820-my.png') && localizedShop.includes('/images/shop-checkout-1200-my.png')
   && localizedShop.includes('<source media="(max-width: 480px)" srcset="/images/shop-checkout-390-my.png"')
   && !localizedShop.includes('/images/shop-checkout-390-en.png')
