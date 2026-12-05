@@ -37,7 +37,7 @@ export const MY_PUBLIC_COPY = Object.freeze([
   ['See the Shop screen', 'Shop မျက်နှာပြင်ကို ကြည့်ရန်'],
   ['Explore Shop', 'Shop ကို လေ့လာရန်'],
   ['Illustrative Shop screen', 'Shop နမူနာမျက်နှာပြင်'],
-  ['Static Shop renders use synthetic records. At phone width the image shows the Sell screen; wider images show a checkout screen. No sale or payment is processed here.', 'Shop နမူနာမျက်နှာပြင်များတွင် ဖန်တီးထားသော နမူနာမှတ်တမ်းများကို အသုံးပြုထားသည်။ ဖုန်းအကျယ်ပုံတွင် ပစ္စည်းရောင်းရန်မျက်နှာပြင်၊ ပိုကျယ်သောပုံများတွင် ငွေရှင်းမျက်နှာပြင်ကို ပြထားသည်။ ဤနေရာတွင် အရောင်း သို့မဟုတ် ငွေပေးချေမှု မလုပ်ဆောင်ပါ။'],
+  ['Illustrative sample data. No sale or payment is processed on this page.', 'သရုပ်ပြနမူနာအချက်အလက်များသာ ဖြစ်သည်။ ဤစာမျက်နှာတွင် အမှန်တကယ်အရောင်း သို့မဟုတ် ငွေပေးချေမှု မလုပ်ဆောင်ပါ။'],
   ['Shop sell screen showing sample products and counts', 'နမူနာကုန်ပစ္စည်းများနှင့် အရေအတွက်များပါသော Shop အရောင်းမျက်နှာပြင်'],
   ['See the counter flow', 'ကောင်တာအရောင်းလုပ်ငန်းစဉ်ကို ကြည့်ရန်'],
   ['View the sample counter flow', 'နမူနာကောင်တာအရောင်းလုပ်ငန်းစဉ်ကို ကြည့်ရန်'],

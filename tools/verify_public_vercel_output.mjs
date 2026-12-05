@@ -355,7 +355,7 @@ for (const [route, html] of [['/', home], ...publicProducts.map(product => [`/${
       if (!body.includes(token)) fail('shop_development_disclosure_missing', { route, token })
     }
     if (countOccurrences(body, 'class="shop-sample-disclosure"') !== 1 || countOccurrences(body, 'class="home-status"') !== 1) fail('shop_single_disclosure_or_status_missing', { route })
-    if (!body.includes('<figcaption>Static Shop renders use synthetic records. At phone width the image shows the Sell screen; wider images show a checkout screen. No sale or payment is processed here.</figcaption>')) fail('shop_visible_sample_caption_missing', { route })
+    if (!body.includes('<figcaption>Illustrative sample data. No sale or payment is processed on this page.</figcaption>')) fail('shop_visible_sample_caption_missing', { route })
     if (body.includes('shop-checkout-390-en.png')) fail('dimmed_shop_phone_capture_still_selected', { route })
     for (const repeated of ['Bananas (bunch) · sample on-hand count 34', '2 bananas + 1 mango to the sample basket', 'Sample total: 8,500 (fictional example)', 'Current focus', 'Illustrative sample workflow', 'Static app-interface render using synthetic sample records. No sale or payment is processed here.']) {
       if (body.includes(repeated)) fail('shop_repeats_sample_screen_copy', { route, repeated })
@@ -485,7 +485,7 @@ if (['shop-sell-390-my.png', 'shop-checkout-820-my.png', 'shop-checkout-1200-my.
   || countOccurrences(localizedShopBody, 'class="shop-sample-disclosure"') !== 1
   || !localizedShopBody.includes('သရုပ်ပြမျက်နှာပြင်နှင့် လုပ်ငန်းစဉ်တွင် ဖန်တီးထားသော နမူနာမှတ်တမ်းများကို အသုံးပြုထားပါသည်။')
   || !localizedShopBody.includes('စမ်းသပ်အသုံးပြုခွင့်ကို မဖွင့်ရသေးပါ။')
-  || !localizedShopBody.includes('<figcaption>Shop နမူနာမျက်နှာပြင်များတွင် ဖန်တီးထားသော နမူနာမှတ်တမ်းများကို အသုံးပြုထားသည်။ ဖုန်းအကျယ်ပုံတွင် ပစ္စည်းရောင်းရန်မျက်နှာပြင်၊ ပိုကျယ်သောပုံများတွင် ငွေရှင်းမျက်နှာပြင်ကို ပြထားသည်။ ဤနေရာတွင် အရောင်း သို့မဟုတ် ငွေပေးချေမှု မလုပ်ဆောင်ပါ။</figcaption>')
+  || !localizedShopBody.includes('<figcaption>သရုပ်ပြနမူနာအချက်အလက်များသာ ဖြစ်သည်။ ဤစာမျက်နှာတွင် အမှန်တကယ်အရောင်း သို့မဟုတ် ငွေပေးချေမှု မလုပ်ဆောင်ပါ။</figcaption>')
   || localizedShopBody.includes('ငှက်ပျောသီး (တစ်ဖီး) · နမူနာလက်ကျန် ၃၄')) fail('localized_shop_capture_or_disclosure_invalid')
 for (const page of manifest.pages) {
   const canonical = new URL(page.route, `${manifest.release.productionDomain}/`).href

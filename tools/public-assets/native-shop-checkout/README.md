@@ -3,7 +3,7 @@
 The English Shop checkout images were first sourced from private Native
 render artifact `14733431477`, run `44966413579`, at source
 `fcf8f3190b6245097c1b828633adbd05cce26814`. Their desktop and tablet PNGs
-remain byte-identical to the exact-current-source render below. The old phone
+remain byte-identical to the source-equivalent Native render below. The old phone
 checkout image remains documented for history and is not emitted to the site.
 
 The Burmese desktop and tablet Shop checkout images are copied unchanged from
@@ -20,12 +20,16 @@ PNG identities:
 | `shop-checkout-1200-my.png` | 1200 x 900 | 169,919 | `56bb2e3cf450a10998168e9cfd766de4a9a640a04c3581fc6197aa85c2a57cdb` |
 | `shop-checkout-390-my.png` (historical; not emitted) | 390 x 844 | 66,375 | `69cd596eb126acb032edad6c74da399ffac02688ff00bafc394fdf6f672ea675` |
 
-## Current phone captures and exact-current-source binding
+## Phone captures and app-source equivalence
 
 The phone slot now uses the clean Sell-screen frames from Native run
-`46440577146`, artifact `15392102885`, on the exact current Shop PR #752 head
-`66229b44ad8723063eb4b854b4b508f07571e9f4`. The Native artifact is 1,688,488
-bytes with SHA-256
+`46440577146`, artifact `15392102885`, produced on historical Shop PR #752 head
+`66229b44ad8723063eb4b854b4b508f07571e9f4`. Current Shop app source is draft
+PR #756 head `b5922e8bbfd7b8ec24013aeeba0e6fd3b568ddaf`. GitHub tree read-back
+confirms both commits have the same `mobile/shop_pos` subtree
+`06cc5cea38c22c8f62e7527a6819ed5232db9fb5`. These images are therefore
+source-equivalent to that subtree, but were not captured from a #756 run. The
+Native artifact is 1,688,488 bytes with SHA-256
 `805924ab7ed7d7ceabd1c82411339e0381c213fa201fd1c5c9baed969644bf6d`.
 The run produced synthetic Flutter widget renders; it does not establish a
 completed sale, installed-app behavior, device acceptance, or merchant use.
@@ -47,15 +51,16 @@ needs fluent review.
 
 ## Visual-use review for this candidate
 
-- The 390 x 844 phone Sell frames are from exact current Shop PR #752 head
-  `66229b44ad8723063eb4b854b4b508f07571e9f4`; the 820 x 1000 tablet and
-  1200 x 900 desktop checkout frames are byte-identical to images in the same
-  Native artifact. At widths up to 480 px the page uses the Sell frame;
-  481–900 px uses the tablet checkout frame, and wider pages use desktop.
-- The single caption says the phone and wider images show different static
-  screens, use synthetic records, and do not process sales or payments. It
-  makes no claim of installed, hosted, synchronized, device, payment-settlement,
-  or merchant behavior.
+- The 390 x 844 phone Sell frames come from the Native run on PR #752 head
+  `66229b44ad8723063eb4b854b4b508f07571e9f4`; the same `mobile/shop_pos`
+  subtree appears in current draft PR #756 head
+  `b5922e8bbfd7b8ec24013aeeba0e6fd3b568ddaf`. This is source equivalence, not
+  a render produced by #756. The 820 x 1000 tablet and 1200 x 900 desktop
+  checkout frames match images from that same Native artifact. At widths up to
+  480 px the page uses the Sell frame; 481–900 px uses tablet, and wider pages
+  use desktop.
+- The visible caption is concise: illustrative sample data, and no sale or
+  payment is processed on the page. The exact capture details remain here.
 - Each route shows one image and one caption. The old repeated crop strip and
   phone crop are not emitted. The full-width desktop placement keeps the
   interface type larger than the earlier two-column hero treatment.
@@ -105,8 +110,8 @@ was a literal 390 x 420 pixel crop at x=0, y=424 from the unchanged 390 x 844
 native render above. No pixel retouching or UI reconstruction was applied. Its
 SHA-256 is `e81ee0b9b53fa7abaef8b2d227185aac0fc0ebf5c5e9e0c083a5412335e577d2`.
 The full English phone capture and its crop are historical assets and are not
-emitted in this candidate; the exact-current-source Sell frame above is used at
-phone widths.
+emitted in this candidate; the historical Sell frame above, from the
+app-source-equivalent tree, is used at phone widths.
 
 The earlier Burmese page used a language-neutral strip made from five 58 x 58
 pixel crops of grocery photographs already embedded in the 1200 x 900 render.

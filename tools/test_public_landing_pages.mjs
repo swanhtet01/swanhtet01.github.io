@@ -144,7 +144,7 @@ for (const page of landingPages) {
       && !html.includes('data:image/gif;base64'), 'landing_shop_phone_and_tablet_use_full_native_captures')
     check(html.includes('@media(min-width:761px) and (max-width:900px){.shop-page-hero{grid-template-columns:1fr;gap:32px}}'), 'landing_shop_tablet_proof_uses_full_width')
     check(html.includes('aria-label="Illustrative Shop app screen"') && html.includes('alt="Shop sell screen showing sample products and counts"'), 'landing_shop_phone_proof_is_labeled_as_sell_screen')
-    check(html.includes('<figcaption>Static Shop renders use synthetic records. At phone width the image shows the Sell screen; wider images show a checkout screen. No sale or payment is processed here.</figcaption>'), 'landing_shop_figure_has_visible_sample_caption')
+    check(html.includes('<figcaption>Illustrative sample data. No sale or payment is processed on this page.</figcaption>'), 'landing_shop_figure_has_visible_sample_caption')
     check(!html.includes('/images/platform-stock.jpg'), 'landing_shop_does_not_scale_old_stock_image')
     check(html.includes('<a class="button primary" href="#shop-focus">View the sample counter flow</a>') && html.includes('id="shop-focus"') && html.includes('aria-label="Illustrative Shop counter flow"') && html.includes('class="shop-sample-steps"'), 'landing_shop_primary_action_matches_counter_flow_destination')
     check(html.includes('@media(min-width:901px){.shop-page-hero{grid-template-columns:minmax(0,.7fr) minmax(0,1.3fr);align-items:center;gap:clamp(28px,5vw,64px)}}'), 'landing_shop_desktop_proof_shares_hero_row')
@@ -185,13 +185,12 @@ check(myanmarShop.includes('/images/shop-sell-390-my.png') && myanmarShop.includ
 check(myanmarShop.includes('<a class="button primary" href="#shop-focus">နမူနာကောင်တာအရောင်းလုပ်ငန်းစဉ်ကို ကြည့်ရန်</a>') && myanmarShop.includes('id="shop-focus"') && myanmarShop.includes('aria-label="Shop ကောင်တာအရောင်း နမူနာလုပ်ငန်းစဉ်"') && myanmarShop.includes('class="shop-sample-steps"'), 'landing_myanmar_shop_action_matches_counter_flow_destination')
 check(myanmarShop.includes('aria-label="Shop အက်ပ်မျက်နှာပြင် နမူနာ"')
   && myanmarShop.includes('alt="နမူနာကုန်ပစ္စည်းများနှင့် အရေအတွက်များပါသော Shop အရောင်းမျက်နှာပြင်"')
-  && myanmarShop.includes('Shop နမူနာမျက်နှာပြင်များတွင် ဖန်တီးထားသော နမူနာမှတ်တမ်းများကို အသုံးပြုထားသည်။ ဖုန်းအကျယ်ပုံတွင် ပစ္စည်းရောင်းရန်မျက်နှာပြင်၊ ပိုကျယ်သောပုံများတွင် ငွေရှင်းမျက်နှာပြင်ကို ပြထားသည်။ ဤနေရာတွင် အရောင်း သို့မဟုတ် ငွေပေးချေမှု မလုပ်ဆောင်ပါ။')
   && countOccurrences(myanmarShop, 'class="shop-sample-disclosure"') === 1
   && countOccurrences(myanmarShop, 'class="home-status"') === 1
   && myanmarShop.includes('စမ်းသပ်အသုံးပြုခွင့်ကို မဖွင့်ရသေးပါ။')
   && !myanmarShop.includes('ငှက်ပျောသီး (တစ်ဖီး)')
   && !myanmarShop.includes('shop-grocery-photos/'), 'landing_myanmar_shop_flow_disclosure_is_localized_and_truthful')
-check(myanmarShop.includes('<figcaption>Shop နမူနာမျက်နှာပြင်များတွင် ဖန်တီးထားသော နမူနာမှတ်တမ်းများကို အသုံးပြုထားသည်။ ဖုန်းအကျယ်ပုံတွင် ပစ္စည်းရောင်းရန်မျက်နှာပြင်၊ ပိုကျယ်သောပုံများတွင် ငွေရှင်းမျက်နှာပြင်ကို ပြထားသည်။ ဤနေရာတွင် အရောင်း သို့မဟုတ် ငွေပေးချေမှု မလုပ်ဆောင်ပါ။</figcaption>'), 'landing_myanmar_shop_figure_has_visible_sample_caption')
+check(myanmarShop.includes('<figcaption>သရုပ်ပြနမူနာအချက်အလက်များသာ ဖြစ်သည်။ ဤစာမျက်နှာတွင် အမှန်တကယ်အရောင်း သို့မဟုတ် ငွေပေးချေမှု မလုပ်ဆောင်ပါ။</figcaption>'), 'landing_myanmar_shop_figure_has_visible_sample_caption')
 check(new Set(descriptions).size === descriptions.length, 'landing_descriptions_unique')
 const titles = manifest.pages.map((page) => page.title)
 check(new Set(titles).size === titles.length, 'page_titles_unique')
