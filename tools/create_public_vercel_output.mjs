@@ -440,7 +440,6 @@ const sharedStyle = `
   .home-next-step .home-status { margin:14px 0 18px; }
   .home-evidence { margin:18px 0 0; color:var(--muted); font-size:14px; line-height:1.6; }
   .home-actions { display:flex; align-items:center; flex-wrap:wrap; gap:12px 20px; }
-  .home-contact { min-height:44px; display:inline-flex; align-items:center; color:var(--ink); font-weight:700; text-underline-offset:4px; }
   .home-preview { max-width:1200px; margin:0 auto 72px; }
   .home-preview-heading { display:flex; align-items:end; justify-content:space-between; gap:24px; margin-bottom:18px; }
   .home-preview-heading h2 { margin:8px 0 0; font-size:clamp(25px,3vw,34px); letter-spacing:-.035em; }
@@ -643,7 +642,7 @@ function productStory(id, standalone = false, story = stories[id]) {
 }
 const homeHtml = documentHtml({route:'/',title:homePage.title,description:homePage.description,
  schema:{'@type':'Organization',name:'SuperMega',url:canonical('/'),description:homePage.description},
- content:`<main class="frame" id="content"><section class="editorial-hero home-identity"><div class="home-copy"><span class="eyebrow">SuperMega</span><h1>${escapeHtml(manifest.company.positioning)}</h1><p class="home-explanation">Shop is SuperMega’s first customer-facing product, in development for counter sales, order follow-up and stock management in Myanmar.</p></div><aside class="home-next-step" aria-label="Shop information"><span class="eyebrow">Shop</span><p class="home-status">In development. Pilot access is not open yet.</p><div class="home-actions"><a class="button primary" href="/shop/">Explore Shop</a><a class="home-contact" href="/contact/">Contact SuperMega</a></div></aside></section></main>`,
+ content:`<main class="frame" id="content"><section class="editorial-hero home-identity"><div class="home-copy"><span class="eyebrow">SuperMega</span><h1>${escapeHtml(manifest.company.positioning)}</h1><p class="home-explanation">Shop is SuperMega’s first customer-facing product, in development for counter sales, order follow-up and stock management in Myanmar.</p></div><aside class="home-next-step" aria-label="Shop information"><span class="eyebrow">Shop</span><p class="home-status">In development. Pilot access is not open yet.</p><div class="home-actions"><a class="button primary" href="/shop/">Explore Shop</a></div></aside></section></main>`,
 
 })
 
