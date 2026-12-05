@@ -1,0 +1,81 @@
+name: Shop clean-history admission (source only)
+
+on:
+  pull_request:
+    types: [opened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: shop-clean-history-admission-${{ github.event.pull_request.head.ref }}
+  cancel-in-progress: false
+
+jobs:
+  source-admission:
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.action == 'opened' &&
+      github.repository == 'swanhtet01/swanhtet01.github.io' &&
+      github.repository_id == '1034056731' &&
+      github.event.pull_request.number != 752 &&
+      github.event.pull_request.draft == true &&
+      github.event.pull_request.base.repo.full_name == 'swanhtet01/swanhtet01.github.io' &&
+      github.event.pull_request.head.repo.full_name == 'swanhtet01/swanhtet01.github.io' &&
+      github.event.pull_request.base.repo.id == 1034056731 &&
+      github.event.pull_request.head.repo.id == 1034056731 &&
+      github.event.pull_request.base.ref == 'codex/shop-main-integration-20261022' &&
+      github.event.pull_request.base.sha == '4977d4caafa6921e83c97c950a154d3bd8aaf584' &&
+      github.event.pull_request.head.ref == 'codex/shop-clean-history-admission-20261205' &&
+      github.actor_id == '98728123' &&
+      github.event.sender.id == 98728123 &&
+      github.event.sender.type == 'User' &&
+      github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Check out exact PR head without persisted credentials
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+          submodules: false
+
+      - name: Verify clean-history admission fixtures
+        run: python3 tools/verify_shop_clean_history_admission.py --self-test
+
+      - name: Verify exact seed, sealed manifest, branch, and source edge
+        env:
+          QA_EVENT: ${{ github.event_name }}
+          QA_ACTION: ${{ github.event.action }}
+          QA_REPOSITORY: ${{ github.repository }}
+          QA_REPOSITORY_ID: ${{ github.repository_id }}
+          QA_PR_NUMBER: ${{ github.event.pull_request.number }}
+          QA_BASE_REPOSITORY: ${{ github.event.pull_request.base.repo.full_name }}
+          QA_HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
+          QA_BASE_REPOSITORY_ID: ${{ github.event.pull_request.base.repo.id }}
+          QA_HEAD_REPOSITORY_ID: ${{ github.event.pull_request.head.repo.id }}
+          QA_BASE_REF: ${{ github.event.pull_request.base.ref }}
+          QA_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          QA_HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          QA_DRAFT: ${{ github.event.pull_request.draft }}
+          QA_ACTOR_ID: ${{ github.actor_id }}
+          QA_SENDER_ID: ${{ github.event.sender.id }}
+          QA_SENDER_TYPE: ${{ github.event.sender.type }}
+          QA_ATTEMPT: ${{ github.run_attempt }}
+          QA_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: python3 tools/verify_shop_clean_history_admission.py --verify-stage-a
+
+      - name: Verify source checkout remains clean
+        if: always()
+        run: test -z "$(git status --porcelain --untracked-files=all)"
+
+      - name: Refuse promotion until a reviewed PR identity pin exists
+        if: always()
+        run: |
+          echo 'clean_pr_identity_pending'
+          echo 'promotionEligible=false'
+          exit 3
