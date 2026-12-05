@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Fail-closed Stage-B source admission for the clean-history Shop candidate.
 
-Stage B pins the exact draft PR, the frozen Stage-A commit/tree, and a reviewed
-dependency-fix child.  It proves source custody only: instrumented execution,
-promotion, PostgreSQL rehearsal, signing, merge, and release remain separate.
+Stage B pins the exact draft PR, the frozen Stage-A commit/tree, and the reviewed
+direct-child five-file source edge.  A bounded correction edge may update only
+this workflow and verifier.  It proves source custody only: instrumented
+execution, promotion, PostgreSQL rehearsal, signing, merge, and release remain
+separate.
 """
 
 from __future__ import annotations
@@ -19,7 +21,7 @@ import subprocess
 import sys
 
 
-CONTRACT = "supermega.shop-clean-history-admission.v2"
+CONTRACT = "supermega.shop-clean-history-admission.v3"
 MANIFEST_CONTRACT = "supermega.shop-clean-history-seed-manifest.v1"
 REPOSITORY = "swanhtet01/swanhtet01.github.io"
 REPOSITORY_ID = "1034056731"
@@ -36,8 +38,8 @@ LEGACY_PR_NUMBER = "752"
 PR_NUMBER = "756"
 STAGE_A_SHA = "2cdd1528681d3e27a7564ac9b279c460f40fdcef"
 STAGE_A_TREE = "1297a9fd67e71f288a6194d7443483ce3852b9c7"
-DEPENDENCY_SHA = "72f6e6ac21cac97b334ad0baec1cec23472dc7df"
-DEPENDENCY_TREE = "d0276681e0759542b30f26413543e816b24dc661"
+REVIEWED_STAGE_B_SHA = "b5922e8bbfd7b8ec24013aeeba0e6fd3b568ddaf"
+REVIEWED_STAGE_B_TREE = "4555ebb41f5780aef74618100e8c7a098b46b6b1"
 RAW_DIFF_SHA256 = "580242d2a358b4c960088392ecb49c38bf1f4e96bb559e2d428b9e84bd170730"
 NAME_STATUS_SHA256 = "3faa1d403909c4b06597b18657ceb3a6c9919b0f9c2ab4f78b90739b05f50a43"
 MANIFEST_PATH = Path("hq/research/shop-clean-history-base-to-seed-manifest.json")
@@ -76,13 +78,38 @@ DEPENDENCY_FILES = {
         "sha256": "ad512dc52395ec3fc3ba9b33330e4c8d74d33bf984d1350d0b4c938a8c6a9214",
     },
 }
-STAGE_B_PATHS = {
-    ".github/workflows/shop-clean-history-admission.yml":
-        STAGE_A_BLOBS[".github/workflows/shop-clean-history-admission.yml"],
-    "tools/verify_shop_clean_history_admission.py":
-        STAGE_A_BLOBS["tools/verify_shop_clean_history_admission.py"],
+COMBINED_STAGE_B_FILES = {
+    ".github/workflows/shop-clean-history-admission.yml": {
+        "oldBlob": STAGE_A_BLOBS[".github/workflows/shop-clean-history-admission.yml"],
+        "newBlob": "9de2c15326a5e55ffc82777862f9b60239701f9f",
+    },
+    "kernel/package-lock.json": {
+        "oldBlob": DEPENDENCY_FILES["kernel/package-lock.json"]["oldBlob"],
+        "newBlob": DEPENDENCY_FILES["kernel/package-lock.json"]["newBlob"],
+    },
+    "showroom/package-lock.json": {
+        "oldBlob": DEPENDENCY_FILES["showroom/package-lock.json"]["oldBlob"],
+        "newBlob": DEPENDENCY_FILES["showroom/package-lock.json"]["newBlob"],
+    },
+    "showroom/package.json": {
+        "oldBlob": DEPENDENCY_FILES["showroom/package.json"]["oldBlob"],
+        "newBlob": DEPENDENCY_FILES["showroom/package.json"]["newBlob"],
+    },
+    "tools/verify_shop_clean_history_admission.py": {
+        "oldBlob": STAGE_A_BLOBS["tools/verify_shop_clean_history_admission.py"],
+        "newBlob": "92ad4192268cc3ed40310d6a74e153eed850dfe8",
+    },
+}
+CORRECTION_FILES = {
+    path: values["newBlob"]
+    for path, values in COMBINED_STAGE_B_FILES.items()
+    if path in {
+        ".github/workflows/shop-clean-history-admission.yml",
+        "tools/verify_shop_clean_history_admission.py",
+    }
 }
 WORKFLOW_PATH = Path(".github/workflows/shop-clean-history-admission.yml")
+WORKFLOW_SHA256 = "4eeac82b84d7d1e87598833949bee40d543e2e873f9028cc6e0fce697a1b2996"
 ZERO_OID = "0" * 40
 SHA40 = re.compile(r"[0-9a-f]{40}")
 SHA64 = re.compile(r"[0-9a-f]{64}")
@@ -332,11 +359,12 @@ def validate_context(values: dict[str, str]) -> None:
         "QA_SENDER_TYPE": "User",
         "QA_ATTEMPT": "1",
         "QA_PR_NUMBER": PR_NUMBER,
-        "QA_BEFORE_SHA": STAGE_A_SHA,
+        "QA_BEFORE_SHA": REVIEWED_STAGE_B_SHA,
     }
     need(all(values.get(key) == expected for key, expected in fixed.items()), "context_invalid")
     head = values.get("QA_HEAD_SHA", "")
-    need(SHA40.fullmatch(head) is not None and head != STAGE_A_SHA,
+    need(SHA40.fullmatch(head) is not None
+         and head not in {STAGE_A_SHA, REVIEWED_STAGE_B_SHA},
          "event_head_invalid")
 
 
@@ -355,42 +383,42 @@ def validate_stage_a_edge(entries: list[dict[str, str]]) -> None:
         )
 
 
-def validate_dependency_edge(entries: list[dict[str, str]]) -> None:
-    need(len(entries) == len(DEPENDENCY_FILES), "dependency_path_count_invalid")
-    need({entry["path"] for entry in entries} == set(DEPENDENCY_FILES),
-         "dependency_paths_invalid")
+def validate_combined_stage_b_edge(entries: list[dict[str, str]]) -> None:
+    need(len(entries) == len(COMBINED_STAGE_B_FILES), "combined_path_count_invalid")
     need(len({entry["path"] for entry in entries}) == len(entries),
-         "dependency_duplicate_path")
+         "combined_duplicate_path")
+    need({entry["path"] for entry in entries} == set(COMBINED_STAGE_B_FILES),
+         "combined_paths_invalid")
     for entry in entries:
-        expected = DEPENDENCY_FILES[entry["path"]]
+        expected = COMBINED_STAGE_B_FILES[entry["path"]]
         need(
             entry["status"] == "M"
             and entry["oldMode"] == "100644"
             and entry["newMode"] == "100644"
             and entry["oldBlob"] == expected["oldBlob"]
             and entry["newBlob"] == expected["newBlob"],
-            "dependency_entry_invalid",
+            "combined_entry_invalid",
         )
 
 
-def validate_stage_b_edge(current_head: str, current_parents: list[str], event_head: str,
-                          entries: list[dict[str, str]]) -> None:
+def validate_correction_edge(current_head: str, current_parents: list[str], event_head: str,
+                             entries: list[dict[str, str]]) -> None:
     need(SHA40.fullmatch(current_head) is not None and current_head == event_head,
-         "stage_b_head_invalid")
-    need(current_parents == [DEPENDENCY_SHA], "stage_b_parent_invalid")
-    need(len(entries) == len(STAGE_B_PATHS), "stage_b_path_count_invalid")
-    need({entry["path"] for entry in entries} == set(STAGE_B_PATHS),
-         "stage_b_paths_invalid")
+         "correction_head_invalid")
+    need(current_parents == [REVIEWED_STAGE_B_SHA], "correction_parent_invalid")
+    need(len(entries) == len(CORRECTION_FILES), "correction_path_count_invalid")
     need(len({entry["path"] for entry in entries}) == len(entries),
-         "stage_b_duplicate_path")
+         "correction_duplicate_path")
+    need({entry["path"] for entry in entries} == set(CORRECTION_FILES),
+         "correction_paths_invalid")
     for entry in entries:
         need(
             entry["status"] == "M"
             and entry["oldMode"] == "100644"
             and entry["newMode"] == "100644"
-            and entry["oldBlob"] == STAGE_B_PATHS[entry["path"]]
+            and entry["oldBlob"] == CORRECTION_FILES[entry["path"]]
             and entry["newBlob"] not in (ZERO_OID, entry["oldBlob"]),
-            "stage_b_entry_invalid",
+            "correction_entry_invalid",
         )
 
 
@@ -398,7 +426,7 @@ def verify_workflow_text(raw: str) -> None:
     required = (
         "types: [synchronize]",
         "github.event.pull_request.number == 756",
-        f"github.event.before == '{STAGE_A_SHA}'",
+        f"github.event.before == '{REVIEWED_STAGE_B_SHA}'",
         "github.event.pull_request.user.id == 98728123",
         "permissions:\n  contents: read",
         "persist-credentials: false",
@@ -407,6 +435,8 @@ def verify_workflow_text(raw: str) -> None:
         "- name: Record source-only admission boundary\n"
         "        run: |\n"
         "          echo 'sourceAdmissionEligible=true'",
+        "sourceAdmissionTrust=exact-tree-reviewed-out-of-band",
+        "selfContainedAdmission=false",
         "promotionEligible=false",
         "firstSaleRequired=true",
         "pg17Required=true",
@@ -416,6 +446,40 @@ def verify_workflow_text(raw: str) -> None:
     need(not any(token in raw for token in forbidden), "workflow_authority_invalid")
 
     lines = raw.splitlines()
+    guard_name = "    if: >-"
+    guard_starts = [index for index, line in enumerate(lines) if line == guard_name]
+    need(len(guard_starts) == 1, "workflow_contract_invalid")
+    guard_start = guard_starts[0]
+    guard_end = next(
+        (index for index in range(guard_start + 1, len(lines))
+         if lines[index].startswith("    ") and not lines[index].startswith("      ")),
+        len(lines),
+    )
+    expected_guard = [
+        guard_name,
+        "      github.event_name == 'pull_request' &&",
+        "      github.event.action == 'synchronize' &&",
+        "      github.repository == 'swanhtet01/swanhtet01.github.io' &&",
+        "      github.repository_id == '1034056731' &&",
+        "      github.event.pull_request.number == 756 &&",
+        "      github.event.pull_request.draft == true &&",
+        "      github.event.pull_request.base.repo.full_name == 'swanhtet01/swanhtet01.github.io' &&",
+        "      github.event.pull_request.head.repo.full_name == 'swanhtet01/swanhtet01.github.io' &&",
+        "      github.event.pull_request.base.repo.id == 1034056731 &&",
+        "      github.event.pull_request.head.repo.id == 1034056731 &&",
+        "      github.event.pull_request.base.ref == 'codex/shop-main-integration-20261022' &&",
+        "      github.event.pull_request.base.sha == '4977d4caafa6921e83c97c950a154d3bd8aaf584' &&",
+        "      github.event.pull_request.head.ref == 'codex/shop-clean-history-admission-20261205' &&",
+        "      github.event.pull_request.user.id == 98728123 &&",
+        "      github.event.before == 'b5922e8bbfd7b8ec24013aeeba0e6fd3b568ddaf' &&",
+        "      github.event.pull_request.head.sha != github.event.before &&",
+        "      github.actor_id == '98728123' &&",
+        "      github.event.sender.id == 98728123 &&",
+        "      github.event.sender.type == 'User' &&",
+        "      github.run_attempt == 1",
+    ]
+    need(lines[guard_start:guard_end] == expected_guard, "workflow_contract_invalid")
+
     boundary_name = "      - name: Record source-only admission boundary"
     starts = [index for index, line in enumerate(lines) if line == boundary_name]
     need(len(starts) == 1, "workflow_contract_invalid")
@@ -430,6 +494,8 @@ def verify_workflow_text(raw: str) -> None:
         boundary_name,
         "        run: |",
         "          echo 'sourceAdmissionEligible=true'",
+        "          echo 'sourceAdmissionTrust=exact-tree-reviewed-out-of-band'",
+        "          echo 'selfContainedAdmission=false'",
         "          echo 'promotionEligible=false'",
         "          echo 'firstSaleRequired=true'",
         "          echo 'pg17Required=true'",
@@ -440,38 +506,43 @@ def verify_workflow_text(raw: str) -> None:
 def verify_workflow_contract(root: Path) -> None:
     path = root / WORKFLOW_PATH
     need(path.is_file() and not path.is_symlink(), "workflow_file_invalid")
+    need(file_sha256(path) == WORKFLOW_SHA256, "workflow_digest_invalid")
     verify_workflow_text(path.read_text(encoding="utf-8"))
 
 
-def verify_stage_b(root: Path) -> dict[str, object]:
-    validate_context(dict(os.environ))
-    verify_seed_manifest(root)
-
+def verify_stage_a_and_reviewed_history(root: Path) -> None:
     stage_a_line = git_text(root, "rev-list", "--parents", "-n", "1", STAGE_A_SHA).split()
     need(stage_a_line == [STAGE_A_SHA, SEED_SHA], "stage_a_parent_invalid")
     need(git_text(root, "rev-parse", f"{STAGE_A_SHA}^{{tree}}") == STAGE_A_TREE,
          "stage_a_tree_invalid")
     validate_stage_a_edge(parse_raw_diff(raw_diff(root, SEED_SHA, STAGE_A_SHA)))
 
-    dependency_line = git_text(
-        root, "rev-list", "--parents", "-n", "1", DEPENDENCY_SHA
+    reviewed_line = git_text(
+        root, "rev-list", "--parents", "-n", "1", REVIEWED_STAGE_B_SHA
     ).split()
-    need(dependency_line == [DEPENDENCY_SHA, STAGE_A_SHA], "dependency_parent_invalid")
-    need(git_text(root, "rev-parse", f"{DEPENDENCY_SHA}^{{tree}}") == DEPENDENCY_TREE,
-         "dependency_tree_invalid")
-    validate_dependency_edge(parse_raw_diff(raw_diff(root, STAGE_A_SHA, DEPENDENCY_SHA)))
+    need(reviewed_line == [REVIEWED_STAGE_B_SHA, STAGE_A_SHA],
+         "reviewed_stage_b_parent_invalid")
+    need(git_text(root, "rev-parse", f"{REVIEWED_STAGE_B_SHA}^{{tree}}")
+         == REVIEWED_STAGE_B_TREE, "reviewed_stage_b_tree_invalid")
+    validate_combined_stage_b_edge(
+        parse_raw_diff(raw_diff(root, STAGE_A_SHA, REVIEWED_STAGE_B_SHA))
+    )
+
+
+def verify_stage_b(root: Path) -> dict[str, object]:
+    validate_context(dict(os.environ))
+    verify_seed_manifest(root)
+    verify_stage_a_and_reviewed_history(root)
 
     head = git_text(root, "rev-parse", "HEAD")
     parent_line = git_text(root, "rev-list", "--parents", "-n", "1", head).split()
     need(parent_line and parent_line[0] == head, "stage_b_commit_invalid")
-    entries = parse_raw_diff(raw_diff(root, DEPENDENCY_SHA, head))
-    validate_stage_b_edge(head, parent_line[1:], os.environ["QA_HEAD_SHA"], entries)
+    entries = parse_raw_diff(raw_diff(root, REVIEWED_STAGE_B_SHA, head))
+    validate_correction_edge(head, parent_line[1:], os.environ["QA_HEAD_SHA"], entries)
     need(git_text(root, "rev-list", "--count", f"{BASE_SHA}..{head}") == "4",
          "stage_depth_invalid")
-    ancestry_status, _ = git_bytes(
-        root, "merge-base", "--is-ancestor", HISTORICAL_PEM_COMMIT, head, accepted=(0, 1)
-    )
-    need(ancestry_status == 1, "historical_pem_ancestor_invalid")
+    ancestors = set(git_text(root, "rev-list", head).splitlines())
+    need(HISTORICAL_PEM_COMMIT not in ancestors, "historical_pem_ancestor_invalid")
     need(file_sha256(root / LEGACY_WORKFLOW) == LEGACY_WORKFLOW_SHA256,
          "legacy_workflow_changed")
     need(file_sha256(root / LEGACY_RUNNER) == LEGACY_RUNNER_SHA256,
@@ -481,7 +552,7 @@ def verify_stage_b(root: Path) -> dict[str, object]:
              "dependency_file_changed")
         need(git_text(root, "ls-files", "--stage", path).split()[0] == "100644",
              "dependency_source_mode_invalid")
-    for path in STAGE_B_PATHS:
+    for path in CORRECTION_FILES:
         full = root / path
         need(full.is_file() and not full.is_symlink(), "stage_b_source_file_invalid")
         need(git_text(root, "ls-files", "--stage", path).split()[0] == "100644",
@@ -494,9 +565,13 @@ def verify_stage_b(root: Path) -> dict[str, object]:
         "firstSaleRequired": True,
         "pg17Required": True,
         "promotionEligible": False,
+        "selfContainedAdmission": False,
         "sourceAdmissionEligible": True,
+        "sourceAdmissionTrust": "exact-tree-reviewed-out-of-band",
         "sourceCommit": head,
-        "sourceParent": DEPENDENCY_SHA,
+        "reviewedStageBCommit": REVIEWED_STAGE_B_SHA,
+        "reviewedStageBTree": REVIEWED_STAGE_B_TREE,
+        "sourceParent": REVIEWED_STAGE_B_SHA,
         "sourceTree": git_text(root, "rev-parse", "HEAD^{tree}"),
         "stage": "source_admitted",
         "targetBranch": HEAD_FULL_REF,
@@ -515,7 +590,8 @@ def expect_refuse(reason: str, function, *args) -> None:
 def run_self_tests(root: Path) -> int:
     manifest = verify_seed_manifest(root)
     actual_entries = parse_raw_diff(raw_diff(root, BASE_SHA, SEED_SHA))
-    cases = 1
+    verify_stage_a_and_reviewed_history(root)
+    cases = 2
 
     mutations: list[tuple[str, str, object]] = []
     altered = copy.deepcopy(manifest); altered["entries"][0]["path"] = ".gitbttributes"
@@ -548,16 +624,25 @@ def run_self_tests(root: Path) -> int:
         "QA_PR_CREATOR_ID": OWNER_ACTOR_ID, "QA_ACTOR_ID": OWNER_ACTOR_ID,
         "QA_SENDER_ID": OWNER_ACTOR_ID, "QA_SENDER_TYPE": "User",
         "QA_ATTEMPT": "1", "QA_PR_NUMBER": PR_NUMBER,
-        "QA_BEFORE_SHA": STAGE_A_SHA, "QA_HEAD_SHA": "a" * 40,
+        "QA_BEFORE_SHA": REVIEWED_STAGE_B_SHA, "QA_HEAD_SHA": "a" * 40,
     }
     validate_context(valid_context); cases += 1
     for key, value in (
+        ("QA_EVENT", "push"),
         ("QA_HEAD_REF", "other"),
+        ("QA_BASE_REF", "other"),
         ("QA_BASE_SHA", "b" * 40),
         ("QA_REPOSITORY_ID", "1"),
+        ("QA_REPOSITORY", "other/repo"),
+        ("QA_BASE_REPOSITORY", "other/repo"),
+        ("QA_HEAD_REPOSITORY", "other/repo"),
+        ("QA_BASE_REPOSITORY_ID", "1"),
+        ("QA_HEAD_REPOSITORY_ID", "1"),
+        ("QA_DRAFT", "false"),
         ("QA_PR_CREATOR_ID", "1"),
         ("QA_ACTOR_ID", "1"),
         ("QA_SENDER_ID", "1"),
+        ("QA_SENDER_TYPE", "Bot"),
         ("QA_ACTION", "opened"),
         ("QA_ATTEMPT", "2"),
         ("QA_PR_NUMBER", LEGACY_PR_NUMBER),
@@ -566,6 +651,10 @@ def run_self_tests(root: Path) -> int:
         changed = {**valid_context, key: value}
         expect_refuse("context_invalid", validate_context, changed); cases += 1
     changed = {**valid_context, "QA_HEAD_SHA": STAGE_A_SHA}
+    expect_refuse("event_head_invalid", validate_context, changed); cases += 1
+    changed = {**valid_context, "QA_HEAD_SHA": REVIEWED_STAGE_B_SHA}
+    expect_refuse("event_head_invalid", validate_context, changed); cases += 1
+    changed = {**valid_context, "QA_HEAD_SHA": "not-a-sha"}
     expect_refuse("event_head_invalid", validate_context, changed); cases += 1
 
     stage_entries = [
@@ -581,41 +670,73 @@ def run_self_tests(root: Path) -> int:
     bad_blob = copy.deepcopy(stage_entries); bad_blob[0]["newBlob"] = "a" * 40
     expect_refuse("stage_entry_invalid", validate_stage_a_edge, bad_blob); cases += 1
 
-    dependency_entries = [
+    combined_entries = [
         {"path": path, "status": "M", "oldMode": "100644", "newMode": "100644",
          "oldBlob": values["oldBlob"], "newBlob": values["newBlob"]}
-        for path, values in sorted(DEPENDENCY_FILES.items())
+        for path, values in sorted(COMBINED_STAGE_B_FILES.items())
     ]
-    validate_dependency_edge(dependency_entries); cases += 1
-    extra = copy.deepcopy(dependency_entries)
-    extra.append({**dependency_entries[0], "path": "extra"})
-    expect_refuse("dependency_path_count_invalid", validate_dependency_edge, extra); cases += 1
-    bad_old = copy.deepcopy(dependency_entries); bad_old[0]["oldBlob"] = "a" * 40
-    expect_refuse("dependency_entry_invalid", validate_dependency_edge, bad_old); cases += 1
-    bad_mode = copy.deepcopy(dependency_entries); bad_mode[0]["newMode"] = "100755"
-    expect_refuse("dependency_entry_invalid", validate_dependency_edge, bad_mode); cases += 1
+    validate_combined_stage_b_edge(combined_entries); cases += 1
+    extra = copy.deepcopy(combined_entries)
+    extra.append({**combined_entries[0], "path": "extra"})
+    expect_refuse("combined_path_count_invalid", validate_combined_stage_b_edge, extra); cases += 1
+    missing = copy.deepcopy(combined_entries[:-1])
+    expect_refuse("combined_path_count_invalid", validate_combined_stage_b_edge, missing); cases += 1
+    substituted = copy.deepcopy(combined_entries); substituted[0]["path"] = "other"
+    expect_refuse("combined_paths_invalid", validate_combined_stage_b_edge, substituted); cases += 1
+    duplicate = copy.deepcopy(combined_entries); duplicate[0] = copy.deepcopy(duplicate[1])
+    expect_refuse("combined_duplicate_path", validate_combined_stage_b_edge, duplicate); cases += 1
+    for index in range(len(combined_entries)):
+        bad_old = copy.deepcopy(combined_entries); bad_old[index]["oldBlob"] = "a" * 40
+        expect_refuse("combined_entry_invalid", validate_combined_stage_b_edge, bad_old)
+        cases += 1
+        bad_new = copy.deepcopy(combined_entries); bad_new[index]["newBlob"] = "b" * 40
+        expect_refuse("combined_entry_invalid", validate_combined_stage_b_edge, bad_new)
+        cases += 1
+    bad_mode = copy.deepcopy(combined_entries); bad_mode[0]["newMode"] = "100755"
+    expect_refuse("combined_entry_invalid", validate_combined_stage_b_edge, bad_mode); cases += 1
+    bad_status = copy.deepcopy(combined_entries); bad_status[0]["status"] = "D"
+    expect_refuse("combined_entry_invalid", validate_combined_stage_b_edge, bad_status); cases += 1
 
-    stage_b_entries = [
+    correction_entries = [
         {"path": path, "status": "M", "oldMode": "100644", "newMode": "100644",
          "oldBlob": old_blob, "newBlob": f"{index + 1:040x}"}
-        for index, (path, old_blob) in enumerate(sorted(STAGE_B_PATHS.items()))
+        for index, (path, old_blob) in enumerate(sorted(CORRECTION_FILES.items()))
     ]
-    validate_stage_b_edge("a" * 40, [DEPENDENCY_SHA], "a" * 40,
-                          stage_b_entries); cases += 1
-    expect_refuse("stage_b_parent_invalid", validate_stage_b_edge,
-                  "a" * 40, [STAGE_A_SHA], "a" * 40, stage_b_entries); cases += 1
-    expect_refuse("stage_b_head_invalid", validate_stage_b_edge,
-                  "a" * 40, [DEPENDENCY_SHA], "b" * 40, stage_b_entries); cases += 1
-    extra = copy.deepcopy(stage_b_entries)
-    extra.append({**stage_b_entries[0], "path": "extra"})
-    expect_refuse("stage_b_path_count_invalid", validate_stage_b_edge,
-                  "a" * 40, [DEPENDENCY_SHA], "a" * 40, extra); cases += 1
-    bad_old = copy.deepcopy(stage_b_entries); bad_old[0]["oldBlob"] = "b" * 40
-    expect_refuse("stage_b_entry_invalid", validate_stage_b_edge,
-                  "a" * 40, [DEPENDENCY_SHA], "a" * 40, bad_old); cases += 1
-    bad_mode = copy.deepcopy(stage_b_entries); bad_mode[0]["newMode"] = "100755"
-    expect_refuse("stage_b_entry_invalid", validate_stage_b_edge,
-                  "a" * 40, [DEPENDENCY_SHA], "a" * 40, bad_mode); cases += 1
+    validate_correction_edge("a" * 40, [REVIEWED_STAGE_B_SHA], "a" * 40,
+                             correction_entries); cases += 1
+    expect_refuse("correction_parent_invalid", validate_correction_edge,
+                  "a" * 40, [STAGE_A_SHA], "a" * 40, correction_entries); cases += 1
+    expect_refuse("correction_parent_invalid", validate_correction_edge,
+                  "a" * 40, [], "a" * 40, correction_entries); cases += 1
+    expect_refuse("correction_parent_invalid", validate_correction_edge,
+                  "a" * 40, [REVIEWED_STAGE_B_SHA, STAGE_A_SHA], "a" * 40,
+                  correction_entries); cases += 1
+    expect_refuse("correction_head_invalid", validate_correction_edge,
+                  "a" * 40, [REVIEWED_STAGE_B_SHA], "b" * 40,
+                  correction_entries); cases += 1
+    extra = copy.deepcopy(correction_entries)
+    extra.append({**correction_entries[0], "path": "extra"})
+    expect_refuse("correction_path_count_invalid", validate_correction_edge,
+                  "a" * 40, [REVIEWED_STAGE_B_SHA], "a" * 40, extra); cases += 1
+    substituted = copy.deepcopy(correction_entries); substituted[0]["path"] = "other"
+    expect_refuse("correction_paths_invalid", validate_correction_edge,
+                  "a" * 40, [REVIEWED_STAGE_B_SHA], "a" * 40, substituted); cases += 1
+    duplicate = copy.deepcopy(correction_entries); duplicate[0] = copy.deepcopy(duplicate[1])
+    expect_refuse("correction_duplicate_path", validate_correction_edge,
+                  "a" * 40, [REVIEWED_STAGE_B_SHA], "a" * 40, duplicate); cases += 1
+    bad_old = copy.deepcopy(correction_entries); bad_old[0]["oldBlob"] = "b" * 40
+    expect_refuse("correction_entry_invalid", validate_correction_edge,
+                  "a" * 40, [REVIEWED_STAGE_B_SHA], "a" * 40, bad_old); cases += 1
+    unchanged = copy.deepcopy(correction_entries)
+    unchanged[0]["newBlob"] = unchanged[0]["oldBlob"]
+    expect_refuse("correction_entry_invalid", validate_correction_edge,
+                  "a" * 40, [REVIEWED_STAGE_B_SHA], "a" * 40, unchanged); cases += 1
+    bad_mode = copy.deepcopy(correction_entries); bad_mode[0]["newMode"] = "100755"
+    expect_refuse("correction_entry_invalid", validate_correction_edge,
+                  "a" * 40, [REVIEWED_STAGE_B_SHA], "a" * 40, bad_mode); cases += 1
+    bad_status = copy.deepcopy(correction_entries); bad_status[0]["status"] = "D"
+    expect_refuse("correction_entry_invalid", validate_correction_edge,
+                  "a" * 40, [REVIEWED_STAGE_B_SHA], "a" * 40, bad_status); cases += 1
 
     verify_workflow_contract(root); cases += 1
     workflow_text = (root / WORKFLOW_PATH).read_text(encoding="utf-8")
@@ -636,6 +757,17 @@ def run_self_tests(root: Path) -> int:
     )
     expect_refuse("workflow_contract_invalid", verify_workflow_text, quoted_if)
     cases += 1
+    for original, broadened in (
+        ("      github.event_name == 'pull_request' &&",
+         "      (github.event_name == 'pull_request' || true) &&"),
+        ("      github.event.pull_request.number == 756 &&",
+         "      (github.event.pull_request.number == 756 || true) &&"),
+        ("      github.actor_id == '98728123' &&",
+         "      (github.actor_id == '98728123' || true) &&"),
+    ):
+        changed = workflow_text.replace(original, broadened, 1)
+        expect_refuse("workflow_contract_invalid", verify_workflow_text, changed)
+        cases += 1
 
     print(json.dumps({"contract": CONTRACT, "cases": cases, "ok": True}, sort_keys=True))
     return cases

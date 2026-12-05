@@ -28,7 +28,7 @@ jobs:
       github.event.pull_request.base.sha == '4977d4caafa6921e83c97c950a154d3bd8aaf584' &&
       github.event.pull_request.head.ref == 'codex/shop-clean-history-admission-20261205' &&
       github.event.pull_request.user.id == 98728123 &&
-      github.event.before == '2cdd1528681d3e27a7564ac9b279c460f40fdcef' &&
+      github.event.before == 'b5922e8bbfd7b8ec24013aeeba0e6fd3b568ddaf' &&
       github.event.pull_request.head.sha != github.event.before &&
       github.actor_id == '98728123' &&
       github.event.sender.id == 98728123 &&
@@ -50,7 +50,7 @@ jobs:
       - name: Verify clean-history admission fixtures
         run: python3 tools/verify_shop_clean_history_admission.py --self-test
 
-      - name: Verify exact Stage-A, dependency, and Stage-B source edges
+      - name: Verify exact Stage-A, combined Stage-B, and correction source edges
         env:
           QA_EVENT: ${{ github.event_name }}
           QA_ACTION: ${{ github.event.action }}
@@ -81,6 +81,8 @@ jobs:
       - name: Record source-only admission boundary
         run: |
           echo 'sourceAdmissionEligible=true'
+          echo 'sourceAdmissionTrust=exact-tree-reviewed-out-of-band'
+          echo 'selfContainedAdmission=false'
           echo 'promotionEligible=false'
           echo 'firstSaleRequired=true'
           echo 'pg17Required=true'
