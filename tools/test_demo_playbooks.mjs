@@ -58,10 +58,15 @@ check(!generator.includes('function assistedSetupAction('), 'generator_setup_fun
 check(!generator.includes('Open Shop Profit Control'), 'generator_profit_control_action_removed')
 check(generator.includes('href="/contact/">Contact</a>'), 'generator_contact_footer')
 derived.add('/contact/?product=guide&source=assisted-setup')
-// Historical deep links stay supported, but are not the current acquisition CTA.
+// Keep the historical assisted-setup path recognized in playbooks; this is not
+// an active public intake route while the Contact page is closed.
+const contactMarkup = generator.match(/const contactHtml = documentHtml\(\{[\s\S]*?content: `([\s\S]*?)`,\s*\n\}\)/)?.[1] ?? ''
 check(generator.includes('source.value=location.href')
-  && generator.includes('>Send message</button>')
-  && !generator.includes("submit.textContent='Request managed pilot'"), 'legacy_contact_uses_standard_form_and_preserves_source')
+  && contactMarkup.includes('class="contact-closed"')
+  && contactMarkup.includes('Online Contact submissions are currently closed.')
+  && !/<form\b|<button\b|<input\b|<textarea\b|data-contact-form|\/api\/contact-submissions/i.test(contactMarkup)
+  && !generator.includes('>Send message</button>')
+  && !generator.includes("submit.textContent='Request managed pilot'"), 'legacy_contact_source_preserved_while_public_contact_closed')
 
 check(productSetup.includes("utm_medium: 'guided_trial'")
   && productSetup.includes('return `https://supermega.dev/contact/?${query.toString()}`'), 'app_contact_url_builder_pattern')

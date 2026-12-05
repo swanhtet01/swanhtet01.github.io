@@ -6,10 +6,10 @@ Who this is for: counter-first businesses that sell and track stock — the mani
 
 Current public page:
 
-- `Shop | In development | SuperMega`
-- `Shop is in development for Myanmar shops, with work focused on counter sales, order follow-up and stock management. Pilot access is not open yet.`
+- `Shop | SuperMega`
+- `Shop is a SuperMega product for Myanmar shops. Development focuses on counter sales, order follow-up and stock management. Pilot access is not open yet.`
 
-The public website shows interface screenshots and links to Shop and Contact. It has no public login, sample, trial, setup or product-launch buttons. The Contact form has visible Name, Email, Company and Message fields. When a reviewed link supplies a product query, routing is carried in a hidden field; there is no visible product selector.
+The public website shows interface screenshots and links to Shop and Contact. It has no public login, sample, trial, setup or product-launch buttons. The Contact page is currently closed: it shows a status notice and Privacy link, with no form or submission control. A product query on a historical Contact link does not reopen intake or create a request.
 
 Historical internal positioning: POS-independent Shop Profit Control was the acquisition and diagnostic wedge; it is no longer the public website pitch. Its first job selects and prioritizes one accountable money leak or operating risk, with the accountable role, due point, next action, and objective closure made explicit. It does not replace a POS and it does not turn a local projection into customer, pilot, or commercial proof.
 
@@ -19,7 +19,7 @@ Both paths remain owner-gated. Synthetic, sample, browser-local, and local-rende
 
 ## 2. Pre-demo setup
 
-1. Open `https://app.supermega.dev/settings/?product=shop` for an internal, synthetic rehearsal. The public Contact form uses Name, Email, Company and Message; an authorized Shop enquiry can use the reviewed `/contact/?product=shop` route, which supplies hidden product routing. The route is not account access or activation.
+1. Open `https://app.supermega.dev/settings/?product=shop` for an internal, synthetic rehearsal. Keep this separate from public Contact: `/contact/?product=shop` displays the closed state and does not accept an enquiry. Do not treat that URL as intake, account access or activation.
 2. Under `Name your workspace`, enter the client's name in `Business name` (the field shows `Example: Golden Valley Trading`).
 3. Press `Create Shop and start selling`. The app provisions the industry sample and opens the first task at `/shop/?tab=counter`. The stated first result is `Complete a sample sale`.
 4. Confirm the sidebar badge reads `Local workspace` and the counter heading shows the working-sample pack context.
@@ -57,7 +57,7 @@ For a recorded founder rehearsal, run the local `shop:android-smoke:packet` scri
 
 ## 5. The close
 
-- Current contact route: `/contact/?product=shop` carries Shop in hidden product routing; the manifest's contact intent label is `Request assisted setup`, not a visible form choice. The visible fields are `Name`, `Email`, `Company`, and `Message`, with `Send message`. Use it only with authorization to send the brief. A confirmation reference confirms receipt of the brief, not account access or activation. Agree the catalog, counter workflow and training scope before preparing the customer's workspace.
-- Internal rehearsal setup only (`https://app.supermega.dev/settings/?product=shop`). Do not require this before a customer can ask SuperMega to prepare Shop; never overwrite saved work for a demo.
-- From inside the app: the setup page's "Ask SuperMega to set up Shop" link carries the workflow template, for example `https://supermega.dev/contact/?product=shop&template=social-commerce&utm_source=app&utm_medium=guided_trial`.
-- Help choosing services: `/contact/?product=guide&source=assisted-setup` — submit with `Request setup` only after authorization. Multi-product setup and managed activation require separate scope and acceptance; submitting a brief does not activate a workspace.
+- Public Contact is closed: `/contact/?product=shop` shows the closed-state notice and Privacy link; its query does not enable submission. The manifest label `Request assisted setup` is historical routing metadata, not an available public action. Do not invite a customer to submit a brief or promise a response, assisted setup, or pilot access. No confirmation reference is created by opening this page.
+- Internal rehearsal setup only (`https://app.supermega.dev/settings/?product=shop`). It is not customer intake or pilot access. Never overwrite saved work for a demo.
+- The internal setup rehearsal may show an "Ask SuperMega to set up Shop" link with a workflow template. Its public Contact destination remains closed; it does not send a request or establish assistance. Keep the path internal and do not promise an available follow-up channel.
+- A historical help-choice URL such as `/contact/?product=guide&source=assisted-setup` may still appear in materials. It opens the same closed Contact page; do not instruct anyone to submit or imply a general enquiry service.
