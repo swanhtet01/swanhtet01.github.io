@@ -185,6 +185,7 @@ check(shopContact.includes('Shop is in development; pilot access is not open yet
   && shopContact.includes('href="/privacy/"'), 'landing_shop_contact_uses_verified_email_without_site_intake')
 check(readStatic('shop/index.html').includes('On the Contact page, you can open an email draft in your email app. Nothing is sent until you press Send.'), 'landing_shop_bridge_explains_user_controlled_email_draft')
 check(myanmarShop.includes('href="/my/contact/">'), 'landing_myanmar_shop_contact_uses_local_contact_page')
+check(myanmarShop.includes('@media(max-width:420px){html[lang="my"] .shop-page-hero{padding-top:14px}}'), 'landing_myanmar_shop_narrow_action_fits_first_viewport')
 check(myanmarShop.includes('/images/shop-checkout-820-my.png') && myanmarShop.includes('/images/shop-checkout-1200-my.png')
   && myanmarShop.includes('/images/sample-banana.png') && myanmarShop.includes('/images/sample-mango.png')
   && !myanmarShop.includes('/images/shop-sell-390-my.png')

@@ -109,6 +109,7 @@ async function reviewCase(cdp, route, viewport) {
     await navigate(cdp, sessionId, url)
     const state = await evaluate(cdp, sessionId, `(() => {
       const contactAction = document.querySelector('.shop-contact-bridge a')
+      const contactActionRect = contactAction?.getBoundingClientRect()
       const homeAction = document.querySelector('.home-actions a')
       return {
         language: document.documentElement.lang,
@@ -119,7 +120,9 @@ async function reviewCase(cdp, route, viewport) {
         contactHref: document.querySelector('nav.nav a[href="${route.contact}"]')?.getAttribute('href') || '',
         contactActionHref: contactAction?.getAttribute('href') || '',
         contactActionText: contactAction?.textContent.trim() || '',
-        contactActionTop: contactAction?.getBoundingClientRect().top ?? -1,
+        contactActionTop: contactActionRect?.top ?? -1,
+        contactActionBottom: contactActionRect?.bottom ?? -1,
+        contactActionHeight: contactActionRect?.height ?? 0,
         homeActionHref: homeAction?.getAttribute('href') || '',
         homeActionText: homeAction?.textContent.trim() || '',
         homeActionTop: homeAction?.getBoundingClientRect().top ?? -1,
@@ -137,6 +140,8 @@ async function reviewCase(cdp, route, viewport) {
       assert.equal(state.contactActionHref, route.contact, 'in_content_contact_link')
       assert.equal(state.contactActionText, route.contactAction, 'in_content_contact_label')
       assert.ok(state.contactActionTop > 0 && state.contactActionTop <= viewport.height, `in_content_contact_action_below_first_fold:${state.contactActionTop}`)
+      assert.ok(state.contactActionBottom <= viewport.height, `in_content_contact_action_not_fully_visible:${state.contactActionBottom}`)
+      assert.ok(state.contactActionHeight >= 44, `in_content_contact_action_too_small:${state.contactActionHeight}`)
     } else {
       assert.equal(state.contactActionHref, '', 'home_has_no_contact_funnel')
     }
@@ -210,7 +215,7 @@ async function reviewCase(cdp, route, viewport) {
       dimensions,
       focusOrder,
       primaryAction: route.contactAction
-        ? { kind: 'contact', href: state.contactActionHref, text: state.contactActionText, top: state.contactActionTop }
+        ? { kind: 'contact', href: state.contactActionHref, text: state.contactActionText, top: state.contactActionTop, bottom: state.contactActionBottom, height: state.contactActionHeight }
         : { kind: 'shop', href: state.homeActionHref, text: state.homeActionText, top: state.homeActionTop },
     }
   } finally {
