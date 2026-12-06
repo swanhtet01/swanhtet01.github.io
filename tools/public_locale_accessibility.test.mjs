@@ -63,14 +63,17 @@ test('Shop page uses a readable mobile sale and locale-matched tablet and deskto
   assert.doesNotMatch(read('my/index.html'), /id="shop"/)
 })
 
-test('Myanmar company home offers a localized Shop path and captioned product proof', () => {
+test('Myanmar company home offers a localized Shop path and truthful illustrative screen', () => {
   const home = read('my/index.html')
   const shop = read('my/shop/index.html')
   const body = home.match(/<main\b[\s\S]*?<\/main>/)?.[0] || ''
   assert.match(home, /<html lang="my">/)
   assert.match(home, /မြန်မာနိုင်ငံရှိ လုပ်ငန်းလုပ်ကိုင်သူများအတွက် လုပ်ငန်းသုံးဆော့ဖ်ဝဲ။/)
   assert.match(home, /SuperMega သည် လုပ်ငန်းသုံးဆော့ဖ်ဝဲ ဖန်တီးသည့် ကုမ္ပဏီဖြစ်သည်။/)
-  assert.match(home, /ကုန်ပစ္စည်းရွေးခြင်း၊ ခြင်းတောင်းရှိ အရေအတွက်ပြင်ခြင်းနှင့် ပြထားသော စုစုပေါင်းငွေစစ်ခြင်းတို့ကို ဤနမူနာက ပြထားသည်။/)
+  assert.match(home, /မြင်နိုင်သော ခြင်းတောင်းအချက်အလက်များ/)
+  assert.match(home, /Shop နမူနာမျက်နှာပြင်တွင် နမူနာကုန်ပစ္စည်းများ၊ ခြင်းတောင်းရှိ အရေအတွက်များနှင့် ဖော်ပြထားသည့် စုစုပေါင်းငွေကို မြင်နိုင်သည်။/)
+  assert.match(home, /အောက်ပါ Shop မျက်နှာပြင်ပုံတွင် နမူနာကုန်ပစ္စည်းများ၊ ခြင်းတောင်းရှိ အရေအတွက်များနှင့် ပြထားသော စုစုပေါင်းငွေကို မြင်နိုင်သည်။/)
+  assert.doesNotMatch(home, /ကုန်ပစ္စည်းရွေးခြင်း|အရေအတွက်ပြင်ခြင်း|နမူနာလုပ်ငန်း/)
   assert.match(home, /စမ်းသပ်အသုံးပြုခွင့်ကို ယခု မဖွင့်သေးပါ။/)
   assert.match(home, /aria-label="Shop ဆိုင်ရာ အချက်အလက်"/)
   assert.match(body, /<a class="button primary" href="\/my\/shop\/">Shop ကို လေ့လာရန်<\/a>/)
@@ -84,6 +87,8 @@ test('Myanmar company home offers a localized Shop path and captioned product pr
   assert.match(shop, /SuperMega/)
   assert.match(shop, /နမူနာခြင်းတောင်း အချက်အလက်/)
   assert.match(shop, /Shop အကြောင်း အီးမေးလ်ဖြင့် မေးရန်/)
+  assert.match(shop, /ဆက်သွယ်ရန်စာမျက်နှာမှ သင့်အီးမေးလ်အက်ပ်တွင် သင်ကိုယ်တိုင် ပြင်ဆင်နိုင်သည့် အီးမေးလ်မူကြမ်းကို ဖွင့်နိုင်ပါသည်။/)
+  assert.match(shop, /သင့်အီးမေးလ်အက်ပ်တွင် “ပို့ရန်” ကိုနှိပ်မှသာ စာပို့မည်။/)
 })
 
 test('EN and MY Shop navigation stays local and omits unverified sign-in', () => {

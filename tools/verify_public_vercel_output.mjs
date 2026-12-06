@@ -311,8 +311,11 @@ for (const staleToken of [
   if (home.includes(staleToken)) fail('stale_home_metadata_present', { token: staleToken })
 }
 if (/\.brand-name\s*\{[^}]*display\s*:\s*none/i.test(home)) fail('mobile_brand_name_hidden')
-for (const token of ['Business software for Myanmar operators.', 'SuperMega is the company. Shop is its in-development product for Myanmar shops, with work focused on counter sales, order follow-up and stock records.', 'The sample shows choosing a product, changing the basket quantity and checking the displayed total.', 'Shop is in development. Pilot access is not open.', 'Explore Shop', 'href="/shop/"']) {
+for (const token of ['Business software for Myanmar operators.', 'SuperMega is the company. Shop is its in-development product for Myanmar shops, with work focused on counter sales, order follow-up and stock records.', 'Visible basket details', 'The illustrative Shop screen shows sample products, basket quantities and a displayed total.', 'Illustrative Shop screen', 'The Shop interface capture below shows sample items, basket quantities and a displayed total.', 'Shop is in development. Pilot access is not open.', 'Explore Shop', 'href="/shop/"']) {
   if (!home.includes(token)) fail('homepage_contract_missing', { token })
+}
+for (const staleToken of ['Product proof', 'choosing a product', 'changing the basket quantity', 'sample task described above']) {
+  if (home.includes(staleToken)) fail('homepage_static_capture_claims_interaction', { staleToken })
 }
 if (home.includes('class="home-contact"') || !home.includes('<a class="nav-link" href="/contact/">Contact</a>')) fail('homepage_closed_contact_cta_or_shared_navigation_invalid')
 if (!home.includes('.locale-switch a { min-width: 44px; min-height: 44px;') || home.includes('.locale-switch a{min-width:36px}')) fail('locale_switch_target_too_small')
@@ -380,7 +383,7 @@ for (const [route, html] of [['/', home], ...publicProducts.map(product => [`/${
     if (body.includes('class="feature-line"')) fail('shop_status_feature_line_present', { route })
     if (body.includes('Part of the SuperMega platform.')) fail('shop_platform_filler_present', { route })
   } else if (route === '/') {
-    for (const token of ['Business software for Myanmar operators.', 'SuperMega is the company. Shop is its in-development product for Myanmar shops, with work focused on counter sales, order follow-up and stock records.', 'The sample shows choosing a product, changing the basket quantity and checking the displayed total.', 'Shop is in development. Pilot access is not open.', 'Explore Shop']) {
+    for (const token of ['Business software for Myanmar operators.', 'SuperMega is the company. Shop is its in-development product for Myanmar shops, with work focused on counter sales, order follow-up and stock records.', 'Visible basket details', 'The illustrative Shop screen shows sample products, basket quantities and a displayed total.', 'Illustrative Shop screen', 'The Shop interface capture below shows sample items, basket quantities and a displayed total.', 'Shop is in development. Pilot access is not open.', 'Explore Shop']) {
       if (!body.includes(token)) fail('homepage_status_copy_missing', { route, token })
     }
     const shopHref = route === '/my/' ? 'href="/my/shop/"' : 'href="/shop/"'
@@ -491,14 +494,17 @@ for (const pair of localePairs.filter(pair => !pair.noindex)) {
 }
 const localizedHome = readStatic('my/index.html')
 const localizedHomeMain = localizedHome.match(/<main\b[\s\S]*?<\/main>/)?.[0] || ''
-for (const token of ['SuperMega သည် လုပ်ငန်းသုံးဆော့ဖ်ဝဲ ဖန်တီးသည့် ကုမ္ပဏီဖြစ်သည်။', 'ကုန်ပစ္စည်းရွေးခြင်း၊ ခြင်းတောင်းရှိ အရေအတွက်ပြင်ခြင်းနှင့် ပြထားသော စုစုပေါင်းငွေစစ်ခြင်းတို့ကို ဤနမူနာက ပြထားသည်။', 'href="/my/shop/"', 'Shop ကို လေ့လာရန်', 'စမ်းသပ်အသုံးပြုခွင့်ကို ယခု မဖွင့်သေးပါ။', '/images/shop-checkout-820-my.png', '/images/shop-checkout-1200-my.png']) {
+for (const token of ['SuperMega သည် လုပ်ငန်းသုံးဆော့ဖ်ဝဲ ဖန်တီးသည့် ကုမ္ပဏီဖြစ်သည်။', 'မြင်နိုင်သော ခြင်းတောင်းအချက်အလက်များ', 'Shop နမူနာမျက်နှာပြင်တွင် နမူနာကုန်ပစ္စည်းများ၊ ခြင်းတောင်းရှိ အရေအတွက်များနှင့် ဖော်ပြထားသည့် စုစုပေါင်းငွေကို မြင်နိုင်သည်။', 'Shop နမူနာမျက်နှာပြင်', 'အောက်ပါ Shop မျက်နှာပြင်ပုံတွင် နမူနာကုန်ပစ္စည်းများ၊ ခြင်းတောင်းရှိ အရေအတွက်များနှင့် ပြထားသော စုစုပေါင်းငွေကို မြင်နိုင်သည်။', 'href="/my/shop/"', 'Shop ကို လေ့လာရန်', 'စမ်းသပ်အသုံးပြုခွင့်ကို ယခု မဖွင့်သေးပါ။', '/images/shop-checkout-820-my.png', '/images/shop-checkout-1200-my.png']) {
   if (!localizedHomeMain.includes(token)) fail('localized_home_shop_first_product_or_action_missing', { token })
+}
+for (const staleToken of ['ကုန်ပစ္စည်းရွေးခြင်း', 'အရေအတွက်ပြင်ခြင်း', 'နမူနာလုပ်ငန်း']) {
+  if (localizedHomeMain.includes(staleToken)) fail('localized_home_static_capture_claims_interaction', { staleToken })
 }
 if (localizedHomeMain.includes('home-preview') || countOccurrences(localizedHomeMain, 'class="home-proof-figure"') !== 1 || !localizedHomeMain.includes('နမူနာကုန်စုံဒေတာဖြင့် ပြထားသော Shop မျက်နှာပြင်ဖြစ်သည်။')) fail('localized_home_shop_proof_invalid')
 if (localizedHomeMain.includes('class="home-contact"') || !localizedHome.includes('<a class="nav-link" href="/my/contact/">ဆက်သွယ်ရန်</a>')) fail('localized_home_closed_contact_cta_or_navigation_invalid')
 const localizedShop = readStatic('my/shop/index.html')
 if (localizedShop.includes('href="#shop-focus"') || !localizedShop.includes('id="shop-focus"') || !localizedShop.includes('class="shop-guide-list"')) fail('localized_shop_basket_guide_invalid')
-for (const token of ['ကောင်တာအရောင်းအတွက် နမူနာခြင်းတောင်း', 'ကုန်ပစ္စည်းနှင့် တစ်ယူနစ်ဈေး', 'ခြင်းတောင်းရှိ အရေအတွက်', 'ပြထားသော စုစုပေါင်းငွေ', 'ငွေပေးချေမှုလက်ခံဖြတ်ပိုင်း မဟုတ်ပါ။', 'aria-label="Shop နမူနာခြင်းတောင်း ရှင်းလင်းချက်"', '<a class="button primary" href="/my/contact/">Shop အကြောင်း အီးမေးလ်ဖြင့် မေးရန်</a>']) {
+for (const token of ['ကောင်တာအရောင်းအတွက် နမူနာခြင်းတောင်း', 'ကုန်ပစ္စည်းနှင့် တစ်ယူနစ်ဈေး', 'ခြင်းတောင်းရှိ အရေအတွက်', 'ပြထားသော စုစုပေါင်းငွေ', 'ငွေပေးချေမှုလက်ခံဖြတ်ပိုင်း မဟုတ်ပါ။', 'aria-label="Shop နမူနာခြင်းတောင်း ရှင်းလင်းချက်"', 'ဆက်သွယ်ရန်စာမျက်နှာမှ သင့်အီးမေးလ်အက်ပ်တွင် သင်ကိုယ်တိုင် ပြင်ဆင်နိုင်သည့် အီးမေးလ်မူကြမ်းကို ဖွင့်နိုင်ပါသည်။', 'သင့်အီးမေးလ်အက်ပ်တွင် “ပို့ရန်” ကိုနှိပ်မှသာ စာပို့မည်။', '<a class="button primary" href="/my/contact/">Shop အကြောင်း အီးမေးလ်ဖြင့် မေးရန်</a>']) {
   if (!localizedShop.includes(token)) fail('localized_shop_scope_missing', { token })
 }
 const localizedShopBody = localizedShop.match(/<main\b[\s\S]*?<\/main>/)?.[0] || ''
