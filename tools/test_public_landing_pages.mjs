@@ -22,7 +22,7 @@ const readStatic = (path) => readFileSync(resolve(staticDir, path), 'utf8')
 const publicObservabilitySource = readStatic('vercel-insights.js')
 const publicGeneratorSource = readFileSync(resolve(root, 'tools/create_public_vercel_output.mjs'), 'utf8')
 const skipLinkTouchTargetCss = '.skip-link { position: fixed; z-index: 60; top: 12px; left: 12px; min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; padding: 10px 14px; border-radius: 10px; background: var(--ink); color: #ffffff; font-size: 13px; font-weight: 720; text-decoration: none; transform: translateY(-160%); }'
-const narrowNavigationCss = '@media (max-width: 360px) { .header-inner { flex-wrap: wrap; justify-content: center; gap: 0 8px; padding-block: 6px; } .header-inner > .brand { flex-basis: 100%; justify-content: center; min-height: 36px; } .header-actions { width: 100%; justify-content: space-between; } .nav { flex: 1; justify-content: flex-start; } .nav-link { padding-inline: 8px; } .locale-switch { margin-left: auto; } }'
+const narrowNavigationCss = '@media(max-width:420px){.site-header .header-inner{position:relative;flex-wrap:wrap;justify-content:flex-start;align-content:center;gap:0;min-height:100px;padding-block:7px}.site-header .header-inner>.brand{flex:0 0 100%;min-height:42px;justify-content:flex-start;font-size:15px}.site-header .header-actions{width:100%;min-height:44px;display:flex;justify-content:flex-start}.site-header .nav{flex:1;justify-content:flex-start;gap:4px}.site-header .nav-link{min-height:44px;padding-inline:11px;font-size:13px;white-space:nowrap}.site-header .locale-switch{position:absolute;top:7px;right:0;margin:0}}'
 
 let checks = 0
 function check(condition, label) {
@@ -176,10 +176,10 @@ for (const page of landingPages) {
 const shopContact = readStatic('contact/index.html')
 const myanmarShop = readStatic('my/shop/index.html')
 check(shopContact.includes('Shop is in development; pilot access is not open yet.')
-  && shopContact.includes('Contact submissions are currently closed. Please check back later.')
-  && !/mailto:|swanhtet@supermega\.dev|<form\b/i.test(shopContact)
-  && shopContact.includes('href="/privacy/"'), 'landing_shop_contact_closed_without_public_intake_and_keeps_privacy')
-check(myanmarShop.includes('href="/my/contact/">'), 'landing_myanmar_shop_contact_uses_closed_contact_page')
+  && shopContact.includes('href="mailto:swanhtet@supermega.dev"')
+  && !/<form\b/i.test(shopContact)
+  && shopContact.includes('href="/privacy/"'), 'landing_shop_contact_uses_verified_email_without_site_intake')
+check(myanmarShop.includes('href="/my/contact/">'), 'landing_myanmar_shop_contact_uses_local_contact_page')
 check(myanmarShop.includes('/images/shop-checkout-820-my.png') && myanmarShop.includes('/images/shop-checkout-1200-my.png')
   && myanmarShop.includes('/images/sample-banana.png') && myanmarShop.includes('/images/sample-mango.png')
   && !myanmarShop.includes('/images/shop-sell-390-my.png')
@@ -255,14 +255,14 @@ for (const token of ['Site measurement', 'seven English page paths and four Burm
 
 const contact = readStatic('contact/index.html')
 const contactMy = readStatic('my/contact/index.html')
-for (const [route, html, status, development, privacyPath, privacyLabel] of [
-  ['/contact/', contact, 'Contact submissions are currently closed. Please check back later.', 'Shop is in development; pilot access is not open yet.', '/privacy/', 'Privacy notice'],
-  ['/my/contact/', contactMy, 'လက်ရှိတွင် ဆက်သွယ်မေးမြန်းမှုများကို လက်ခံခြင်း မပြုသေးပါ။ နောက်မှ ပြန်လည်စစ်ဆေးပါ။', 'Shop ကို ဖွံ့ဖြိုးတည်ဆောက်နေဆဲဖြစ်ပြီး စမ်းသပ်အသုံးပြုခွင့်ကို မဖွင့်ရသေးပါ။', '/my/privacy/', 'ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ အသိပေးချက်'],
+for (const [route, html, heading, development, privacyPath, privacyLabel] of [
+  ['/contact/', contact, 'Email SuperMega', 'Shop is in development; pilot access is not open yet.', '/privacy/', 'Privacy notice'],
+  ['/my/contact/', contactMy, 'SuperMega သို့ အီးမေးလ်ပို့ရန်', 'Shop ကို ဖွံ့ဖြိုးတည်ဆောက်နေဆဲဖြစ်ပြီး စမ်းသပ်အသုံးပြုခွင့်ကို မဖွင့်ရသေးပါ။', '/my/privacy/', 'ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ အသိပေးချက်'],
 ]) {
   const main = html.slice(html.indexOf('<main'), html.indexOf('</main>') + '</main>'.length)
   check(html.includes('<html lang=\"' + (route.startsWith('/my/') ? 'my' : 'en') + '\">'), `contact_locale:${route}`)
-  check(main.includes('role=\"status\"') && main.includes(status) && main.includes(development), `contact_closed_state:${route}`)
-  check(!/mailto:|swanhtet@supermega\.dev/i.test(main), `contact_has_no_public_email_action:${route}`)
+  check(main.includes(heading) && main.includes(development), `contact_email_state:${route}`)
+  check(main.includes('href=\"mailto:swanhtet@supermega.dev\"') && main.includes('swanhtet@supermega.dev'), `contact_verified_email_action:${route}`)
   check(main.includes(`href=\"${privacyPath}\">${privacyLabel}</a>`), `contact_privacy_link:${route}`)
   if (route.startsWith('/my/')) check(!/\bContact\b/.test(main), `contact_myanmar_has_no_english_contact_label:${route}`)
   check(!/<form\b|<button\b[^>]*type=[\"']submit|<input\b|<textarea\b|data-contact-form|\/api\/contact-submissions|fetch\(/i.test(main), `contact_has_no_submission_controls:${route}`)

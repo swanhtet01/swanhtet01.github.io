@@ -396,15 +396,15 @@ for (const [route, html] of [['/', home], ...publicProducts.map(product => [`/${
 
 const contact = pages.get('/contact/')?.html || ''
 const localizedContact = readStatic('my/contact/index.html')
-for (const [route, html, closedStatus, devStatus, privacyPath, privacyLabel] of [
-  ['/contact/', contact, 'Contact submissions are currently closed. Please check back later.', 'Shop is in development; pilot access is not open yet.', '/privacy/', 'Privacy notice'],
-  ['/my/contact/', localizedContact, 'လက်ရှိတွင် ဆက်သွယ်မေးမြန်းမှုများကို လက်ခံခြင်း မပြုသေးပါ။ နောက်မှ ပြန်လည်စစ်ဆေးပါ။', 'Shop ကို ဖွံ့ဖြိုးတည်ဆောက်နေဆဲဖြစ်ပြီး စမ်းသပ်အသုံးပြုခွင့်ကို မဖွင့်ရသေးပါ။', '/my/privacy/', 'ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ အသိပေးချက်'],
+for (const [route, html, heading, devStatus, privacyPath, privacyLabel] of [
+  ['/contact/', contact, 'Email SuperMega', 'Shop is in development; pilot access is not open yet.', '/privacy/', 'Privacy notice'],
+  ['/my/contact/', localizedContact, 'SuperMega သို့ အီးမေးလ်ပို့ရန်', 'Shop ကို ဖွံ့ဖြိုးတည်ဆောက်နေဆဲဖြစ်ပြီး စမ်းသပ်အသုံးပြုခွင့်ကို မဖွင့်ရသေးပါ။', '/my/privacy/', 'ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ အသိပေးချက်'],
 ]) {
   const main = html.slice(html.indexOf('<main'), html.indexOf('</main>') + '</main>'.length)
   if (!html.includes(`<html lang="${route.startsWith('/my/') ? 'my' : 'en'}">`)) fail('contact_locale_missing', { route })
-  if (!main || !main.includes('role="status"') || !main.includes(closedStatus) || !main.includes(devStatus)) fail('contact_closed_state_missing', { route })
+  if (!main || !main.includes(heading) || !main.includes(devStatus)) fail('contact_email_state_missing', { route })
   if (!main.includes(`href="${privacyPath}">${privacyLabel}</a>`)) fail('contact_privacy_link_missing', { route })
-  if (/mailto:|swanhtet@supermega\.dev/i.test(main)) fail('public_contact_email_action_present', { route })
+  if (!main.includes('href="mailto:swanhtet@supermega.dev"') || !main.includes('swanhtet@supermega.dev')) fail('public_contact_email_action_missing', { route })
   if (route.startsWith('/my/') && /\bContact\b/.test(main)) fail('english_contact_label_in_myanmar', { route })
   if (/<form\b|<button\b[^>]*type=["']submit|<input\b|<textarea\b|data-contact-form|\/api\/contact-submissions|fetch\(/i.test(main)) fail('contact_interactive_control_present', { route })
 }

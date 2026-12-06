@@ -158,7 +158,7 @@ const sharedStyle = `
   .nav { display: flex; min-width: 0; align-items: center; justify-content: flex-end; gap: 4px; }
   .nav-link { min-height: 44px; display: inline-flex; align-items: center; border-radius: 10px; padding: 0 11px; color: var(--muted); font-size: 13px; font-weight: 720; text-decoration: none; }
   .nav-link:hover, .nav-link[aria-current="page"] { background: var(--green-soft); color: var(--ink); }
-  .locale-switch { display: inline-flex; align-items: center; gap: 2px; margin-left: 8px; border: 1px solid var(--line); border-radius: 999px; padding: 2px; }
+  .locale-switch { display: inline-flex; align-items: center; gap: 2px; margin-right: 8px; border: 1px solid var(--line); border-radius: 999px; padding: 2px; }
   .header-actions { display: flex; align-items: center; justify-content: flex-end; gap: 4px; min-width: 0; }
   .locale-switch a { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; border-radius: 999px; color: var(--muted); font-size: 12px; font-weight: 760; text-decoration: none; }
   .locale-switch a[aria-current="page"] { background: var(--ink); color: #fff; }
@@ -427,8 +427,6 @@ const sharedStyle = `
   @media (max-width: 980px) { .hero { grid-template-columns: 1fr; gap: 42px; padding-top: 60px; } .hero-copy { max-width: 820px; } .workspace { transform: none; } .split, .solution-block { grid-template-columns: 1fr; gap: 30px; } .sticky-copy { position: static; } .surface-grid { grid-template-columns: repeat(2,minmax(0,1fr)); } .surface-card:last-child { grid-column: 1/-1; min-height: 210px; } .principle-grid, .trust-compact { grid-template-columns: repeat(2,minmax(0,1fr)); } .product-roadmap { grid-template-columns: 1fr; } .contact-layout { grid-template-columns: 1fr; gap: 42px; } }
   @media (max-width: 760px) { .contact-form input, .contact-form select, .contact-form textarea { font-size: 16px; } }
   @media (max-width: 760px) { .frame { width: min(calc(100% - 30px), 1200px); } .header-inner { min-height: 62px; gap: 8px; } .brand { font-size: 12px; } .nav { gap: 0; } .nav-link { padding-inline: 7px; font-size: 12px; } .header-cta { min-height: 42px; padding-inline: 11px; } .hero, .page-hero { padding-top: 46px; } .hero { padding-bottom: 52px; } .workspace-body { grid-template-columns: 1fr; min-height: 0; } .workspace-nav { display: none; } .workspace-main { padding: 16px; } .metric-grid { grid-template-columns: 1fr; } .metric { min-height: 76px; } .surface-grid, .product-grid, .template-grid, .module-grid, .principle-grid, .trust-compact, .case-grid, .compact-solutions, .product-roadmap, .shared-capability { grid-template-columns: 1fr; } .surface-card, .surface-card:last-child { grid-column: auto; min-height: 220px; } .solution-block { padding: 24px; } .system-preview-body { padding: 18px; } .system-row { grid-template-columns: 28px 92px minmax(0, 1fr); } .system-row i { display: none; } .section { padding: 50px 0; } .control-line, .closing-strip { display: grid; grid-template-columns: 1fr; } .callout { grid-template-columns: 1fr; } .callout { padding: 26px; } .contact-form { padding: 20px; } .field-grid { grid-template-columns: 1fr; } label.wide { grid-column: auto; } .prose section { grid-template-columns: 1fr; gap: 6px; } .footer-inner { display: grid; } .footer-links { justify-content: flex-start; } }
-  @media (max-width: 360px) { .header-inner { flex-wrap: wrap; justify-content: center; gap: 0 8px; padding-block: 6px; } .header-inner > .brand { flex-basis: 100%; justify-content: center; min-height: 36px; } .header-actions { width: 100%; justify-content: space-between; } .nav { flex: 1; justify-content: flex-start; } .nav-link { padding-inline: 8px; } .locale-switch { margin-left: auto; } }
-  @media (max-width: 420px) { .site-header .header-inner { align-items: center; } .site-header .header-inner > .brand { min-height: 44px; } .site-header .header-actions { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; width: 100%; gap: 4px; } .site-header .nav { min-width: 0; display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 0; } .site-header .nav-link { flex: 0 0 auto; min-height: 44px; padding-inline: 8px; white-space: nowrap; } .site-header .locale-switch { margin-left: 0; } }
   @media (max-width: 360px) { h1 { font-size: 38px; } .product-card { padding: 24px; } .compact-solution { padding: 22px; } }
   @media (min-width: 761px) { .detail-disclosure > summary { display: none; } details.detail-disclosure:not([open]) > .disclosure-body { display: block; } .detail-disclosure { margin-top: 0; border-top: 0; } .product-disclosure .disclosure-body { padding-top: 16px; } }
   @media (max-width: 760px) { .hero { gap: 28px; padding-top: 28px; padding-bottom: 32px; } .hero-note { display: none; } .section { padding: 32px 0; } .section-head { margin-bottom: 18px; } .section-head p { font-size: 16px; } .workspace-bar { min-height: 44px; } .system-preview-body { padding: 14px 16px; } .system-row { min-height: 44px; } .system-boundary { margin-top: 14px; } .compact-solution > p { min-height: 0; } .closing-strip { padding: 22px; } }
@@ -454,6 +452,9 @@ const sharedStyle = `
   @media(min-width:761px){.home-shell > main{display:flex;flex-direction:column}.home-shell > main > .home-identity{flex:1;align-content:center;padding-block:56px}}
   @media(max-width:900px){.home-identity{grid-template-columns:1fr;gap:32px;padding:88px 0 64px}.home-identity h1{font-size:clamp(42px,7vw,64px)}.home-next-step{max-width:620px;border-left:0;border-top:1px solid var(--line-strong);padding:20px 0 0}}
   html[lang="my"] .editorial-hero h1, html[lang="my"] .page-hero h1 { font-size: clamp(30px, 4vw, 46px); line-height: 1.4; letter-spacing: 0; }
+  html[lang="my"] body { font-family: "Noto Sans Myanmar", "Myanmar Text", "Segoe UI", sans-serif; line-height: 1.75; }
+  html[lang="my"] .button { min-height: 52px; padding-block: 10px; font-size: 15px; line-height: 1.65; text-align: center; }
+  @media (max-width: 420px) { html[lang="my"] .contact-page .button { width: 100%; } }
   .editorial-hero .lede {max-width:610px;font-size:21px;line-height:1.6;color:var(--muted)}
   .platform-image {margin:0;padding:24px;background:#f1f0fb;border:1px solid #dedbf4;border-radius:24px;overflow:hidden}
   .platform-image img {width:100%;height:auto;display:block;border-radius:12px;box-shadow:0 16px 48px rgba(28,26,48,.08)}
@@ -527,8 +528,8 @@ const sharedStyle = `
   .platform-note {padding:36px 0 80px;max-width:700px;font-size:24px;line-height:1.5;letter-spacing:-.025em}
   .site-header {background:#fff}
   @media(max-width:560px){.shop-checkout-visual.platform-image{padding:10px}}
-  @media(max-width:760px){.header-inner{gap:8px}.header-actions{gap:2px}.locale-switch{margin-left:2px}.nav{gap:0}.nav-link{padding-inline:7px;font-size:12px}.editorial-hero{padding:64px 0 40px}.editorial-hero .lede{font-size:18px}.story-heading{grid-template-columns:1fr;gap:18px}.product-story{padding:48px 0}.platform-image{padding:10px;border-radius:14px}.platform-image img{border-radius:8px}.feature-line{gap:12px 20px}}
-  @media(max-width:420px){.header-inner{flex-wrap:wrap;padding-block:8px}.header-actions{width:100%;justify-content:space-between}.nav-link{padding-inline:9px}.locale-switch{margin-left:auto}}
+  @media(max-width:760px){.header-inner{gap:8px}.header-actions{gap:2px}.locale-switch{margin-right:2px}.nav{gap:0}.nav-link{padding-inline:7px;font-size:12px}.editorial-hero{padding:64px 0 40px}.editorial-hero .lede{font-size:18px}.story-heading{grid-template-columns:1fr;gap:18px}.product-story{padding:48px 0}.platform-image{padding:10px;border-radius:14px}.platform-image img{border-radius:8px}.feature-line{gap:12px 20px}}
+  @media(max-width:420px){.site-header .header-inner{position:relative;flex-wrap:wrap;justify-content:flex-start;align-content:center;gap:0;min-height:100px;padding-block:7px}.site-header .header-inner>.brand{flex:0 0 100%;min-height:42px;justify-content:flex-start;font-size:15px}.site-header .header-actions{width:100%;min-height:44px;display:flex;justify-content:flex-start}.site-header .nav{flex:1;justify-content:flex-start;gap:4px}.site-header .nav-link{min-height:44px;padding-inline:11px;font-size:13px;white-space:nowrap}.site-header .locale-switch{position:absolute;top:7px;right:0;margin:0}}
   @media(max-width:760px){.home-preview{margin-bottom:44px}.home-preview-heading{display:block}.shop-page-hero{padding:32px 0 28px}.shop-page-hero .shop-hero-proof{min-width:0}.shop-page-hero h1{font-size:clamp(36px,8vw,46px);line-height:1.13;letter-spacing:-.025em}.shop-page-hero .lede{font-size:17px;margin-top:12px}.shop-page-hero .home-status{margin-top:12px}.shop-scope{padding:18px 0 42px}.shop-scope-heading{display:block}.shop-scope-grid{grid-template-columns:1fr;gap:8px}.shop-scope-card{min-height:72px;padding:13px 16px}.shop-scope-card h3{margin-top:10px;font-size:18px}.shop-sample-workflow{padding:17px}.shop-sample-steps{grid-template-columns:1fr;gap:8px}.shop-sample-steps li{min-height:0}}
   @media(max-width:760px){.home-identity{padding:64px 0 48px;gap:28px}.home-identity h1{font-size:clamp(36px,9vw,48px);line-height:1.12;letter-spacing:-.035em}.home-next-step{padding-top:18px}}
 
@@ -549,7 +550,7 @@ function localeSwitchHtml(route, locale = 'en') {
 
 function headerHtml(route) {
   const current = path => route === path ? ' aria-current="page"' : ''
-  return `<header class="site-header"><div class="frame header-inner">${brandHtml()}<div class="header-actions"><nav class="nav" aria-label="Primary navigation"><a class="nav-link" href="/shop/"${current('/shop/')}>Shop</a><a class="nav-link" href="/contact/"${current('/contact/')}>Contact</a></nav>${localeSwitchHtml(route)}</div></div></header>`
+  return `<header class="site-header"><div class="frame header-inner">${brandHtml()}<div class="header-actions">${localeSwitchHtml(route)}<nav class="nav" aria-label="Primary navigation"><a class="nav-link" href="/shop/"${current('/shop/')}>Shop</a><a class="nav-link" href="/contact/"${current('/contact/')}>Contact</a></nav></div></div></header>`
 }
 
 function footerHtml(route) {
@@ -796,8 +797,8 @@ const publicSecurityHeaders = {
 const contactHtml = documentHtml({
   route: '/contact/',
   title: 'Contact | SuperMega',
-  description: 'Contact submissions are currently closed. Shop is in development; pilot access is not open yet.',
-  content: `<main class="frame contact-page" id="content"><section class="page-hero"><span class="eyebrow">Shop</span><h1>Contact about Shop</h1><p class="lede">Shop is in development; pilot access is not open yet.</p></section><section class="contact-layout"><div class="contact-closed"><p class="contact-closed-message" role="status">Contact submissions are currently closed. Please check back later.</p><a href="/privacy/">Privacy notice</a></div></section></main>`,
+  description: 'Email SuperMega about Shop. Shop is in development; pilot access is not open yet.',
+  content: `<main class="frame contact-page" id="content"><section class="page-hero"><span class="eyebrow">Shop</span><h1>Contact about Shop</h1><p class="lede">Shop is in development; pilot access is not open yet.</p></section><section class="contact-layout"><div class="contact-closed"><h2>Email SuperMega</h2><p class="contact-closed-message">Tell us what you sell and what you want Shop to solve.</p><a class="button primary" href="mailto:swanhtet@supermega.dev">Open email draft</a><p class="contact-fallback">If your email app does not open, write to swanhtet@supermega.dev.</p><p class="form-note">Nothing is sent until you press Send in your email app.</p><a href="/privacy/">Privacy notice</a></div></section></main>`,
 })
 
 const privacyHtml = documentHtml({

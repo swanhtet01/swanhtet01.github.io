@@ -58,16 +58,16 @@ check(!generator.includes('function assistedSetupAction('), 'generator_setup_fun
 check(!generator.includes('Open Shop Profit Control'), 'generator_profit_control_action_removed')
 check(generator.includes('href="/contact/">Contact</a>'), 'generator_contact_footer')
 derived.add('/contact/?product=guide&source=assisted-setup')
-// Keep the historical assisted-setup path recognized in playbooks; this is not
-// an active public intake route while the Contact page is closed.
+// Keep the historical assisted-setup path recognized in playbooks; the public
+// Contact route uses email and does not activate the on-site intake handler.
 const contactMarkup = generator.match(/const contactHtml = documentHtml\(\{[\s\S]*?content: `([\s\S]*?)`,\s*\n\}\)/)?.[1] ?? ''
 check(generator.includes('const contactFunction =') && generator.includes("'/api/contact-submissions'")
   && contactMarkup.includes('class="contact-closed"')
-  && contactMarkup.includes('Contact submissions are currently closed.')
+  && contactMarkup.includes('href="mailto:swanhtet@supermega.dev"')
   && contactMarkup.includes('href="/privacy/"')
-  && !/mailto:|swanhtet@supermega\.dev|<form\b|<button\b|<input\b|<textarea\b|data-contact-form|\/api\/contact-submissions|fetch\(/i.test(contactMarkup)
+  && !/<form\b|<button\b|<input\b|<textarea\b|data-contact-form|\/api\/contact-submissions|fetch\(/i.test(contactMarkup)
   && !generator.includes('>Send message</button>')
-  && !generator.includes("submit.textContent='Request managed pilot'"), 'legacy_intake_source_retained_but_public_contact_closed')
+  && !generator.includes("submit.textContent='Request managed pilot'"), 'legacy_intake_source_retained_but_public_contact_email_only')
 
 check(productSetup.includes("utm_medium: 'guided_trial'")
   && productSetup.includes('return `https://supermega.dev/contact/?${query.toString()}`'), 'app_contact_url_builder_pattern')

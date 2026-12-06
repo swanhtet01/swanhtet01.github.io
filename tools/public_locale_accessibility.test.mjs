@@ -102,6 +102,10 @@ test('localized header accessible name and email privacy disclosures match each 
   assert.match(englishHome, /aria-label="SuperMega home"/)
   assert.match(myanmarHome, /aria-label="SuperMega ပင်မစာမျက်နှာ"/)
   assert.doesNotMatch(myanmarHome, /aria-label="SuperMega home"/)
+  for (const home of [englishHome, myanmarHome]) {
+    const header = home.match(/<header class="site-header">([\s\S]*?)<\/header>/)?.[0] || ''
+    assert.ok(header.indexOf('class="locale-switch"') < header.indexOf('class="nav"'), 'keyboard order follows the phone header')
+  }
   assert.match(englishPrivacy, /If you email SuperMega about Shop, the message goes through your email app and email providers/)
   assert.match(englishPrivacy, /does not state a provider-specific email retention period/)
   assert.match(myanmarPrivacy, /Shop အကြောင်း SuperMega သို့ အီးမေးလ်ပို့ပါက/)
@@ -110,17 +114,21 @@ test('localized header accessible name and email privacy disclosures match each 
   assert.doesNotMatch(englishPrivacy + myanmarPrivacy, /\b30[- ]day(?:s)?\b|30 ရက်/i)
 })
 
-test('Contact pages stay closed without public email or intake controls and link to locale-matched Privacy', () => {
+test('Contact pages offer the verified company email without an on-site intake form', () => {
   const english = read('contact/index.html')
   const myanmar = read('my/contact/index.html')
-  for (const [html, language, closed, development, privacyHref, privacyLabel] of [
-    [english, 'en', 'Contact submissions are currently closed. Please check back later.', 'Shop is in development; pilot access is not open yet.', 'href="/privacy/"', 'Privacy notice'],
-    [myanmar, 'my', 'လက်ရှိတွင် ဆက်သွယ်မေးမြန်းမှုများကို လက်ခံခြင်း မပြုသေးပါ။ နောက်မှ ပြန်လည်စစ်ဆေးပါ။', 'Shop ကို ဖွံ့ဖြိုးတည်ဆောက်နေဆဲဖြစ်ပြီး စမ်းသပ်အသုံးပြုခွင့်ကို မဖွင့်ရသေးပါ။', 'href="/my/privacy/"', 'ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ အသိပေးချက်'],
+  for (const [html, language, heading, action, sendInstruction, development, privacyHref, privacyLabel] of [
+    [english, 'en', 'Email SuperMega', 'Open email draft', 'Nothing is sent until you press Send in your email app.', 'Shop is in development; pilot access is not open yet.', 'href="/privacy/"', 'Privacy notice'],
+    [myanmar, 'my', 'SuperMega သို့ အီးမေးလ်ပို့ရန်', 'အီးမေးလ်မူကြမ်းဖွင့်ရန်', 'သင့်အီးမေးလ်အက်ပ်တွင် ပို့ရန် ကိုနှိပ်မှသာ စာပို့မည်။', 'Shop ကို ဖွံ့ဖြိုးတည်ဆောက်နေဆဲဖြစ်ပြီး စမ်းသပ်အသုံးပြုခွင့်ကို မဖွင့်ရသေးပါ။', 'href="/my/privacy/"', 'ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ အသိပေးချက်'],
   ]) {
     assert.ok(html.includes(`<html lang="${language}">`))
-    assert.ok(html.includes(closed))
+    assert.ok(html.includes(heading))
+    assert.ok(html.includes(action))
+    assert.ok(html.includes(sendInstruction))
     assert.ok(html.includes(development))
-    assert.doesNotMatch(html, /mailto:|swanhtet@supermega\.dev/)
+    assert.match(html, /href="mailto:swanhtet@supermega\.dev"/)
+    assert.doesNotMatch(html, /mailto:swanhtet@supermega\.dev\?/)
+    assert.match(html, /swanhtet@supermega\.dev/)
     if (language === 'my') assert.doesNotMatch(html, /\bContact\b/)
     assert.ok(html.includes(privacyHref))
     assert.ok(html.includes(privacyLabel))
