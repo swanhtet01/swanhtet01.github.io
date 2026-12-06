@@ -346,9 +346,10 @@ if (home.includes('Commerce and Production carry real records and actions.')) fa
 // Navigation is shared across all marketing pages, with two locale-switch links.
 for (const [route, html] of [['/', home], ...publicProducts.map(product => [`/${product.id}/`, pages.get(`/${product.id}/`).html])]) {
   const body = html.slice(html.indexOf('<body'))
-  const expectedLinks = route === '/' ? 9 : route === '/shop/' ? 10 : localePairs.some(pair => pair.englishRoute === route) ? 8 : 6
+  const expectedLinks = route === '/' ? 10 : route === '/shop/' ? 11 : localePairs.some(pair => pair.englishRoute === route) ? 9 : 7
   if ((body.match(/<a\b/g) || []).length !== expectedLinks) fail('marketing_link_surface_drift', { route, expectedLinks })
-  if (countOccurrences(body, 'href="https://app.supermega.dev/login"') !== 0) fail('unavailable_login_exposed', { route })
+  if (countOccurrences(body, 'href="https://app.supermega.dev/login"') !== 1) fail('shared_sign_in_link_missing_or_duplicated', { route })
+  if (route.startsWith('/my/') && !body.includes('<a class="nav-link" href="https://app.supermega.dev/login">အကောင့်သို့ ဝင်ရန်</a>')) fail('localized_sign_in_label_invalid', { route })
   const internalDirectRoute = ['/website/', '/ecommerce/'].includes(route)
   if (!['/', '/my/'].includes(route) && !internalDirectRoute && !body.includes('class="platform-image"') && !body.includes('class="platform-image shop-checkout-visual"')) fail('product_visual_missing', { route })
   if (route === '/shop/') {
@@ -386,37 +387,41 @@ for (const [route, html] of [['/', home], ...publicProducts.map(product => [`/${
 
 const contact = pages.get('/contact/')?.html || ''
 const localizedContact = readStatic('my/contact/index.html')
-for (const [route, html, status, privacyPath, privacyLabel] of [
-  ['/contact/', contact, 'Online Contact submissions are currently closed.', '/privacy/', 'Privacy notice'],
-  ['/my/contact/', localizedContact, 'လက်ရှိ အွန်လိုင်းမှ ဆက်သွယ်မေးမြန်းမှုများကို လက်မခံသေးပါ။', '/my/privacy/', 'ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ အသိပေးချက်'],
+for (const [route, html, closedStatus, devStatus, privacyPath, privacyLabel, emailLabel] of [
+  ['/contact/', contact, 'For a question about Shop, use the email link. It opens your email app; nothing is sent until you choose to send it.', 'Shop is in development; pilot access is not open yet.', '/privacy/', 'Privacy notice', 'Email SuperMega about Shop'],
+  ['/my/contact/', localizedContact, 'Shop အကြောင်း မေးမြန်းရန် အီးမေးလ်လင့်ခ်ကို အသုံးပြုပါ။ ဤလင့်ခ်က သင့်အီးမေးလ်အက်ပ်ကို ဖွင့်ပေးပြီး သင်ကိုယ်တိုင် မပို့မချင်း မည်သည့်အီးမေးလ်မျှ ပို့မည်မဟုတ်ပါ။', 'Shop ကို ဖွံ့ဖြိုးတည်ဆောက်နေဆဲဖြစ်ပြီး စမ်းသပ်အသုံးပြုခွင့်ကို မဖွင့်ရသေးပါ။', '/my/privacy/', 'ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ အသိပေးချက်', 'Shop အကြောင်း SuperMega သို့ အီးမေးလ်ပို့ရန်'],
 ]) {
   const main = html.slice(html.indexOf('<main'), html.indexOf('</main>') + '</main>'.length)
-  if (!html.includes(`<html lang=\"${route.startsWith('/my/') ? 'my' : 'en'}\">`)) fail('contact_locale_missing', { route })
-  if (!main || !main.includes('role=\"status\"') || !main.includes(status)) fail('contact_closed_state_missing', { route })
-  if (!main.includes(`href=\"${privacyPath}\">${privacyLabel}</a>`)) fail('contact_privacy_link_missing', { route })
-  if (/<form\b|<button\b[^>]*type=[\"']submit|<input\b|<textarea\b|data-contact-form|\/api\/contact-submissions|fetch\(/i.test(main)) fail('contact_interactive_control_present', { route })
+  if (!html.includes(`<html lang="${route.startsWith('/my/') ? 'my' : 'en'}">`)) fail('contact_locale_missing', { route })
+  if (!main || !main.includes('role="status"') || !main.includes(closedStatus) || !main.includes(devStatus)) fail('contact_closed_state_missing', { route })
+  if (!main.includes(`href="${privacyPath}">${privacyLabel}</a>`)) fail('contact_privacy_link_missing', { route })
+  if (!main.includes(`href="mailto:swanhtet@supermega.dev">${emailLabel}</a>`)) fail('shop_contact_email_action_missing', { route })
+  if (!main.includes('swanhtet@supermega.dev')) fail('shop_contact_copyable_email_missing', { route })
+  if (route.startsWith('/my/') && /\bContact\b/.test(main)) fail('english_contact_label_in_myanmar', { route })
+  if (/<form\b|<button\b[^>]*type=["']submit|<input\b|<textarea\b|data-contact-form|\/api\/contact-submissions|fetch\(/i.test(main)) fail('contact_interactive_control_present', { route })
 }
 const contactFunctionPath = resolve(functionsDir, 'contact-submissions.js.func')
 if (existsSync(contactFunctionPath)) fail('closed_contact_function_present')
 if (existsSync(resolve(functionsDir, 'contact-submissions.js.func', 'index.js'))) fail('closed_contact_handler_present')
-if (contact.includes('mailto:') || contact.includes('tel:') || contact.includes('Email swanhtet@supermega.dev')) fail('contact_bypass_links_returned')
+if (contact.includes('tel:') || localizedContact.includes('tel:')) fail('unexpected_contact_channel_present')
 
 const privacy = pages.get('/privacy/')?.html || ''
-const privacyRequestTokens = [
-  'Privacy requests',
-  'to ask about correcting or deleting a public contact record. This page does not change or delete records, and no handling time is promised.',
-]
-for (const token of ['Contact requests', 'Product data', 'AI processing', ...privacyRequestTokens, 'optional attached request summary, outcome status, and digest', 'digest-bound aggregate outcome', 'excludes raw product records, questions, approval contents, and account details']) {
+for (const token of ['Privacy and email', 'Email about Shop', 'This site does not send it for you.', 'Include only information you choose to share.', 'This page does not state a provider-specific email retention period.', 'Privacy questions', 'This page does not change or delete email messages and does not promise a response time.']) {
   if (!privacy.includes(token)) fail('privacy_contract_missing', { token })
 }
 const localizedPrivacy = readStatic('my/privacy/index.html')
 for (const token of [
-  'ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ မေးမြန်းချက်များ',
-  'သို့ ဆက်သွယ်ပြီး အများပြည်သူသုံး ဆက်သွယ်ရန်မှတ်တမ်းကို ပြင်ဆင်ခြင်း သို့မဟုတ် ဖျက်ခြင်းအကြောင်း မေးမြန်းနိုင်ပါသည်။',
-  'ဤစာမျက်နှာမှ မှတ်တမ်းများကို တိုက်ရိုက် ပြင်ဆင်ခြင်း သို့မဟုတ် ဖျက်ခြင်း မပြုနိုင်ပါ။ ဆောင်ရွက်မည့်အချိန်ကိုလည်း ကတိမပေးထားပါ။',
+  'ကိုယ်ရေးအချက်အလက်နှင့် အီးမေးလ်',
+  'Shop အကြောင်း အီးမေးလ်',
+  'ဤဆိုက်က သင့်အစား မပို့ပါ။',
+  'ဝန်ဆောင်မှုပေးသူအလိုက် အီးမေးလ်သိမ်းဆည်းသည့်ကာလကို ဤစာမျက်နှာတွင် မဖော်ပြထားပါ။',
+  'ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ မေးခွန်းများ',
+  'သင်ကိုယ်တိုင် ပို့ရန် ရွေးချယ်ထားသော အီးမေးလ်နှင့်ပတ်သက်၍ ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ မေးခွန်းရှိပါက ဆက်သွယ်ရန်စာမျက်နှာကို ကြည့်ပါ။',
 ]) {
   if (!localizedPrivacy.includes(token)) fail('localized_privacy_request_contract_missing', { token })
 }
+if (/\bContact\b/.test(localizedPrivacy)) fail('english_contact_label_in_myanmar_privacy')
+if (/\b30[- ]day(?:s)?\b|30 ရက်/i.test(privacy + localizedPrivacy)) fail('unsupported_contact_retention_duration_present')
 
 const favicon = readStatic('favicon.svg')
 for (const token of ['SuperMega terminal mark', manifest.brand.colors.background, manifest.brand.colors.accent, manifest.brand.colors.ink]) {

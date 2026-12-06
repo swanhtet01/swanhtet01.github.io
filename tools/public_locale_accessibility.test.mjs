@@ -78,38 +78,55 @@ test('Myanmar company home offers the localized Shop screen path without duplica
   assert.match(shop, /ကုန်ပစ္စည်းတစ်ခု ရွေးချယ်ရန်/)
 })
 
-test('localized header accessible name and Privacy field disclosures match each locale', () => {
+test('EN and MY Shop navigation keeps local product links and one shared sign-in destination', () => {
+  const pairs = [
+    [read('index.html'), 'en', 'Sign in', '/shop/', '/contact/'],
+    [read('shop/index.html'), 'en', 'Sign in', '/shop/', '/contact/'],
+    [read('my/index.html'), 'my', 'အကောင့်သို့ ဝင်ရန်', '/my/shop/', '/my/contact/'],
+    [read('my/shop/index.html'), 'my', 'အကောင့်သို့ ဝင်ရန်', '/my/shop/', '/my/contact/'],
+  ]
+  for (const [html, language, label, shop, contact] of pairs) {
+    assert.ok(html.includes('<html lang="' + language + '">'))
+    const header = html.match(/<header class="site-header">([\s\S]*?)<\/header>/)?.[0] || ''
+    assert.ok(header.includes('href="' + shop + '"'))
+    assert.ok(header.includes('href="' + contact + '"'))
+    assert.equal((header.match(/href="https:\/\/app\.supermega\.dev\/login"/g) || []).length, 1)
+    assert.ok(header.includes('href="https://app.supermega.dev/login">' + label + '</a>'))
+    assert.doesNotMatch(header, /app\.supermega\.dev\/login\?product=/)
+  }
+})
+
+test('localized header accessible name and email privacy disclosures match each locale', () => {
   const englishHome = read('index.html')
   const myanmarHome = read('my/index.html')
   const englishPrivacy = read('privacy/index.html')
   const myanmarPrivacy = read('my/privacy/index.html')
-  const englishCollection = englishPrivacy.match(/We receive your name([\s\S]*?)<\/p>/)?.[0] ?? ''
-  const myanmarCollection = myanmarPrivacy.match(/သင့်အမည်([\s\S]*?)<\/p>/)?.[0] ?? ''
   assert.match(englishHome, /aria-label="SuperMega home"/)
   assert.match(myanmarHome, /aria-label="SuperMega ပင်မစာမျက်နှာ"/)
   assert.doesNotMatch(myanmarHome, /aria-label="SuperMega home"/)
-  for (const field of ['your name', 'email address', 'message', 'company name if provided']) {
-    assert.ok(englishCollection.includes(field), `English Privacy disclosure includes ${field}`)
-  }
-  for (const field of ['အီးမေးလ်လိပ်စာ', 'မက်ဆေ့ချ်', 'ထည့်သွင်းထားပါက ကုမ္ပဏီအမည်']) {
-    assert.ok(myanmarCollection.includes(field), `Myanmar Privacy disclosure includes ${field}`)
-  }
-  assert.doesNotMatch(englishPrivacy, /work email/)
-  assert.match(myanmarPrivacy, /အီးမေးလ်လိပ်စာ/)
-  assert.doesNotMatch(myanmarPrivacy, /လုပ်ငန်းသုံးအီးမေးလ်/)
+  assert.match(englishPrivacy, /If you email SuperMega about Shop, the message goes through your email app and email providers/)
+  assert.match(englishPrivacy, /does not state a provider-specific email retention period/)
+  assert.match(myanmarPrivacy, /Shop အကြောင်း SuperMega သို့ အီးမေးလ်ပို့ပါက/)
+  assert.match(myanmarPrivacy, /ဝန်ဆောင်မှုပေးသူအလိုက် အီးမေးလ်သိမ်းဆည်းသည့်ကာလကို ဤစာမျက်နှာတွင် မဖော်ပြထားပါ။/)
+  assert.doesNotMatch(myanmarPrivacy, /\bContact\b/)
+  assert.doesNotMatch(englishPrivacy + myanmarPrivacy, /\b30[- ]day(?:s)?\b|30 ရက်/i)
 })
 
-test('Contact pages stay visibly closed and link to locale-matched Privacy without submission controls', () => {
+test('Contact pages provide Shop mailto fallback and locale-matched Privacy without live intake', () => {
   const english = read('contact/index.html')
   const myanmar = read('my/contact/index.html')
-  for (const [html, language, status, href, label] of [
-    [english, 'en', 'Online Contact submissions are currently closed.', 'href="/privacy/"', 'Privacy notice'],
-    [myanmar, 'my', 'လက်ရှိ အွန်လိုင်းမှ ဆက်သွယ်မေးမြန်းမှုများကို လက်မခံသေးပါ။', 'href="/my/privacy/"', 'ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ အသိပေးချက်'],
+  for (const [html, language, closed, development, emailLabel, privacyHref, privacyLabel, fallback] of [
+    [english, 'en', 'For a question about Shop, use the email link. It opens your email app; nothing is sent until you choose to send it.', 'Shop is in development; pilot access is not open yet.', 'Email SuperMega about Shop', 'href="/privacy/"', 'Privacy notice', 'If your email app does not open, copy this address:'],
+    [myanmar, 'my', 'Shop အကြောင်း မေးမြန်းရန် အီးမေးလ်လင့်ခ်ကို အသုံးပြုပါ။ ဤလင့်ခ်က သင့်အီးမေးလ်အက်ပ်ကို ဖွင့်ပေးပြီး သင်ကိုယ်တိုင် မပို့မချင်း မည်သည့်အီးမေးလ်မျှ ပို့မည်မဟုတ်ပါ။', 'Shop ကို ဖွံ့ဖြိုးတည်ဆောက်နေဆဲဖြစ်ပြီး စမ်းသပ်အသုံးပြုခွင့်ကို မဖွင့်ရသေးပါ။', 'Shop အကြောင်း SuperMega သို့ အီးမေးလ်ပို့ရန်', 'href="/my/privacy/"', 'ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ အသိပေးချက်', 'သင့်အီးမေးလ်အက်ပ် မပွင့်ပါက ဤလိပ်စာကို ကူးယူပါ:'],
   ]) {
     assert.ok(html.includes(`<html lang="${language}">`))
-    assert.ok(html.includes(status))
-    assert.ok(html.includes(href))
-    assert.ok(html.includes(label))
+    assert.ok(html.includes(closed))
+    assert.ok(html.includes(development))
+    assert.ok(html.includes(`href="mailto:swanhtet@supermega.dev">${emailLabel}</a>`))
+    assert.ok(html.includes(fallback) && html.includes('<code>swanhtet@supermega.dev</code>'))
+    if (language === 'my') assert.doesNotMatch(html, /\bContact\b/)
+    assert.ok(html.includes(privacyHref))
+    assert.ok(html.includes(privacyLabel))
     assert.doesNotMatch(html, /<form\b|<button\b[^>]*type=["']submit|<input\b|<textarea\b|data-contact-form|\/api\/contact-submissions|fetch\(/i)
   }
   assert.match(english, /\.contact-page \.contact-closed\s*\{/)
