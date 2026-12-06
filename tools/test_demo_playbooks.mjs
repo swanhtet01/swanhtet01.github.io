@@ -51,7 +51,7 @@ const derived = new Set()
 check(manifest.release?.productionDomain === 'https://supermega.dev', 'manifest_production_domain')
 // The public surface presents products through screenshots and keeps account
 // access out of public navigation while login is unavailable.
-check(!generator.includes('href="https://app.supermega.dev/login">Login</a>'), 'generator_has_no_unavailable_login_cta')
+check(!generator.includes('href="https://app.supermega.dev/login"'), 'public_generator_omits_unverified_signin_route')
 check(generator.includes('href="/contact/">Contact</a>'), 'generator_contact_navigation_retained')
 check(generator.includes('class="platform-image"'), 'generator_product_screenshots')
 check(!generator.includes('function assistedSetupAction('), 'generator_setup_funnel_removed')
@@ -61,12 +61,13 @@ derived.add('/contact/?product=guide&source=assisted-setup')
 // Keep the historical assisted-setup path recognized in playbooks; this is not
 // an active public intake route while the Contact page is closed.
 const contactMarkup = generator.match(/const contactHtml = documentHtml\(\{[\s\S]*?content: `([\s\S]*?)`,\s*\n\}\)/)?.[1] ?? ''
-check(generator.includes('source.value=location.href')
+check(generator.includes('const contactFunction =') && generator.includes("'/api/contact-submissions'")
   && contactMarkup.includes('class="contact-closed"')
-  && contactMarkup.includes('Online Contact submissions are currently closed.')
-  && !/<form\b|<button\b|<input\b|<textarea\b|data-contact-form|\/api\/contact-submissions/i.test(contactMarkup)
+  && contactMarkup.includes('Contact submissions are currently closed.')
+  && contactMarkup.includes('href="/privacy/"')
+  && !/mailto:|swanhtet@supermega\.dev|<form\b|<button\b|<input\b|<textarea\b|data-contact-form|\/api\/contact-submissions|fetch\(/i.test(contactMarkup)
   && !generator.includes('>Send message</button>')
-  && !generator.includes("submit.textContent='Request managed pilot'"), 'legacy_contact_source_preserved_while_public_contact_closed')
+  && !generator.includes("submit.textContent='Request managed pilot'"), 'legacy_intake_source_retained_but_public_contact_closed')
 
 check(productSetup.includes("utm_medium: 'guided_trial'")
   && productSetup.includes('return `https://supermega.dev/contact/?${query.toString()}`'), 'app_contact_url_builder_pattern')

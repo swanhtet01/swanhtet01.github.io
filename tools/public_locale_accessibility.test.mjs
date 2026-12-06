@@ -78,21 +78,19 @@ test('Myanmar company home offers the localized Shop screen path without duplica
   assert.match(shop, /ကုန်ပစ္စည်းတစ်ခု ရွေးချယ်ရန်/)
 })
 
-test('EN and MY Shop navigation keeps local product links and one shared sign-in destination', () => {
+test('EN and MY Shop navigation stays local and omits unverified sign-in', () => {
   const pairs = [
-    [read('index.html'), 'en', 'Sign in', '/shop/', '/contact/'],
-    [read('shop/index.html'), 'en', 'Sign in', '/shop/', '/contact/'],
-    [read('my/index.html'), 'my', 'အကောင့်သို့ ဝင်ရန်', '/my/shop/', '/my/contact/'],
-    [read('my/shop/index.html'), 'my', 'အကောင့်သို့ ဝင်ရန်', '/my/shop/', '/my/contact/'],
+    [read('index.html'), 'en', '/shop/', '/contact/'],
+    [read('shop/index.html'), 'en', '/shop/', '/contact/'],
+    [read('my/index.html'), 'my', '/my/shop/', '/my/contact/'],
+    [read('my/shop/index.html'), 'my', '/my/shop/', '/my/contact/'],
   ]
-  for (const [html, language, label, shop, contact] of pairs) {
+  for (const [html, language, shop, contact] of pairs) {
     assert.ok(html.includes('<html lang="' + language + '">'))
     const header = html.match(/<header class="site-header">([\s\S]*?)<\/header>/)?.[0] || ''
     assert.ok(header.includes('href="' + shop + '"'))
     assert.ok(header.includes('href="' + contact + '"'))
-    assert.equal((header.match(/href="https:\/\/app\.supermega\.dev\/login"/g) || []).length, 1)
-    assert.ok(header.includes('href="https://app.supermega.dev/login">' + label + '</a>'))
-    assert.doesNotMatch(header, /app\.supermega\.dev\/login\?product=/)
+    assert.doesNotMatch(header, /app\.supermega\.dev\/login|Sign in|အကောင့်သို့ ဝင်ရန်/)
   }
 })
 
@@ -112,22 +110,21 @@ test('localized header accessible name and email privacy disclosures match each 
   assert.doesNotMatch(englishPrivacy + myanmarPrivacy, /\b30[- ]day(?:s)?\b|30 ရက်/i)
 })
 
-test('Contact pages provide Shop mailto fallback and locale-matched Privacy without live intake', () => {
+test('Contact pages stay closed without public email or intake controls and link to locale-matched Privacy', () => {
   const english = read('contact/index.html')
   const myanmar = read('my/contact/index.html')
-  for (const [html, language, closed, development, emailLabel, privacyHref, privacyLabel, fallback] of [
-    [english, 'en', 'For a question about Shop, use the email link. It opens your email app; nothing is sent until you choose to send it.', 'Shop is in development; pilot access is not open yet.', 'Email SuperMega about Shop', 'href="/privacy/"', 'Privacy notice', 'If your email app does not open, copy this address:'],
-    [myanmar, 'my', 'Shop အကြောင်း မေးမြန်းရန် အီးမေးလ်လင့်ခ်ကို အသုံးပြုပါ။ ဤလင့်ခ်က သင့်အီးမေးလ်အက်ပ်ကို ဖွင့်ပေးပြီး သင်ကိုယ်တိုင် မပို့မချင်း မည်သည့်အီးမေးလ်မျှ ပို့မည်မဟုတ်ပါ။', 'Shop ကို ဖွံ့ဖြိုးတည်ဆောက်နေဆဲဖြစ်ပြီး စမ်းသပ်အသုံးပြုခွင့်ကို မဖွင့်ရသေးပါ။', 'Shop အကြောင်း SuperMega သို့ အီးမေးလ်ပို့ရန်', 'href="/my/privacy/"', 'ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ အသိပေးချက်', 'သင့်အီးမေးလ်အက်ပ် မပွင့်ပါက ဤလိပ်စာကို ကူးယူပါ:'],
+  for (const [html, language, closed, development, privacyHref, privacyLabel] of [
+    [english, 'en', 'Contact submissions are currently closed. Please check back later.', 'Shop is in development; pilot access is not open yet.', 'href="/privacy/"', 'Privacy notice'],
+    [myanmar, 'my', 'လက်ရှိတွင် ဆက်သွယ်မေးမြန်းမှုများကို လက်ခံခြင်း မပြုသေးပါ။ နောက်မှ ပြန်လည်စစ်ဆေးပါ။', 'Shop ကို ဖွံ့ဖြိုးတည်ဆောက်နေဆဲဖြစ်ပြီး စမ်းသပ်အသုံးပြုခွင့်ကို မဖွင့်ရသေးပါ။', 'href="/my/privacy/"', 'ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ အသိပေးချက်'],
   ]) {
     assert.ok(html.includes(`<html lang="${language}">`))
     assert.ok(html.includes(closed))
     assert.ok(html.includes(development))
-    assert.ok(html.includes(`href="mailto:swanhtet@supermega.dev">${emailLabel}</a>`))
-    assert.ok(html.includes(fallback) && html.includes('<code>swanhtet@supermega.dev</code>'))
+    assert.doesNotMatch(html, /mailto:|swanhtet@supermega\.dev/)
     if (language === 'my') assert.doesNotMatch(html, /\bContact\b/)
     assert.ok(html.includes(privacyHref))
     assert.ok(html.includes(privacyLabel))
-    assert.doesNotMatch(html, /<form\b|<button\b[^>]*type=["']submit|<input\b|<textarea\b|data-contact-form|\/api\/contact-submissions|fetch\(/i)
+    assert.doesNotMatch(html, /<form\b|<button\b|<input\b|<textarea\b|data-contact-form|\/api\/contact-submissions|fetch\(/i)
   }
   assert.match(english, /\.contact-page \.contact-closed\s*\{/)
 })

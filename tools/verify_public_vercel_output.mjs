@@ -346,10 +346,10 @@ if (home.includes('Commerce and Production carry real records and actions.')) fa
 // Navigation is shared across all marketing pages, with two locale-switch links.
 for (const [route, html] of [['/', home], ...publicProducts.map(product => [`/${product.id}/`, pages.get(`/${product.id}/`).html])]) {
   const body = html.slice(html.indexOf('<body'))
-  const expectedLinks = route === '/' ? 10 : route === '/shop/' ? 11 : localePairs.some(pair => pair.englishRoute === route) ? 9 : 7
+  const originalLinks = route === '/' ? 10 : route === '/shop/' ? 11 : localePairs.some(pair => pair.englishRoute === route) ? 9 : 7
+  const expectedLinks = originalLinks - 1 - (route === '/contact/' ? 1 : 0)
   if ((body.match(/<a\b/g) || []).length !== expectedLinks) fail('marketing_link_surface_drift', { route, expectedLinks })
-  if (countOccurrences(body, 'href="https://app.supermega.dev/login"') !== 1) fail('shared_sign_in_link_missing_or_duplicated', { route })
-  if (route.startsWith('/my/') && !body.includes('<a class="nav-link" href="https://app.supermega.dev/login">အကောင့်သို့ ဝင်ရန်</a>')) fail('localized_sign_in_label_invalid', { route })
+  if (body.includes('href="https://app.supermega.dev/login"')) fail('unverified_public_signin_route_present', { route })
   const internalDirectRoute = ['/website/', '/ecommerce/'].includes(route)
   if (!['/', '/my/'].includes(route) && !internalDirectRoute && !body.includes('class="platform-image"') && !body.includes('class="platform-image shop-checkout-visual"')) fail('product_visual_missing', { route })
   if (route === '/shop/') {
@@ -387,16 +387,15 @@ for (const [route, html] of [['/', home], ...publicProducts.map(product => [`/${
 
 const contact = pages.get('/contact/')?.html || ''
 const localizedContact = readStatic('my/contact/index.html')
-for (const [route, html, closedStatus, devStatus, privacyPath, privacyLabel, emailLabel] of [
-  ['/contact/', contact, 'For a question about Shop, use the email link. It opens your email app; nothing is sent until you choose to send it.', 'Shop is in development; pilot access is not open yet.', '/privacy/', 'Privacy notice', 'Email SuperMega about Shop'],
-  ['/my/contact/', localizedContact, 'Shop အကြောင်း မေးမြန်းရန် အီးမေးလ်လင့်ခ်ကို အသုံးပြုပါ။ ဤလင့်ခ်က သင့်အီးမေးလ်အက်ပ်ကို ဖွင့်ပေးပြီး သင်ကိုယ်တိုင် မပို့မချင်း မည်သည့်အီးမေးလ်မျှ ပို့မည်မဟုတ်ပါ။', 'Shop ကို ဖွံ့ဖြိုးတည်ဆောက်နေဆဲဖြစ်ပြီး စမ်းသပ်အသုံးပြုခွင့်ကို မဖွင့်ရသေးပါ။', '/my/privacy/', 'ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ အသိပေးချက်', 'Shop အကြောင်း SuperMega သို့ အီးမေးလ်ပို့ရန်'],
+for (const [route, html, closedStatus, devStatus, privacyPath, privacyLabel] of [
+  ['/contact/', contact, 'Contact submissions are currently closed. Please check back later.', 'Shop is in development; pilot access is not open yet.', '/privacy/', 'Privacy notice'],
+  ['/my/contact/', localizedContact, 'လက်ရှိတွင် ဆက်သွယ်မေးမြန်းမှုများကို လက်ခံခြင်း မပြုသေးပါ။ နောက်မှ ပြန်လည်စစ်ဆေးပါ။', 'Shop ကို ဖွံ့ဖြိုးတည်ဆောက်နေဆဲဖြစ်ပြီး စမ်းသပ်အသုံးပြုခွင့်ကို မဖွင့်ရသေးပါ။', '/my/privacy/', 'ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ အသိပေးချက်'],
 ]) {
   const main = html.slice(html.indexOf('<main'), html.indexOf('</main>') + '</main>'.length)
   if (!html.includes(`<html lang="${route.startsWith('/my/') ? 'my' : 'en'}">`)) fail('contact_locale_missing', { route })
   if (!main || !main.includes('role="status"') || !main.includes(closedStatus) || !main.includes(devStatus)) fail('contact_closed_state_missing', { route })
   if (!main.includes(`href="${privacyPath}">${privacyLabel}</a>`)) fail('contact_privacy_link_missing', { route })
-  if (!main.includes(`href="mailto:swanhtet@supermega.dev">${emailLabel}</a>`)) fail('shop_contact_email_action_missing', { route })
-  if (!main.includes('swanhtet@supermega.dev')) fail('shop_contact_copyable_email_missing', { route })
+  if (/mailto:|swanhtet@supermega\.dev/i.test(main)) fail('public_contact_email_action_present', { route })
   if (route.startsWith('/my/') && /\bContact\b/.test(main)) fail('english_contact_label_in_myanmar', { route })
   if (/<form\b|<button\b[^>]*type=["']submit|<input\b|<textarea\b|data-contact-form|\/api\/contact-submissions|fetch\(/i.test(main)) fail('contact_interactive_control_present', { route })
 }

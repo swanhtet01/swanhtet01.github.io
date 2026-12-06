@@ -11,13 +11,10 @@ export const MY_PUBLIC_COPY = Object.freeze([
   ['SuperMega | Business software', 'SuperMega | လုပ်ငန်းသုံးဆော့ဖ်ဝဲ'],
   ['Shop | SuperMega', 'Shop | SuperMega'],
   ['Contact | SuperMega', 'ဆက်သွယ်ရန် | SuperMega'],
-  ['Online Contact submissions are currently closed. Please check back later.', 'လက်ရှိ အွန်လိုင်းမှ ဆက်သွယ်မေးမြန်းမှုများကို လက်မခံသေးပါ။ နောက်မှ ပြန်လည်စစ်ဆေးပါ။'],
+  ['Contact submissions are currently closed. Please check back later.', 'လက်ရှိတွင် ဆက်သွယ်မေးမြန်းမှုများကို လက်ခံခြင်း မပြုသေးပါ။ နောက်မှ ပြန်လည်စစ်ဆေးပါ။'],
+  ['Contact submissions are currently closed. Shop is in development; pilot access is not open yet.', 'ဆက်သွယ်မေးမြန်းမှုများကို လက်ရှိ လက်ခံခြင်း မပြုသေးပါ။ Shop ကို ဖွံ့ဖြိုးတည်ဆောက်နေဆဲဖြစ်ပြီး စမ်းသပ်အသုံးပြုခွင့်ကို မဖွင့်ရသေးပါ။'],
   ['Contact about Shop', 'Shop အကြောင်း ဆက်သွယ်ရန်'],
-  ['Contact SuperMega about Shop by email. Shop is in development; pilot access is not open yet.', 'အီးမေးလ်မှတစ်ဆင့် Shop အကြောင်း SuperMega သို့ ဆက်သွယ်ပါ။ Shop ကို ဖွံ့ဖြိုးတည်ဆောက်နေဆဲဖြစ်ပြီး စမ်းသပ်အသုံးပြုခွင့်ကို မဖွင့်ရသေးပါ။'],
   ['Shop is in development; pilot access is not open yet.', 'Shop ကို ဖွံ့ဖြိုးတည်ဆောက်နေဆဲဖြစ်ပြီး စမ်းသပ်အသုံးပြုခွင့်ကို မဖွင့်ရသေးပါ။'],
-  ['For a question about Shop, use the email link. It opens your email app; nothing is sent until you choose to send it.', 'Shop အကြောင်း မေးမြန်းရန် အီးမေးလ်လင့်ခ်ကို အသုံးပြုပါ။ ဤလင့်ခ်က သင့်အီးမေးလ်အက်ပ်ကို ဖွင့်ပေးပြီး သင်ကိုယ်တိုင် မပို့မချင်း မည်သည့်အီးမေးလ်မျှ ပို့မည်မဟုတ်ပါ။'],
-  ['Email SuperMega about Shop', 'Shop အကြောင်း SuperMega သို့ အီးမေးလ်ပို့ရန်'],
-  ['If your email app does not open, copy this address:', 'သင့်အီးမေးလ်အက်ပ် မပွင့်ပါက ဤလိပ်စာကို ကူးယူပါ:'],
   ['Privacy notice', 'ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ အသိပေးချက်'],
   ['Privacy | SuperMega', 'ကိုယ်ရေးအချက်အလက် | SuperMega'],
   ['Collect what the work requires. Protect the rest.', 'လုပ်ငန်းအတွက် လိုအပ်သည့်အချက်အလက်ကိုသာ စုဆောင်းပြီး ကျန်အချက်အလက်များကို ကာကွယ်ပါသည်။'],
@@ -160,7 +157,6 @@ export const MY_PUBLIC_COPY = Object.freeze([
   ['This request did not match the current form. Open the request again from SuperMega.', 'ဤမေးမြန်းချက်သည် လက်ရှိဖောင်နှင့် မကိုက်ညီပါ။ SuperMega မှ မေးမြန်းချက်ကို ပြန်ဖွင့်ပါ။'],
   ['Privacy', 'ကိုယ်ရေးအချက်အလက်'],
   ['Contact', 'ဆက်သွယ်ရန်'],
-  ['Sign in', 'အကောင့်သို့ ဝင်ရန်'],
 ])
 
 const copyMap = new Map(MY_PUBLIC_COPY)

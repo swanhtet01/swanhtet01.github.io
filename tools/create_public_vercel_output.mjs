@@ -530,7 +530,7 @@ function localeSwitchHtml(route, locale = 'en') {
 
 function headerHtml(route) {
   const current = path => route === path ? ' aria-current="page"' : ''
-  return `<header class="site-header"><div class="frame header-inner">${brandHtml()}<div class="header-actions"><nav class="nav" aria-label="Primary navigation"><a class="nav-link" href="/shop/"${current('/shop/')}>Shop</a><a class="nav-link" href="/contact/"${current('/contact/')}>Contact</a><a class="nav-link" href="https://app.supermega.dev/login">Sign in</a></nav>${localeSwitchHtml(route)}</div></div></header>`
+  return `<header class="site-header"><div class="frame header-inner">${brandHtml()}<div class="header-actions"><nav class="nav" aria-label="Primary navigation"><a class="nav-link" href="/shop/"${current('/shop/')}>Shop</a><a class="nav-link" href="/contact/"${current('/contact/')}>Contact</a></nav>${localeSwitchHtml(route)}</div></div></header>`
 }
 
 function footerHtml(route) {
@@ -763,8 +763,8 @@ const publicSecurityHeaders = {
 const contactHtml = documentHtml({
   route: '/contact/',
   title: 'Contact | SuperMega',
-  description: 'Contact SuperMega about Shop by email. Shop is in development; pilot access is not open yet.',
-  content: `<main class="frame contact-page" id="content"><section class="page-hero"><span class="eyebrow">Shop</span><h1>Contact about Shop</h1><p class="lede">Shop is in development; pilot access is not open yet.</p></section><section class="contact-layout"><div class="contact-closed"><p class="contact-closed-message" role="status">For a question about Shop, use the email link. It opens your email app; nothing is sent until you choose to send it.</p><a class="button primary contact-email" href="mailto:swanhtet@supermega.dev">Email SuperMega about Shop</a><p class="contact-fallback"><span>If your email app does not open, copy this address:</span><code>swanhtet@supermega.dev</code></p><a href="/privacy/">Privacy notice</a></div></section></main>`,
+  description: 'Contact submissions are currently closed. Shop is in development; pilot access is not open yet.',
+  content: `<main class="frame contact-page" id="content"><section class="page-hero"><span class="eyebrow">Shop</span><h1>Contact about Shop</h1><p class="lede">Shop is in development; pilot access is not open yet.</p></section><section class="contact-layout"><div class="contact-closed"><p class="contact-closed-message" role="status">Contact submissions are currently closed. Please check back later.</p><a href="/privacy/">Privacy notice</a></div></section></main>`,
 })
 
 const privacyHtml = documentHtml({
