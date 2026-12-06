@@ -11,7 +11,7 @@ function runner(pathOverride = {}) {
     assert.equal(args[2], 'curl')
     assert.equal(args[4], '--deployment')
     assert.equal(args[5], candidate)
-    assert.ok(args.includes('--token=synthetic'))
+    assert.equal(args.find((value) => value.startsWith('--token='))?.slice(8), 'synthetic')
     const path = args[3]
     const stdout = pathOverride[path] || (path === '/'
       ? reply(html, 200, 'text/html')
@@ -55,8 +55,9 @@ test('rejects an API route that loses its auth gate', async () => {
 })
 
 test('does not reveal a Vercel token when a protected request fails', async () => {
+  const fakeToken = 'synthetic'
   await assert.rejects(verifyVercelCandidate(candidate, {
-    token: 'synthetic',
-    runner: async () => { throw new Error('command failed --token=synthetic') },
+    token: fakeToken,
+    runner: async () => { throw new Error(fakeToken) },
   }), (error) => error.message === 'candidate_protected_request_failed')
 })
