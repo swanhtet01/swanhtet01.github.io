@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart' as crypto;
 import 'package:flutter/painting.dart';
 import 'package:network_info_plus/network_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -10,7 +12,12 @@ import 'shop_database.dart';
 import 'shop_runtime_scope.dart';
 
 export 'shop_runtime_scope.dart'
-    show shopReceiptPaperWidthKey, shopReceiptPrinterHostKey;
+    show
+        shopReceiptBluetoothAddressKey,
+        shopReceiptBluetoothNameKey,
+        shopReceiptPaperWidthKey,
+        shopReceiptPrinterHostKey,
+        shopReceiptPrinterTransportKey;
 
 enum ReceiptPaperWidth {
   mm58(PaperSize.mm58),
@@ -30,33 +37,100 @@ enum ReceiptPaperWidth {
       );
 }
 
+enum ReceiptPrinterTransport { network, bluetoothClassic }
+
+sealed class ReceiptPrinterTarget {
+  const ReceiptPrinterTarget({required this.paperWidth});
+
+  final ReceiptPaperWidth paperWidth;
+  ReceiptPrinterTransport get transport;
+  String get sessionIdentity;
+  String get senderIdentity;
+}
+
+final class NetworkReceiptPrinterTarget extends ReceiptPrinterTarget {
+  const NetworkReceiptPrinterTarget({
+    required this.host,
+    required super.paperWidth,
+  });
+
+  final String host;
+
+  @override
+  ReceiptPrinterTransport get transport => ReceiptPrinterTransport.network;
+
+  @override
+  String get sessionIdentity => 'network:$host';
+
+  @override
+  String get senderIdentity => host;
+}
+
+final class BluetoothClassicReceiptPrinterTarget extends ReceiptPrinterTarget {
+  const BluetoothClassicReceiptPrinterTarget({
+    required this.address,
+    required this.displayName,
+    required super.paperWidth,
+  });
+
+  final String address;
+  final String displayName;
+
+  @override
+  ReceiptPrinterTransport get transport =>
+      ReceiptPrinterTransport.bluetoothClassic;
+
+  @override
+  String get sessionIdentity => 'bluetooth-classic:$address';
+
+  @override
+  String get senderIdentity => address;
+}
+
 class VerifiedPrinterSession {
-  String? _host;
+  ReceiptPrinterTransport? _transport;
+  String? _identity;
   ({String ip, String mask})? _range;
   ReceiptPaperWidth? _paperWidth;
 
-  bool permits(
+  bool permitsNetwork(
     String host,
     ({String ip, String mask}) range,
     ReceiptPaperWidth paperWidth,
   ) =>
-      _host == host &&
+      _transport == ReceiptPrinterTransport.network &&
+      _identity == host &&
       _range?.ip == range.ip &&
       _range?.mask == range.mask &&
       _paperWidth == paperWidth;
 
-  void trust(
+  bool permitsBluetooth(String address, ReceiptPaperWidth paperWidth) =>
+      _transport == ReceiptPrinterTransport.bluetoothClassic &&
+      _identity == address &&
+      _range == null &&
+      _paperWidth == paperWidth;
+
+  void trustNetwork(
     String host,
     ({String ip, String mask}) range,
     ReceiptPaperWidth paperWidth,
   ) {
-    _host = host;
+    _transport = ReceiptPrinterTransport.network;
+    _identity = host;
     _range = range;
     _paperWidth = paperWidth;
   }
 
+  void trustBluetooth(String address, ReceiptPaperWidth paperWidth) {
+    _transport = ReceiptPrinterTransport.bluetoothClassic;
+    _identity = address;
+    _range = null;
+    _paperWidth = paperWidth;
+  }
+
   void clear() {
-    _host = null;
+    _transport = null;
+    _identity = null;
     _range = null;
     _paperWidth = null;
   }
@@ -83,16 +157,33 @@ class ReceiptPrinterSettings {
        _paperWidthKey =
            runtimeScope?.preferences.keys.receiptPaperWidth ??
            shopReceiptPaperWidthKey,
+       _transportKey =
+           runtimeScope?.preferences.keys.receiptPrinterTransport ??
+           shopReceiptPrinterTransportKey,
+       _bluetoothAddressKey =
+           runtimeScope?.preferences.keys.receiptBluetoothAddress ??
+           shopReceiptBluetoothAddressKey,
+       _bluetoothNameKey =
+           runtimeScope?.preferences.keys.receiptBluetoothName ??
+           shopReceiptBluetoothNameKey,
        _rangeProvider =
            rangeProvider ??
            _networkRangeProvider(_requireNetworkDetails(runtimeScope)),
-       _session = session ?? _printerSession;
+       _session = session ?? _printerSession,
+       _androidBluetoothEnabled = runtimeScope == null
+           ? testOnlyAllowMissingRuntimeScope
+           : runtimeScope.capabilities.androidBluetoothPrinter &&
+                 Platform.isAndroid;
 
   final Future<SharedPreferences> Function() _preferences;
   final String _hostKey;
   final String _paperWidthKey;
+  final String _transportKey;
+  final String _bluetoothAddressKey;
+  final String _bluetoothNameKey;
   final WifiRangeProvider _rangeProvider;
   final VerifiedPrinterSession _session;
+  final bool _androidBluetoothEnabled;
 
   Future<String?> readSavedHost() async {
     final host = (await _preferences()).getString(_hostKey);
@@ -107,28 +198,138 @@ class ReceiptPrinterSettings {
 
   void requireRetest() => _session.clear();
 
-  Future<({String host, ReceiptPaperWidth paperWidth})?>
-  readTrustedPrinter() async {
-    final host = await readSavedHost();
-    if (host == null) {
+  Future<ReceiptPrinterTransport?> readSavedTransport() async {
+    final saved = (await _preferences()).getString(_transportKey);
+    if (saved == null) {
+      return await readSavedHost() == null
+          ? null
+          : ReceiptPrinterTransport.network;
+    }
+    for (final transport in ReceiptPrinterTransport.values) {
+      if (transport.name == saved) return transport;
+    }
+    return null;
+  }
+
+  Future<({String address, String displayName})?>
+  readSavedBluetoothPrinter() async {
+    final preferences = await _preferences();
+    final address = _normalizeBluetoothAddress(
+      preferences.getString(_bluetoothAddressKey),
+    );
+    if (address == null) return null;
+    return (
+      address: address,
+      displayName: _safeBluetoothName(
+        preferences.getString(_bluetoothNameKey),
+        address,
+      ),
+    );
+  }
+
+  Future<ReceiptPrinterTarget?> readSavedPrinter() async {
+    final transport = await readSavedTransport();
+    final paperWidth = await readPaperWidth();
+    if (transport == ReceiptPrinterTransport.network) {
+      final host = await readSavedHost();
+      return host == null
+          ? null
+          : NetworkReceiptPrinterTarget(host: host, paperWidth: paperWidth);
+    }
+    if (transport == ReceiptPrinterTransport.bluetoothClassic &&
+        _androidBluetoothEnabled) {
+      final saved = await readSavedBluetoothPrinter();
+      return saved == null
+          ? null
+          : BluetoothClassicReceiptPrinterTarget(
+              address: saved.address,
+              displayName: saved.displayName,
+              paperWidth: paperWidth,
+            );
+    }
+    return null;
+  }
+
+  Future<ReceiptPrinterTarget?> readTrustedPrinter() async {
+    final saved = await readSavedPrinter();
+    if (saved == null) {
       _session.clear();
       return null;
     }
-    final paperWidth = await readPaperWidth();
-    try {
-      final range = await _rangeProvider();
-      if (_session.permits(host, range, paperWidth) &&
-          Ipv4Subnet.fromAddress(range.ip, range.mask).hosts.contains(host)) {
-        return (host: host, paperWidth: paperWidth);
-      }
-    } catch (_) {
-      // Network range unavailable: a saved IP cannot authorize printing.
+    switch (saved) {
+      case NetworkReceiptPrinterTarget(:final host, :final paperWidth):
+        try {
+          final range = await _rangeProvider();
+          if (_session.permitsNetwork(host, range, paperWidth) &&
+              Ipv4Subnet.fromAddress(
+                range.ip,
+                range.mask,
+              ).hosts.contains(host)) {
+            return saved;
+          }
+        } catch (_) {
+          // Network range unavailable: a saved IP cannot authorize printing.
+        }
+        break;
+      case BluetoothClassicReceiptPrinterTarget(
+        :final address,
+        :final paperWidth,
+      ):
+        if (_session.permitsBluetooth(address, paperWidth)) return saved;
     }
     _session.clear();
     return null;
   }
 
-  Future<String?> readHost() async => (await readTrustedPrinter())?.host;
+  Future<String?> readHost() async => switch (await readTrustedPrinter()) {
+    NetworkReceiptPrinterTarget(:final host) => host,
+    _ => null,
+  };
+
+  Future<bool> hasSavedPrinter() async => await readSavedPrinter() != null;
+
+  Future<void> _saveConfirmedBluetooth(
+    _BluetoothTestedPrinter testedPrinter,
+  ) async {
+    _session.clear();
+    if (!_androidBluetoothEnabled) {
+      throw StateError('shop_android_bluetooth_printer_unavailable');
+    }
+    final address = _normalizeBluetoothAddress(testedPrinter.address);
+    if (address == null) {
+      throw const FormatException('Choose a paired Bluetooth printer.');
+    }
+    final displayName = _safeBluetoothName(testedPrinter.displayName, address);
+    final paperWidth = testedPrinter.paperWidth;
+    final preferences = await _preferences();
+    final savedWidth = await preferences.setString(
+      _paperWidthKey,
+      paperWidth.name,
+    );
+    if (!savedWidth) throw StateError('Printer paper size could not be saved.');
+    final savedAddress = await preferences.setString(
+      _bluetoothAddressKey,
+      address,
+    );
+    if (!savedAddress) {
+      throw StateError('Bluetooth printer address could not be saved.');
+    }
+    final savedName = await preferences.setString(
+      _bluetoothNameKey,
+      displayName,
+    );
+    if (!savedName) {
+      throw StateError('Bluetooth printer name could not be saved.');
+    }
+    final savedTransport = await preferences.setString(
+      _transportKey,
+      ReceiptPrinterTransport.bluetoothClassic.name,
+    );
+    if (!savedTransport) {
+      throw StateError('Printer transport could not be saved.');
+    }
+    _session.trustBluetooth(address, paperWidth);
+  }
 
   Future<void> saveAfterTest(
     NetworkPrinterCandidate candidate, {
@@ -154,7 +355,14 @@ class ReceiptPrinterSettings {
     if (!savedWidth) throw StateError('Printer paper size could not be saved.');
     final saved = await preferences.setString(_hostKey, candidate.host);
     if (!saved) throw StateError('Printer setup could not be saved.');
-    _session.trust(candidate.host, range, paperWidth);
+    final savedTransport = await preferences.setString(
+      _transportKey,
+      ReceiptPrinterTransport.network.name,
+    );
+    if (!savedTransport) {
+      throw StateError('Printer transport could not be saved.');
+    }
+    _session.trustNetwork(candidate.host, range, paperWidth);
   }
 }
 
@@ -179,37 +387,51 @@ class ShopReceiptPrinter {
   final ReceiptPrinterSettings _settings;
 
   Future<void> printSale(
-    String host,
+    ReceiptPrinterTarget target,
     ShopSaleReceipt receipt, {
     required bool myanmar,
   }) async {
-    if (!Ipv4Subnet.isPrivateAddress(host)) {
-      throw const FormatException('Receipt printer must be on private Wi-Fi.');
-    }
     final trustedPrinter = await _settings.readTrustedPrinter();
-    if (trustedPrinter == null || trustedPrinter.host != host) {
+    if (trustedPrinter == null ||
+        trustedPrinter.sessionIdentity != target.sessionIdentity ||
+        trustedPrinter.paperWidth != target.paperWidth) {
       throw const FormatException('Test this printer and paper size first.');
     }
-    final range = await _rangeProvider();
-    final subnet = Ipv4Subnet.fromAddress(range.ip, range.mask);
-    if (!subnet.hosts.contains(host)) {
-      throw const PrinterNetworkChanged();
-    }
-
-    final manager = _requirePrinterTransport(_runtimeScope);
-    try {
-      await manager.connect(
-        NetworkPrinterDevice(
+    final PrinterDevice device;
+    switch (target) {
+      case NetworkReceiptPrinterTarget(:final host):
+        if (!Ipv4Subnet.isPrivateAddress(host)) {
+          throw const FormatException(
+            'Receipt printer must be on private Wi-Fi.',
+          );
+        }
+        final range = await _rangeProvider();
+        final subnet = Ipv4Subnet.fromAddress(range.ip, range.mask);
+        if (!subnet.hosts.contains(host)) {
+          throw const PrinterNetworkChanged();
+        }
+        device = NetworkPrinterDevice(
           name: 'Shop receipt printer',
           host: host,
           port: 9100,
-        ),
-        timeout: const Duration(seconds: 5),
-      );
+        );
+        break;
+      case BluetoothClassicReceiptPrinterTarget(
+        :final address,
+        :final displayName,
+      ):
+        _requireAndroidBluetoothPrinter(_runtimeScope);
+        device = BluetoothPrinterDevice(name: displayName, address: address);
+        break;
+    }
+
+    final manager = _requirePrinterTransport(_runtimeScope, target);
+    try {
+      await manager.connect(device, timeout: const Duration(seconds: 5));
       final ticket = await buildShopReceiptTicket(
         receipt,
         myanmar: myanmar,
-        paperWidth: trustedPrinter.paperWidth,
+        paperWidth: target.paperWidth,
       );
       await manager.printTicket(ticket);
     } finally {
@@ -224,6 +446,386 @@ typedef ReceiptPrintSender = Future<void> Function(
   bool myanmar,
 );
 
+/// A redacted receipt-capture receipt for the isolated synthetic QA profile.
+///
+/// It contains only digests and a repeat count. Product, member, payment and
+/// receipt values never leave the private application storage through this
+/// contract. It is evidence that the same immutable receipt was rendered
+/// again, not evidence that paper was printed.
+class ShopQaLoopbackReceiptCapture {
+  const ShopQaLoopbackReceiptCapture({
+    required this.receiptBindingSha256,
+    required this.renderedReceiptSha256,
+    required this.language,
+    required this.captureCount,
+  });
+
+  final String receiptBindingSha256;
+  final String renderedReceiptSha256;
+  final String language;
+  final int captureCount;
+}
+
+class ShopQaLoopbackReceiptCaptureStore {
+  ShopQaLoopbackReceiptCaptureStore._(this._scope);
+
+  static const contract = 'supermega.shop.qa-loopback-receipt.v1';
+  static const _maximumReceipts = 16;
+  static final Map<String, Future<void>> _captureTails = {};
+
+  final ShopRuntimeScope _scope;
+
+  /// Private Android debug-QA evidence path, readable only through the
+  /// existing `run-as dev.supermega.supermega_shop.qa` test boundary:
+  /// `files/synthetic-qa-v1/synthetic-evidence/`
+  /// `SuperMega-Shop-SYNTHETIC-QA-RECEIPTS-v1.json`.
+  File get evidenceFile => File(
+    '${_scope.syntheticEvidenceRoot!.path}${Platform.pathSeparator}'
+    '$shopQaLoopbackReceiptEvidenceFileName',
+  );
+
+  factory ShopQaLoopbackReceiptCaptureStore.forRuntime(ShopRuntimeScope scope) {
+    _requireSyntheticLoopbackScope(scope);
+    return ShopQaLoopbackReceiptCaptureStore._(scope);
+  }
+
+  void requireBoundTo(ShopRuntimeScope scope) {
+    if (!identical(scope, _scope) ||
+        scope.configuration.profileId != _scope.configuration.profileId ||
+        scope.configuration.platformIdentity !=
+            _scope.configuration.platformIdentity ||
+        scope.syntheticEvidenceRoot?.absolute.path !=
+            _scope.syntheticEvidenceRoot?.absolute.path) {
+      throw StateError('shop_qa_loopback_receipt_scope_mismatch');
+    }
+    _requireSyntheticLoopbackScope(scope);
+  }
+
+  Future<ShopQaLoopbackReceiptCapture> capture(
+    ShopSaleReceipt receipt, {
+    required bool myanmar,
+  }) async {
+    requireBoundTo(_scope);
+    final lockKey = evidenceFile.absolute.path;
+    final previous = _captureTails[lockKey] ?? Future<void>.value();
+    final released = Completer<void>();
+    final tail = previous.then((_) => released.future);
+    _captureTails[lockKey] = tail;
+    await previous;
+    try {
+      return await _captureExclusive(receipt, myanmar: myanmar);
+    } finally {
+      released.complete();
+      if (identical(_captureTails[lockKey], tail)) {
+        _captureTails.remove(lockKey);
+      }
+    }
+  }
+
+  Future<ShopQaLoopbackReceiptCapture> _captureExclusive(
+    ShopSaleReceipt receipt, {
+    required bool myanmar,
+  }) async {
+    if (receipt.reversal != null) {
+      throw StateError('shop_qa_loopback_reversed_receipt_unavailable');
+    }
+    final receiptDigest = _receiptBindingDigest(receipt);
+    final renderedDigest = crypto.sha256
+        .convert(
+          utf8.encode(
+            jsonEncode(shopReceiptTextLines(receipt, myanmar: myanmar)),
+          ),
+        )
+        .toString();
+    final records = await _readRecords();
+    final language = myanmar ? 'my' : 'en';
+    final existingIndex = records.indexWhere(
+      (record) =>
+          record.receiptBindingSha256 == receiptDigest &&
+          record.language == language,
+    );
+    final next = ShopQaLoopbackReceiptCapture(
+      receiptBindingSha256: receiptDigest,
+      renderedReceiptSha256: renderedDigest,
+      language: language,
+      captureCount: existingIndex < 0
+          ? 1
+          : records[existingIndex].captureCount + 1,
+    );
+    if (existingIndex < 0) {
+      if (records.length >= _maximumReceipts) {
+        throw StateError('shop_qa_loopback_receipt_limit_reached');
+      }
+      records.add(next);
+    } else {
+      if (records[existingIndex].renderedReceiptSha256 != renderedDigest) {
+        throw StateError('shop_qa_loopback_receipt_render_changed');
+      }
+      records[existingIndex] = next;
+    }
+    await _writeRecords(records);
+    return next;
+  }
+
+  Future<List<ShopQaLoopbackReceiptCapture>> read() async {
+    requireBoundTo(_scope);
+    return List.unmodifiable(await _readRecords());
+  }
+
+  Future<List<ShopQaLoopbackReceiptCapture>> _readRecords() async {
+    final file = evidenceFile;
+    final type = await FileSystemEntity.type(file.path, followLinks: false);
+    if (type == FileSystemEntityType.notFound) return [];
+    if (type != FileSystemEntityType.file) {
+      throw StateError('shop_qa_loopback_receipt_inventory_invalid');
+    }
+    final dynamic decoded;
+    try {
+      decoded = jsonDecode(await file.readAsString());
+    } catch (_) {
+      throw StateError('shop_qa_loopback_receipt_inventory_invalid');
+    }
+    if (decoded is! Map<String, dynamic> ||
+        decoded.length != 5 ||
+        decoded['contract'] != contract ||
+        decoded['profileId'] != _scope.configuration.profileId ||
+        decoded['platformIdentity'] != _scope.configuration.platformIdentity ||
+        decoded['captures'] is! List<dynamic> ||
+        decoded['inventorySha256'] is! String) {
+      throw StateError('shop_qa_loopback_receipt_inventory_invalid');
+    }
+    final captures = decoded['captures'] as List<dynamic>;
+    final expectedDigest = _inventoryDigest(captures);
+    if (decoded['inventorySha256'] != expectedDigest ||
+        captures.length > _maximumReceipts) {
+      throw StateError('shop_qa_loopback_receipt_inventory_invalid');
+    }
+    final records = captures
+        .map((record) => _decodeRecord(jsonEncode(record)))
+        .toList(growable: true);
+    final unique = records
+        .map((record) => '${record.receiptBindingSha256}:${record.language}')
+        .toSet();
+    if (unique.length != records.length) {
+      throw StateError('shop_qa_loopback_receipt_inventory_invalid');
+    }
+    return records;
+  }
+
+  Future<void> _writeRecords(List<ShopQaLoopbackReceiptCapture> records) async {
+    final captures = records.map(_recordJson).toList(growable: false);
+    final encoded = jsonEncode(<String, Object>{
+      'contract': contract,
+      'profileId': _scope.configuration.profileId,
+      'platformIdentity': _scope.configuration.platformIdentity,
+      'captures': captures,
+      'inventorySha256': _inventoryDigest(captures),
+    });
+    final file = evidenceFile;
+    final temporary = File('${file.path}.tmp');
+    for (final candidate in [file, temporary]) {
+      final type = await FileSystemEntity.type(
+        candidate.path,
+        followLinks: false,
+      );
+      if (type != FileSystemEntityType.notFound &&
+          type != FileSystemEntityType.file) {
+        throw StateError('shop_qa_loopback_receipt_inventory_invalid');
+      }
+    }
+    if (await temporary.exists()) await temporary.delete();
+    await temporary.writeAsString(encoded, flush: true);
+    await temporary.rename(file.path);
+  }
+
+  static String _inventoryDigest(List<dynamic> captures) =>
+      crypto.sha256.convert(utf8.encode(jsonEncode(captures))).toString();
+
+  static void _requireSyntheticLoopbackScope(ShopRuntimeScope scope) {
+    final capabilities = scope.capabilities;
+    if (!scope.configuration.isSyntheticQa ||
+        !capabilities.syntheticEvidence ||
+        !capabilities.loopbackPrinter ||
+        capabilities.networkPrinter ||
+        capabilities.androidBluetoothPrinter) {
+      throw StateError('shop_qa_loopback_receipt_scope_required');
+    }
+  }
+
+  static String _receiptBindingDigest(ShopSaleReceipt receipt) => crypto.sha256
+      .convert(
+        utf8.encode(
+          jsonEncode(<String, Object?>{
+            'contract': contract,
+            'id': receipt.id,
+            'operationId': receipt.operationId,
+            'totalMmk': receipt.totalMmk,
+            'createdAtMillis': receipt.createdAtMillis,
+            'paymentMethod': receipt.paymentMethod,
+            'cashTenderedMmk': receipt.cashTenderedMmk,
+            'lines': [
+              for (final line in receipt.lines)
+                <String, Object?>{
+                  'id': line.id,
+                  'productId': line.productId,
+                  'productName': line.productName,
+                  'unitPriceMmk': line.unitPriceMmk,
+                  'quantity': line.quantity,
+                  'lineTotalMmk': line.lineTotalMmk,
+                },
+            ],
+            'member': switch (receipt.member) {
+              null => null,
+              final member => <String, Object>{
+                'memberId': member.memberId,
+                'displayCode': member.displayCode,
+                'cardRevision': member.cardRevision,
+                'associatedAtMillis': member.associatedAtMillis,
+              },
+            },
+          }),
+        ),
+      )
+      .toString();
+
+  static Map<String, Object> _recordJson(ShopQaLoopbackReceiptCapture record) =>
+      <String, Object>{
+        'contract': contract,
+        'receiptBindingSha256': record.receiptBindingSha256,
+        'renderedReceiptSha256': record.renderedReceiptSha256,
+        'language': record.language,
+        'captureCount': record.captureCount,
+      };
+
+  static ShopQaLoopbackReceiptCapture _decodeRecord(String encoded) {
+    final dynamic decoded;
+    try {
+      decoded = jsonDecode(encoded);
+    } catch (_) {
+      throw StateError('shop_qa_loopback_receipt_record_invalid');
+    }
+    if (decoded is! Map<String, dynamic> ||
+        decoded.keys.toSet().difference(const {
+          'contract',
+          'receiptBindingSha256',
+          'renderedReceiptSha256',
+          'language',
+          'captureCount',
+        }).isNotEmpty ||
+        decoded.length != 5 ||
+        decoded['contract'] != contract ||
+        decoded['receiptBindingSha256'] is! String ||
+        decoded['renderedReceiptSha256'] is! String ||
+        !const {'en', 'my'}.contains(decoded['language']) ||
+        decoded['captureCount'] is! int ||
+        !(RegExp(r'^[a-f0-9]{64}$')
+            .hasMatch(decoded['receiptBindingSha256'] as String)) ||
+        !(RegExp(r'^[a-f0-9]{64}$')
+            .hasMatch(decoded['renderedReceiptSha256'] as String)) ||
+        (decoded['captureCount'] as int) < 1) {
+      throw StateError('shop_qa_loopback_receipt_record_invalid');
+    }
+    return ShopQaLoopbackReceiptCapture(
+      receiptBindingSha256: decoded['receiptBindingSha256'] as String,
+      renderedReceiptSha256: decoded['renderedReceiptSha256'] as String,
+      language: decoded['language'] as String,
+      captureCount: decoded['captureCount'] as int,
+    );
+  }
+}
+
+enum SavedReceiptPrintPurpose { initial, reprint }
+
+enum SavedReceiptPrintResult {
+  sent,
+  cancelled,
+  printerUnavailable,
+  alreadyInFlight,
+  saleUnavailable,
+  saleReversed,
+  verificationFailed,
+  ambiguous,
+}
+
+typedef SavedReceiptSender = Future<void> Function(ShopSaleReceipt receipt);
+
+/// Serializes receipt delivery by persisted sale ID across retained screens.
+///
+/// A saved-receipt reprint always needs explicit paper confirmation. An
+/// initial delivery also needs confirmation if any earlier same-process send
+/// reached the dispatch boundary, including an ambiguous attempt.
+class SavedReceiptPrintCoordinator {
+  SavedReceiptPrintCoordinator(this._database);
+
+  final ShopDatabase _database;
+  final Set<String> _inFlightReceiptIds = <String>{};
+  final Set<String> _dispatchReachedReceiptIds = <String>{};
+
+  Future<SavedReceiptPrintResult> printSavedReceipt({
+    required String receiptId,
+    required SavedReceiptPrintPurpose purpose,
+    required Future<SavedReceiptSender?> Function() resolveTrustedSender,
+    required Future<bool> Function() confirmPaper,
+  }) async {
+    final cleanReceiptId = receiptId.trim();
+    if (cleanReceiptId.isEmpty) {
+      return SavedReceiptPrintResult.saleUnavailable;
+    }
+    if (!_inFlightReceiptIds.add(cleanReceiptId)) {
+      return SavedReceiptPrintResult.alreadyInFlight;
+    }
+    try {
+      try {
+        var sender = await resolveTrustedSender();
+        if (sender == null) {
+          return SavedReceiptPrintResult.printerUnavailable;
+        }
+        final confirmationRequired =
+            purpose == SavedReceiptPrintPurpose.reprint ||
+            _dispatchReachedReceiptIds.contains(cleanReceiptId);
+        if (confirmationRequired && !await confirmPaper()) {
+          return SavedReceiptPrintResult.cancelled;
+        }
+
+        // Resolve again after the warning: Wi-Fi or current-session trust may
+        // have changed while the cashier checked the paper.
+        if (confirmationRequired) {
+          sender = await resolveTrustedSender();
+          if (sender == null) {
+            return SavedReceiptPrintResult.printerUnavailable;
+          }
+        }
+        final trustedSender = sender;
+        return await _database.withSaleReceiptOperation(
+          cleanReceiptId,
+          () async {
+            final persisted = await _database.readSavedSaleReceipt(
+              cleanReceiptId,
+            );
+            if (persisted == null) {
+              return SavedReceiptPrintResult.saleUnavailable;
+            }
+            if (persisted.reversal != null) {
+              return SavedReceiptPrintResult.saleReversed;
+            }
+            _dispatchReachedReceiptIds.add(cleanReceiptId);
+            try {
+              await trustedSender(persisted);
+            } catch (_) {
+              return SavedReceiptPrintResult.ambiguous;
+            }
+            return SavedReceiptPrintResult.sent;
+          },
+        );
+      } catch (_) {
+        return SavedReceiptPrintResult.verificationFailed;
+      }
+    } finally {
+      _inFlightReceiptIds.remove(cleanReceiptId);
+    }
+  }
+}
+
 /// A saved address alone never authorizes a reprint after Shop restarts.
 /// The cashier must test and confirm that printer in the current session.
 class ReceiptReprintService {
@@ -232,38 +834,72 @@ class ReceiptReprintService {
     ReceiptPrintSender? send,
     ShopRuntimeScope? runtimeScope,
     bool testOnlyAllowMissingRuntimeScope = false,
+    ShopQaLoopbackReceiptCaptureStore? qaLoopbackCaptureStore,
   }) : _settings =
-           settings ?? ReceiptPrinterSettings(runtimeScope: runtimeScope),
-       _send =
-           send ??
-           ((host, receipt, myanmar) => ShopReceiptPrinter(
-             runtimeScope: runtimeScope,
-             settings:
-                 settings ?? ReceiptPrinterSettings(runtimeScope: runtimeScope),
-           ).printSale(host, receipt, myanmar: myanmar)),
+           settings ??
+           (runtimeScope?.capabilities.loopbackPrinter == true
+               ? null
+               : ReceiptPrinterSettings(runtimeScope: runtimeScope)),
+       _send = send == null
+           ? null
+           : ((host, receipt, myanmar) => send(host, receipt, myanmar)),
        _runtimeScope = requireShopRuntimeScopeOrTestSeam(
          runtimeScope,
          testOnlyAllowMissingRuntimeScope: testOnlyAllowMissingRuntimeScope,
-       );
+       ),
+       _qaLoopbackCaptureStore =
+           qaLoopbackCaptureStore ??
+           (runtimeScope?.capabilities.loopbackPrinter == true
+               ? ShopQaLoopbackReceiptCaptureStore.forRuntime(runtimeScope!)
+               : null);
 
   final ShopRuntimeScope? _runtimeScope;
-  final ReceiptPrinterSettings _settings;
-  final ReceiptPrintSender _send;
+  final ReceiptPrinterSettings? _settings;
+  final ReceiptPrintSender? _send;
+  final ShopQaLoopbackReceiptCaptureStore? _qaLoopbackCaptureStore;
+
+  Future<SavedReceiptSender?> resolveTrustedSender({
+    required bool myanmar,
+  }) async {
+    final scope = _runtimeScope;
+    if (scope?.capabilities.loopbackPrinter == true) {
+      final captureStore = _qaLoopbackCaptureStore;
+      if (captureStore == null) {
+        throw StateError('shop_qa_loopback_receipt_store_unavailable');
+      }
+      captureStore.requireBoundTo(scope!);
+      return (receipt) => captureStore.capture(receipt, myanmar: myanmar);
+    }
+    if (scope != null && !scope.capabilities.receiptPrinter) {
+      throw StateError('shop_receipt_printer_unavailable');
+    }
+    final target = await _settings!.readTrustedPrinter();
+    if (target == null) return null;
+    return (receipt) async {
+      final send = _send;
+      if (send != null) {
+        await send(target.senderIdentity, receipt, myanmar);
+        return;
+      }
+      await ShopReceiptPrinter(
+        runtimeScope: _runtimeScope,
+        settings: _settings,
+      ).printSale(target, receipt, myanmar: myanmar);
+    };
+  }
 
   /// Returns false when setup/retest is required; it never sends to a saved,
-  /// unverified host. A true result means the print request was sent, not that
-  /// paper output or payment status was confirmed.
+  /// unverified host. In production a true result means the print request was
+  /// sent, not that paper output or payment status was confirmed. In the exact
+  /// synthetic QA profile it means a redacted loopback capture was persisted;
+  /// no physical printer is used.
   Future<bool> printIfTrusted(
     ShopSaleReceipt receipt, {
     required bool myanmar,
   }) async {
-    final scope = _runtimeScope;
-    if (scope != null && !scope.capabilities.networkPrinter) {
-      throw StateError('shop_network_printer_unavailable');
-    }
-    final host = await _settings.readHost();
-    if (host == null) return false;
-    await _send(host, receipt, myanmar);
+    final sender = await resolveTrustedSender(myanmar: myanmar);
+    if (sender == null) return false;
+    await sender(receipt);
     return true;
   }
 }
@@ -395,6 +1031,164 @@ class Ipv4Subnet {
   static bool isPrivateAddress(String value) {
     final address = _parseIpv4(value);
     return address != null && _isPrivate(address);
+  }
+}
+
+class BluetoothPrinterCandidate {
+  BluetoothPrinterCandidate._({
+    required this.address,
+    required this.displayName,
+    required this._scanToken,
+  });
+
+  final String address;
+  final String displayName;
+  final Object _scanToken;
+
+  String get label => '$displayName ($address)';
+}
+
+final class BluetoothPrinterNoLongerPaired implements Exception {
+  const BluetoothPrinterNoLongerPaired();
+}
+
+final class _BluetoothTestedPrinter {
+  const _BluetoothTestedPrinter({
+    required this.address,
+    required this.displayName,
+    required this.paperWidth,
+  });
+
+  final String address;
+  final String displayName;
+  final ReceiptPaperWidth paperWidth;
+}
+
+enum BluetoothPrinterActivationResult { saved, paperNotConfirmed }
+
+typedef BluetoothPairedDeviceProvider =
+    Future<List<BluetoothPrinterDevice>> Function();
+typedef BluetoothTicketSender = Future<void> Function(
+  BluetoothPrinterDevice device,
+  Ticket ticket,
+);
+
+/// Paired-only Android Bluetooth Classic printer setup.
+///
+/// Pairing remains an Android Settings action. Shop queries the already-bonded
+/// set only after an explicit operator action, and a candidate remains usable
+/// only until the next query replaces the scan token.
+class BluetoothPrinterDiscoveryService {
+  BluetoothPrinterDiscoveryService({
+    BluetoothPairedDeviceProvider? pairedDeviceProvider,
+    BluetoothTicketSender? sendTicket,
+    ShopRuntimeScope? runtimeScope,
+    bool testOnlyAllowMissingRuntimeScope = false,
+  }) : _runtimeScope = requireShopRuntimeScopeOrTestSeam(
+         runtimeScope,
+         testOnlyAllowMissingRuntimeScope: testOnlyAllowMissingRuntimeScope,
+       ),
+       _pairedDeviceProvider =
+           _requireBluetoothTestDependency(
+             pairedDeviceProvider,
+             testOnlyAllowMissingRuntimeScope: testOnlyAllowMissingRuntimeScope,
+           ) ??
+           (() => _readPairedBluetoothDevices(runtimeScope)),
+       _sendTicket =
+           _requireBluetoothTestDependency(
+             sendTicket,
+             testOnlyAllowMissingRuntimeScope: testOnlyAllowMissingRuntimeScope,
+           ) ??
+           ((device, ticket) =>
+               _sendBluetoothTicket(runtimeScope, device, ticket));
+
+  final ShopRuntimeScope? _runtimeScope;
+  final BluetoothPairedDeviceProvider _pairedDeviceProvider;
+  final BluetoothTicketSender _sendTicket;
+  Object? _activeScanToken;
+  Set<String> _activeAddresses = const {};
+
+  Future<List<BluetoothPrinterCandidate>> scanPaired() async {
+    final scope = _runtimeScope;
+    if (scope != null) _requireAndroidBluetoothPrinter(scope);
+    _activeScanToken = null;
+    _activeAddresses = const {};
+
+    final byAddress = <String, BluetoothPrinterCandidate>{};
+    final token = Object();
+    for (final device in await _pairedDeviceProvider()) {
+      final address = _normalizeBluetoothAddress(device.address);
+      if (address == null) continue;
+      byAddress.putIfAbsent(
+        address,
+        () => BluetoothPrinterCandidate._(
+          address: address,
+          displayName: _safeBluetoothName(device.name, address),
+          scanToken: token,
+        ),
+      );
+    }
+    final paired = byAddress.values.toList()
+      ..sort((left, right) {
+        final byName = left.displayName.compareTo(right.displayName);
+        return byName == 0 ? left.address.compareTo(right.address) : byName;
+      });
+    _activeScanToken = token;
+    _activeAddresses = paired.map((printer) => printer.address).toSet();
+    return List<BluetoothPrinterCandidate>.unmodifiable(paired);
+  }
+
+  Future<BluetoothPrinterActivationResult> testAndAuthorizeForReceipts(
+    BluetoothPrinterCandidate printer, {
+    required ReceiptPrinterSettings settings,
+    required Future<bool> Function() confirmPaperOutput,
+    ReceiptPaperWidth paperWidth = ReceiptPaperWidth.mm80,
+  }) async {
+    if (!identical(printer._scanToken, _activeScanToken) ||
+        !_activeAddresses.contains(printer.address)) {
+      throw const FormatException(
+        'Scan paired Bluetooth printers again before testing.',
+      );
+    }
+
+    // A scan authorizes at most one test attempt. Consume it before the first
+    // await so double taps and concurrent callers cannot send twice or replay a
+    // successful test to mint trust later.
+    _activeScanToken = null;
+    _activeAddresses = const {};
+
+    BluetoothPrinterDevice? pairedDevice;
+    for (final device in await _pairedDeviceProvider()) {
+      if (_normalizeBluetoothAddress(device.address) == printer.address) {
+        pairedDevice = BluetoothPrinterDevice(
+          name: _safeBluetoothName(device.name, printer.address),
+          address: printer.address,
+        );
+        break;
+      }
+    }
+    final currentPairedDevice = pairedDevice;
+    if (currentPairedDevice == null) {
+      throw const BluetoothPrinterNoLongerPaired();
+    }
+
+    final testedPrinter = _BluetoothTestedPrinter(
+      address: printer.address,
+      displayName: currentPairedDevice.name,
+      paperWidth: paperWidth,
+    );
+    final ticket = await Ticket.create(paperWidth.paperSize);
+    for (final line in shopPrinterTestTextLines) {
+      await ticket.textRaster(line, style: _receiptRasterStyle(true));
+    }
+    _finishReceipt(ticket, paperWidth);
+    await _sendTicket(currentPairedDevice, ticket);
+
+    if (!await confirmPaperOutput()) {
+      return BluetoothPrinterActivationResult.paperNotConfirmed;
+    }
+    await settings._saveConfirmedBluetooth(testedPrinter);
+    return BluetoothPrinterActivationResult.saved;
   }
 }
 
@@ -609,13 +1403,82 @@ NetworkInfo _requireNetworkDetails(ShopRuntimeScope? runtimeScope) {
   return NetworkInfo();
 }
 
-PrinterManager _requirePrinterTransport(ShopRuntimeScope? runtimeScope) {
+T? _requireBluetoothTestDependency<T>(
+  T? dependency, {
+  required bool testOnlyAllowMissingRuntimeScope,
+}) {
+  if (dependency != null && !testOnlyAllowMissingRuntimeScope) {
+    throw StateError('bluetooth_printer_test_dependency_requires_test_seam');
+  }
+  return dependency;
+}
+
+Future<List<BluetoothPrinterDevice>> _readPairedBluetoothDevices(
+  ShopRuntimeScope? runtimeScope,
+) async {
+  _requireAndroidBluetoothPrinter(runtimeScope);
+  final connector = BluetoothConnector();
+  try {
+    return await connector.pairedDevices();
+  } finally {
+    await connector.dispose();
+  }
+}
+
+Future<void> _sendBluetoothTicket(
+  ShopRuntimeScope? runtimeScope,
+  BluetoothPrinterDevice device,
+  Ticket ticket,
+) async {
+  _requireAndroidBluetoothPrinter(runtimeScope);
+  final manager = PrinterManager();
+  try {
+    await manager.connect(device, timeout: const Duration(seconds: 5));
+    await manager.printTicket(ticket);
+    await manager.disconnect();
+  } finally {
+    await manager.dispose();
+  }
+}
+
+void _requireAndroidBluetoothPrinter(ShopRuntimeScope? runtimeScope) {
   final scope = runtimeScope;
   if (scope == null) throw StateError('shop_runtime_scope_required');
-  if (!scope.capabilities.networkPrinter) {
+  if (!scope.capabilities.androidBluetoothPrinter || !Platform.isAndroid) {
+    throw StateError('shop_android_bluetooth_printer_unavailable');
+  }
+}
+
+PrinterManager _requirePrinterTransport(
+  ShopRuntimeScope? runtimeScope, [
+  ReceiptPrinterTarget? target,
+]) {
+  final scope = runtimeScope;
+  if (scope == null) throw StateError('shop_runtime_scope_required');
+  if (target is BluetoothClassicReceiptPrinterTarget) {
+    _requireAndroidBluetoothPrinter(scope);
+  } else if (!scope.capabilities.networkPrinter) {
     throw StateError('shop_network_printer_unavailable');
   }
   return PrinterManager();
+}
+
+String? _normalizeBluetoothAddress(String? value) {
+  final clean = value?.trim().toUpperCase();
+  if (clean == null ||
+      !RegExp(r'^(?:[0-9A-F]{2}:){5}[0-9A-F]{2}$').hasMatch(clean)) {
+    return null;
+  }
+  return clean;
+}
+
+String _safeBluetoothName(String? value, String address) {
+  final clean = value
+      ?.replaceAll(RegExp(r'[\u0000-\u001f\u007f]'), ' ')
+      .trim()
+      .replaceAll(RegExp(r'\s+'), ' ');
+  if (clean == null || clean.isEmpty || clean.length > 80) return address;
+  return clean;
 }
 
 Future<bool> _tcpProbe(

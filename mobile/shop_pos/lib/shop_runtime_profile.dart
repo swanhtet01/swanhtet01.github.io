@@ -14,7 +14,9 @@ class ShopRuntimeCapabilities {
     required this.correctionAuthorization,
     required this.cashMovementAuthorization,
     required this.connectedOrders,
+    required this.connectedSite,
     required this.networkPrinter,
+    required this.androidBluetoothPrinter,
     required this.camera,
     required this.gallery,
     required this.remoteImport,
@@ -27,7 +29,14 @@ class ShopRuntimeCapabilities {
   final bool correctionAuthorization;
   final bool cashMovementAuthorization;
   final bool connectedOrders;
+
+  /// Multi-device site coordination remains unavailable until the signed
+  /// lease issuer, LAN coordinator, reconciliation service, and release gates
+  /// are independently verified for one exact candidate.
+  final bool connectedSite;
   final bool networkPrinter;
+  final bool androidBluetoothPrinter;
+  bool get receiptPrinter => networkPrinter || androidBluetoothPrinter;
   final bool camera;
   final bool gallery;
   final bool remoteImport;
@@ -40,7 +49,9 @@ class ShopRuntimeCapabilities {
     correctionAuthorization: true,
     cashMovementAuthorization: false,
     connectedOrders: true,
+    connectedSite: false,
     networkPrinter: true,
+    androidBluetoothPrinter: true,
     camera: true,
     gallery: true,
     remoteImport: true,
@@ -54,7 +65,9 @@ class ShopRuntimeCapabilities {
     correctionAuthorization: false,
     cashMovementAuthorization: false,
     connectedOrders: false,
+    connectedSite: false,
     networkPrinter: false,
+    androidBluetoothPrinter: false,
     camera: false,
     gallery: false,
     remoteImport: false,
@@ -70,7 +83,9 @@ class ShopRuntimeCapabilities {
     correctionAuthorization: false,
     cashMovementAuthorization: false,
     connectedOrders: false,
+    connectedSite: false,
     networkPrinter: false,
+    androidBluetoothPrinter: false,
     camera: false,
     gallery: false,
     remoteImport: false,

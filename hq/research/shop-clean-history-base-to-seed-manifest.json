@@ -1,0 +1,2509 @@
+{
+  "base": {
+    "commit": "4977d4caafa6921e83c97c950a154d3bd8aaf584",
+    "ref": "codex/shop-main-integration-20261022",
+    "tree": "287f074dc7f7ef93052c3ca220fbb8a5c8912736"
+  },
+  "contract": "supermega.shop-clean-history-seed-manifest.v1",
+  "diff": {
+    "added": 197,
+    "deleted": 0,
+    "modified": 113,
+    "nameStatusSha256": "3faa1d403909c4b06597b18657ceb3a6c9919b0f9c2ab4f78b90739b05f50a43",
+    "ordering": "git-raw-utf8-byte-order",
+    "pathCount": 310,
+    "rawSha256": "580242d2a358b4c960088392ecb49c38bf1f4e96bb559e2d428b9e84bd170730",
+    "renames": false
+  },
+  "entries": [
+    {
+      "newBlob": "aaeae857107740d671c85e4f3f07c426359792f0",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": ".gitattributes",
+      "status": "A"
+    },
+    {
+      "newBlob": "7967f4d67f2668bfe4a82d63276ec2a53a1ebc5a",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": ".github/workflows/postgres17-pr-observer-probe.yml",
+      "status": "A"
+    },
+    {
+      "newBlob": "9bcea8517258a3f06395c0da0f8b2e4b1a5ff56b",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": ".github/workflows/postgres17-pr-wpr-inventory.yml",
+      "status": "A"
+    },
+    {
+      "newBlob": "121dbe0526e354a88e198203d0be65206e47a5d9",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": ".github/workflows/postgres17-windows-evidence.yml",
+      "status": "A"
+    },
+    {
+      "newBlob": "1316142a4e7d10fc87f7624e5a5d6e80a4f223bc",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": ".github/workflows/shop-connected-pg17-native-bridge.yml",
+      "status": "A"
+    },
+    {
+      "newBlob": "fe7564a852e5214c0e7beed305fab0b2c1b2610a",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": ".github/workflows/shop-first-sale-integration.yml",
+      "status": "A"
+    },
+    {
+      "newBlob": "e8e83767002d289e63e61bc0e17b448d2d627f8e",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": ".github/workflows/shop-first-sale-lock-candidate.yml",
+      "status": "A"
+    },
+    {
+      "newBlob": "8b8e42231aa38d04089d745624c39e04a099a9cb",
+      "newMode": "100644",
+      "oldBlob": "ad04f98da329042169fd3e97ad10754579045276",
+      "oldMode": "100644",
+      "path": ".github/workflows/shop-native-ci.yml",
+      "status": "M"
+    },
+    {
+      "newBlob": "65d9ef4638f83126b8612efe01323d01ed89b8d8",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": ".github/workflows/shop-windows-uia-capability.yml",
+      "status": "A"
+    },
+    {
+      "newBlob": "f8c9702aa5d34c31db96a85b70d219039d59bfd4",
+      "newMode": "100644",
+      "oldBlob": "304ef1cf8bbb78fdf75a2b99cb17cfe69a78f61e",
+      "oldMode": "100644",
+      "path": ".github/workflows/showroom-ci.yml",
+      "status": "M"
+    },
+    {
+      "newBlob": "7026534e6e9c2720b4f1a07051390967514cb2c7",
+      "newMode": "100644",
+      "oldBlob": "98d12006c4d9773c6b32c2a8cb84c22f3e5efc43",
+      "oldMode": "100644",
+      "path": ".github/workflows/supermega-app-deploy.yml",
+      "status": "M"
+    },
+    {
+      "newBlob": "21fb1334deb9673d11bff92325d2f9803db54050",
+      "newMode": "100644",
+      "oldBlob": "ce61d687643c09f1e76fe4f5a3f51cd4fa67d0b9",
+      "oldMode": "100644",
+      "path": ".github/workflows/supermega-public-release.yml",
+      "status": "M"
+    },
+    {
+      "newBlob": "73ab9bed3cf1861ef54823c99230099d94f6f896",
+      "newMode": "100644",
+      "oldBlob": "b66084a94ab6bcf437cd19fb3196ee1fbfdd5279",
+      "oldMode": "100644",
+      "path": "AGENTS.md",
+      "status": "M"
+    },
+    {
+      "newBlob": "60f87d6f1e9f95514578f13a1a63fdc2b1a05e73",
+      "newMode": "100644",
+      "oldBlob": "9a3fd291201993761e9f2fac22f4197286eacd03",
+      "oldMode": "100644",
+      "path": "CURRENT.md",
+      "status": "M"
+    },
+    {
+      "newBlob": "4dec10c131820985d1c978f0208ecef43b551738",
+      "newMode": "100644",
+      "oldBlob": "e5dc861b5ad324591c4dbf23bf5d1d5f4d23698c",
+      "oldMode": "100644",
+      "path": "SKILLS.md",
+      "status": "M"
+    },
+    {
+      "newBlob": "06672b4dccea80f4dc7f34c747d43462b7ec1f81",
+      "newMode": "100644",
+      "oldBlob": "1eaeef32ab8503f7ddcc0936f94c4a6e51203637",
+      "oldMode": "100644",
+      "path": "docker-compose.app.yml",
+      "status": "M"
+    },
+    {
+      "newBlob": "bbb59f14696fa0152b3607266a99319719299653",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "docs/CONNECTED-SITE-EVENT-VISIBILITY.md",
+      "status": "A"
+    },
+    {
+      "newBlob": "4b19d0b15f484d80ddd921c993eea256a0220705",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "docs/CONNECTED-SITE-KEY-CUSTODY-DECISION.md",
+      "status": "A"
+    },
+    {
+      "newBlob": "45870dcf162230cd7729858d3f4a33ce12ad01f2",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "docs/ENGINEERING-WORKFLOW-PILOT.md",
+      "status": "A"
+    },
+    {
+      "newBlob": "480f5fa80864b7b59cf6f55834680044b8338edb",
+      "newMode": "100644",
+      "oldBlob": "660e35fedfa41202e3e42312bba02768cc552d93",
+      "oldMode": "100644",
+      "path": "docs/INTERNAL-ANDROID-QA-HANDOFF.md",
+      "status": "M"
+    },
+    {
+      "newBlob": "b5843d568f5e1f0b3cde1f5960188183b485abca",
+      "newMode": "100644",
+      "oldBlob": "f5b07eda1dd39ec85b9ca6b0ed650a8285cf075e",
+      "oldMode": "100644",
+      "path": "docs/SELF-SERVE-V13-REHEARSAL.md",
+      "status": "M"
+    },
+    {
+      "newBlob": "377ecebc3ea1e870dc7b26c02b9e1fe3c71f13af",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "docs/SHOP-CONNECTED-SITE-THREAT-MODEL.md",
+      "status": "A"
+    },
+    {
+      "newBlob": "7408872b90df86d2dd7e09f068b8e5b0ebf24f4b",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "docs/SHOP-DOMESTIC-RETAIL-CAFE-GAP.md",
+      "status": "A"
+    },
+    {
+      "newBlob": "3ffc4be2efd3b209793b879375d5abbea626111f",
+      "newMode": "100644",
+      "oldBlob": "17a60188e0fc650879e627739203bf3729ea5f7a",
+      "oldMode": "100644",
+      "path": "docs/supermega-enterprise-activation.md",
+      "status": "M"
+    },
+    {
+      "newBlob": "2a73412f05bca11320d16b320f3947544d442954",
+      "newMode": "100644",
+      "oldBlob": "1e71b1166b64cb3c9c2e367aef9bb9c207d3488e",
+      "oldMode": "100644",
+      "path": "hq/readiness/supabase-preview-rehearsal-proposal.json",
+      "status": "M"
+    },
+    {
+      "newBlob": "b4dc107a03919f90db80ae51f0b5f051d6c4a087",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "hq/research/postgres17-edb-source-authenticode-observation.json",
+      "status": "A"
+    },
+    {
+      "newBlob": "36801534d90c45c298de5c5eee066ec7b5ca3ba3",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "hq/research/postgres17-official-source-policy.json",
+      "status": "A"
+    },
+    {
+      "newBlob": "1cb880fa34e13002f8b86f47b16158c37ea1e4b6",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "hq/research/postgres17-process-image.wprp",
+      "status": "A"
+    },
+    {
+      "newBlob": "4b06d1116b2301fa6f5761d19216d9d72dde27b3",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "hq/research/postgres17-publisher-policy.json",
+      "status": "A"
+    },
+    {
+      "newBlob": "2c56f2a31cc8d7abbf703c8b85211cab76e256c8",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "hq/research/postgres17-toolchain-profile.json",
+      "status": "A"
+    },
+    {
+      "newBlob": "56507ea2ecca16269db9f5606c6a915bf3dba443",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "hq/research/postgres17-windows-bootstrap-policy.json",
+      "status": "A"
+    },
+    {
+      "newBlob": "ac2b182e08f25c9383209db8bf5631e2e508c266",
+      "newMode": "100644",
+      "oldBlob": "fa7717719b4f6f909c069e6dd9f2162cd1025939",
+      "oldMode": "100644",
+      "path": "hq/strategy/AI-NATIVE-ARCHITECTURE.md",
+      "status": "M"
+    },
+    {
+      "newBlob": "2d2dd6c29fe19a8d002c817c156386879cc1e341",
+      "newMode": "100644",
+      "oldBlob": "26d1653fb0a342d5db4eed0caa4d94fcbb32819a",
+      "oldMode": "100644",
+      "path": "hq/strategy/CLIENT-READINESS-BRIEF.md",
+      "status": "M"
+    },
+    {
+      "newBlob": "26b036b3532e86d1baa20609a4454929e143049e",
+      "newMode": "100644",
+      "oldBlob": "181ce5eaf04045099cc4b0520b6561403061fdf3",
+      "oldMode": "100644",
+      "path": "kernel/ally-ceo-company-plan.test.mjs",
+      "status": "M"
+    },
+    {
+      "newBlob": "946e6bfa59e8936639888a4b8c76cf5d5a8b7bb8",
+      "newMode": "100644",
+      "oldBlob": "fbcf634555f204f7d4a7de5d48641d85ee3da1e2",
+      "oldMode": "100644",
+      "path": "kernel/database-rehearsal-evidence.mjs",
+      "status": "M"
+    },
+    {
+      "newBlob": "f1296858bda99cf927b15b2c0e3c711969cdceea",
+      "newMode": "100644",
+      "oldBlob": "124f2089174436037582f8175ceadf3b0e447fa9",
+      "oldMode": "100644",
+      "path": "kernel/managed-pilot-readiness.test.mjs",
+      "status": "M"
+    },
+    {
+      "newBlob": "7bec16269e2ee705d4d739d5e91cd22f75536fcb",
+      "newMode": "100644",
+      "oldBlob": "2ff8887df6738ddd2962c6bcf61cd009da04e84f",
+      "oldMode": "100644",
+      "path": "kernel/managed-pilot-v14-fixture.mjs",
+      "status": "M"
+    },
+    {
+      "newBlob": "9a65fda4c084ceeb904bfa6e355a1b28f94de6e2",
+      "newMode": "100644",
+      "oldBlob": "14aa85c2076e33bdc65bc3e34e548bab1751b9e2",
+      "oldMode": "100644",
+      "path": "kernel/package-lock.json",
+      "status": "M"
+    },
+    {
+      "newBlob": "7983f0d912802ba4a38e528bc0b62503def453e4",
+      "newMode": "100644",
+      "oldBlob": "5a6fc6e0709fc3cd55c02b761479632712588e7c",
+      "oldMode": "100644",
+      "path": "mobile/shop_pos/android/app/build.gradle.kts",
+      "status": "M"
+    },
+    {
+      "newBlob": "7fd3ca28d8062cb12a314d2850ed63a1558ffd65",
+      "newMode": "100644",
+      "oldBlob": "5d677d37b2054027e4ec8012ec69bd0e739c7723",
+      "oldMode": "100644",
+      "path": "mobile/shop_pos/android/app/src/main/AndroidManifest.xml",
+      "status": "M"
+    },
+    {
+      "newBlob": "65157dd1d7e2e31004fcaf528cb80c3972c7ce20",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/android/app/src/main/kotlin/dev/supermega/supermega_shop/ConnectedCoordinatorForegroundService.kt",
+      "status": "A"
+    },
+    {
+      "newBlob": "cfbafeaa075c975e45578cac4b939fde65559fef",
+      "newMode": "100644",
+      "oldBlob": "71ac20f894bac2ff198222f454315118ddcc8403",
+      "oldMode": "100644",
+      "path": "mobile/shop_pos/android/app/src/main/kotlin/dev/supermega/supermega_shop/MainActivity.kt",
+      "status": "M"
+    },
+    {
+      "newBlob": "49fc980ef50bd21ce3d3f8ca5f1680f7760c7b55",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/android/app/src/main/res/xml/shop_backup_rules.xml",
+      "status": "A"
+    },
+    {
+      "newBlob": "b853a8d2452fe340b2e07d1899f3437e49fb123b",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/android/app/src/main/res/xml/shop_data_extraction_rules.xml",
+      "status": "A"
+    },
+    {
+      "newBlob": "d41ca0e5611c9e36a32c91d3de38a7295f0bb4cc",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/integration_test/first_sale_persistence_test.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "daed37e96cb1525f397b8097768c8cc5ca4f502b",
+      "newMode": "100644",
+      "oldBlob": "1759a5473f4ab3e483465ff88d71c12ff5261f35",
+      "oldMode": "100644",
+      "path": "mobile/shop_pos/lib/main.dart",
+      "status": "M"
+    },
+    {
+      "newBlob": "dc983f41ba1d6ea152aa56cebc19a79a38e4be3e",
+      "newMode": "100644",
+      "oldBlob": "3e6008659a762f436ca2b9b87193691de505baab",
+      "oldMode": "100644",
+      "path": "mobile/shop_pos/lib/printer_services.dart",
+      "status": "M"
+    },
+    {
+      "newBlob": "30d0e682be8bdf436f89787d91000b3b61088312",
+      "newMode": "100644",
+      "oldBlob": "1c998307740acc5f15dc99cb916fbdeb8d392194",
+      "oldMode": "100644",
+      "path": "mobile/shop_pos/lib/recent_sales_screen.dart",
+      "status": "M"
+    },
+    {
+      "newBlob": "e9fb266f91a8bf023b73670c5d5a8d6d450f5dc0",
+      "newMode": "100644",
+      "oldBlob": "3510255063426e9c54ea4de5dffe63e33c6dfb84",
+      "oldMode": "100644",
+      "path": "mobile/shop_pos/lib/shop_backup.dart",
+      "status": "M"
+    },
+    {
+      "newBlob": "c4260ea95ffdafe5942332470a262d6eee3b527a",
+      "newMode": "100644",
+      "oldBlob": "f2d8dbc7b212c5b579ad2df1ca33c0eebdb62ea9",
+      "oldMode": "100644",
+      "path": "mobile/shop_pos/lib/shop_backup_export_screen.dart",
+      "status": "M"
+    },
+    {
+      "newBlob": "3d8071c3977657f62915f461f51b51cdb6a1d6ac",
+      "newMode": "100644",
+      "oldBlob": "53567ee64130b457f372607c3e2210b45c700e1c",
+      "oldMode": "100644",
+      "path": "mobile/shop_pos/lib/shop_cafe_order_contract.dart",
+      "status": "M"
+    },
+    {
+      "newBlob": "d6f2e566d3859c85fe51df14119693b8d3eb26f6",
+      "newMode": "100644",
+      "oldBlob": "67d3584146af307c56c23449ee6bfbd17fe6c3de",
+      "oldMode": "100644",
+      "path": "mobile/shop_pos/lib/shop_cafe_order_screen.dart",
+      "status": "M"
+    },
+    {
+      "newBlob": "97f71fcd9d91c4dd96b9e6b5753bc08264b96546",
+      "newMode": "100644",
+      "oldBlob": "f9c328ac3b567551b6d39e5e7459154634d080e4",
+      "oldMode": "100644",
+      "path": "mobile/shop_pos/lib/shop_cafe_order_store.dart",
+      "status": "M"
+    },
+    {
+      "newBlob": "4b4067cdd48580849349923890bb449e19c7c62b",
+      "newMode": "100644",
+      "oldBlob": "e5fa3af3ea03991724f449b14440a20f7173c17d",
+      "oldMode": "100644",
+      "path": "mobile/shop_pos/lib/shop_cash_shift_screen.dart",
+      "status": "M"
+    },
+    {
+      "newBlob": "4c13e890398443fa98432c017b1a76a163a7a55e",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/lib/shop_connected_application_boundary.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "bb0922588c966dd2c9ecdf25ce3cd6803baedf02",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/lib/shop_connected_cloud_device_key_approval.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "88588316de19fc052554fb0ee0de7fa66ba2508e",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/lib/shop_connected_cloud_feed_current_gate.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "bb10ae6de45afe40b3e88ca43de0762650d44511",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/lib/shop_connected_cloud_feed_http.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "927e48e2b07144b427f725cf5125a328c13e1709",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/lib/shop_connected_cloud_feed_production_trust.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "df98d13917422ecbd38c115d682817a98e5656cf",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/lib/shop_connected_cloud_feed_proof.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "8f88398bb00ae123404db5f48a6a682c1ab74d17",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/lib/shop_connected_cloud_feed_read_request.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "428cd572e6c6bbccd91e4b6fe3372eeef0b2d799",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/lib/shop_connected_cloud_feed_schema.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "5df0138d464dbe447eeb5f5f45b00eadb671e195",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/lib/shop_connected_cloud_feed_v41_verifier.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "6e7a5d7c17a2795a4d190bfcebb34c08782d3296",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/lib/shop_connected_composition.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "0c6f02cdc62527a0777d3270d6b25f03417d861d",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/lib/shop_connected_coordinator_health.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "cf931af3b102e0f883d62e2d9e39b53f78d39b68",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/lib/shop_connected_coordinator_host.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "8d9c6234796208b3d7bc4125830d14cb7be20e38",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/lib/shop_connected_device_profile_v2.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "67214a9aed8c91d57c9e99d1b013a216782d1671",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/lib/shop_connected_onboarding.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "438b0bb41f927a70f81e46a7467a7f04d131e8b2",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/lib/shop_connected_platform_security.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "67d8d50f9737d05c82d7a2ed02e6c428f386d3f2",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/lib/shop_connected_reservation_session.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "1f27346821c52fb756f55bce4b43b09d519c01d1",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/lib/shop_connected_retained_signature_verifier.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "92eef20af4d98f4518412dd7e13db5489c1c8000",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/lib/shop_connected_runtime.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "25a5eb2350c619236aecab2d5ea360038cb34ffe",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/lib/shop_connected_site_attempt_store.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "7d1098d9e5307ef595353022ff2589de838997a0",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/lib/shop_connected_site_authority_store.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "eec83e1770861d7c120fb0d67a1b77aac37c4eaf",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/lib/shop_connected_site_client.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "4c82d96f0b164dbaf3800677bd28e74c562fc6e7",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/lib/shop_connected_site_client_composition.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "95b7b83839ec58ab7b5bc7a42da24428882f463b",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/lib/shop_connected_site_cloud_feed_contract.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "1178599026c8557099ca4b1204c69c6885ad9b87",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/lib/shop_connected_site_cloud_http.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "8a6a46329d779ae7fd3b02f296c696137a0e9d16",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/lib/shop_connected_site_contracts.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "26453673cc8f1d0674c8b997e5890f35a5cd9e60",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/lib/shop_connected_site_database_adapter.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "8a0aa20ec4486d29b48e8f83d50e6628bc7fb7fa",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/lib/shop_connected_site_device_signer.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "74aa0887c05e67832f9b80968965374a4a89c80b",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/lib/shop_connected_site_enrollment_store.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "876646a17cb74b74225303af1b2286c20993a486",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/lib/shop_connected_site_reconciliation.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "b4f3e7f4da720bf36e11a0da718acb752d1bfadd",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/lib/shop_connected_site_reconciliation_store.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "cd17a3feafc5c0bbd141beeaee24029c28d8499f",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/lib/shop_connected_site_replica_store.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "903648755cae5081678bd02ca9f35ce84ac94bc8",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/lib/shop_connected_site_v42_enrollment_verifier.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "642bd9cc0b1d7c31d08f3d48b0a148f4e5994c48",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/lib/shop_connected_stock_reservation.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "385ea526f317498acdaff84f9d73451dac9b8b67",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/lib/shop_connected_trusted_time_authority.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "bc8af85f2e6ea3e37352445502acf9954572dddb",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/lib/shop_connected_trusted_time_client_schema.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "af5e765fc71eadd75ab8a7b99c43f84ec902a9c6",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/lib/shop_connected_trusted_time_client_store.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "59345cf164c16f93c0987d19eda364db03f33751",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/lib/shop_connected_trusted_time_composition.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "447c912d36e660b27c39a0c0cbc48bde6a171532",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/lib/shop_connected_trusted_time_contract.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "b644d826f25fff472c5de525c20f18018c5be2ef",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/lib/shop_connected_trusted_time_exchange.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "cb158e8eae1d520477dbe4a0b54ff6fa98280f84",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/lib/shop_connected_trusted_time_head.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "5d5d2a37adf6989d1ab984c510e957991218cb00",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/lib/shop_connected_trusted_time_issuer_store.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "bb41c9bb997093276d22165688c6b95749f6a7cd",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/lib/shop_connected_trusted_time_platform_clock.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "474985a649b3fa7ae2cad79f16e96f319bfd6834",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/lib/shop_connected_trusted_time_store.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "f44abaa7afb1d85506ae87deb223054804a0dc4b",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/lib/shop_connected_trusted_time_stream.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "9943f9f8996eb7623f5043771da90f5c1da5bcdd",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/lib/shop_connected_trusted_time_stream_acceptance.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "7573ebb6d3f5ba37a0d724d4af633ca4ff482ff6",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/lib/shop_connected_trusted_time_verifier.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "615739905322bf458ae3f731cb8bc1eed06ed9d4",
+      "newMode": "100644",
+      "oldBlob": "78eeef44d4802be655a6b43867dc98548e830522",
+      "oldMode": "100644",
+      "path": "mobile/shop_pos/lib/shop_database.dart",
+      "status": "M"
+    },
+    {
+      "newBlob": "b7abc560304e366da9ca3b4578a7f530b5df9556",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/lib/shop_installed_qa_selectors.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "6e94de4a30f7e8dd0b32818aeb2dc247e44dc833",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/lib/shop_offline_staff_lease.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "f92b2008228646ae7ce8ea11f832ff18bb01068c",
+      "newMode": "100644",
+      "oldBlob": "93ed52e4847ca7ed472f27947180d5fbdc39017b",
+      "oldMode": "100644",
+      "path": "mobile/shop_pos/lib/shop_operational_export.dart",
+      "status": "M"
+    },
+    {
+      "newBlob": "53522db345bf73242987db8affb1683f6442877c",
+      "newMode": "100644",
+      "oldBlob": "2b0a92be1d1b08fd8d51689a23ce9c39b11e2205",
+      "oldMode": "100644",
+      "path": "mobile/shop_pos/lib/shop_qa_evidence_store.dart",
+      "status": "M"
+    },
+    {
+      "newBlob": "713b34b1936daefba5b0a8ca5c3aa82330befbe0",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/lib/shop_qa_metrics_evidence.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "651982790b5c50aa51e03437b60edc3a38a48a38",
+      "newMode": "100644",
+      "oldBlob": "f27d80a470da27bafdeb62aab65c92fa389e1f9b",
+      "oldMode": "100644",
+      "path": "mobile/shop_pos/lib/shop_runtime_profile.dart",
+      "status": "M"
+    },
+    {
+      "newBlob": "9b23fdf218d1bd367e2011d76b5202097db244b0",
+      "newMode": "100644",
+      "oldBlob": "9c324cac13124b5f069fbb46943a94503e9e38ae",
+      "oldMode": "100644",
+      "path": "mobile/shop_pos/lib/shop_runtime_scope.dart",
+      "status": "M"
+    },
+    {
+      "newBlob": "1d6c40a5c94829fe45e4132e1b5e2926ac2bf00a",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/lib/shop_site_coordinator.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "a737132779e68073a7639c81c02378204c8d4172",
+      "newMode": "100644",
+      "oldBlob": "5326763f7b0a26107368413a034269c7d657c476",
+      "oldMode": "100644",
+      "path": "mobile/shop_pos/lib/shop_startup.dart",
+      "status": "M"
+    },
+    {
+      "newBlob": "61f9b673209691aaade4501a487cee4f061ef5ac",
+      "newMode": "100644",
+      "oldBlob": "6688fe4fd3eb1b100cfa028758c8bbf80fc17a19",
+      "oldMode": "100644",
+      "path": "mobile/shop_pos/lib/shop_today_screen.dart",
+      "status": "M"
+    },
+    {
+      "newBlob": "dceb652a1e405f2c3e9813e9a55e300dfa7011b1",
+      "newMode": "100644",
+      "oldBlob": "74b2331bb371f83fa011414df39ca4a2a7448b90",
+      "oldMode": "100644",
+      "path": "mobile/shop_pos/pubspec.lock",
+      "status": "M"
+    },
+    {
+      "newBlob": "bbc1c4724171f5ed9fab54eb459c04200b88f377",
+      "newMode": "100644",
+      "oldBlob": "05c3b7a5b88706c749d53ab0ea669d39dfad2662",
+      "oldMode": "100644",
+      "path": "mobile/shop_pos/pubspec.yaml",
+      "status": "M"
+    },
+    {
+      "newBlob": "f025e14aa5c28c04df0f371932d170d2e79ed4f1",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/scripts/test_cloud_feed_process_interruption.py",
+      "status": "A"
+    },
+    {
+      "newBlob": "bb479324fb2ec0bd19eb0a5fad06709e3dd98fd7",
+      "newMode": "100644",
+      "oldBlob": "479a459c4790b5364549c52a1b31f5bb00dec27e",
+      "oldMode": "100644",
+      "path": "mobile/shop_pos/scripts/test_shop_process_interruption.py",
+      "status": "M"
+    },
+    {
+      "newBlob": "7137a792a09b4ebbfa5690540f7c5caad9070ef7",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/test/cart_panel_constrained_height_test.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "ef55bd6149237b276059eb46c3b5f425516eda92",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/test/fixtures/connected_site_authority_bootstrap_v1.json",
+      "status": "A"
+    },
+    {
+      "newBlob": "73a81bf7c00c9b743b48d60b4e0574178da18190",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/test/fixtures/connected_site_cloud_wire_v1.json",
+      "status": "A"
+    },
+    {
+      "newBlob": "6f2474fede8c498bf528646dc1534f27baeabdc6",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/test/fixtures/offline_staff_lease_v1_golden.json",
+      "status": "A"
+    },
+    {
+      "newBlob": "c26c0004dae946926e9f659384829a5f9f509c97",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/test/fixtures/v41_python_signed_page.json",
+      "status": "A"
+    },
+    {
+      "newBlob": "ab8a69750a1af9858836226b90e4a15841eae9b4",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/test/historical_shop_fixture_support.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "6075569d0f46c5ca169ae35349b3763a663b6480",
+      "newMode": "100644",
+      "oldBlob": "b93b34727e75de30588d93f1ce2262ce1e29982c",
+      "oldMode": "100644",
+      "path": "mobile/shop_pos/test/shop_add_product_test.dart",
+      "status": "M"
+    },
+    {
+      "newBlob": "7742299dd14de903786674c529017cdc90db68d1",
+      "newMode": "100644",
+      "oldBlob": "447475dd39f757cf3bebfe8e539adae967c5b2ff",
+      "oldMode": "100644",
+      "path": "mobile/shop_pos/test/shop_backup_test.dart",
+      "status": "M"
+    },
+    {
+      "newBlob": "1484e312415204b02e147cf640afb82c9fa01d19",
+      "newMode": "100644",
+      "oldBlob": "48cec1f2cdc02e45de04b9c6e633eeb78f75210f",
+      "oldMode": "100644",
+      "path": "mobile/shop_pos/test/shop_cafe_order_contract_test.dart",
+      "status": "M"
+    },
+    {
+      "newBlob": "1d4748eef45bd6a2fc3463e7cae3e12a70802834",
+      "newMode": "100644",
+      "oldBlob": "71cc5816e3a84fe7aed2520e25cee25ce932f331",
+      "oldMode": "100644",
+      "path": "mobile/shop_pos/test/shop_cafe_order_screen_test.dart",
+      "status": "M"
+    },
+    {
+      "newBlob": "3a9dfea11c2831561c60c0095f1e6d5ffe840ab8",
+      "newMode": "100644",
+      "oldBlob": "751b9185b3863f1d518c2ae88e9fc124f840c0d0",
+      "oldMode": "100644",
+      "path": "mobile/shop_pos/test/shop_cafe_order_store_test.dart",
+      "status": "M"
+    },
+    {
+      "newBlob": "7f6da6fbc0789e8adcd7c62940b59acefb63eac3",
+      "newMode": "100644",
+      "oldBlob": "45e798366729b4534262538b2b55ff0868b07572",
+      "oldMode": "100644",
+      "path": "mobile/shop_pos/test/shop_cash_movement_test.dart",
+      "status": "M"
+    },
+    {
+      "newBlob": "c8bb27d99f9519739c144df308c6e50a4480b3f8",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/test/shop_connected_application_boundary_test.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "997192fa3ebcd82e4c3b6614dae527e65f47517b",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/test/shop_connected_cloud_feed_current_gate_test.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "9f8391d054f1743b06a20fd20a777bdaace7d3b3",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/test/shop_connected_cloud_feed_http_test.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "66d5059e8d1bd383b50f9f20afcf94375578cb2b",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/test/shop_connected_cloud_feed_interrupt_worker_test.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "7967f62736c5cf8f7227a9864a21d8ddd07c6834",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/test/shop_connected_cloud_feed_production_trust_test.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "c9fa9c4593bc78f17a7d34510d9a0874216f2d59",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/test/shop_connected_cloud_feed_proof_test.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "7166ec12232e60b7fdcc61aca699976fe87c1e58",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/test/shop_connected_cloud_feed_read_request_test.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "9908bb1cda860d3d9ead1f05a2d99642f314f5e9",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/test/shop_connected_cloud_feed_schema_test.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "dd72bf916f26aef92dd16a825571821bce9aacee",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/test/shop_connected_composition_test.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "f76879d9a90db7cc6d2e35c32570f71be8526894",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/test/shop_connected_coordinator_health_test.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "c1d16014b7891df77815731eb69cea1cc58a4877",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/test/shop_connected_coordinator_host_test.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "a92ea4f688b34393aaee2ad0496cb450bedc4fbe",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/test/shop_connected_onboarding_test.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "6eaea75fd4407b214788094c34cc8df208250c6d",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/test/shop_connected_platform_security_test.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "1c2d9abb12c1c2e153083ab10401edd797e92b06",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/test/shop_connected_reservation_session_test.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "61b60b6453075ac65c8817a34de8d09588928285",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/test/shop_connected_runtime_test.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "f4d91a3e6ada7bf44a5b574b2247df52b7ab2965",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/test/shop_connected_site_attempt_store_test.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "2e34821156b1aaa07222a4755336b3071c3e700b",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/test/shop_connected_site_authority_store_test.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "d43100effefe5f6771be0fe7eb41d9493d1d7059",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/test/shop_connected_site_client_composition_test.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "580fce75f039be5b107745e5f193aa43607c8247",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/test/shop_connected_site_client_test.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "66984e14bb1779e5b89ed81b17ecc7a7cc6cb739",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/test/shop_connected_site_cloud_feed_contract_test.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "9c3bc6626d893f563c928498dbaddab59b504cec",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/test/shop_connected_site_contracts_test.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "55da3e2a7ab03746410f2e8febe095b54343b9eb",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/test/shop_connected_site_database_adapter_test.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "15d059c9177b4e88dd4b4366824dc8c0179bf575",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/test/shop_connected_site_device_signer_test.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "2d4503bbe2a4cb8f33ac7036f62dd03b89d24d73",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/test/shop_connected_site_enrollment_store_test.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "bca1c76a2bc82be372837ff9ce9b363dc5a89aec",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/test/shop_connected_site_persistence_test.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "a667659940acbf403f90283ae31f1d107c510123",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/test/shop_connected_site_reconciliation_store_test.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "dbe4f44a3d67186f727f5e148a65ad8db4fd89c4",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/test/shop_connected_site_reconciliation_test.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "37f44c76c27f622909d63dc88690754c01eccddf",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/test/shop_connected_site_replica_store_test.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "b3b7087e86e64fba0fbfd9e2a1ba671b95ee3576",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/test/shop_connected_stock_reservation_test.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "5e0998837ac2bed046487fb4d0deabd2bea66f32",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/test/shop_connected_trusted_time_authority_test.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "ec4cd8b4b38c2a9d203a87d24467370a3a8016b0",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/test/shop_connected_trusted_time_client_store_test.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "535e2a2ad475124ff2ad6c983c0d5fee19389cb2",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/test/shop_connected_trusted_time_composition_test.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "cc0ced14b91248b90125bd3d6e1802142d6786e9",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/test/shop_connected_trusted_time_contract_test.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "5a79839595871287609865a13b1073bc54d2ac32",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/test/shop_connected_trusted_time_head_test.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "26a524ce398ea890d3869c952461c9493e521afc",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/test/shop_connected_trusted_time_issuer_store_test.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "8d8fa61c669a5946b31a61ffb921f1bd6d379749",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/test/shop_connected_trusted_time_platform_clock_test.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "eb96d2a247ed9f33f7048c5058143cc4b7d0ceb8",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/test/shop_connected_trusted_time_store_test.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "1274a60442c020b5bc20dc2be0fe9a7c637b73cc",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/test/shop_connected_trusted_time_stream_acceptance_test.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "ef033f9a82c0af26196668964c4153698acf610f",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/test/shop_connected_trusted_time_stream_test.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "906390fa5d72fc7773c8bf53e4ba4426efe67d73",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/test/shop_connected_trusted_time_verifier_test.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "43e0f637907d775e634ee96157423fd9ce5b52ab",
+      "newMode": "100644",
+      "oldBlob": "c7ed85fc3538cbc17469166c849ffd8cecc1c9c2",
+      "oldMode": "100644",
+      "path": "mobile/shop_pos/test/shop_correction_consumption_test.dart",
+      "status": "M"
+    },
+    {
+      "newBlob": "ff12ed46e8649a84654851b0f33cf6c7be932762",
+      "newMode": "100644",
+      "oldBlob": "c8892956704712c462f2c5ca6bbcc3d597268b6c",
+      "oldMode": "100644",
+      "path": "mobile/shop_pos/test/shop_foundation_test.dart",
+      "status": "M"
+    },
+    {
+      "newBlob": "0286d2bfbe38410684575f7866856c39cfc322ba",
+      "newMode": "100644",
+      "oldBlob": "c33afefd7bf85f910b4df33d77d5e638fb016172",
+      "oldMode": "100644",
+      "path": "mobile/shop_pos/test/shop_member_identity_test.dart",
+      "status": "M"
+    },
+    {
+      "newBlob": "dae6bc2568ce3a7a970665d4a4304b3c85cafec2",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/test/shop_offline_staff_lease_test.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "76a380bd4233ae98c95656f50334852e22a306e4",
+      "newMode": "100644",
+      "oldBlob": "0f86ae28cdb4ccb6a556c77ee10701582f99bd7f",
+      "oldMode": "100644",
+      "path": "mobile/shop_pos/test/shop_operational_export_database_test.dart",
+      "status": "M"
+    },
+    {
+      "newBlob": "fd9b0babadb5de8bdc98ff70bbb7a608c777db1e",
+      "newMode": "100644",
+      "oldBlob": "981893fd241d4e7582df97c07a6749cf42d34ed2",
+      "oldMode": "100644",
+      "path": "mobile/shop_pos/test/shop_operational_export_test.dart",
+      "status": "M"
+    },
+    {
+      "newBlob": "072663d170a010d427b06e8fe8cdc53f3b591e54",
+      "newMode": "100644",
+      "oldBlob": "041a8f744fe2b99e76217742b7e20e6ad26c7add",
+      "oldMode": "100644",
+      "path": "mobile/shop_pos/test/shop_pending_cash_checkout_test.dart",
+      "status": "M"
+    },
+    {
+      "newBlob": "bf00ec02f092ec354054ea01160606a33d0c826e",
+      "newMode": "100644",
+      "oldBlob": "dfa89730e7be01d30626a7ad4f4ef3b91fe232d6",
+      "oldMode": "100644",
+      "path": "mobile/shop_pos/test/shop_qa_evidence_store_test.dart",
+      "status": "M"
+    },
+    {
+      "newBlob": "0efbbd070819d68c279a33111f57f9a01bd17317",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/test/shop_qa_metrics_evidence_test.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "ec6392182f2879fae97f7f1def37035a1ff31341",
+      "newMode": "100644",
+      "oldBlob": "6e4332691e54e2cab50399bca0b30a8896c65b06",
+      "oldMode": "100644",
+      "path": "mobile/shop_pos/test/shop_runtime_profile_test.dart",
+      "status": "M"
+    },
+    {
+      "newBlob": "a0e69055bc00fc4289e4485184a89fcd80e68a19",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/test/shop_site_coordinator_test.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "6fc864b88a64f34fb65e31ccf4cb0ec504728a9e",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/test/shop_startup_cleanup_test.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "2adacea8763e0ed730b8396365e6b55f7b356c3a",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/test/v41_cloud_feed_process_fixture.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "ce9dd7ad6b4fe93b916e6976215bdc75ddec288f",
+      "newMode": "100644",
+      "oldBlob": "6b5625e25832990f69f925831dd8f56261d4b8fd",
+      "oldMode": "100644",
+      "path": "mobile/shop_pos/test/visual_capture_test.dart",
+      "status": "M"
+    },
+    {
+      "newBlob": "4b270c420235f3c683c5d8b158e7579ae63d6dc7",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/test/widget_checkout_second_test.dart",
+      "status": "A"
+    },
+    {
+      "newBlob": "8cbd9d30e16f7f614979780c8ba586024a22cd52",
+      "newMode": "100644",
+      "oldBlob": "217df8322f99a141be94a0777c6c1e0f52aa0d20",
+      "oldMode": "100644",
+      "path": "mobile/shop_pos/test/widget_checkout_test.dart",
+      "status": "M"
+    },
+    {
+      "newBlob": "e1a80f5f3e010822ed6b28590f62eb3dfe66933c",
+      "newMode": "100644",
+      "oldBlob": "619038bf3072aa9c3ec56fabcb68183e36920bc1",
+      "oldMode": "100644",
+      "path": "mobile/shop_pos/test/widget_test_support.dart",
+      "status": "M"
+    },
+    {
+      "newBlob": "59c84015b070f9741a85f2460e20b71adf406f85",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/windows_overlay/apply.ps1",
+      "status": "A"
+    },
+    {
+      "newBlob": "dabd3f53574429ba46e1207c5e45588f0be03bf0",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/windows_overlay/runner/connected_coordinator_host.cpp",
+      "status": "A"
+    },
+    {
+      "newBlob": "5bd80f306cb85f0955343f02548e72917659f911",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/windows_overlay/runner/connected_coordinator_host.h",
+      "status": "A"
+    },
+    {
+      "newBlob": "22d0409ee08a4f15dcd6f60d5e4a4ac737415016",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/windows_overlay/runner/connected_security_bridge.cpp",
+      "status": "A"
+    },
+    {
+      "newBlob": "11bd96b8fbf80cb4d02f969e471c617954c546b9",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/windows_overlay/runner/connected_security_bridge.h",
+      "status": "A"
+    },
+    {
+      "newBlob": "a9cda5f442a3ef86d1b866dc0caac7f5416e416d",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/windows_overlay/runner/connected_security_store.cpp",
+      "status": "A"
+    },
+    {
+      "newBlob": "b11cc9c9ba133c6d137ff7315e4ecf5e47c23bef",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "mobile/shop_pos/windows_overlay/runner/connected_security_store.h",
+      "status": "A"
+    },
+    {
+      "newBlob": "62aa9b4c340356763f64ba25a290f1bebdcde168",
+      "newMode": "100644",
+      "oldBlob": "90547ffa35b22dc551ac41883279e8cdf68e5812",
+      "oldMode": "100644",
+      "path": "package.json",
+      "status": "M"
+    },
+    {
+      "newBlob": "e9b33b91330d29b603820f069c622393fdf780b9",
+      "newMode": "100644",
+      "oldBlob": "c9ca7bde5e867c344649afa7f691bdd8155db9c8",
+      "oldMode": "100644",
+      "path": "pyproject.toml",
+      "status": "M"
+    },
+    {
+      "newBlob": "f7090ddcace2d9abdaec1d7114c8d7be345f2d32",
+      "newMode": "100644",
+      "oldBlob": "47f6671cb56e0e721a15401a146dcc364e5be0be",
+      "oldMode": "100644",
+      "path": "requirements.txt",
+      "status": "M"
+    },
+    {
+      "newBlob": "24826b84fd434e546f2d8cb779a9100d2d59a109",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "scripts/test_v41_native_http_bridge.py",
+      "status": "A"
+    },
+    {
+      "newBlob": "c0dd60b45ffc3832c2791fb9ed8f3f7498f5e329",
+      "newMode": "100644",
+      "oldBlob": "e851fca9d9fb42fce40190c5ee6a61c1dae96eb8",
+      "oldMode": "100644",
+      "path": "showroom/package-lock.json",
+      "status": "M"
+    },
+    {
+      "newBlob": "f7c883b24c1ef172ec4db5ffd87e8046926daf06",
+      "newMode": "100644",
+      "oldBlob": "8185fca399e067b8a06b06c58b738304f894ff5c",
+      "oldMode": "100644",
+      "path": "showroom/package.json",
+      "status": "M"
+    },
+    {
+      "newBlob": "ff2b8dbebe33fab453ec3c4467e76c7cc2c2bec1",
+      "newMode": "100644",
+      "oldBlob": "756820166ed99da10c9bb5f83b6fb8f3a2efde25",
+      "oldMode": "100644",
+      "path": "showroom/src/core/BarcodeScanButton.tsx",
+      "status": "M"
+    },
+    {
+      "newBlob": "797fd7a342ff93bb6db4c1014e3b49238f40533c",
+      "newMode": "100644",
+      "oldBlob": "ba16b0b17708d482aad0a85e74474e6f2937f863",
+      "oldMode": "100644",
+      "path": "showroom/src/core/CoreApp.tsx",
+      "status": "M"
+    },
+    {
+      "newBlob": "b3e69758a2b1b4d15d885aee40dd3980af8b1d42",
+      "newMode": "100644",
+      "oldBlob": "12ace32c5ded00f915a3773be41a7b5a29d8f70e",
+      "oldMode": "100644",
+      "path": "showroom/src/core/ManagedAccountHubPage.tsx",
+      "status": "M"
+    },
+    {
+      "newBlob": "38bc79b27864d2e58625b9698002c8e2122374e7",
+      "newMode": "100644",
+      "oldBlob": "064de4887dca5f1053f4ab550aa90c2b88f0cbc3",
+      "oldMode": "100644",
+      "path": "showroom/src/core/ManagedLoginPage.tsx",
+      "status": "M"
+    },
+    {
+      "newBlob": "d69747f61ff1f6d92f62b05b94b07c8592bf1f2f",
+      "newMode": "100644",
+      "oldBlob": "6aeba274ae49346c6b96baeea63b8625933c9fe3",
+      "oldMode": "100644",
+      "path": "showroom/src/core/core-app.css",
+      "status": "M"
+    },
+    {
+      "newBlob": "36db3ef65c77f7e36391c6f96b5a0b249807ffef",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "showroom/src/core/format-managed-invoice-minor.ts",
+      "status": "A"
+    },
+    {
+      "newBlob": "eaf15a1e84ad39feecd3f8807c9893a3d955aff8",
+      "newMode": "100644",
+      "oldBlob": "d12b6bfdf3059854555e0dda42c0f98841dd0607",
+      "oldMode": "100644",
+      "path": "showroom/src/core/shop-parked-tickets.ts",
+      "status": "M"
+    },
+    {
+      "newBlob": "fdc22ecf6d548f9d857822aeaa41509b51623064",
+      "newMode": "100644",
+      "oldBlob": "6266b0592f3f688298f3a23b44b5bbbdbe0fad7f",
+      "oldMode": "100644",
+      "path": "showroom/src/core/workspace-runtime.ts",
+      "status": "M"
+    },
+    {
+      "newBlob": "45be3b460565dc934075551f266b1b1c02879695",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "supabase/migrations/20261101090000_private_trial_backend_v15_connected_site.sql",
+      "status": "A"
+    },
+    {
+      "newBlob": "4c8e6fd66a1cb8d43a1703ee25c6ffe019e3fd70",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "supabase/migrations/20261103090000_private_trial_backend_v16_connected_upload_batches.sql",
+      "status": "A"
+    },
+    {
+      "newBlob": "9218924d2c8b321e5208766e41cf851921637583",
+      "newMode": "100644",
+      "oldBlob": "5a97e3fb5ef614de3f3cdb75c5e192f84cd628c0",
+      "oldMode": "100644",
+      "path": "supergoal.md",
+      "status": "M"
+    },
+    {
+      "newBlob": "7a17f23cb0a2f0d5330a1eb73b7c4c7c999c29cc",
+      "newMode": "100644",
+      "oldBlob": "d0332d7ffaebaa88a9d2b35f31eb23d4ecc4e50e",
+      "oldMode": "100644",
+      "path": "supermega_runtime/cloud_runtime.py",
+      "status": "M"
+    },
+    {
+      "newBlob": "72bc2c7ba4aed9caba84591c76b2cc5d2a9e2a0a",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "supermega_runtime/connected_site_device_profile_v2.py",
+      "status": "A"
+    },
+    {
+      "newBlob": "e1d87ba2b33067c5fdb22162bb55a0e8040b87e6",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "supermega_runtime/connected_site_event_feed.py",
+      "status": "A"
+    },
+    {
+      "newBlob": "020f17997bac5c4f9125822b20fd87fe4fe982a2",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "supermega_runtime/connected_site_event_feed_router.py",
+      "status": "A"
+    },
+    {
+      "newBlob": "70b8314bc6ad59e87fc016e24d3ae3a2c18cfad9",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "supermega_runtime/connected_site_event_projection.py",
+      "status": "A"
+    },
+    {
+      "newBlob": "715274e4e5d693b67ae40e7c4e10b437ce7c0ed9",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "supermega_runtime/connected_site_event_read.py",
+      "status": "A"
+    },
+    {
+      "newBlob": "e40623b7bad281d2db4feb3b03630f4e400b3b40",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "supermega_runtime/connected_site_feed_signer.py",
+      "status": "A"
+    },
+    {
+      "newBlob": "0837f298a0aa285beab0ffa6ac006e4bd9271bea",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "supermega_runtime/connected_site_gateway.py",
+      "status": "A"
+    },
+    {
+      "newBlob": "61dbe6a07476451f80121354861f183e0a3e28c5",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "supermega_runtime/connected_site_lease_issuer.py",
+      "status": "A"
+    },
+    {
+      "newBlob": "4f54b284a9c7b8a3587ab0e130c911498dfcf375",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "supermega_runtime/connected_site_runtime.py",
+      "status": "A"
+    },
+    {
+      "newBlob": "90dd09a9648b4378707426ea94bf9968f2cc2c78",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "supermega_runtime/connected_site_v15.py",
+      "status": "A"
+    },
+    {
+      "newBlob": "974fbdd92e980e94b6970fc89245621b40358038",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "tests/connected_site_signed_page_fixture.py",
+      "status": "A"
+    },
+    {
+      "newBlob": "89c51727444f86c1f8a27b89d0c57fdd0c7a3d5d",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "tests/test_app_compose_cron_default_static.py",
+      "status": "A"
+    },
+    {
+      "newBlob": "214d581285411516a79ea08126391fc986be8a7d",
+      "newMode": "100644",
+      "oldBlob": "dfd1358914100a7463d2166c78b82088e7ae0999",
+      "oldMode": "100644",
+      "path": "tests/test_cloud_runtime.py",
+      "status": "M"
+    },
+    {
+      "newBlob": "573d7d04607c78337131b83d84ed40045eb39f1d",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "tests/test_connected_site_device_profile_v2.py",
+      "status": "A"
+    },
+    {
+      "newBlob": "b778d3bf1f9f03d491106359ac1859d1ab19bb4c",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "tests/test_connected_site_event_feed.py",
+      "status": "A"
+    },
+    {
+      "newBlob": "bde89b54a05bc6eff488df6310608916190f195f",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "tests/test_connected_site_event_feed_router.py",
+      "status": "A"
+    },
+    {
+      "newBlob": "16a59bfed90f3a3811c6c7b6c7ec712cc28e6328",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "tests/test_connected_site_event_projection.py",
+      "status": "A"
+    },
+    {
+      "newBlob": "a7e1aac3771646ebaf7af6de4c83d1ff72ada9e8",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "tests/test_connected_site_event_read.py",
+      "status": "A"
+    },
+    {
+      "newBlob": "8e772ed7c15f09250c93aeb325f74e0658fc97b9",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "tests/test_connected_site_gateway.py",
+      "status": "A"
+    },
+    {
+      "newBlob": "c5c6893d0f24c74462bca5743bd92b9f322029be",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "tests/test_connected_site_lease_issuer.py",
+      "status": "A"
+    },
+    {
+      "newBlob": "3e1eb55c4a4b01348df28179557998d25887668a",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "tests/test_connected_site_postgres17.py",
+      "status": "A"
+    },
+    {
+      "newBlob": "dd26627090bc0d96a67ba057a4f79c5e34e981ff",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "tests/test_connected_site_runtime.py",
+      "status": "A"
+    },
+    {
+      "newBlob": "a0541d59f6b3ae81d18bfa9ca17e85c7f86bffc7",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "tests/test_connected_site_signed_page_fixture.py",
+      "status": "A"
+    },
+    {
+      "newBlob": "e91e6ae42734440538ff3cb0ae9210edcedef2bd",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "tests/test_connected_site_v15.py",
+      "status": "A"
+    },
+    {
+      "newBlob": "89994fd17de8da6f0ae07e0c264b71bbae2855b1",
+      "newMode": "100644",
+      "oldBlob": "9cb5fa37578e715ca38b923b05b3399339a4fd32",
+      "oldMode": "100644",
+      "path": "tests/test_postgres17_rehearsal_contract.py",
+      "status": "M"
+    },
+    {
+      "newBlob": "01c21a03045f79e45429618ac546d33ad04bb86a",
+      "newMode": "100644",
+      "oldBlob": "03242068814cdfe6b03cf81226fbea6337cb9f14",
+      "oldMode": "100644",
+      "path": "tests/test_self_serve_v13_rehearsal.py",
+      "status": "M"
+    },
+    {
+      "newBlob": "b6139d16cd41184ccf06e25cfedee4cf9811715d",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "tests/v41_native_http_bridge_fixture.py",
+      "status": "A"
+    },
+    {
+      "newBlob": "77afebb2f6b10fc3c98d0bc1f15d07fb579a296d",
+      "newMode": "100644",
+      "oldBlob": "3c6b7a4d8455276de4a7f0b78451bba051a5e1fc",
+      "oldMode": "100644",
+      "path": "tools/create_public_vercel_output.mjs",
+      "status": "M"
+    },
+    {
+      "newBlob": "59de782ef7ace8313fd9427ab9e41e5a333da28a",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "tools/format_managed_invoice_minor.test.mjs",
+      "status": "A"
+    },
+    {
+      "newBlob": "7f5973d9af3c9bfa15d313063a265f408f23026a",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "tools/inspect_windows_authenticode.ps1",
+      "status": "A"
+    },
+    {
+      "newBlob": "c4b198d5561a193e5afc6aa72a784aadccfe60f6",
+      "newMode": "100644",
+      "oldBlob": "c4256d61a5b1e37e2a3fe3a4ad70072a1bb3ea2a",
+      "oldMode": "100644",
+      "path": "tools/manage_managed_pilot_readiness.mjs",
+      "status": "M"
+    },
+    {
+      "newBlob": "c6b9b8b725249d6b740aed2062b21bd2cce8427b",
+      "newMode": "100644",
+      "oldBlob": "d16dd02632fbce00cff913b99862e0e3466824a5",
+      "oldMode": "100644",
+      "path": "tools/manage_technical_estate.mjs",
+      "status": "M"
+    },
+    {
+      "newBlob": "36c5375cd3c0aca73441d1cc7b62e0eb7e716891",
+      "newMode": "100644",
+      "oldBlob": "a7a6a17116d4496f4354c70eeef250dba3de6b06",
+      "oldMode": "100644",
+      "path": "tools/manage_technical_estate.test.mjs",
+      "status": "M"
+    },
+    {
+      "newBlob": "d3acc35acc0e1c7cef3409de6c91c5c0d8db482c",
+      "newMode": "100644",
+      "oldBlob": "6dbb25fd3aa58e4fe51cc47563f51a092c9e788c",
+      "oldMode": "100644",
+      "path": "tools/managed_login_request_guard.test.mjs",
+      "status": "M"
+    },
+    {
+      "newBlob": "36aaafd47582daa4a0ed0565b11681e27ac05c28",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "tools/postgres17_authenticode_transport.test.mjs",
+      "status": "A"
+    },
+    {
+      "newBlob": "17a4187dde997912978209561a4d6c0a201d177d",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "tools/postgres17_publisher_policy_observation.test.mjs",
+      "status": "A"
+    },
+    {
+      "newBlob": "b8e348715acc3842fa3a425c2ed906f69ebd24e7",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "tools/postgres17_source_registry.mjs",
+      "status": "A"
+    },
+    {
+      "newBlob": "76e8e132c70b74de5e8294386cc342e8357b1cfe",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "tools/postgres17_toolchain_profile.mjs",
+      "status": "A"
+    },
+    {
+      "newBlob": "4d40b13c8f288f5ec64c278bd685c03f6e79fb9b",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "tools/postgres17_toolchain_profile.test.mjs",
+      "status": "A"
+    },
+    {
+      "newBlob": "eb628783f3ec108b42a30ecb02079cd751258b78",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "tools/postgres17_windows_evidence_bootstrap.ps1",
+      "status": "A"
+    },
+    {
+      "newBlob": "e3c2d8d5241643b54e24553b8d44be0f7ac57d38",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "tools/postgres17_windows_evidence_bootstrap.test.mjs",
+      "status": "A"
+    },
+    {
+      "newBlob": "8759ec109ad84894a6cd9ce7badf500d6fa8f11f",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "tools/postgres17_windows_evidence_contract.mjs",
+      "status": "A"
+    },
+    {
+      "newBlob": "96d2e30d5061dc01463cba07495279fb63a566a5",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "tools/postgres17_windows_trace_observer.ps1",
+      "status": "A"
+    },
+    {
+      "newBlob": "34e893d438a8ffb96b9d4c424d3ea46ce72a0e44",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "tools/postgres17_windows_trace_observer.test.mjs",
+      "status": "A"
+    },
+    {
+      "newBlob": "6f711af83898ed4d8182e790a9a84c99d8f83237",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "tools/postgres17_windows_trace_parser.mjs",
+      "status": "A"
+    },
+    {
+      "newBlob": "d6945892b08a4cbc2aec98c6ed7bc4f0dd3e3422",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "tools/postgres17_wpr_capability_inventory.ps1",
+      "status": "A"
+    },
+    {
+      "newBlob": "a1ac0f157d2143440f68a108f176edfe9fa8d904",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "tools/postgres17_wpr_inventory_only.test.mjs",
+      "status": "A"
+    },
+    {
+      "newBlob": "abb1a19285577ed03c558281d5e1b311e5221a1b",
+      "newMode": "100644",
+      "oldBlob": "036b231124e2c6f42dbd6a03fb95220e48b50e8b",
+      "oldMode": "100644",
+      "path": "tools/prepare_remote_android_qa_preflight.mjs",
+      "status": "M"
+    },
+    {
+      "newBlob": "a1fbc7f1c028868dd5c5c8b54a20633d4fe0309c",
+      "newMode": "100644",
+      "oldBlob": "275205ddc6caae4348e857bf3e0e79e15688096a",
+      "oldMode": "100644",
+      "path": "tools/prepare_remote_android_qa_preflight.test.mjs",
+      "status": "M"
+    },
+    {
+      "newBlob": "a0cf45f80ee528eb3438e6c2a5229cc1c2aa6252",
+      "newMode": "100644",
+      "oldBlob": "9a5d7ea1ba19835d8471d7c6e13a4eb9a5908a6f",
+      "oldMode": "100644",
+      "path": "tools/prepare_shop_android_qa_handoff.mjs",
+      "status": "M"
+    },
+    {
+      "newBlob": "e87852a3f175997af56c31611d6e33e5401cab6f",
+      "newMode": "100644",
+      "oldBlob": "7033ba8005fcd65ee1ffe50e09ee7b815a075372",
+      "oldMode": "100644",
+      "path": "tools/prepare_shop_android_qa_handoff.test.mjs",
+      "status": "M"
+    },
+    {
+      "newBlob": "d626d5730a3e881ed7f5c47d4afb324d115a3eec",
+      "newMode": "100644",
+      "oldBlob": "294f9a69acd9ec21eeb60047b9b1b4d63949bb08",
+      "oldMode": "100644",
+      "path": "tools/prepare_shop_pilot_day0_readiness_packet.test.mjs",
+      "status": "M"
+    },
+    {
+      "newBlob": "77e418ce1cb4592b929e6b4b15554717ac901ad1",
+      "newMode": "100644",
+      "oldBlob": "526faf5353281de04b3656d203596ee3e133112c",
+      "oldMode": "100644",
+      "path": "tools/prepare_supabase_preview_rehearsal_proposal.mjs",
+      "status": "M"
+    },
+    {
+      "newBlob": "56d5cab4218a35a4b25e057a6507e7a298852021",
+      "newMode": "100644",
+      "oldBlob": "97ed3a64cfc4eda7f221e67728ac8641ed1ab301",
+      "oldMode": "100644",
+      "path": "tools/prepare_supabase_preview_rehearsal_proposal.test.mjs",
+      "status": "M"
+    },
+    {
+      "newBlob": "2f73cb49c91caa3fb04198c19c134fe760066ae0",
+      "newMode": "100644",
+      "oldBlob": "7a1af8f2111fa4021474bd7a5cde8441cb293c5e",
+      "oldMode": "100644",
+      "path": "tools/prepare_supabase_rehearsal_packet.mjs",
+      "status": "M"
+    },
+    {
+      "newBlob": "855011b7992637023f52467b922e5b122dd2c82c",
+      "newMode": "100644",
+      "oldBlob": "cf05c01978da7b9443ef6db0d28b42bffc212633",
+      "oldMode": "100644",
+      "path": "tools/prepare_supabase_rehearsal_packet.test.mjs",
+      "status": "M"
+    },
+    {
+      "newBlob": "5db50a70ca79330f4b9e57b666b1bf2ed30e0a21",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "tools/public_contact_account_intent.mjs",
+      "status": "A"
+    },
+    {
+      "newBlob": "5221d4835e8a35a94d7603db0973eaa5fac7dc35",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "tools/public_contact_account_intent.test.mjs",
+      "status": "A"
+    },
+    {
+      "newBlob": "f73217f0dcb7fff534e06b0828e00c09632fb080",
+      "newMode": "100644",
+      "oldBlob": "04d66e6aadde7bc9fa693d97fc3bc101b4714953",
+      "oldMode": "100644",
+      "path": "tools/record_postgres17_rehearsal.mjs",
+      "status": "M"
+    },
+    {
+      "newBlob": "2a13f45440040dac629ef04d05eb73258edabf56",
+      "newMode": "100644",
+      "oldBlob": "d2755bcac77ec9b23cf2d6749eccbb2751be8df9",
+      "oldMode": "100644",
+      "path": "tools/record_postgres17_rehearsal.test.mjs",
+      "status": "M"
+    },
+    {
+      "newBlob": "6ae323c5dcd322e8bb0293076430f67163ff1732",
+      "newMode": "100644",
+      "oldBlob": "09e98700a4e31d50e919b102129b32a975e7df37",
+      "oldMode": "100644",
+      "path": "tools/rehearse_self_serve_v13.py",
+      "status": "M"
+    },
+    {
+      "newBlob": "6e51f9b2dfe2849c8c60db2cd30156bd8e70f9b5",
+      "newMode": "100644",
+      "oldBlob": "fb00b733004302ce6853521a12801fc10cdeea8e",
+      "oldMode": "100644",
+      "path": "tools/rehearse_supermega_postgres17.py",
+      "status": "M"
+    },
+    {
+      "newBlob": "03a1964b46bf35cf9223485c507bc05521227290",
+      "newMode": "100644",
+      "oldBlob": "c6861a2b2e78d2f19430f6bcd0526152644028c2",
+      "oldMode": "100644",
+      "path": "tools/run_postgres17_rehearsal.mjs",
+      "status": "M"
+    },
+    {
+      "newBlob": "17ee95d9f7ba2ae355bd54f84fc7151f4df8ae0f",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "tools/run_shop_first_sale_integration.py",
+      "status": "A"
+    },
+    {
+      "newBlob": "c18436f6e1a9db5651e2b48a52fd832a76d9e5fb",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "tools/shop_android_installed_qa_adb_adapter.mjs",
+      "status": "A"
+    },
+    {
+      "newBlob": "e5c13582ab75e7fff1821ae062a52fafdd273116",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "tools/shop_android_installed_qa_adb_adapter.test.mjs",
+      "status": "A"
+    },
+    {
+      "newBlob": "e7201c4dd914e48094d81197590670eba1d4a00f",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "tools/shop_android_installed_qa_protocol.mjs",
+      "status": "A"
+    },
+    {
+      "newBlob": "7e8d911735c59b22becd88e5857d8613a5570820",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "tools/shop_android_installed_qa_protocol.test.mjs",
+      "status": "A"
+    },
+    {
+      "newBlob": "950b554687e15b80f46cd75b3a50c019d389b7f0",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "tools/shop_android_qa_handoff_validator.mjs",
+      "status": "A"
+    },
+    {
+      "newBlob": "3918869ef1727c4201355263c407008f9648a3b3",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "tools/shop_operational_export_empty_lines.test.mjs",
+      "status": "A"
+    },
+    {
+      "newBlob": "10e919b717fe36dba16195cfa29dbf887934f3d6",
+      "newMode": "100644",
+      "oldBlob": "15e587f6eef8388257bdf25376040ce8e000f46d",
+      "oldMode": "100644",
+      "path": "tools/shop_operational_export_reference.mjs",
+      "status": "M"
+    },
+    {
+      "newBlob": "c2c3c19171b69c326a24f99dee7b07d79d5a981f",
+      "newMode": "100644",
+      "oldBlob": "7551380e029b8991fe01acbe5cfad0c657df6837",
+      "oldMode": "100644",
+      "path": "tools/shop_parked_tickets.test.mjs",
+      "status": "M"
+    },
+    {
+      "newBlob": "0ad2f9cb5b6b7ad8fa6f4f2227f6ddab4e4f396f",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "tools/shop_windows_uia_capability.ps1",
+      "status": "A"
+    },
+    {
+      "newBlob": "bf942ee62357172e646e9d66f4b0586b898fe24c",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "tools/shop_windows_uia_capability.test.mjs",
+      "status": "A"
+    },
+    {
+      "newBlob": "7f1f436e456485dd454494594f14bf2f818ecce8",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "tools/shop_windows_uia_fixture.ps1",
+      "status": "A"
+    },
+    {
+      "newBlob": "49f1c2539bf16b16b39c9ba64fd0ae268148ed1a",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "tools/test_local_shop_concurrent_recovery.mjs",
+      "status": "A"
+    },
+    {
+      "newBlob": "f84cdb1637c52b82541d7bbb2227b5af8e0988b7",
+      "newMode": "100644",
+      "oldBlob": "cf32b6a16ae4d308dc0174b2d6c222aaade9c29c",
+      "oldMode": "100644",
+      "path": "tools/test_managed_shop_lost_ack.mjs",
+      "status": "M"
+    },
+    {
+      "newBlob": "14a12f0a60ed66cbde9e87173e82d9b4f19e7d1b",
+      "newMode": "100644",
+      "oldBlob": "0375906c5f0307b911c182392961a10feb0e89bd",
+      "oldMode": "100644",
+      "path": "tools/test_public_contact_receipt.mjs",
+      "status": "M"
+    },
+    {
+      "newBlob": "3104f27eb9d34ba712a84d2ac950ef09c9aa7701",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "tools/test_shop_android_apk_backup.py",
+      "status": "A"
+    },
+    {
+      "newBlob": "34fe7b1e84faa6e984bccaaeed18ea69b14b4904",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "tools/test_shop_android_backup_rules.py",
+      "status": "A"
+    },
+    {
+      "newBlob": "8ff677b5ad4b6f54c9bc327343002c5670cccdee",
+      "newMode": "100644",
+      "oldBlob": "c5f2b9717fdc8cde1f52bf5af12472e55d8621af",
+      "oldMode": "100644",
+      "path": "tools/verify_app_build.mjs",
+      "status": "M"
+    },
+    {
+      "newBlob": "1231c3b0678a9c835f4bc53ecaaa35f7540523f6",
+      "newMode": "100644",
+      "oldBlob": "e5e1826902be89e82840005a544d85187b5eb1ec",
+      "oldMode": "100644",
+      "path": "tools/verify_app_deploy_workflow.mjs",
+      "status": "M"
+    },
+    {
+      "newBlob": "7959ba7633c7a5bb2eab1cc66b78de97ad676c53",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "tools/verify_connected_site_v15.mjs",
+      "status": "A"
+    },
+    {
+      "newBlob": "5693b70d32dcdfd7b9d114f70352e1ef688b03dd",
+      "newMode": "100644",
+      "oldBlob": "f2e73b4f92965e8723551004b94a02c13f9bb9d0",
+      "oldMode": "100644",
+      "path": "tools/verify_hq_contract.mjs",
+      "status": "M"
+    },
+    {
+      "newBlob": "a96e91e5b5db937b40765262ac178dff16f10b1a",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "tools/verify_migration_verifier_runtime_contract.mjs",
+      "status": "A"
+    },
+    {
+      "newBlob": "6722caee558ec638d350db8061da4fddff14ad1c",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "tools/verify_migration_verifier_runtime_contract.test.mjs",
+      "status": "A"
+    },
+    {
+      "newBlob": "b43f5d039e889936e5996ae47788a3b75518cc98",
+      "newMode": "100644",
+      "oldBlob": "07ae6661536dd841e25077f57a3e0741510632f5",
+      "oldMode": "100644",
+      "path": "tools/verify_private_trial_migrations.mjs",
+      "status": "M"
+    },
+    {
+      "newBlob": "a0dd613719fb3f0cd0efdf4d88bc0732bf437e62",
+      "newMode": "100644",
+      "oldBlob": "371d20940ffa2a2cd914f92648df34b53946c3c1",
+      "oldMode": "100644",
+      "path": "tools/verify_public_deploy_guard.mjs",
+      "status": "M"
+    },
+    {
+      "newBlob": "e9b00ccf3d7f92110e7762b6414300f9c781dee6",
+      "newMode": "100644",
+      "oldBlob": "66f1395c4f00afb8de0dc536e85c9e46f0298fe6",
+      "oldMode": "100644",
+      "path": "tools/verify_public_deploy_guard.test.mjs",
+      "status": "M"
+    },
+    {
+      "newBlob": "0ee36d24419fbe553adaafd3b9e93e57d853fa80",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "tools/verify_shop_android_apk_backup.py",
+      "status": "A"
+    },
+    {
+      "newBlob": "35e75a31a97c3eb4ddbc182c344c052d8984cc11",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "tools/verify_shop_android_qa_same_run_readback.mjs",
+      "status": "A"
+    },
+    {
+      "newBlob": "ae659381e5b8d10a09c831fd4562b49639a60199",
+      "newMode": "100644",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "oldMode": "000000",
+      "path": "tools/verify_shop_android_qa_same_run_readback.test.mjs",
+      "status": "A"
+    },
+    {
+      "newBlob": "d341ea1221cc7a14743a7463c35bf61d3fc46e50",
+      "newMode": "100644",
+      "oldBlob": "2109306211fd69622d0afc8c95a27775a3251930",
+      "oldMode": "100644",
+      "path": "tools/verify_shop_native_ci_contract.mjs",
+      "status": "M"
+    },
+    {
+      "newBlob": "b3cf9ca288556c11d37ae161c764562190fe0a68",
+      "newMode": "100644",
+      "oldBlob": "60ed58288d3eb0151ecb40307e86430e3fe1c6bc",
+      "oldMode": "100644",
+      "path": "tools/verify_shop_native_ci_contract.test.mjs",
+      "status": "M"
+    },
+    {
+      "newBlob": "da1e873a8037f11542e350216b11343559dc05fe",
+      "newMode": "100644",
+      "oldBlob": "5af8b9cfe1fe7bcdcc4ae5f7f1a68ac725f628ab",
+      "oldMode": "100644",
+      "path": "tools/verify_shop_qa_isolation_contract.mjs",
+      "status": "M"
+    },
+    {
+      "newBlob": "c0646b5a98f36eabb00fd5a4d517a970b4448096",
+      "newMode": "100644",
+      "oldBlob": "9b6db0e2f64b0a08723f5937ae5be5b889ec5bf5",
+      "oldMode": "100644",
+      "path": "tools/verify_shop_qa_isolation_contract.test.mjs",
+      "status": "M"
+    },
+    {
+      "newBlob": "1eff22e6aafaf46434425caacebe121ba92d2d2b",
+      "newMode": "100644",
+      "oldBlob": "c07b0e9ef5b71378035aa6e4cf0f3f26c3d5233f",
+      "oldMode": "100644",
+      "path": "tools/verify_strategy_posture.mjs",
+      "status": "M"
+    },
+    {
+      "newBlob": "b358bc16849e38573975776c9cf2212b59bffd3b",
+      "newMode": "100644",
+      "oldBlob": "c783c40529087cceed680f94fc9b6333cc2dac25",
+      "oldMode": "100644",
+      "path": "tools/verify_strategy_posture.test.mjs",
+      "status": "M"
+    },
+    {
+      "newBlob": "397a46ae2acdb48c6ac15a8fba08bf8a8cfb29a8",
+      "newMode": "100644",
+      "oldBlob": "873c8bf39cdf62b321369793d06652b246c7d17c",
+      "oldMode": "100644",
+      "path": "tools/write_shop_qa_artifact_manifest.mjs",
+      "status": "M"
+    },
+    {
+      "newBlob": "1eeacf058ce418bea04aeda208ff9273a771c079",
+      "newMode": "100644",
+      "oldBlob": "30a32a0b6ef192f40b53312cd0f85d6b6da1c870",
+      "oldMode": "100644",
+      "path": "tools/write_shop_qa_artifact_manifest.test.mjs",
+      "status": "M"
+    },
+    {
+      "newBlob": "163f521f8c7bcec78a0d851a5a6fc644fc54449c",
+      "newMode": "100644",
+      "oldBlob": "ae7420e04325e37a3a0b4cded605e69b049c17d0",
+      "oldMode": "100644",
+      "path": "uv.lock",
+      "status": "M"
+    }
+  ],
+  "repository": {
+    "fullName": "swanhtet01/swanhtet01.github.io",
+    "id": "1034056731"
+  },
+  "seed": {
+    "commit": "86596e50a12b1cf847301269131bdfcdf5a3fb00",
+    "parent": "4977d4caafa6921e83c97c950a154d3bd8aaf584",
+    "tree": "f088e9fdb893d3eef2303204c6fa624957b2ebe2"
+  }
+}

@@ -1,0 +1,824 @@
+{
+  "schema": "supermega.reviewed_native_tool_build_manifest.v1",
+  "disposition": "CANDIDATE_BUILD_ONLY_NOT_ADMITTED",
+  "sourceCheckout": {
+    "rootEnvironmentVariable": "GITHUB_WORKSPACE",
+    "requiredGitStatus": "Only the five exact source inputs are compiled; every source path is size/SHA-256 verified before copy and rechecked after all compiler processes. Unrelated checkout files are not build inputs."
+  },
+  "output": {
+    "parentEnvironmentVariable": "RUNNER_TEMP",
+    "uniqueRunDirectoryPrefix": "supermega-native-tool-build-",
+    "freshRoots": 2,
+    "keepInsideRunnerTemp": true,
+    "scratchDisposition": "retained-inside-disposable-runner-temp-for-independent-review"
+  },
+  "compilerDistribution": {
+    "distributionRootEnvironmentVariable": "SUPERMEGA_ROSLYN_ROOT",
+    "observedExperimentRoot": "C:\\BuildTools\\SOL\\MSBuild\\Current\\Bin\\Roslyn",
+    "executableRelativePath": "csc.exe",
+    "version": "4.14.0-3.26364.8 (3f384626)",
+    "executableBytes": 59672,
+    "executableSha256": "f895c265b8fa8ed9601f6d8ec87d1e2079f5e851c70d0719a90007564ae8f6ab",
+    "inventoryComplete": true,
+    "inventoryFormat": "exact recursive regular-file set; forward-slash relative paths; bytes and SHA-256; no reparse points; exact set equality required",
+    "inventoryFiles": [
+      {
+        "path": "Microsoft.Build.Tasks.CodeAnalysis.dll",
+        "bytes": 146728,
+        "sha256": "399e5f2227a06e96c82f7dff1e0ff1569e5ece08e05c1fbb7c4fc6b6f3cdb4c1"
+      },
+      {
+        "path": "Microsoft.CSharp.Core.targets",
+        "bytes": 11869,
+        "sha256": "bba389d5970791fc4ae16ec8aa94d469b3d6c682044ab4f14c2cddb3ff326db6"
+      },
+      {
+        "path": "Microsoft.CodeAnalysis.CSharp.Scripting.dll",
+        "bytes": 34600,
+        "sha256": "086e2580f82e9c9636c0c653bb1f8db4c70f2905e099f28ee74e6b00b3dd5af4"
+      },
+      {
+        "path": "Microsoft.CodeAnalysis.CSharp.dll",
+        "bytes": 8341328,
+        "sha256": "a38ac80e06cc0b6860e47715b2e00883c8609a5c5a84213c9c19767e08b2818b"
+      },
+      {
+        "path": "Microsoft.CodeAnalysis.ExternalAccess.RazorCompiler.dll",
+        "bytes": 21288,
+        "sha256": "d191f80e97a2b4ba60774f2332b65766024a366d5048d8cf69da43051c9561df"
+      },
+      {
+        "path": "Microsoft.CodeAnalysis.Scripting.dll",
+        "bytes": 137000,
+        "sha256": "717e62b633f2813d1cb428c30afa7a984c2417d4ab51b37182aba6ea11e714cd"
+      },
+      {
+        "path": "Microsoft.CodeAnalysis.VisualBasic.dll",
+        "bytes": 5820200,
+        "sha256": "d1312b8783d0ae0ebac0b8100021dca364c45e27d132a7cfc80656517db1c894"
+      },
+      {
+        "path": "Microsoft.CodeAnalysis.dll",
+        "bytes": 5104464,
+        "sha256": "e35fb61e88c3fd2055d9ca7d88a9c5ff9534568879f79b3cbe909c71515fb70c"
+      },
+      {
+        "path": "Microsoft.DiaSymReader.Native.amd64.dll",
+        "bytes": 1842552,
+        "sha256": "84068d5569a44913ddc38739b6c7e273634e32a64fa1f277657e2db4c7c3b73c"
+      },
+      {
+        "path": "Microsoft.DiaSymReader.Native.arm64.dll",
+        "bytes": 1846544,
+        "sha256": "c416f3dad39f35a523f2990bddb4bf7b96306255dabda889dd4f91033986ad84"
+      },
+      {
+        "path": "Microsoft.DiaSymReader.Native.x86.dll",
+        "bytes": 1547656,
+        "sha256": "4ed612eb56cf7de0768c649b20e12e6ee05086e4f2f32ea1c6528c9e60765adb"
+      },
+      {
+        "path": "Microsoft.Managed.Core.CurrentVersions.targets",
+        "bytes": 119,
+        "sha256": "2120fd77c8e8a3c549cfd44d863bc162ed55242a443b8c2ffd399c72f7d551b6"
+      },
+      {
+        "path": "Microsoft.Managed.Core.targets",
+        "bytes": 19150,
+        "sha256": "658e2d5065faced25fb0e37e06e0836eb883fce1862125289bf39fcfb4ea0afd"
+      },
+      {
+        "path": "Microsoft.VisualBasic.Core.targets",
+        "bytes": 8853,
+        "sha256": "dae361a590e350e03ec1711305598654267b46c0d0f168afc27b94215910b0c2"
+      },
+      {
+        "path": "System.Buffers.dll",
+        "bytes": 20856,
+        "sha256": "accccfbe45d9f08ffeed9916e37b33e98c65be012cfff6e7fa7b67210ce1fefb"
+      },
+      {
+        "path": "System.Collections.Immutable.dll",
+        "bytes": 259360,
+        "sha256": "77d705fe51f224d77b25fc06ede39e2921f08b46a961a027d6ee49a4bb19c127"
+      },
+      {
+        "path": "System.Memory.dll",
+        "bytes": 142240,
+        "sha256": "bf3fb84664f4097f1a8a9bc71a51dcf8cf1a905d4080a4d290da1730866e856f"
+      },
+      {
+        "path": "System.Numerics.Vectors.dll",
+        "bytes": 115856,
+        "sha256": "1d3ef8698281e7cf7371d1554afef5872b39f96c26da772210a33da041ba1183"
+      },
+      {
+        "path": "System.Reflection.Metadata.dll",
+        "bytes": 511240,
+        "sha256": "8fc17840e7b7db173e84fc6c7daaf92441069b83a07b2cb054599e7dd36ab86b"
+      },
+      {
+        "path": "System.Runtime.CompilerServices.Unsafe.dll",
+        "bytes": 18024,
+        "sha256": "37768488e8ef45729bc7d9a2677633c6450042975bb96516e186da6cb9cd0dcf"
+      },
+      {
+        "path": "System.Text.Encoding.CodePages.dll",
+        "bytes": 764560,
+        "sha256": "67d868132552144c49ad929af33b774b371e3d1e5cb6ad2b67523bcd08351553"
+      },
+      {
+        "path": "System.Threading.Tasks.Extensions.dll",
+        "bytes": 25984,
+        "sha256": "4f81ffd0dc7204db75afc35ea4291769b07c440592f28894260eea76626a23c6"
+      },
+      {
+        "path": "VBCSCompiler.exe",
+        "bytes": 95536,
+        "sha256": "d8985ac80f60c53bcf6df18c1b0fc5c13067d7d4ffb948ea09b09704c69e630b"
+      },
+      {
+        "path": "VBCSCompiler.exe.config",
+        "bytes": 5568,
+        "sha256": "7e8ad889e0145da7ef7e21e0678369ba11b089202c41c5622da9c234e16c5403"
+      },
+      {
+        "path": "cs/Microsoft.Build.Tasks.CodeAnalysis.resources.dll",
+        "bytes": 19752,
+        "sha256": "b315d774fe0171206a8cc3e6869bc02a20f4bbdb4cab57f8232ad394c1fccfde"
+      },
+      {
+        "path": "cs/Microsoft.CodeAnalysis.CSharp.Scripting.resources.dll",
+        "bytes": 16680,
+        "sha256": "8c9fd2a95cf92cb15b9d36e855dec7245454df233627dfa4c3d9fee409c71fda"
+      },
+      {
+        "path": "cs/Microsoft.CodeAnalysis.CSharp.resources.dll",
+        "bytes": 440104,
+        "sha256": "64847ebb282cdbc5dafbbac5c7c7772ac742ccf9f98cbe4d5628511fa164dd25"
+      },
+      {
+        "path": "cs/Microsoft.CodeAnalysis.Scripting.resources.dll",
+        "bytes": 17704,
+        "sha256": "727ac0891623278022045cdf3d0b7bb7cc5d550e0be78262d83661cb066c0d4a"
+      },
+      {
+        "path": "cs/Microsoft.CodeAnalysis.VisualBasic.resources.dll",
+        "bytes": 301864,
+        "sha256": "acfc23eea95c3d742d7d3ff04b1ae7acf246c67b5ea095bd90c79812e1757cf3"
+      },
+      {
+        "path": "cs/Microsoft.CodeAnalysis.resources.dll",
+        "bytes": 47912,
+        "sha256": "764c6caabd00a7ee401bc5b085347091fe1350eaf1ffe177b56691d36940f7b3"
+      },
+      {
+        "path": "csc.exe",
+        "bytes": 59672,
+        "sha256": "f895c265b8fa8ed9601f6d8ec87d1e2079f5e851c70d0719a90007564ae8f6ab"
+      },
+      {
+        "path": "csc.exe.config",
+        "bytes": 5003,
+        "sha256": "ef55efdde1759bf1a1cb8893860881e85cdae21298fbd5e351736fa79a6ea06f"
+      },
+      {
+        "path": "csc.rsp",
+        "bytes": 1537,
+        "sha256": "c9862ddf2732a7d06ec2b779061d2a3e4861bdcbdee61ca74cf9c04201cc90a3"
+      },
+      {
+        "path": "csi.exe",
+        "bytes": 18200,
+        "sha256": "dea29e2431e14895edd22b1bc5657f8167658d50bbb1f0d2f59b8248ea4aee3b"
+      },
+      {
+        "path": "csi.exe.config",
+        "bytes": 5266,
+        "sha256": "ac0c671c571489cabfc02a23f69904d213dfce449931cbeca4aac78d6b1e1ed5"
+      },
+      {
+        "path": "csi.rsp",
+        "bytes": 253,
+        "sha256": "6c516de22e4ca634900859443094a371b37f155a3a1f41cb029a063e59293ebe"
+      },
+      {
+        "path": "de/Microsoft.Build.Tasks.CodeAnalysis.resources.dll",
+        "bytes": 20264,
+        "sha256": "9687e4a637cccae87a014c465cdd7ce9e8812f27dd33861bbdd7dd358d2b6410"
+      },
+      {
+        "path": "de/Microsoft.CodeAnalysis.CSharp.Scripting.resources.dll",
+        "bytes": 17192,
+        "sha256": "4a4d0a7dd00a48ae093b7a8f3299d755b3681fe2967d41d61ac142b64f781bd4"
+      },
+      {
+        "path": "de/Microsoft.CodeAnalysis.CSharp.resources.dll",
+        "bytes": 470312,
+        "sha256": "8a76ea62fdd1104a8e58d9cf65b58d48ff537d43f4a52ca452a8afb56703b356"
+      },
+      {
+        "path": "de/Microsoft.CodeAnalysis.Scripting.resources.dll",
+        "bytes": 18256,
+        "sha256": "4db08c905a6311d1b434064e87437d060fcae5981907bcf9506ece618ecc90e6"
+      },
+      {
+        "path": "de/Microsoft.CodeAnalysis.VisualBasic.resources.dll",
+        "bytes": 317776,
+        "sha256": "883abe618484a0877b1a576066a258a4c66917e534f9bc380d0968b06b8eaea8"
+      },
+      {
+        "path": "de/Microsoft.CodeAnalysis.resources.dll",
+        "bytes": 49448,
+        "sha256": "531b5e024d38fd9670bc39e1b078514a34141f6ec4e7f10bfe47acd43ec55f2e"
+      },
+      {
+        "path": "es/Microsoft.Build.Tasks.CodeAnalysis.resources.dll",
+        "bytes": 20304,
+        "sha256": "1c4298b871c3303780ff7ee5d522e738420cee1cc6cd79aa563357e4ddf1158c"
+      },
+      {
+        "path": "es/Microsoft.CodeAnalysis.CSharp.Scripting.resources.dll",
+        "bytes": 17192,
+        "sha256": "3a1564d1e559763e50917be73f89aa9fa36ee804fe36e1b0de96a6c298786c92"
+      },
+      {
+        "path": "es/Microsoft.CodeAnalysis.CSharp.resources.dll",
+        "bytes": 459048,
+        "sha256": "224430947ad3039bfdadd36b023c762307a0c9af5694d9b1355726614099fbed"
+      },
+      {
+        "path": "es/Microsoft.CodeAnalysis.Scripting.resources.dll",
+        "bytes": 17704,
+        "sha256": "a099b8ee66f0c232f0c22d4d16da2e539ca81ea946e9bf07dd80738b46cb3563"
+      },
+      {
+        "path": "es/Microsoft.CodeAnalysis.VisualBasic.resources.dll",
+        "bytes": 312616,
+        "sha256": "2061f99e69565381a9f8896218a99cee8738ec13c18191697660e7dbedfdcdcb"
+      },
+      {
+        "path": "es/Microsoft.CodeAnalysis.resources.dll",
+        "bytes": 48936,
+        "sha256": "7758036cfebaf4923c79bcbf669f5841d4e0ecb9cfc8d5d527c3509f207f350d"
+      },
+      {
+        "path": "fr/Microsoft.Build.Tasks.CodeAnalysis.resources.dll",
+        "bytes": 20264,
+        "sha256": "249b80997c05a2e83418da8bc2700f888c46e695f4636dc57219250593a0206a"
+      },
+      {
+        "path": "fr/Microsoft.CodeAnalysis.CSharp.Scripting.resources.dll",
+        "bytes": 16680,
+        "sha256": "c577ca5e1af97cf431ad8e8d9fa092537c2ace6b89bba901117ff5b8eff6aed1"
+      },
+      {
+        "path": "fr/Microsoft.CodeAnalysis.CSharp.resources.dll",
+        "bytes": 471848,
+        "sha256": "8adc96d14ecee2cd488b208364deb786f06c6324a828f816e653d1fa4abf9e04"
+      },
+      {
+        "path": "fr/Microsoft.CodeAnalysis.Scripting.resources.dll",
+        "bytes": 18256,
+        "sha256": "9f356ac566fe009bee4fb8091df22c9ebcd5d9e94ddd108a7e8d086bdc073200"
+      },
+      {
+        "path": "fr/Microsoft.CodeAnalysis.VisualBasic.resources.dll",
+        "bytes": 319824,
+        "sha256": "d7e7403dfbcb7b17ec0e42f2f6d50c57033589c53dc72159cb88073528ae6bbf"
+      },
+      {
+        "path": "fr/Microsoft.CodeAnalysis.resources.dll",
+        "bytes": 49488,
+        "sha256": "32a699eced0ad2a020d34d2eb492c2bef3448c28e8c0a07daaa480253e408c28"
+      },
+      {
+        "path": "it/Microsoft.Build.Tasks.CodeAnalysis.resources.dll",
+        "bytes": 20304,
+        "sha256": "cfa68ffa5dfc02e4d0b3c980995f551a0f2ecded675a12de539715ba00b4059c"
+      },
+      {
+        "path": "it/Microsoft.CodeAnalysis.CSharp.Scripting.resources.dll",
+        "bytes": 16720,
+        "sha256": "d096be59c42dcb8219ada455eadb45d7c6a98f6105ad84b3fccadec61c63ebfe"
+      },
+      {
+        "path": "it/Microsoft.CodeAnalysis.CSharp.resources.dll",
+        "bytes": 465704,
+        "sha256": "be9fea1e0046570b0fd34d7aa878cff086a9b3a3d4edfeae2d0dd5b8c00a320c"
+      },
+      {
+        "path": "it/Microsoft.CodeAnalysis.Scripting.resources.dll",
+        "bytes": 18216,
+        "sha256": "f6f7ecae44d3c838f2a7d7e3979d7898fbe2e9406d488f3525c083f557c25eb8"
+      },
+      {
+        "path": "it/Microsoft.CodeAnalysis.VisualBasic.resources.dll",
+        "bytes": 317224,
+        "sha256": "a6d613f44cff5ab8177a9769c9f623baf771e054595ad3bbd55c50152c669744"
+      },
+      {
+        "path": "it/Microsoft.CodeAnalysis.resources.dll",
+        "bytes": 49448,
+        "sha256": "887e19b4374c6711642abbe8f9cbac2b9e88681013819c145538f1a6aad35ba2"
+      },
+      {
+        "path": "ja/Microsoft.Build.Tasks.CodeAnalysis.resources.dll",
+        "bytes": 20776,
+        "sha256": "bbb8a5ad8fbb374a39850a5a5b637681217941c32b592163c3154c2180fc8261"
+      },
+      {
+        "path": "ja/Microsoft.CodeAnalysis.CSharp.Scripting.resources.dll",
+        "bytes": 17192,
+        "sha256": "e554da166ca4685e5db275085b57c8fb23996b1cc754dcef094ee9fdb438fb03"
+      },
+      {
+        "path": "ja/Microsoft.CodeAnalysis.CSharp.resources.dll",
+        "bytes": 511784,
+        "sha256": "897db7e53d41ccc049934c1893c1c5c80dd513ce410149a3e9b0915db3a8d90d"
+      },
+      {
+        "path": "ja/Microsoft.CodeAnalysis.Scripting.resources.dll",
+        "bytes": 18216,
+        "sha256": "66ab692676ac281a8d6ef0b503909892f7c11bec1a63d79b8ca0dd2f6b83d3e0"
+      },
+      {
+        "path": "ja/Microsoft.CodeAnalysis.VisualBasic.resources.dll",
+        "bytes": 351528,
+        "sha256": "d0b16e97f39092c47c61e08106b50cd369008a2df3813a24ebd5d2438db1551e"
+      },
+      {
+        "path": "ja/Microsoft.CodeAnalysis.resources.dll",
+        "bytes": 53032,
+        "sha256": "366b28b3f4ac9a283167132e2dcb4ac942e080be29243f11d2b00013540b5809"
+      },
+      {
+        "path": "ko/Microsoft.Build.Tasks.CodeAnalysis.resources.dll",
+        "bytes": 20304,
+        "sha256": "2b6b8adf92b5137a864c500804060583b90025638d2c780f5a7a39582e9bab44"
+      },
+      {
+        "path": "ko/Microsoft.CodeAnalysis.CSharp.Scripting.resources.dll",
+        "bytes": 16720,
+        "sha256": "e4df175f6b6ff63fffa52ddaae7394433d133784cc4437a87fb7e0d427d07532"
+      },
+      {
+        "path": "ko/Microsoft.CodeAnalysis.CSharp.resources.dll",
+        "bytes": 471376,
+        "sha256": "fcbbd8b69fec2e2d5f6139b0f282662c019fe792c103f82848fbda1ae8bd7366"
+      },
+      {
+        "path": "ko/Microsoft.CodeAnalysis.Scripting.resources.dll",
+        "bytes": 18256,
+        "sha256": "9c90ee2d9e682e0ef6a3ae67c5b792566110950b5acb21a773268e1d5bbf3e1b"
+      },
+      {
+        "path": "ko/Microsoft.CodeAnalysis.VisualBasic.resources.dll",
+        "bytes": 322856,
+        "sha256": "29fc24d78e7b5fcf44e01fea65e2e03edab600c09d650f266443ffcb7dabe0c7"
+      },
+      {
+        "path": "ko/Microsoft.CodeAnalysis.resources.dll",
+        "bytes": 49960,
+        "sha256": "b0d3fb9a731d811daa56a9db7e2eab82f342d1782aa0149f427119d1b1ec0dfb"
+      },
+      {
+        "path": "pl/Microsoft.Build.Tasks.CodeAnalysis.resources.dll",
+        "bytes": 20304,
+        "sha256": "c3ba58470c1501cdf6923c750b9e7fd0ce1b72db3c450791bb5bdd7e38f40f5d"
+      },
+      {
+        "path": "pl/Microsoft.CodeAnalysis.CSharp.Scripting.resources.dll",
+        "bytes": 16680,
+        "sha256": "5167c83afa23faadbe4cc0aa29e53bafe2d9a5426dc088983fdc4da23017eff6"
+      },
+      {
+        "path": "pl/Microsoft.CodeAnalysis.CSharp.resources.dll",
+        "bytes": 472360,
+        "sha256": "72b32b72d561e1270de8d078bec18045d6bb9b384e4e6891af66abcbcd5bd86a"
+      },
+      {
+        "path": "pl/Microsoft.CodeAnalysis.Scripting.resources.dll",
+        "bytes": 18216,
+        "sha256": "d80c0aa9cc8e38a2f971da9613ff703fa94b1cb78c3ca25c5477d9eab05839b3"
+      },
+      {
+        "path": "pl/Microsoft.CodeAnalysis.VisualBasic.resources.dll",
+        "bytes": 327464,
+        "sha256": "4b37443b49e8b011abade3a89de0519e44a71135ce0ec27e26201b6843b27131"
+      },
+      {
+        "path": "pl/Microsoft.CodeAnalysis.resources.dll",
+        "bytes": 49448,
+        "sha256": "56d43ab1dd7d4d59304abd1ac9b1a74b7118117b6b963a22db6c27cd10dbfe33"
+      },
+      {
+        "path": "pt-BR/Microsoft.Build.Tasks.CodeAnalysis.resources.dll",
+        "bytes": 20264,
+        "sha256": "3aeaef3b7245a8cc9e8d520e531ced465c2a02eb8474693479ff33bcae7f3bf0"
+      },
+      {
+        "path": "pt-BR/Microsoft.CodeAnalysis.CSharp.Scripting.resources.dll",
+        "bytes": 16680,
+        "sha256": "8b8f3a304d360fd8e82d82b9282dd099411fa4da42969a6c9f2ebe7a23f52853"
+      },
+      {
+        "path": "pt-BR/Microsoft.CodeAnalysis.CSharp.resources.dll",
+        "bytes": 451880,
+        "sha256": "6cbaa23ea1e149b83afb1346a25b298767dd6792c7adc1562e1e34259d174176"
+      },
+      {
+        "path": "pt-BR/Microsoft.CodeAnalysis.Scripting.resources.dll",
+        "bytes": 17704,
+        "sha256": "20945d785f89e3406b503577279e74c21c1fff8dea509307516eb0dfc71ab95b"
+      },
+      {
+        "path": "pt-BR/Microsoft.CodeAnalysis.VisualBasic.resources.dll",
+        "bytes": 307024,
+        "sha256": "553e91b24875434ca03e63b33c3da53bd2bb7aa4ce79135a43bbb5c2b4e372d7"
+      },
+      {
+        "path": "pt-BR/Microsoft.CodeAnalysis.resources.dll",
+        "bytes": 48424,
+        "sha256": "746bfe188aea8c308de9ca07c840f6fbde0b976314aac63d20eaf53d0b509d49"
+      },
+      {
+        "path": "ru/Microsoft.Build.Tasks.CodeAnalysis.resources.dll",
+        "bytes": 21800,
+        "sha256": "185af30f83ed6230e44c6900701d2afd997788fb174c14a52a3b8521fca54302"
+      },
+      {
+        "path": "ru/Microsoft.CodeAnalysis.CSharp.Scripting.resources.dll",
+        "bytes": 17744,
+        "sha256": "98ab68b969ffee8be56895cd66718b1e496d8c25b5db6c29e31cb6abd1ecd05c"
+      },
+      {
+        "path": "ru/Microsoft.CodeAnalysis.CSharp.resources.dll",
+        "bytes": 613672,
+        "sha256": "bc520cad481e12252895176b77d9367991293a45ead7c070458a4123e6ac8dd6"
+      },
+      {
+        "path": "ru/Microsoft.CodeAnalysis.Scripting.resources.dll",
+        "bytes": 19280,
+        "sha256": "52d06a780ebbcd8522a659a3468efbd8903e4bc3bc6f8f57bcd02ee6f2eb0294"
+      },
+      {
+        "path": "ru/Microsoft.CodeAnalysis.VisualBasic.resources.dll",
+        "bytes": 405800,
+        "sha256": "33e28b988d6005cbfdec165f93ab2c6b01a8fd5a94ea24e4f2383cd484d3af4c"
+      },
+      {
+        "path": "ru/Microsoft.CodeAnalysis.resources.dll",
+        "bytes": 59216,
+        "sha256": "42d1cce0a83157073f1b703d3dac54e1e8f4b31171b00f53a9602ac5dce40f7d"
+      },
+      {
+        "path": "tr/Microsoft.Build.Tasks.CodeAnalysis.resources.dll",
+        "bytes": 20304,
+        "sha256": "6a9512b650b6ee864280302df3c65c5708d56a4be5582b07d79ef370e04cf03b"
+      },
+      {
+        "path": "tr/Microsoft.CodeAnalysis.CSharp.Scripting.resources.dll",
+        "bytes": 17192,
+        "sha256": "eef95999efa6859720ea13fc05f33eddeb15c4493c9d4fa2182641be9aeed4fa"
+      },
+      {
+        "path": "tr/Microsoft.CodeAnalysis.CSharp.resources.dll",
+        "bytes": 448336,
+        "sha256": "1e1b2e52c0f5d626600bcf1e01f06cea8543c146f2fe0d4514864a2671325b7a"
+      },
+      {
+        "path": "tr/Microsoft.CodeAnalysis.Scripting.resources.dll",
+        "bytes": 17744,
+        "sha256": "a5a7a76338c0764dc462589dd2627e088c4aaa48aad78d9a8618fd555f90105f"
+      },
+      {
+        "path": "tr/Microsoft.CodeAnalysis.VisualBasic.resources.dll",
+        "bytes": 303440,
+        "sha256": "673049973b8bc17f1d8014abd75951a4721c81d85e915110a46f2aad43cada81"
+      },
+      {
+        "path": "tr/Microsoft.CodeAnalysis.resources.dll",
+        "bytes": 47912,
+        "sha256": "30057fcecad426927a97c50aee199e2704aca7c12ac48560d618a5d66b9e5480"
+      },
+      {
+        "path": "vbc.exe",
+        "bytes": 59680,
+        "sha256": "f2b922d671829a4d35c983d1778a5f885b55f3c974740c217683c1e38d332fb8"
+      },
+      {
+        "path": "vbc.exe.config",
+        "bytes": 5008,
+        "sha256": "f199e21ae09705e8e5f4e004f6836477915b0ca51aa5833a471423f9160c8fa1"
+      },
+      {
+        "path": "vbc.rsp",
+        "bytes": 1675,
+        "sha256": "2c3867a4590f43673d0796f3734119b36f7326a1221064760f1ec1f0c5a81a0a"
+      },
+      {
+        "path": "zh-Hans/Microsoft.Build.Tasks.CodeAnalysis.resources.dll",
+        "bytes": 19240,
+        "sha256": "c192a787621cbd2ab6aeedc0c913461f3750dc0c9d785265bf8a8fb6eac0bb7d"
+      },
+      {
+        "path": "zh-Hans/Microsoft.CodeAnalysis.CSharp.Scripting.resources.dll",
+        "bytes": 16720,
+        "sha256": "585877fdc4e766d15e7c4ad74f1859acc65aa5ab867f824e4f5081e90faed14f"
+      },
+      {
+        "path": "zh-Hans/Microsoft.CodeAnalysis.CSharp.resources.dll",
+        "bytes": 401192,
+        "sha256": "5a0f33ed3df80d4a4b8e450c04dcb8d40a5b0b15473e21cc17ed8e23b68c54ce"
+      },
+      {
+        "path": "zh-Hans/Microsoft.CodeAnalysis.Scripting.resources.dll",
+        "bytes": 17704,
+        "sha256": "a4bf904d7202e3749f4befbd75b724287b3880f33b0b4f637976a63c4adcfb43"
+      },
+      {
+        "path": "zh-Hans/Microsoft.CodeAnalysis.VisualBasic.resources.dll",
+        "bytes": 278824,
+        "sha256": "abc2b50b51a7f106a48dc25ddc2b3ee99f05e7df1a823bfa812d95b9a5b5d7fe"
+      },
+      {
+        "path": "zh-Hans/Microsoft.CodeAnalysis.resources.dll",
+        "bytes": 44880,
+        "sha256": "de93cd453f0802fbbff964d6c7c40cc4c44322a03d624100aab8cf8abdde7d58"
+      },
+      {
+        "path": "zh-Hant/Microsoft.Build.Tasks.CodeAnalysis.resources.dll",
+        "bytes": 19280,
+        "sha256": "dcf8f85bea56e9e7a23dba56d76081e91b8e08c3d3ba5d67ca66649312f38fa1"
+      },
+      {
+        "path": "zh-Hant/Microsoft.CodeAnalysis.CSharp.Scripting.resources.dll",
+        "bytes": 16720,
+        "sha256": "a9bde2344b3223a15cb5ab75e47863430bcbb11ab84759647ed1f8ede6fa521d"
+      },
+      {
+        "path": "zh-Hant/Microsoft.CodeAnalysis.CSharp.resources.dll",
+        "bytes": 400680,
+        "sha256": "f847d8fe400ebfe35bdf663073be550900ff8bd83f86e40b69ff00a19f59f084"
+      },
+      {
+        "path": "zh-Hant/Microsoft.CodeAnalysis.Scripting.resources.dll",
+        "bytes": 17744,
+        "sha256": "c139ea99a981e907860c4a29cb0fe3613159979dad29ac33d44580bd1d6733ef"
+      },
+      {
+        "path": "zh-Hant/Microsoft.CodeAnalysis.VisualBasic.resources.dll",
+        "bytes": 277840,
+        "sha256": "651651275f6f85f46fbb38cb82a4df0e8eecadfdc00ee1734e4caa296b02e36a"
+      },
+      {
+        "path": "zh-Hant/Microsoft.CodeAnalysis.resources.dll",
+        "bytes": 44880,
+        "sha256": "9ad61f5641347b3b4d82924c189dac11506fb8237b235fc279be4fe833eccaef"
+      }
+    ],
+    "statusNote": "The 111-file payload inventory binds this observed distribution for candidate validation only. It does not establish cross-CI portability, CLR/runtime closure, publisher authority, or admission.",
+    "inventoryFileCount": 111,
+    "inventoryTotalBytes": 38581501,
+    "payloadManifestSha256": "c98f6e57b861465edfadf8d567474482b28238b778f6692c5a4d4a9b4888438e",
+    "inventoryObservation": {
+      "blob": "87b6d9300210031c31c7aebfcd2bb29e0bef346c",
+      "sha256": "2ca16ce8718c3bc8328ad756174432025eabc92c2b89ac4e176bbab5563fe3de",
+      "observedRoot": "C:\\BuildTools\\SOL\\MSBuild\\Current\\Bin\\Roslyn",
+      "scope": "Exact local Roslyn payload inventory from one host; not cross-CI admission or CLR/runtime closure."
+    },
+    "admissionStatus": "NOT_ADMITTED",
+    "portableReproducibilityProven": false,
+    "fullOsRuntimeClosure": false
+  },
+  "referenceDirectory": {
+    "rootEnvironmentVariable": "SUPERMEGA_FRAMEWORK_REF_ROOT",
+    "observedExperimentRoot": "C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319",
+    "assemblies": [
+      {
+        "name": "mscorlib.dll",
+        "bytes": 5495096,
+        "sha256": "c7d93dde7d295c9c40c6b92c13b4e602369c05d81368d811b6418234f6ab22ef"
+      },
+      {
+        "name": "System.dll",
+        "bytes": 3561272,
+        "sha256": "09787b4f38f4f020c6b8a3894146085d4df7b8ae337577ed42d9acf1419660e8"
+      },
+      {
+        "name": "System.Core.dll",
+        "bytes": 1540408,
+        "sha256": "d1bafee1a4dd7e7bd9adf6859e7b1b654d1b4e0d031a38795e33ba040508c09d"
+      },
+      {
+        "name": "System.Web.Extensions.dll",
+        "bytes": 1832288,
+        "sha256": "6f2545e5ba378f6836ea0fed1067d089181e27dbd3c81e9db418c8bb32e6af51"
+      }
+    ]
+  },
+  "sourceFiles": [
+    {
+      "id": "ownedProcess",
+      "path": "native-owned-process/WindowsOwnedProcess.cs",
+      "bytes": 34161,
+      "sha256": "7f1ed6e3ecd26ba22974f8dd3db10d58fc68e5be8aeadeed90c3dd39f4fb5794"
+    },
+    {
+      "id": "kernelCapture",
+      "path": "native-kernel-session/WindowsKernelCapture.cs",
+      "bytes": 26443,
+      "sha256": "0f2673ca6ca5c6d0cdc67df7cc27ae7384e129a99bac05aad367075f6a493e14"
+    },
+    {
+      "id": "kernelCaptureProbe",
+      "path": "native-kernel-probe/WindowsKernelCaptureProbe.cs",
+      "bytes": 9983,
+      "sha256": "cb129e15bfeb0a175511d147c592df5325e60ef0ed69ec44fec85c80e040e048"
+    },
+    {
+      "id": "kernelCaptureHost",
+      "path": "native-kernel-session/WindowsKernelCaptureHost.cs",
+      "bytes": 5641,
+      "sha256": "fb7b2c3f30d3285d9a4d3ab839f95d3c6a9c63f65cd293619f9e3701716919d5"
+    },
+    {
+      "id": "etlFileReader",
+      "path": "native-etl-file-reader/WindowsEtlFileReader.cs",
+      "bytes": 22763,
+      "sha256": "036bf5b9d46b3b9574b179f1306c494734383f33d02300eb4e25a6c34001943c"
+    }
+  ],
+  "toolBuilds": [
+    {
+      "id": "helper",
+      "output": "WindowsOwnedProcess.exe",
+      "sources": [
+        "ownedProcess"
+      ],
+      "references": [
+        "mscorlib.dll",
+        "System.dll",
+        "System.Core.dll",
+        "System.Web.Extensions.dll"
+      ],
+      "target": "exe"
+    },
+    {
+      "id": "captureQualifier",
+      "output": "WindowsKernelCaptureProbe.exe",
+      "sources": [
+        "kernelCapture",
+        "kernelCaptureProbe"
+      ],
+      "references": [
+        "mscorlib.dll",
+        "System.dll",
+        "System.Core.dll",
+        "System.Web.Extensions.dll"
+      ],
+      "target": "exe"
+    },
+    {
+      "id": "captureHost",
+      "output": "WindowsKernelCaptureHost.exe",
+      "sources": [
+        "kernelCapture",
+        "kernelCaptureHost"
+      ],
+      "references": [
+        "mscorlib.dll",
+        "System.dll",
+        "System.Core.dll",
+        "System.Web.Extensions.dll"
+      ],
+      "target": "exe"
+    },
+    {
+      "id": "etlReader",
+      "output": "WindowsEtlFileReader.exe",
+      "sources": [
+        "etlFileReader"
+      ],
+      "references": [
+        "mscorlib.dll",
+        "System.dll",
+        "System.Core.dll",
+        "System.Web.Extensions.dll"
+      ],
+      "target": "exe"
+    }
+  ],
+  "compilerOptions": {
+    "fixed": [
+      "/nologo",
+      "/noconfig",
+      "/nostdlib+",
+      "/platform:x64",
+      "/optimize+",
+      "/warnaserror+",
+      "/deterministic+",
+      "/codepage:65001",
+      "/langversion:5"
+    ],
+    "pathMap": "/pathmap:<per-run-source-root>=/_source",
+    "sourceCopyStrategy": "same relative source names in two unique roots"
+  },
+  "limits": {
+    "perCompilerProcessMilliseconds": 120000,
+    "totalBuildMilliseconds": 600000,
+    "captureModel": "Node spawnSync captures bounded stdout/stderr without a shell. Per-process and total deadlines are enforced; child output is counted but never retained in or serialized to receipts.",
+    "maximumCompilerOutputBytes": 65536
+  },
+  "existingAdmittedBinaryPins": [
+    {
+      "tool": "WindowsOwnedProcess.exe",
+      "bytes": 26624,
+      "sha256": "b714404f8f71afcbe258c5705d9db22420cca4ab0f54eb6950e0e0d2f62a258f"
+    },
+    {
+      "tool": "WindowsKernelCaptureProbe.exe",
+      "bytes": 31744,
+      "sha256": "89d9ee2852cb3d4d5767e9af4a897bc0ef00944076b2bd7d4b8396d8618e1de9"
+    },
+    {
+      "tool": "WindowsEtlFileReader.exe",
+      "bytes": 20992,
+      "sha256": "0e4868c7fad8a04b56b3b63a777e3efc1959a7bf40858fcc747e8ffd62a2e306"
+    }
+  ],
+  "experimentOnly": {
+    "localTwoRootHelperCandidate": {
+      "bytes": 26112,
+      "sha256": "aaf6fac644c8ab5394459073ccf5a3282ebe3f83404b65c90ce02528208caa35",
+      "executed": false,
+      "admitted": false
+    },
+    "legacyFrameworkCscDifferentOutputs": [
+      "e7647d14b8dc735c6e1c23a7a672ba697f27160ab1aed315193da762721f0f1c",
+      "fafc6ef10f50999a72cb7a9ce4c87d26d9efbcaf1e215d0babd387ad1198da00"
+    ],
+    "compilerPayload": {
+      "files": 111,
+      "bytes": 38581501,
+      "manifestSha256": "c98f6e57b861465edfadf8d567474482b28238b778f6692c5a4d4a9b4888438e",
+      "source": "private bootstrap data-only payload inventory",
+      "localObservationOnly": true,
+      "crossCiPortable": false,
+      "fullOsRuntimeClosure": false
+    },
+    "localTwoRootBuilds": {
+      "observationSource": "dcc4033ff6274789d89afceb9eb0e0166f6ae3c8",
+      "compilerPayloadInventorySource": "87b6d9300210031c31c7aebfcd2bb29e0bef346c",
+      "builds": [
+        {
+          "tool": "WindowsOwnedProcess.exe",
+          "bytes": 26112,
+          "sha256": "aaf6fac644c8ab5394459073ccf5a3282ebe3f83404b65c90ce02528208caa35"
+        },
+        {
+          "tool": "WindowsKernelCaptureProbe.exe",
+          "bytes": 31232,
+          "sha256": "8ba145116889aceb7495625721572922531ec4af974ce966f4416db02baa3c34"
+        },
+        {
+          "tool": "WindowsEtlFileReader.exe",
+          "bytes": 20480,
+          "sha256": "b76f6082ea22451182532fad321560340e03ec506bc37e651cb7667dab848e4e"
+        }
+      ],
+      "twoFreshRootsOnOneHostByteIdentical": true,
+      "executed": false,
+      "admitted": false,
+      "crossCiPortable": false,
+      "fullOsRuntimeClosure": false,
+      "scope": "Local same-host deterministic-output observations only; they do not admit these candidate hashes."
+    },
+    "legacyFrameworkCscOutputExecuted": false
+  },
+  "receipt": {
+    "filename": "BUILD-CANDIDATE-RECEIPT.json",
+    "claims": {
+      "authoritative": false,
+      "admitted": false,
+      "promotionEligible": false,
+      "helperExecuted": false,
+      "qualifierExecuted": false,
+      "captureHostExecuted": false,
+      "readerExecuted": false,
+      "captureStarted": false,
+      "postgresRun": false,
+      "appRun": false,
+      "portableReproducibilityProven": false,
+      "compilerPayloadAdmitted": false,
+      "compilerPublisherAuthenticated": false,
+      "fullOsRuntimeClosure": false,
+      "captureFamilyComplete": false
+    }
+  },
+  "noExecutionPolicy": [
+    "Never execute any produced helper, qualifier, capture host, or ETL reader.",
+    "Never invoke StartTrace, ControlTrace, ETL processing, PostgreSQL, app, or a workflow dispatch."
+  ]
+}

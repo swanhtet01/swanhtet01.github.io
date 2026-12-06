@@ -72,6 +72,17 @@ function occurrences(text, token) {
   return count
 }
 
+function unsafeCallsiteOccurrences(text, token) {
+  const constructor = token.match(/^((?:[A-Za-z_$]\w*\.)*[A-Z][A-Za-z0-9_$]*)\($/)
+  if (!constructor) return occurrences(text, token)
+  const escaped = constructor[1].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  let count = 0
+  for (const match of text.matchAll(new RegExp(`${escaped}\\s*\\(`, 'g'))) {
+    if (match.index === 0 || !/[A-Za-z0-9_$]/.test(text[match.index - 1])) count += 1
+  }
+  return count
+}
+
 function add(list, code, detail) {
   list.push({ code, detail })
 }
@@ -271,7 +282,7 @@ function workflowDefaultRunShells(workflow) {
 
 const workflowTuples = Object.freeze([
   { platform: 'android', profile: 'production', build: 'flutter build apk --debug --no-pub --flavor production' },
-  { platform: 'android', profile: 'synthetic_qa_v1', build: 'flutter build apk --debug --no-pub --flavor qa --dart-define=SHOP_RUNTIME_PROFILE=synthetic_qa_v1 --dart-define=SHOP_QA_PROFILE_ID=synthetic-qa-v1', artifact: 'app-qa-debug.apk', inspection: ['android_sdk_root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"', 'test "$(readlink -f "$ANDROID_SDK_ROOT")" = "$(readlink -f "$ANDROID_HOME")"', 'analyzer="$android_sdk_root/cmdline-tools/latest/bin/apkanalyzer"', 'test -x "$analyzer"', 'manifest application-id app-qa-debug.apk', 'dev.supermega.supermega_shop.qa', 'manifest print app-qa-debug.apk', 'xml.etree.ElementTree', 'findall("application")', 'android + "label"', 'Shop QA', '"dev.supermega.shop.qa.capabilityContract": "supermega.shop.android-qa-capabilities.v1"', '"dev.supermega.shop.qa.evidenceContract": "supermega.shop.synthetic-qa-evidence.v1"', '"dev.supermega.shop.qa.scopedEncryptedRestore": "true"', '"dev.supermega.shop.qa.scopedSyntheticExport": "true"', '"dev.supermega.shop.qa.generalExternalFileAccess": "false"', 'len(metadata) == len(items)', 'all(metadata.get(key) == value for key, value in expected.items())', 'shop_android_qa_identity_or_capability_mismatch'] },
+  { platform: 'android', profile: 'synthetic_qa_v1', build: 'flutter build apk --debug --no-pub --flavor qa --dart-define=SHOP_RUNTIME_PROFILE=synthetic_qa_v1 --dart-define=SHOP_QA_PROFILE_ID=synthetic-qa-v1', artifact: 'app-qa-debug.apk', inspection: ['android_sdk_root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"', 'test "$(readlink -f "$ANDROID_SDK_ROOT")" = "$(readlink -f "$ANDROID_HOME")"', 'analyzer="$android_sdk_root/cmdline-tools/latest/bin/apkanalyzer"', 'test -x "$analyzer"', 'manifest application-id app-qa-debug.apk', 'dev.supermega.supermega_shop.qa', 'manifest print app-qa-debug.apk', 'xml.etree.ElementTree', 'findall("application")', 'android + "label"', 'Shop QA', '"dev.supermega.shop.qa.capabilityContract": "supermega.shop.android-qa-capabilities.v1"', '"dev.supermega.shop.qa.evidenceContract": "supermega.shop.synthetic-qa-evidence.v1"', '"dev.supermega.shop.qa.scopedEncryptedRestore": "true"', '"dev.supermega.shop.qa.scopedSyntheticExport": "true"', '"dev.supermega.shop.qa.generalExternalFileAccess": "false"', 'len(metadata) == len(items)', 'all(metadata.get(key) == value for key, value in expected.items())', 'shop_android_qa_identity_or_capability_mismatch', 'app-qa-debug.apk.identity.json'], signingInspection: ['apksigner" verify --verbose --print-certs app-qa-debug.apk', 'certificate SHA-256 digest:', 'app-qa-debug.apk.signing.json'], toolchain: 'flutter --version --machine > app-qa-debug.apk.toolchain.json' },
   { platform: 'ios', profile: 'production', build: 'flutter build ios --debug --no-codesign --no-pub' },
   { platform: 'ios', profile: 'synthetic_qa_v1', build: 'flutter build ios --debug --no-codesign --no-pub --flavor qa --dart-define=SHOP_RUNTIME_PROFILE=synthetic_qa_v1 --dart-define=SHOP_QA_PROFILE_ID=synthetic-qa-v1', artifact: 'Runner.app.zip', inspection: ["info='build/ios/iphoneos/Runner.app/Info.plist'", 'Print :CFBundleIdentifier', 'dev.supermega.supermegaShop.qa', 'Print :CFBundleDisplayName', 'Print :CFBundleName', 'Shop QA'], signingInspection: ['codesign -dv --verbose=4', 'code object is not signed at all', 'shop_ios_qa_unexpected_signature', 'Runner.app.zip.signing.json'], package: 'ditto -c -k --sequesterRsrc --keepParent build/ios/iphoneos/Runner.app "${{ github.workspace }}/Runner.app.zip"', toolchain: 'flutter --version --machine > Runner.app.zip.toolchain.json' },
   { platform: 'windows', profile: 'production', build: 'flutter build windows --release --no-pub' },
@@ -292,10 +303,6 @@ function requiredStepIsUnconditional(step) {
     && (!shell || /^(?:bash|pwsh|powershell)$/.test(shell))
 }
 
-function exactArtifactEntries(value) {
-  return new Set(value.split(/\r?\n/).map(entry => entry.trim()).filter(Boolean))
-}
-
 function escapedPattern(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
@@ -303,6 +310,24 @@ function escapedPattern(value) {
 function qaWorkflowBlockers(workflow) {
   const steps = workflowSteps(workflow)
   const missing = []
+  const forbiddenArtifactTransport = [
+    /actions\/(?:upload|download)-artifact@/i,
+    /@actions\/artifact\b/i,
+    /\bgh\s+run\s+download\b/i,
+    /\bgh\s+release\s+(?:create|upload)\b/i,
+    /\bgh\s+api\b[^\r\n]*\/actions\/(?:runs\/[^/\s]+\/)?artifacts(?:\/|\b)/i,
+    /\/actions\/(?:runs\/[^/\s]+\/)?artifacts(?:\/|\b)/i,
+    /\bgh\s+api\b[^\r\n]*\/releases(?:\/[^/\s]+)?\/assets(?:\/|\b)/i,
+    /\buploads\.github\.com\/[^\s]*\/releases\/[^/\s]+\/assets(?:\?|\b)/i,
+    /\bACTIONS_(?:RUNTIME_TOKEN|RESULTS_URL)\b/,
+  ]
+  if (forbiddenArtifactTransport.some(pattern => pattern.test(workflow))) {
+    missing.push('workflow:public_artifact_transport_forbidden')
+  }
+  if (/^\s*retention-days\s*:/m.test(workflow)
+      || /\b(?:artifact-id|artifact-digest|qa_artifact_id|qa_artifact_digest|qa_upload)\b/.test(workflow)) {
+    missing.push('workflow:public_artifact_retention_binding_forbidden')
+  }
   const invalidDefaultShells = workflowDefaultRunShells(workflow).filter(shell => !/^(?:bash|pwsh|powershell)$/.test(shell))
   if (invalidDefaultShells.length) missing.push('workflow:non_executing_default_shell')
   const tupleJobs = new Map()
@@ -357,44 +382,23 @@ function qaWorkflowBlockers(workflow) {
     const inspectedBeforeChecksum = Boolean(inspectionStep && packageStep && checksumStep
       && signingInspectionStep
       && inspectionStep.index <= packageStep.index
-      && signingInspectionStep.index <= packageStep.index
-      && packageStep.index < checksumStep.index)
+      && packageStep.index < checksumStep.index
+      && signingInspectionStep.index < checksumStep.index)
     const windowsCanonicalChecksum = tuple.platform !== 'windows' || laterSteps.some(step => requiredStepIsUnconditional(step)
       && step.run.includes(`$artifact = '${tuple.artifact}'`)
       && step.run.includes('"$digest  $artifact"')
       && step.run.includes('if ($recorded -cne $expected)'))
-    const manifestCommand = `node tools/write_shop_qa_artifact_manifest.mjs --platform ${tuple.platform} --artifact ${tuple.artifact} --checksum ${tuple.artifact}.sha256 --toolchain ${tuple.artifact}.toolchain.json --signing ${tuple.artifact}.signing.json --output ${tuple.artifact}.manifest`
-    const metadataStep = tuple.platform === 'android'
-      ? laterSteps.find(step => requiredStepIsUnconditional(step) && executableCommands(step.run).some(command => (
-        command.includes('source-sha=${{ github.sha }}')
-          && /promotion-ineligible/i.test(command)
-          && new RegExp(`(?:cat|Get-Content)\\s+${artifact}\\.sha256`, 'i').test(command)
-          && new RegExp(`(?:>\\s*|Out-File\\s+)${artifact}\\.manifest$`, 'i').test(command)
-      )))
-      : laterSteps.find(step => requiredStepIsUnconditional(step)
-        && executableCommands(step.run).some(command => command === manifestCommand))
+    const manifestCommand = `node tools/write_shop_qa_artifact_manifest.mjs --platform ${tuple.platform} --artifact ${tuple.artifact} --checksum ${tuple.artifact}.sha256 --toolchain ${tuple.artifact}.toolchain.json --signing ${tuple.artifact}.signing.json${tuple.platform === 'android' ? ` --identity ${tuple.artifact}.identity.json` : ''} --output ${tuple.artifact}.manifest`
+    const metadataStep = laterSteps.find(step => requiredStepIsUnconditional(step)
+      && executableCommands(step.run).some(command => command === manifestCommand))
     const metadata = Boolean(metadataStep)
-    const upload = laterSteps.find(step => /^actions\/upload-artifact@(?:v4(?:\.\d+\.\d+)?|[0-9a-f]{40})$/.test(step.uses)
-      && requiredStepIsUnconditional(step)
-      && /synthetic-qa/i.test(step.artifactName)
-      && /promotion-ineligible/i.test(step.artifactName)
-      && step.artifactName.includes('${{ github.sha }}')
-      && /sha-?256/i.test(step.artifactName)
-      && exactArtifactEntries(step.artifactPath).has(tuple.artifact)
-      && exactArtifactEntries(step.artifactPath).has(`${tuple.artifact}.sha256`)
-      && exactArtifactEntries(step.artifactPath).has(`${tuple.artifact}.manifest`)
-      && (tuple.platform === 'android' || (
-        exactArtifactEntries(step.artifactPath).has(`${tuple.artifact}.toolchain.json`)
-        && exactArtifactEntries(step.artifactPath).has(`${tuple.artifact}.signing.json`)
-      )))
-    const orderedBinding = tuple.platform === 'android' || Boolean(
-      checksumStep && toolchainStep && metadataStep && upload
+    const orderedBinding = Boolean(
+      checksumStep && toolchainStep && metadataStep
       && checksumStep.index < toolchainStep.index
-      && toolchainStep.index < metadataStep.index
-      && metadataStep.index < upload.index,
+      && toolchainStep.index < metadataStep.index,
     )
-    if (!checksum || !metadata || !upload || !inspectedBeforeChecksum || !windowsCanonicalChecksum || !orderedBinding) {
-      missing.push(`${tuple.platform}:${tuple.profile}:artifact_checksum_promotion_binding(checksum=${checksum},metadata=${metadata},upload=${Boolean(upload)},inspection=${inspectedBeforeChecksum},canonical=${windowsCanonicalChecksum},ordered=${orderedBinding})`)
+    if (!checksum || !metadata || !inspectedBeforeChecksum || !windowsCanonicalChecksum || !orderedBinding) {
+      missing.push(`${tuple.platform}:${tuple.profile}:artifact_checksum_local_metadata_binding(checksum=${checksum},metadata=${metadata},inspection=${inspectedBeforeChecksum},canonical=${windowsCanonicalChecksum},ordered=${orderedBinding})`)
     }
   }
   for (const platform of ['android', 'ios', 'windows']) {
@@ -462,6 +466,35 @@ function hasTerminatingGuardBefore(text, capability, beforeIndex) {
   return found
 }
 
+function hasImmediateGuardCallBefore(text, guardName, beforeIndex) {
+  const callable = enclosingCallable(text, beforeIndex)
+  if (!callable) return false
+  const callableText = text.slice(callable.open + 1, beforeIndex)
+  const escaped = guardName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const pattern = new RegExp(
+    `(?:^|[^A-Za-z0-9_$])(${escaped}\\(\\s*(?:scope|runtimeScope)\\s*\\)\\s*;)`,
+    'g',
+  )
+  let guard = null
+  let match
+  while ((match = pattern.exec(callableText)) !== null) {
+    const callOffset = match[0].indexOf(match[1])
+    guard = {
+      start: match.index + callOffset,
+      end: match.index + callOffset + match[1].length,
+    }
+  }
+  if (!guard) return false
+  const beforeGuard = callableText.slice(0, guard.start)
+  const boundary = Math.max(
+    beforeGuard.lastIndexOf(';'),
+    beforeGuard.lastIndexOf('{'),
+    beforeGuard.lastIndexOf('}'),
+  )
+  if (beforeGuard.slice(boundary + 1).trim()) return false
+  return !/[;{}]/.test(callableText.slice(guard.end))
+}
+
 export function assessShopQaIsolationContract({ sources }) {
   const fatal = []
   const blockers = []
@@ -490,7 +523,7 @@ export function assessShopQaIsolationContract({ sources }) {
   const dartPaths = Object.keys(sources).filter(path => path.startsWith(`${libRoot}/`) && path.endsWith('.dart'))
   for (const [token, allowed] of currentUnsafeCeilings) {
     for (const path of dartPaths) {
-      const count = occurrences(sources[path], token)
+      const count = unsafeCallsiteOccurrences(sources[path], token)
       const ceiling = allowed.get(path) ?? 0
       if (count > ceiling) add(fatal, 'new_unsafe_io_callsite', `${path}:${token}:${count}>${ceiling}`)
     }
@@ -602,13 +635,23 @@ export function assessShopQaIsolationContract({ sources }) {
     ['openFile(', new Map([['mobile/shop_pos/lib/shop_startup.dart', 'externalFileSaving']])],
     ['FileSaver.instance.saveAs', new Map([['mobile/shop_pos/lib/shop_backup_export_screen.dart', 'externalFileSaving'], ['mobile/shop_pos/lib/shop_operational_export_saver.dart', 'externalFileSaving']])],
   ]
+  const explicitPrimitiveGuards = new Map([
+    ['PrinterManager(', new Map([
+      ['mobile/shop_pos/lib/printer_services.dart', '_requireAndroidBluetoothPrinter'],
+    ])],
+  ])
   for (const [token, allowed] of guardedPrimitives) {
     for (const path of dartPaths) {
       const text = codeOnly(sources[path])
       let cursor = 0
       while ((cursor = text.indexOf(token, cursor)) >= 0) {
         const capability = allowed.get(path)
-        if (!capability || !hasTerminatingGuardBefore(text, capability, cursor)) {
+        const explicitGuard = explicitPrimitiveGuards.get(token)?.get(path)
+        const guarded = capability && (
+          hasTerminatingGuardBefore(text, capability, cursor)
+            || (explicitGuard && hasImmediateGuardCallBefore(text, explicitGuard, cursor))
+        )
+        if (!guarded) {
           add(blockers, 'dangerous_primitive_not_terminated', `${path}:${token}`)
         }
         cursor += token.length
@@ -663,6 +706,7 @@ export function assessShopQaIsolationContract({ sources }) {
     'HEAD:mobile/shop_pos',
     'shop_qa_manifest_checksum_invalid',
     'shop_qa_manifest_github_sha_mismatch',
+    'android_debug',
     'ios_no_codesign',
     'windows_unsigned',
     'signingEvidence.productionSigned !== false',

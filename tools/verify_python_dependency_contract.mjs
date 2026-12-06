@@ -9,6 +9,7 @@ const expectedGroupPins = {
   audit: ['pip-audit==2.10.1'],
   test: ['httpx==0.28.1', 'SQLAlchemy==2.0.51', 'sqlmodel==0.0.39'],
 }
+const expectedConstraintPins = ['filelock==4.3.0']
 
 function requireToken(source, token, failure, failures) {
   if (!source.includes(token)) failures.push(failure)
@@ -24,6 +25,18 @@ function normalizedPins(lines) {
 
 function groupPins(pyproject, group) {
   const match = pyproject.match(new RegExp(`^${group} = \\[\\n([\\s\\S]*?)^\\]$`, 'm'))
+  return match ? normalizedPins([...match[1].matchAll(/"([^"]+)"/g)].map((entry) => entry[1])) : []
+}
+
+function sectionArrayPins(source, sectionName, key) {
+  const marker = `[${sectionName}]\n`
+  const start = source.indexOf(marker)
+  if (start === -1) return []
+  const remainder = source.slice(start + marker.length)
+  const nextSection = remainder.search(/^\[/m)
+  const section = nextSection === -1 ? remainder : remainder.slice(0, nextSection)
+  const escapedKey = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const match = section.match(new RegExp(`^${escapedKey} = \\[\\n([\\s\\S]*?)^\\]$`, 'm'))
   return match ? normalizedPins([...match[1].matchAll(/"([^"]+)"/g)].map((entry) => entry[1])) : []
 }
 
@@ -59,6 +72,18 @@ export function verifyPythonDependencyContract({
       if (!new RegExp(`^name = "${escapedName}"\\nversion = "${escapedVersion}"$`, 'm').test(uvLock.toLowerCase())) {
         failures.push(`${group}_direct_pin_missing_from_uv_lock:${name}`)
       }
+    }
+  }
+  const constraintPins = sectionArrayPins(pyproject, 'tool.uv', 'constraint-dependencies')
+  if (JSON.stringify(constraintPins) !== JSON.stringify(normalizedPins(expectedConstraintPins))) {
+    failures.push('uv_constraint_missing_or_drifted:filelock')
+  }
+  for (const pin of expectedConstraintPins) {
+    const [name, version] = pin.toLowerCase().split('==')
+    const escapedName = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const escapedVersion = version.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    if (!new RegExp(`^name = "${escapedName}"\\nversion = "${escapedVersion}"$`, 'm').test(uvLock.toLowerCase())) {
+      failures.push(`uv_constraint_lock_pin_missing:${name}`)
     }
   }
   requireToken(uvLock, '[package.metadata.requires-dev]', 'uv_lock_dependency_groups_missing', failures)
@@ -115,6 +140,7 @@ export function verifyPythonDependencyContract({
     pythonVersion: PYTHON_VERSION,
     uvVersion: UV_VERSION,
     groups: expectedGroupPins,
+    constraints: expectedConstraintPins,
     failures,
   }
 }

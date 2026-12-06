@@ -1,0 +1,71 @@
+{
+  "schema": "supermega.pg17.windows_owned_process.source-correction.v1",
+  "revision": 5,
+  "recordedAt": "2026-11-28T22:05:03Z",
+  "scope": "Private source-only successor receipt for the owned Windows process helper.",
+  "compositionBaseTree": "da2c0a750b5d6cce6117f6f47eda1cffea535245",
+  "predecessorPacket": {
+    "gitBlob": "72a3161a0928b1e435cbcfdcdce992f96116dac2",
+    "bytes": 70143,
+    "sha256": "aca1f73699d22f8f3007412aa1567680af054275c1ff41d19df347db45f64d71"
+  },
+  "correction": {
+    "path": "native-owned-process/owned_windows_process.mjs",
+    "reason": "Remove the single inherited trailing space after catch {} without changing behavior.",
+    "onlyChange": "One ASCII space removed at the end of line 136.",
+    "preimage": {
+      "bytes": 12831,
+      "sha256": "3ab28b11bc8268f96adf3f991914cc8f4ba34d36cf1c599725a0057f6f0e615a",
+      "gitBlob": "5013b61ccd61416ff16d847f3fb12fe3cbec6ed2"
+    },
+    "postimage": {
+      "bytes": 12830,
+      "sha256": "512c222e8d6f0f32174fd70e879f078a91fc51128afadfd6ed3b5dd545d3b40a",
+      "gitBlob": "eedfe87537e4c10e0d2c433712965ecacb270d03"
+    }
+  },
+  "files": [
+    {
+      "path": "native-owned-process/WindowsOwnedProcess.cs",
+      "bytes": 34161,
+      "sha256": "7f1ed6e3ecd26ba22974f8dd3db10d58fc68e5be8aeadeed90c3dd39f4fb5794",
+      "gitBlob": "48fb362e1729b0481b6874a408871f18f12455ac"
+    },
+    {
+      "path": "native-owned-process/owned_windows_process.mjs",
+      "bytes": 12830,
+      "sha256": "512c222e8d6f0f32174fd70e879f078a91fc51128afadfd6ed3b5dd545d3b40a",
+      "gitBlob": "eedfe87537e4c10e0d2c433712965ecacb270d03"
+    },
+    {
+      "path": "native-owned-process/owned_windows_process.test.mjs",
+      "bytes": 11108,
+      "sha256": "b64d2f7bf2d54518a7c82de4aa827156816b6ab06294effe2e5f61539737a483",
+      "gitBlob": "7cffa8dcee759033b4c5914f1159ba59b8ef832b"
+    }
+  ],
+  "execution": {
+    "nodeSyntax": "PASS",
+    "focusedSyntheticTests": {
+      "status": "PASS",
+      "command": "node --test native-owned-process/owned_windows_process.test.mjs native-capture-integration/qualify_capture.test.mjs",
+      "tests": 112,
+      "passed": 112,
+      "failed": 0,
+      "skipped": 0
+    },
+    "nativeCompile": "NOT_RUN",
+    "windowsRuntime": "NOT_RUN",
+    "postgresqlRuntime": "NOT_RUN",
+    "appRuntime": "NOT_RUN"
+  },
+  "independentReview": "PENDING_EXTERNAL_FINAL_TREE_RECEIPT",
+  "authorityGranted": false,
+  "promotionEligible": false,
+  "rehearsalAccepted": false,
+  "limitations": [
+    "This receipt supersedes source identities only; it does not rewrite the immutable predecessor receipt.",
+    "Historical native evidence remains private and is not attributed to this corrected source tree.",
+    "No production, policy, signing, deployment, or release authority is granted."
+  ]
+}

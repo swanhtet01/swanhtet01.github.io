@@ -100,7 +100,10 @@ class UnifiedEscPosPrinterPlugin : FlutterPlugin, MethodCallHandler, ActivityAwa
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
             // Permissions
-            "requestPermissions" -> permissionHandler.requestPermissions(result)
+            "requestPermissions" -> permissionHandler.requestPermissions(
+                call.argument<Boolean>("includeDiscovery") ?: true,
+                result
+            )
 
             // BLE
             "startBleScan" -> {

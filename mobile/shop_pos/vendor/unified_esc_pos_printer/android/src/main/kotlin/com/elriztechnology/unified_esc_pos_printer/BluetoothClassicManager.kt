@@ -224,6 +224,32 @@ class BluetoothClassicManager(private val context: Context) {
         }
 
         ops.execute {
+            // Pairing is an operating-system decision and may change after the
+            // app enumerated bonded devices or saved an address. Re-check at
+            // the serialized RFCOMM boundary before both live-socket reuse and
+            // a new connection so test tickets and sale receipts fail closed.
+            try {
+                if (device.bondState != BluetoothDevice.BOND_BONDED) {
+                    mainHandler.post {
+                        result.error(
+                            "NOT_BONDED",
+                            "Bluetooth printer is not currently paired",
+                            null
+                        )
+                    }
+                    return@execute
+                }
+            } catch (e: SecurityException) {
+                mainHandler.post {
+                    result.error(
+                        "PERMISSION_DENIED",
+                        "Cannot verify Bluetooth pairing",
+                        e.message
+                    )
+                }
+                return@execute
+            }
+
             // Reuse the live connection when another isolate (or this one)
             // already connected to the same printer.
             if (connectedAddress == address && socket?.isConnected == true) {

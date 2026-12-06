@@ -1,4 +1,7 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:unified_esc_pos_printer/unified_esc_pos_printer.dart';
 
 import 'printer_services.dart';
 import 'shop_copy.dart';
@@ -9,6 +12,7 @@ class PrinterSetupScreen extends StatefulWidget {
     required this.myanmar,
     ShopRuntimeScope? runtimeScope,
     PrinterDiscoveryService? testOnlyDiscoveryService,
+    BluetoothPrinterDiscoveryService? testOnlyBluetoothService,
     ReceiptPrinterSettings? testOnlyPrinterSettings,
     this.testOnlyAllowMissingRuntimeScope = false,
     super.key,
@@ -20,6 +24,10 @@ class PrinterSetupScreen extends StatefulWidget {
          testOnlyPrinterSettings,
          testOnlyAllowMissingRuntimeScope: testOnlyAllowMissingRuntimeScope,
        ),
+       testOnlyBluetoothService = _requirePrinterSetupTestDependency(
+         testOnlyBluetoothService,
+         testOnlyAllowMissingRuntimeScope: testOnlyAllowMissingRuntimeScope,
+       ),
        runtimeScope = requireShopRuntimeScopeOrTestSeam(
          runtimeScope,
          testOnlyAllowMissingRuntimeScope: testOnlyAllowMissingRuntimeScope,
@@ -27,6 +35,7 @@ class PrinterSetupScreen extends StatefulWidget {
   final bool myanmar;
   final ShopRuntimeScope? runtimeScope;
   final PrinterDiscoveryService? testOnlyDiscoveryService;
+  final BluetoothPrinterDiscoveryService? testOnlyBluetoothService;
   final ReceiptPrinterSettings? testOnlyPrinterSettings;
   final bool testOnlyAllowMissingRuntimeScope;
 
@@ -45,8 +54,15 @@ class _PrinterSetupScreenState extends State<PrinterSetupScreen> {
       (widget.runtimeScope == null
           ? null
           : ReceiptPrinterSettings(runtimeScope: widget.runtimeScope));
+  late final BluetoothPrinterDiscoveryService? _bluetoothService =
+      widget.testOnlyBluetoothService ??
+      (widget.runtimeScope?.capabilities.androidBluetoothPrinter == true &&
+              Platform.isAndroid
+          ? BluetoothPrinterDiscoveryService(runtimeScope: widget.runtimeScope)
+          : null);
   bool _loadingSettings = true;
   bool _busy = false;
+  bool _bluetoothOperation = false;
   bool _cancelled = false;
   String? _message;
   String? _testedHost;
@@ -54,7 +70,11 @@ class _PrinterSetupScreenState extends State<PrinterSetupScreen> {
   ReceiptPaperWidth _paperWidth = ReceiptPaperWidth.mm80;
   String? _savedHost;
   String? _previousHost;
+  String? _savedBluetoothAddress;
+  String? _previousBluetoothAddress;
+  String? _previousBluetoothName;
   List<NetworkPrinterCandidate> _printers = [];
+  List<BluetoothPrinterCandidate> _bluetoothPrinters = [];
   String? _scannedIp;
   String? _scannedMask;
 
@@ -72,12 +92,22 @@ class _PrinterSetupScreenState extends State<PrinterSetupScreen> {
     }
     try {
       final previous = await settings.readSavedHost();
-      final active = await settings.readHost();
+      final previousBluetooth = await settings.readSavedBluetoothPrinter();
+      final active = await settings.readTrustedPrinter();
       final paperWidth = await settings.readPaperWidth();
       if (mounted) {
         setState(() {
           _previousHost = previous;
-          _savedHost = active;
+          _savedHost = switch (active) {
+            NetworkReceiptPrinterTarget(:final host) => host,
+            _ => null,
+          };
+          _previousBluetoothAddress = previousBluetooth?.address;
+          _previousBluetoothName = previousBluetooth?.displayName;
+          _savedBluetoothAddress = switch (active) {
+            BluetoothClassicReceiptPrinterTarget(:final address) => address,
+            _ => null,
+          };
           _paperWidth = paperWidth;
         });
       }
@@ -103,6 +133,7 @@ class _PrinterSetupScreenState extends State<PrinterSetupScreen> {
     }
     setState(() {
       _busy = true;
+      _bluetoothOperation = false;
       _cancelled = false;
       _message = null;
       _testedHost = null;
@@ -171,6 +202,201 @@ class _PrinterSetupScreenState extends State<PrinterSetupScreen> {
     }
   }
 
+  Future<void> _findBluetoothPrinters() async {
+    if (_busy || _loadingSettings) return;
+    final service = _bluetoothService;
+    if (service == null) return;
+    setState(() {
+      _busy = true;
+      _bluetoothOperation = true;
+      _message = null;
+      _testedHost = null;
+      _bluetoothPrinters = [];
+    });
+    try {
+      final active = await _settings!.readTrustedPrinter();
+      final paired = await service.scanPaired();
+      if (!mounted) return;
+      setState(() {
+        _savedBluetoothAddress = switch (active) {
+          BluetoothClassicReceiptPrinterTarget(:final address) => address,
+          _ => null,
+        };
+        _savedHost = switch (active) {
+          NetworkReceiptPrinterTarget(:final host) => host,
+          _ => null,
+        };
+        _bluetoothPrinters = paired;
+        _message = paired.isEmpty
+            ? shopCopy(
+                widget.myanmar,
+                'No paired printer found. Pair it in Android Settings, return to Shop, then scan again.',
+                'တွဲထားသော ပရင်တာ မတွေ့ပါ။ Android ဆက်တင်တွင် တွဲပြီး Shop သို့ ပြန်လာကာ ထပ်ရှာပါ။',
+              )
+            : shopCopy(
+                widget.myanmar,
+                'Found ${paired.length} paired printer(s). Send one test ticket and check the paper.',
+                'တွဲထားသော ပရင်တာ ${shopNumber(paired.length, myanmar: true)} လုံး တွေ့ပါသည်။ စမ်းသပ်စာရွက် တစ်ရွက် ပို့ပြီး စာရွက်ကို စစ်ပါ။',
+              );
+      });
+    } on PrinterPermissionException {
+      if (mounted) {
+        setState(
+          () => _message = shopCopy(
+            widget.myanmar,
+            'Bluetooth permission was denied. Allow Nearby devices in Android Settings, then scan again.',
+            'ဘလူးတုသ် ခွင့်ပြုချက် မရပါ။ Android ဆက်တင်တွင် အနီးရှိ စက်များ ခွင့်ပြုပြီး ထပ်ရှာပါ။',
+          ),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => _message = shopCopy(
+            widget.myanmar,
+            'Could not read paired printers. Check Android Bluetooth Settings and try again.',
+            'တွဲထားသော ပရင်တာများကို မဖတ်နိုင်ပါ။ Android ဘလူးတုသ် ဆက်တင်ကို စစ်ပြီး ထပ်ကြိုးစားပါ။',
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _bluetoothOperation = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _testAndUseBluetoothPrinter(
+    BluetoothPrinterCandidate printer,
+  ) async {
+    if (_busy || _loadingSettings) return;
+    final service = _bluetoothService;
+    final settings = _settings;
+    if (service == null || settings == null) return;
+    final paperWidth = _paperWidth;
+    setState(() {
+      _busy = true;
+      _bluetoothOperation = true;
+      _message = null;
+    });
+    try {
+      final result = await service.testAndAuthorizeForReceipts(
+        printer,
+        paperWidth: paperWidth,
+        settings: settings,
+        confirmPaperOutput: () => _confirmBluetoothPaperOutput(printer),
+      );
+      if (mounted) {
+        setState(() {
+          _bluetoothPrinters = [];
+          if (result == BluetoothPrinterActivationResult.saved) {
+            _savedHost = null;
+            _savedBluetoothAddress = printer.address;
+            _previousBluetoothAddress = printer.address;
+            _previousBluetoothName = printer.displayName;
+          }
+          _message = shopCopy(
+            widget.myanmar,
+            result == BluetoothPrinterActivationResult.saved
+                ? 'Bluetooth printer ready for this session. Re-test it after reopening Shop.'
+                : 'Printer not saved. Scan and test it again.',
+            result == BluetoothPrinterActivationResult.saved
+                ? 'Bluetooth ပရင်တာကို ယခုအသုံးပြုချိန်အတွက် အသင့်ပြင်ပြီးပါပြီ။ Shop ကို ပြန်ဖွင့်လျှင် ထပ်စမ်းပါ။'
+                : 'ပရင်တာကို မသိမ်းပါ။ စာရွက်ကို စစ်ပြီး ပြန်ရှာကာ ထပ်စမ်းပါ။',
+          );
+        });
+      }
+    } on BluetoothPrinterNoLongerPaired {
+      if (mounted) {
+        setState(() {
+          _bluetoothPrinters = [];
+          _message = shopCopy(
+            widget.myanmar,
+            'Printer is no longer paired. No test ticket was sent. Pair it in Android Settings, then scan again.',
+            'ပရင်တာကို ဘလူးတုသ်ဖြင့် တွဲထားခြင်း မရှိတော့ပါ။ စမ်းသပ်စာရွက် မပို့ရသေးပါ။ Android ဆက်တင်တွင် ပြန်တွဲပြီး ထပ်ရှာပါ။',
+          );
+        });
+      }
+    } on PrinterPermissionException {
+      if (mounted) {
+        setState(() {
+          _bluetoothPrinters = [];
+          _message = shopCopy(
+            widget.myanmar,
+            'Bluetooth permission was denied. No printer was saved.',
+            'ဘလူးတုသ် ခွင့်ပြုချက် မရပါ။ ပရင်တာကို မသိမ်းထားပါ။',
+          );
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _bluetoothPrinters = [];
+          _message = shopCopy(
+            widget.myanmar,
+            'Test delivery is uncertain. Check the paper. Pair or reconnect in Android Settings, then scan before another test.',
+            'စမ်းသပ်စာရွက် ပို့မှု မသေချာပါ။ စာရွက်ကို စစ်ပါ။ Android ဆက်တင်တွင် ပြန်တွဲ သို့မဟုတ် ပြန်ချိတ်ပြီး နောက်ထပ် မစမ်းမီ ထပ်ရှာပါ။',
+          );
+        });
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _bluetoothOperation = false;
+        });
+      }
+    }
+  }
+
+  Future<bool> _confirmBluetoothPaperOutput(
+    BluetoothPrinterCandidate printer,
+  ) async {
+    if (!mounted) return false;
+    return await showDialog<bool>(
+          context: context,
+          barrierDismissible: false,
+          builder: (dialogContext) => AlertDialog(
+            title: Text(
+              shopCopy(
+                widget.myanmar,
+                'Did the test ticket print?',
+                'စမ်းသပ်စာရွက် ထွက်လာပါသလား။',
+              ),
+            ),
+            content: Text(
+              shopCopy(
+                widget.myanmar,
+                'Confirm only if you saw the paper from ${printer.label}.',
+                '${printer.label} မှ စမ်းသပ်စာရွက်ကို အမှန်တကယ် မြင်မှသာ အတည်ပြုပါ။',
+              ),
+            ),
+            actions: [
+              TextButton(
+                key: const ValueKey('shop-bluetooth-paper-not-printed'),
+                onPressed: () => Navigator.of(dialogContext).pop(false),
+                child: Text(shopCopy(widget.myanmar, 'Not printed', 'မထွက်ပါ')),
+              ),
+              FilledButton(
+                key: const ValueKey('shop-bluetooth-paper-confirmed'),
+                onPressed: () => Navigator.of(dialogContext).pop(true),
+                child: Text(
+                  shopCopy(
+                    widget.myanmar,
+                    'I saw the test paper - use for receipts',
+                    'စမ်းသပ်စာရွက် မြင်ပြီးပါပြီ - ဘောင်ချာများအတွက် သုံးမည်',
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ) ??
+        false;
+  }
+
   Future<void> _sendTest(NetworkPrinterCandidate printer) async {
     if (_busy || _loadingSettings) return;
     final service = _service;
@@ -234,6 +460,7 @@ class _PrinterSetupScreenState extends State<PrinterSetupScreen> {
       if (mounted) {
         setState(() {
           _savedHost = printer.host;
+          _savedBluetoothAddress = null;
           _previousHost = printer.host;
           _message = shopCopy(
             widget.myanmar,
@@ -283,6 +510,7 @@ class _PrinterSetupScreenState extends State<PrinterSetupScreen> {
         title: Text(shopCopy(myanmar, 'Receipt printer', 'ပြေစာပရင်တာ')),
       ),
       body: ListView(
+        key: const ValueKey('shop-printer-setup-list'),
         padding: const EdgeInsets.all(16),
         children: [
           Card(
@@ -332,6 +560,7 @@ class _PrinterSetupScreenState extends State<PrinterSetupScreen> {
                               _testedHost = null;
                               _testedWidth = null;
                               _savedHost = null;
+                              _savedBluetoothAddress = null;
                               _message = shopCopy(
                                 myanmar,
                                 'Paper width changed. Test the printer again before printing a sale.',
@@ -359,7 +588,7 @@ class _PrinterSetupScreenState extends State<PrinterSetupScreen> {
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                   ],
-                  if (_busy) ...[
+                  if (_busy && !_bluetoothOperation) ...[
                     const SizedBox(height: 12),
                     const LinearProgressIndicator(),
                     Align(
@@ -435,6 +664,109 @@ class _PrinterSetupScreenState extends State<PrinterSetupScreen> {
                   ),
                 ),
               ),
+          ],
+          if (_bluetoothService != null) ...[
+            const SizedBox(height: 12),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      shopCopy(
+                        myanmar,
+                        'Bluetooth printer (Android)',
+                        'ဘလူးတုသ် ပရင်တာ (Android)',
+                      ),
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      shopCopy(
+                        myanmar,
+                        'Pair the printer in Android Settings first. Return to Shop, then scan paired printers. Shop never pairs a device automatically.',
+                        'ပရင်တာကို Android ဆက်တင်တွင် ဦးစွာ တွဲပါ။ Shop သို့ ပြန်လာပြီး တွဲထားသော ပရင်တာများကို ရှာပါ။ Shop က စက်ကို အလိုအလျောက် မတွဲပါ။',
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    FilledButton.icon(
+                      key: const ValueKey('shop-bluetooth-printer-scan'),
+                      onPressed: _busy || _loadingSettings
+                          ? null
+                          : _findBluetoothPrinters,
+                      icon: const Icon(Icons.bluetooth_searching),
+                      label: Text(
+                        shopCopy(
+                          myanmar,
+                          'Scan paired printers',
+                          'တွဲထားသော ပရင်တာများ ရှာရန်',
+                        ),
+                      ),
+                    ),
+                    if (_previousBluetoothAddress != null &&
+                        _savedBluetoothAddress == null) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        shopCopy(
+                          myanmar,
+                          'Previous Bluetooth printer: ${_previousBluetoothName ?? _previousBluetoothAddress} (${_previousBluetoothAddress!}). Test it again.',
+                          'ယခင် ဘလူးတုသ် ပရင်တာ: ${_previousBluetoothName ?? _previousBluetoothAddress} (${_previousBluetoothAddress!})။ ပြန်စမ်းပါ။',
+                        ),
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
+                    if (_busy && _bluetoothOperation) ...[
+                      const SizedBox(height: 12),
+                      const LinearProgressIndicator(),
+                    ],
+                    if (_bluetoothPrinters.isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      for (final printer in _bluetoothPrinters)
+                        ListTile(
+                          key: ValueKey(
+                            'shop-bluetooth-printer:${printer.address}',
+                          ),
+                          contentPadding: EdgeInsets.zero,
+                          leading: const Icon(Icons.bluetooth),
+                          title: Text(printer.displayName),
+                          subtitle: Text(
+                            '${printer.address} · ${shopCopy(myanmar, _savedBluetoothAddress == printer.address ? 'Ready for receipts' : 'Paired in Android; test before using', _savedBluetoothAddress == printer.address ? 'ငွေတောင်းခံလွှာအတွက် အဆင်သင့်' : 'Android တွင် တွဲထားသည်၊ မသုံးမီ စမ်းပါ')}',
+                          ),
+                          trailing: FilledButton(
+                            onPressed: _busy
+                                ? null
+                                : _savedBluetoothAddress == printer.address
+                                ? null
+                                : () async =>
+                                      _testAndUseBluetoothPrinter(printer),
+                            child: Text(
+                              shopCopy(
+                                myanmar,
+                                _savedBluetoothAddress == printer.address
+                                    ? 'In use'
+                                    : 'Test once',
+                                _savedBluetoothAddress == printer.address
+                                    ? 'အသုံးပြုနေသည်'
+                                    : 'တစ်ကြိမ် စမ်းရန်',
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                    const SizedBox(height: 8),
+                    Text(
+                      shopCopy(
+                        myanmar,
+                        'The Bluetooth address identifies the paired device. A successful send still does not prove that paper printed.',
+                        'ဘလူးတုသ် လိပ်စာက တွဲထားသော စက်ကို ခွဲခြားပေးသည်။ ပို့မှုအောင်မြင်သည်ဆိုသော်လည်း စာရွက်ထွက်ကြောင်း မသက်သေပြပါ။',
+                      ),
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
+            ),
           ],
           const SizedBox(height: 12),
           Card(
