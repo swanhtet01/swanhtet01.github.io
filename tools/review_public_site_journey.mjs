@@ -20,10 +20,10 @@ if (!['127.0.0.1', 'localhost'].includes(baseUrl.hostname) || baseUrl.protocol !
 }
 
 const routes = [
-  { name: 'home-en', path: '/', language: 'en', shop: '/shop/', contact: '/contact/' },
-  { name: 'shop-en', path: '/shop/', language: 'en', shop: '/shop/', contact: '/contact/', contactAction: 'Ask about Shop by email' },
-  { name: 'home-my', path: '/my/', language: 'my', shop: '/my/shop/', contact: '/my/contact/' },
-  { name: 'shop-my', path: '/my/shop/', language: 'my', shop: '/my/shop/', contact: '/my/contact/', contactAction: 'Shop အကြောင်း အီးမေးလ်ဖြင့် မေးရန်' },
+  { name: 'home-en', path: '/', language: 'en', shop: '/shop/', contact: '/contact/', homeAction: 'View Shop sample' },
+  { name: 'shop-en', path: '/shop/', language: 'en', shop: '/shop/', contact: '/contact/', contactAction: 'Go to Shop contact page' },
+  { name: 'home-my', path: '/my/', language: 'my', shop: '/my/shop/', contact: '/my/contact/', homeAction: 'Shop နမူနာကို ကြည့်ရန်' },
+  { name: 'shop-my', path: '/my/shop/', language: 'my', shop: '/my/shop/', contact: '/my/contact/', contactAction: 'Shop အကြောင်း ဆက်သွယ်ရန်စာမျက်နှာသို့ သွားရန်' },
 ]
 const viewports = [
   { width: 390, height: 844, mobile: true },
@@ -109,6 +109,7 @@ async function reviewCase(cdp, route, viewport) {
     await navigate(cdp, sessionId, url)
     const state = await evaluate(cdp, sessionId, `(() => {
       const contactAction = document.querySelector('.shop-contact-bridge a')
+      const homeAction = document.querySelector('.home-actions a')
       return {
         language: document.documentElement.lang,
         innerWidth,
@@ -118,6 +119,10 @@ async function reviewCase(cdp, route, viewport) {
         contactHref: document.querySelector('nav.nav a[href="${route.contact}"]')?.getAttribute('href') || '',
         contactActionHref: contactAction?.getAttribute('href') || '',
         contactActionText: contactAction?.textContent.trim() || '',
+        contactActionTop: contactAction?.getBoundingClientRect().top ?? -1,
+        homeActionHref: homeAction?.getAttribute('href') || '',
+        homeActionText: homeAction?.textContent.trim() || '',
+        homeActionTop: homeAction?.getBoundingClientRect().top ?? -1,
         proofCount: document.querySelectorAll('.home-proof-figure, .shop-checkout-visual').length,
       }
     })()`)
@@ -131,8 +136,16 @@ async function reviewCase(cdp, route, viewport) {
     if (route.contactAction) {
       assert.equal(state.contactActionHref, route.contact, 'in_content_contact_link')
       assert.equal(state.contactActionText, route.contactAction, 'in_content_contact_label')
+      assert.ok(state.contactActionTop > 0 && state.contactActionTop <= viewport.height, `in_content_contact_action_below_first_fold:${state.contactActionTop}`)
     } else {
       assert.equal(state.contactActionHref, '', 'home_has_no_contact_funnel')
+    }
+    if (route.homeAction) {
+      assert.equal(state.homeActionHref, route.shop, 'home_action_opens_locale_matched_shop')
+      assert.equal(state.homeActionText, route.homeAction, 'home_action_describes_shop_sample')
+      assert.ok(state.homeActionTop > 0 && state.homeActionTop <= viewport.height, `home_action_below_first_fold:${state.homeActionTop}`)
+    } else {
+      assert.equal(state.homeActionHref, '', 'shop_has_no_duplicate_home_action')
     }
 
     await key(cdp, sessionId, 'Tab', 'Tab', 9)
@@ -189,7 +202,17 @@ async function reviewCase(cdp, route, viewport) {
     await writeFile(resolve(screenshotDir, screenshotName), payload, { flag: 'wx' })
     assert.deepEqual(errors, [], 'browser_errors')
     assert.deepEqual(failedRequests, [], 'failed_local_requests')
-    return { route: route.path, language: route.language, viewport, screenshot: screenshotName, dimensions, focusOrder }
+    return {
+      route: route.path,
+      language: route.language,
+      viewport,
+      screenshot: screenshotName,
+      dimensions,
+      focusOrder,
+      primaryAction: route.contactAction
+        ? { kind: 'contact', href: state.contactActionHref, text: state.contactActionText, top: state.contactActionTop }
+        : { kind: 'shop', href: state.homeActionHref, text: state.homeActionText, top: state.homeActionTop },
+    }
   } finally {
     for (const dispose of disposers) dispose()
     await cdp.send('Target.closeTarget', { targetId }).catch(() => {})

@@ -115,7 +115,7 @@ test('generated public home distinguishes SuperMega from Shop and keeps other pr
   assert.match(home, /Business software for Myanmar operators\./)
   assert.match(home, /SuperMega is the company\. Shop is its in-development product/)
   assert.match(home, /Shop is in development\. Pilot access is not open\./)
-  assert.match(home, /href="\/shop\/">Explore Shop<\/a>/)
+  assert.match(home, /href="\/shop\/">View Shop sample<\/a>/)
   assert.match(home, /class="home-proof"[^>]*id="home-shop-proof"/)
   assert.match(home, /src="\/images\/shop-checkout-1200-en\.png"/)
   assert.doesNotMatch(home, /id="(?:website|ecommerce|plant)"|href="\/(?:website|ecommerce|plant)\//)

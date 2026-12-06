@@ -50,9 +50,9 @@ globalThis.fetch=async input=>{
  let html=fs.readFileSync('.vercel/output/static/'+(page? page.file : locale.myanmarFile),'utf8');
  if(mode==='pilot-pitch'&&u.pathname==='/contact/') html+='<p>Request managed company intelligence.</p>';
  if(mode==='missing-offer'&&u.pathname==='/shop/') html=html.replaceAll('class="platform-image shop-checkout-visual"','REMOVED');
- if(mode==='missing-landing-contact'&&u.pathname==='/shop/') html=html.replaceAll('<a class="button primary" href="/contact/">Ask about Shop by email</a>','<span class="button primary">REMOVED</span>');
- if(mode==='missing-action'&&u.pathname==='/') html=html.replace('<a class="button primary" href="/shop/">Explore Shop</a>','<span class="button primary">REMOVED</span>');
- if(mode==='wrong-myanmar-action'&&u.pathname==='/my/') html=html.replace('<a class="button primary" href="/my/shop/">Shop ကို လေ့လာရန်</a>','<a class="button primary" href="/shop/">Shop ကို လေ့လာရန်</a>');
+ if(mode==='missing-landing-contact'&&u.pathname==='/shop/') html=html.replaceAll('<a class="button primary" href="/contact/">Go to Shop contact page</a>','<span class="button primary">REMOVED</span>');
+ if(mode==='missing-action'&&u.pathname==='/') html=html.replace('<a class="button primary" href="/shop/">View Shop sample</a>','<span class="button primary">REMOVED</span>');
+ if(mode==='wrong-myanmar-action'&&u.pathname==='/my/') html=html.replace('<a class="button primary" href="/my/shop/">Shop နမူနာကို ကြည့်ရန်</a>','<a class="button primary" href="/shop/">Shop နမူနာကို ကြည့်ရန်</a>');
  if(mode==='dead-public-link'&&u.pathname==='/privacy/') html+='<a href="/missing/">Missing</a>';
  if(mode==='missing-guided') html += '<a href="https://app.supermega.dev/login">Login</a>';
  if(mode==='missing-assisted') html=html.replaceAll('>Contact</a>','>REMOVED</a>');

@@ -243,8 +243,8 @@ async function verifyOnce() {
   const shopClosedStatus = 'Shop is in development. Pilot access is not open.'
   assert(homepage.includes(shopClosedStatus), 'homepage_shop_status_missing')
   for (const [route, action] of [
-    ['/', '<a class="button primary" href="/shop/">Explore Shop</a>'],
-    ['/my/', '<a class="button primary" href="/my/shop/">Shop ကို လေ့လာရန်</a>'],
+    ['/', '<a class="button primary" href="/shop/">View Shop sample</a>'],
+    ['/my/', '<a class="button primary" href="/my/shop/">Shop နမူနာကို ကြည့်ရန်</a>'],
   ]) assert(pages.get(route)?.includes(action), 'homepage_shop_action_missing', { route, action })
   assert(!/href="\/(?:website|ecommerce|plant)\//.test(homepage), 'internal_product_link_marketed')
   const shop = publicProducts.find(product => product.id === 'shop')
@@ -259,8 +259,8 @@ async function verifyOnce() {
     assert(landing.includes(shopClosedStatus), 'landing_status_missing', { product: product.id })
   }
   for (const [route, contactRouteToken] of [
-    ['/shop/', '<a class="button primary" href="/contact/">Ask about Shop by email</a>'],
-    ['/my/shop/', '<a class="button primary" href="/my/contact/">Shop အကြောင်း အီးမေးလ်ဖြင့် မေးရန်</a>'],
+    ['/shop/', '<a class="button primary" href="/contact/">Go to Shop contact page</a>'],
+    ['/my/shop/', '<a class="button primary" href="/my/contact/">Shop အကြောင်း ဆက်သွယ်ရန်စာမျက်နှာသို့ သွားရန်</a>'],
   ]) {
     const landing = pages.get(route)
     if (landing != null) assert(landing.includes(contactRouteToken)
