@@ -1401,11 +1401,16 @@ void main() {
           );
           await tester.pumpAndSettle();
           if (width < 820) {
-            await tester.tap(
-              find.textContaining(
-                language == 'my' ? 'အရောင်းစစ်ရန်' : 'Review sale',
-              ),
+            final reviewSale = find.textContaining(
+              language == 'my' ? 'အရောင်းစစ်ရန်' : 'Review sale',
             );
+            expect(reviewSale, findsOneWidget);
+            expect(find.byType(SnackBar), findsOneWidget);
+            await tester.pump(const Duration(seconds: 5));
+            await tester.pumpAndSettle();
+            expect(find.byType(SnackBar), findsNothing);
+            expect(reviewSale.hitTestable(), findsOneWidget);
+            await tester.tap(reviewSale);
             await tester.pumpAndSettle();
           }
           expect(

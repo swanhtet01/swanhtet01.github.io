@@ -29,7 +29,7 @@ jobs:
       github.event.pull_request.base.sha == '4977d4caafa6921e83c97c950a154d3bd8aaf584' &&
       github.event.pull_request.head.ref == 'codex/shop-clean-history-admission-20261205' &&
       github.event.pull_request.user.id == 98728123 &&
-      github.event.before == '63552958486c48c928b43828dd14e0fe1a65caea' &&
+      github.event.before == 'fdfe9f65e6433ddc99669f8c12bf2821888d1b48' &&
       github.event.pull_request.head.sha != github.event.before &&
       github.actor_id == '98728123' &&
       github.event.sender.id == 98728123 &&

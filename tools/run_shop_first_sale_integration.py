@@ -5,9 +5,9 @@ import errno
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
-BASE="63552958486c48c928b43828dd14e0fe1a65caea"
-BASE_TREE="a8b961ace6855a89ea36d65dc92ad71107b2d25a"
-BASE_NATIVE_TREE="06cc5cea38c22c8f62e7527a6819ed5232db9fb5"
+BASE="fdfe9f65e6433ddc99669f8c12bf2821888d1b48"
+BASE_TREE="8b438c8dd12fa60e90de1709721300a9ef1f633c"
+BASE_NATIVE_TREE="5603dc1d3fc6513e7b14e2deb67906ffa2a44b65"
 BASE_REF="codex/shop-main-integration-20261022"
 BASE_SHA="4977d4caafa6921e83c97c950a154d3bd8aaf584"
 APP=Path("mobile/shop_pos")
@@ -35,7 +35,7 @@ RECENT_SALES_SHA="263cd7fc9af6b3001cfa8c8705d22c03fda5c42f850895763c56b5708847d0
 SHOP_DATABASE=APP/"lib/shop_database.dart"
 SHOP_DATABASE_SHA="4ea7fde0e31dd72cfd16861202a5a969b8b4d4d6923a2492f24b2654c5f5d81b"
 WORKFLOW=Path(".github/workflows/shop-first-sale-integration.yml")
-WORKFLOW_SHA="47ecd8adbfb9c13700fca1a8ae2420d62be4ce1211668e2e88f3e66448845d4e"
+WORKFLOW_SHA="3e059ef956efba63471f01dd2ffe1498768cfd554e14741b12581e50bf47cf21"
 CURRENT_STATUS=Path("CURRENT.md")
 CURRENT_STATUS_SHA="c2c674f500118bfd31559d1594bee44e42720302a3f57a344f51a8b842176bd6"
 IMAGE="system-images;android-35;default;x86_64"
@@ -93,62 +93,11 @@ REPORT_KEYS={
  "tabletEvidence"
 }
 ALLOWED_CHANGED={
-  ".gitattributes",
-  ".github/workflows/shop-clean-history-admission.yml",
   ".github/workflows/shop-first-sale-integration.yml",
-  ".github/workflows/shop-native-ci.yml",
-  "CURRENT.md",
-  "kernel/database-rehearsal-evidence.mjs",
-  "mobile/shop_pos/android/app/src/main/AndroidManifest.xml",
-  "mobile/shop_pos/lib/main.dart",
-  "mobile/shop_pos/lib/printer_services.dart",
-  "mobile/shop_pos/lib/printer_setup_screen.dart",
-  "mobile/shop_pos/lib/shop_runtime_profile.dart",
-  "mobile/shop_pos/lib/shop_runtime_scope.dart",
-  "mobile/shop_pos/test/shop_connected_application_boundary_test.dart",
-  "mobile/shop_pos/test/shop_connected_composition_test.dart",
-  "mobile/shop_pos/test/shop_connected_runtime_test.dart",
-  "mobile/shop_pos/test/shop_foundation_test.dart",
-  "mobile/shop_pos/test/shop_runtime_profile_test.dart",
-  "mobile/shop_pos/test/shop_runtime_scope_test.dart",
-  "mobile/shop_pos/test/widget_test_support.dart",
-  "mobile/shop_pos/vendor/unified_esc_pos_printer/android/src/main/kotlin/com/elriztechnology/unified_esc_pos_printer/BluetoothClassicManager.kt",
-  "mobile/shop_pos/vendor/unified_esc_pos_printer/android/src/main/kotlin/com/elriztechnology/unified_esc_pos_printer/PermissionHandler.kt",
-  "mobile/shop_pos/vendor/unified_esc_pos_printer/android/src/main/kotlin/com/elriztechnology/unified_esc_pos_printer/UnifiedEscPosPrinterPlugin.kt",
-  "mobile/shop_pos/vendor/unified_esc_pos_printer/lib/src/connectors/bluetooth_connector.dart",
-  "mobile/shop_pos/vendor/unified_esc_pos_printer/lib/src/platform/bluetooth_platform_channel.dart",
-  "native-capture-integration/qualify_capture.mjs",
-  "native-capture-integration/qualify_capture.test.mjs",
-  "native-etl-file-reader/RECEIPT.json",
-  "native-etl-file-reader/WindowsEtlFileReader.cs",
-  "native-etl-file-reader/run_reader_negatives.mjs",
-  "native-etl-file-reader/verify_etl_layout.cpp",
-  "native-kernel-probe/WindowsKernelCaptureProbe.cs",
-  "native-kernel-probe/run_probe_validation.mjs",
-  "native-kernel-session/CaptureOfflineTests.cs",
-  "native-kernel-session/WindowsKernelCapture.cs",
-  "native-kernel-session/WindowsKernelCaptureHost.cs",
-  "native-kernel-session/run_host_validation.mjs",
-  "native-kernel-session/verify_kernel_capture_layout.cpp",
-  "native-owned-process/RECEIPT.json",
-  "native-owned-process/WindowsOwnedProcess.cs",
-  "native-owned-process/owned_windows_process.mjs",
-  "native-owned-process/owned_windows_process.test.mjs",
-  "native-tool-build/BUILD-MANIFEST.json",
-  "native-tool-build/SOURCE-COMPOSITION-RECEIPT.json",
-  "pyproject.toml",
-  "tools/postgres17_task6b_native_admission.mjs",
-  "tools/postgres17_task6b_native_admission.test.mjs",
-  "tools/rehearse_supermega_postgres17.py",
+  "mobile/shop_pos/test/visual_capture_test.dart",
   "tools/run_shop_first_sale_integration.py",
-  "tools/verify_python_dependency_contract.mjs",
-  "tools/verify_python_dependency_contract.test.mjs",
-  "tools/verify_shop_clean_history_admission.py",
-  "tools/verify_shop_native_ci_contract.mjs",
-  "tools/verify_shop_native_ci_contract.test.mjs",
   "tools/verify_shop_qa_isolation_contract.mjs",
   "tools/verify_shop_qa_isolation_contract.test.mjs",
-  "uv.lock",
 }
 FIRST_SALE_STAGES=(
     "portrait_ready", "setup_start_tapped", "setup_confirm_tapped",
@@ -209,6 +158,8 @@ ADB_SERVER_PORT_RUN_SLOTS=5000
 ADB_SERVER_PORT_CONTEXT_OFFSETS={"setup":0,"en":0,"my":1}
 EMULATOR_FIXED_PORTS=(("console",5554),("transport",5555))
 EMULATOR_FIXED_PORT_STATES=frozenset(("available","occupied","uninspectable"))
+EMULATOR_FIXED_PORT_RELEASE_SECONDS=10
+EMULATOR_FIXED_PORT_RELEASE_POLL_SECONDS=.1
 # The pinned emulator is 37.3.10; indirect SwiftShader was deprecated in 36.4.9.
 # Keep this exact software backend fail-closed rather than selecting host/auto.
 EMULATOR_GPU_ARGS=("-gpu","swiftshader")
@@ -491,7 +442,7 @@ def emulator_fixed_ports_available(observation):
                 for label in expected) and
             all(observation[label]=="available" for label in expected))
 
-def record_emulator_fixed_port_observation(locale,phase):
+def _record_emulator_fixed_port_observation(locale,phase,observation):
     need(locale in ("en","my") and phase in ("before_launch","after_teardown"),
          "emulator_fixed_port_context_invalid")
     observations=RUN_PROGRESS.get("emulatorFixedPorts")
@@ -505,7 +456,6 @@ def record_emulator_fixed_port_observation(locale,phase):
          "emulator_fixed_port_observation_limit")
     need((locale,phase)==expected[len(observations)],
          "emulator_fixed_port_observation_order")
-    observation=emulator_fixed_port_observation()
     need(set(observation)=={"console","transport","rawDetailIncluded"} and
          observation["console"] in EMULATOR_FIXED_PORT_STATES and
          observation["transport"] in EMULATOR_FIXED_PORT_STATES and
@@ -514,6 +464,10 @@ def record_emulator_fixed_port_observation(locale,phase):
     observations.append({"locale":locale,"phase":phase,**observation})
     return observation
 
+def record_emulator_fixed_port_observation(locale,phase):
+    return _record_emulator_fixed_port_observation(
+        locale,phase,emulator_fixed_port_observation())
+
 def check_emulator_fixed_ports(locale,phase):
     observation=record_emulator_fixed_port_observation(locale,phase)
     available=emulator_fixed_ports_available(observation)
@@ -521,6 +475,24 @@ def check_emulator_fixed_ports(locale,phase):
         need(available,"emulator_fixed_ports_unavailable")
     elif not available:
         record_cleanup_failure("emulator_fixed_port_check")
+    return available
+
+def wait_for_emulator_fixed_ports_release(
+        locale,timeout=EMULATOR_FIXED_PORT_RELEASE_SECONDS):
+    """Bound the bind-release race without discovering or signaling a port owner."""
+    need(locale in ("en","my") and type(timeout) in (int,float) and
+         math.isfinite(timeout) and 0<timeout<=EMULATOR_FIXED_PORT_RELEASE_SECONDS,
+         "emulator_fixed_port_wait_invalid")
+    deadline=time.monotonic()+timeout
+    while True:
+        observation=emulator_fixed_port_observation()
+        if emulator_fixed_ports_available(observation): break
+        remaining=deadline-time.monotonic()
+        if remaining<=0: break
+        time.sleep(min(EMULATOR_FIXED_PORT_RELEASE_POLL_SECONDS,remaining))
+    _record_emulator_fixed_port_observation(locale,"after_teardown",observation)
+    available=emulator_fixed_ports_available(observation)
+    if not available: record_cleanup_failure("emulator_fixed_port_check")
     return available
 
 def run_emulator_fixed_port_tests():
@@ -699,6 +671,155 @@ def run_emulator_fixed_port_tests():
         else: raise Refuse("offline_emulator_fixed_port_my_overflow_expected_refusal")
         cases+=1
 
+        saved_observation=emulator_fixed_port_observation
+        saved_monotonic=time.monotonic
+        saved_sleep=time.sleep
+        saved_kill=os.kill
+        saved_killpg=os.killpg
+        saved_unlink=os.unlink
+        saved_rmdir=os.rmdir
+        try:
+            globals()["MY_PRE_APP_DIAGNOSTIC_ONLY"]=True
+
+            reset_progress(); clock=[100.0]; sleeps=[]
+            before_observation={
+              "locale":"my","phase":"before_launch",
+              "console":"available","transport":"available",
+              "rawDetailIncluded":False}
+            RUN_PROGRESS["emulatorFixedPorts"]=[dict(before_observation)]
+            observations=[
+              {"console":"occupied","transport":"available",
+               "rawDetailIncluded":False},
+              {"console":"available","transport":"available",
+               "rawDetailIncluded":False},
+            ]
+            def delayed_release_observation():
+                need(observations,"offline_emulator_fixed_port_release_probe_overflow")
+                return observations.pop(0)
+            def advance_clock(seconds):
+                need(type(seconds) in (int,float) and 0<seconds<=.1,
+                     "offline_emulator_fixed_port_release_sleep_invalid")
+                sleeps.append(seconds); clock[0]+=seconds
+            globals()["emulator_fixed_port_observation"]=delayed_release_observation
+            time.monotonic=lambda:clock[0]
+            time.sleep=advance_clock
+            need(wait_for_emulator_fixed_ports_release("my",.2) is True and
+                 not observations and len(sleeps)==1 and
+                 RUN_PROGRESS["cleanupFailureStages"]==[] and
+                 RUN_PROGRESS["emulatorFixedPorts"]==[before_observation,{
+                   "locale":"my","phase":"after_teardown",
+                   "console":"available","transport":"available",
+                   "rawDetailIncluded":False}],
+                 "offline_emulator_fixed_port_delayed_release_invalid")
+            with tempfile.TemporaryDirectory() as directory:
+                parent=Path(directory); task=parent/"owned-success"; task.mkdir()
+                (task/"owned.txt").write_text("synthetic",encoding="utf-8")
+                parent_info=os.stat(parent,follow_symlinks=False)
+                task_info=os.stat(task,follow_symlinks=False)
+                parent_handle=os.open(
+                    parent,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW|os.O_CLOEXEC)
+                task_handle=os.open(
+                    task.name,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW|os.O_CLOEXEC,
+                    dir_fd=parent_handle)
+                try:
+                    evidence=remove_owned_task_directory(
+                        task,parent,task_handle,parent_handle,
+                        (task_info.st_dev,task_info.st_ino),
+                        (parent_info.st_dev,parent_info.st_ino),clock[0]+1)
+                finally:
+                    os.close(task_handle); os.close(parent_handle)
+                need(evidence==task_directory_removed_evidence() and not task.exists(),
+                     "offline_emulator_fixed_port_release_owned_remove_invalid")
+            cases+=1
+
+            reset_progress(); clock[:]=[200.0]; sleeps.clear()
+            RUN_PROGRESS["emulatorFixedPorts"]=[dict(before_observation)]
+            terminal_occupied={"console":"available","transport":"occupied",
+                               "rawDetailIncluded":False}
+            globals()["emulator_fixed_port_observation"]=lambda:dict(terminal_occupied)
+            unsafe_actions=[]
+            def unsafe_action(name):
+                def refuse_action(*_args,**_kwargs):
+                    unsafe_actions.append(name)
+                    raise AssertionError("unsafe cleanup action")
+                return refuse_action
+            with tempfile.TemporaryDirectory() as directory:
+                parent=Path(directory); task=parent/"owned-retained"; task.mkdir()
+                marker=task/"retained.txt"
+                marker.write_text("synthetic",encoding="utf-8")
+                parent_info=os.stat(parent,follow_symlinks=False)
+                task_info=os.stat(task,follow_symlinks=False)
+                parent_handle=os.open(
+                    parent,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW|os.O_CLOEXEC)
+                task_handle=os.open(
+                    task.name,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW|os.O_CLOEXEC,
+                    dir_fd=parent_handle)
+                os.kill=unsafe_action("kill")
+                os.killpg=unsafe_action("killpg")
+                os.unlink=unsafe_action("unlink")
+                os.rmdir=unsafe_action("rmdir")
+                try:
+                    released=wait_for_emulator_fixed_ports_release("my",.2)
+                    try:
+                        remove_owned_task_directory(
+                            task,parent,task_handle,parent_handle,
+                            (task_info.st_dev,task_info.st_ino),
+                            (parent_info.st_dev,parent_info.st_ino),clock[0]+1)
+                    except Refuse as error:
+                        need(str(error)=="task_directory_cleanup_precondition",
+                             "offline_emulator_fixed_port_retention_wrong_reason")
+                    else:
+                        raise Refuse(
+                            "offline_emulator_fixed_port_retention_expected_refusal")
+                finally:
+                    os.kill=saved_kill; os.killpg=saved_killpg
+                    os.unlink=saved_unlink; os.rmdir=saved_rmdir
+                    os.close(task_handle); os.close(parent_handle)
+                need(released is False and not unsafe_actions and task.is_dir() and
+                     marker.read_text("utf-8")=="synthetic" and
+                     RUN_PROGRESS["cleanupFailureStages"]==[
+                       "emulator_fixed_port_check"] and
+                     RUN_PROGRESS["cleanupProven"] is False and
+                     RUN_PROGRESS["emulatorFixedPorts"]==[before_observation,{
+                       "locale":"my","phase":"after_teardown",
+                       **terminal_occupied}],
+                     "offline_emulator_fixed_port_survivor_retention_invalid")
+            cases+=1
+
+            reset_progress(); clock[:]=[300.0]; sleeps.clear()
+            RUN_PROGRESS["emulatorFixedPorts"]=[dict(before_observation)]
+            terminal_uninspectable={"console":"uninspectable",
+                                    "transport":"available",
+                                    "rawDetailIncluded":False}
+            globals()["emulator_fixed_port_observation"]=lambda:dict(
+                terminal_uninspectable)
+            need(wait_for_emulator_fixed_ports_release("my",.1) is False and
+                 RUN_PROGRESS["cleanupFailureStages"]==[
+                   "emulator_fixed_port_check"] and
+                 RUN_PROGRESS["emulatorFixedPorts"]==[before_observation,{
+                   "locale":"my","phase":"after_teardown",
+                   **terminal_uninspectable}],
+                 "offline_emulator_fixed_port_uninspectable_timeout_invalid")
+            cases+=1
+
+            for invalid in (None,0,-1,float("inf"),
+                            EMULATOR_FIXED_PORT_RELEASE_SECONDS+.01):
+                reset_progress(); clock[:]=[400.0]
+                try: wait_for_emulator_fixed_ports_release("my",invalid)
+                except Refuse as error:
+                    need(str(error)=="emulator_fixed_port_wait_invalid" and
+                         "emulatorFixedPorts" not in RUN_PROGRESS,
+                         "offline_emulator_fixed_port_wait_bound_wrong_reason")
+                else:
+                    raise Refuse("offline_emulator_fixed_port_wait_bound_expected_refusal")
+            cases+=1
+        finally:
+            globals()["emulator_fixed_port_observation"]=saved_observation
+            time.monotonic=saved_monotonic
+            time.sleep=saved_sleep
+            os.kill=saved_kill; os.killpg=saved_killpg
+            os.unlink=saved_unlink; os.rmdir=saved_rmdir
+
         source=Path(__file__).read_text("utf-8")
         locale_source=source[source.rindex("def run_locale("):
                              source.rindex("def bounded_time(")]
@@ -711,7 +832,8 @@ def run_emulator_fixed_port_tests():
              locale_source.index("finalize_owned_emulator(")<
              locale_source.index('[str(adb),"kill-server"]')<
              locale_source.index("if not adb_server_port_closed(port)")<
-             locale_source.index('check_emulator_fixed_ports(locale,"after_teardown")') and
+             locale_source.index(
+               'wait_for_emulator_fixed_ports_release(locale)') and
              'stop_group(proc,"emulator_process_group_stop")' in finalize_source,
              "offline_emulator_fixed_port_lifecycle_order_invalid")
         cases+=1
@@ -3866,7 +3988,7 @@ def run_my_pre_app_diagnostic_source_tests():
       "github.event.pull_request.head.repo.full_name == 'swanhtet01/swanhtet01.github.io' &&",
       "github.event.pull_request.head.ref == 'codex/shop-clean-history-admission-20261205' &&",
       "github.event.pull_request.user.id == 98728123 &&",
-      "github.event.before == '63552958486c48c928b43828dd14e0fe1a65caea' &&",
+      f"github.event.before == '{BASE}' &&",
       "github.event.pull_request.head.sha != github.event.before &&",
     )
     need(all(workflow.count(token)==1 for token in guard_tokens) and
@@ -3911,14 +4033,13 @@ def run_my_pre_app_diagnostic_source_tests():
     else: raise Refuse("offline_pre_app_wrong_locale_expected_refusal")
     cases+=1
     need(all(value is False for value in FALSE.values()) and
-         len(ALLOWED_CHANGED)==56 and
-         {
-           ".github/workflows/shop-clean-history-admission.yml",
+         ALLOWED_CHANGED=={
            ".github/workflows/shop-first-sale-integration.yml",
-           "CURRENT.md",
+           "mobile/shop_pos/test/visual_capture_test.dart",
            "tools/run_shop_first_sale_integration.py",
-           "tools/verify_shop_clean_history_admission.py",
-         }.issubset(ALLOWED_CHANGED),
+           "tools/verify_shop_qa_isolation_contract.mjs",
+           "tools/verify_shop_qa_isolation_contract.test.mjs",
+         },
          "offline_pre_app_authority_or_path_contract_invalid")
     return cases+1
 
@@ -4750,7 +4871,7 @@ def run_self_tests():
     need(port_cases==7,"offline_adb_server_port_case_count")
     cases+=port_cases
     fixed_port_cases=run_emulator_fixed_port_tests()
-    need(fixed_port_cases==15,"offline_emulator_fixed_port_case_count")
+    need(fixed_port_cases==19,"offline_emulator_fixed_port_case_count")
     cases+=fixed_port_cases
     port_mapping_cases=run_adb_server_port_mapping_tests()
     need(port_mapping_cases==5,"offline_adb_server_port_mapping_case_count")
@@ -5608,7 +5729,7 @@ def run_locale(root,task,sdk,emulator,adb,locale,deadline,*,pre_app_only=False):
                 cleanup_ok=False
         if proc is not None:
             try:
-                if not check_emulator_fixed_ports(locale,"after_teardown"):
+                if not wait_for_emulator_fixed_ports_release(locale):
                     cleanup_ok=False
             except BaseException:
                 record_cleanup_failure("emulator_fixed_port_check")

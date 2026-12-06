@@ -72,6 +72,17 @@ function occurrences(text, token) {
   return count
 }
 
+function unsafeCallsiteOccurrences(text, token) {
+  const constructor = token.match(/^((?:[A-Za-z_$]\w*\.)*[A-Z][A-Za-z0-9_$]*)\($/)
+  if (!constructor) return occurrences(text, token)
+  const escaped = constructor[1].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  let count = 0
+  for (const match of text.matchAll(new RegExp(`${escaped}\\s*\\(`, 'g'))) {
+    if (match.index === 0 || !/[A-Za-z0-9_$]/.test(text[match.index - 1])) count += 1
+  }
+  return count
+}
+
 function add(list, code, detail) {
   list.push({ code, detail })
 }
@@ -455,6 +466,35 @@ function hasTerminatingGuardBefore(text, capability, beforeIndex) {
   return found
 }
 
+function hasImmediateGuardCallBefore(text, guardName, beforeIndex) {
+  const callable = enclosingCallable(text, beforeIndex)
+  if (!callable) return false
+  const callableText = text.slice(callable.open + 1, beforeIndex)
+  const escaped = guardName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const pattern = new RegExp(
+    `(?:^|[^A-Za-z0-9_$])(${escaped}\\(\\s*(?:scope|runtimeScope)\\s*\\)\\s*;)`,
+    'g',
+  )
+  let guard = null
+  let match
+  while ((match = pattern.exec(callableText)) !== null) {
+    const callOffset = match[0].indexOf(match[1])
+    guard = {
+      start: match.index + callOffset,
+      end: match.index + callOffset + match[1].length,
+    }
+  }
+  if (!guard) return false
+  const beforeGuard = callableText.slice(0, guard.start)
+  const boundary = Math.max(
+    beforeGuard.lastIndexOf(';'),
+    beforeGuard.lastIndexOf('{'),
+    beforeGuard.lastIndexOf('}'),
+  )
+  if (beforeGuard.slice(boundary + 1).trim()) return false
+  return !/[;{}]/.test(callableText.slice(guard.end))
+}
+
 export function assessShopQaIsolationContract({ sources }) {
   const fatal = []
   const blockers = []
@@ -483,7 +523,7 @@ export function assessShopQaIsolationContract({ sources }) {
   const dartPaths = Object.keys(sources).filter(path => path.startsWith(`${libRoot}/`) && path.endsWith('.dart'))
   for (const [token, allowed] of currentUnsafeCeilings) {
     for (const path of dartPaths) {
-      const count = occurrences(sources[path], token)
+      const count = unsafeCallsiteOccurrences(sources[path], token)
       const ceiling = allowed.get(path) ?? 0
       if (count > ceiling) add(fatal, 'new_unsafe_io_callsite', `${path}:${token}:${count}>${ceiling}`)
     }
@@ -595,13 +635,23 @@ export function assessShopQaIsolationContract({ sources }) {
     ['openFile(', new Map([['mobile/shop_pos/lib/shop_startup.dart', 'externalFileSaving']])],
     ['FileSaver.instance.saveAs', new Map([['mobile/shop_pos/lib/shop_backup_export_screen.dart', 'externalFileSaving'], ['mobile/shop_pos/lib/shop_operational_export_saver.dart', 'externalFileSaving']])],
   ]
+  const explicitPrimitiveGuards = new Map([
+    ['PrinterManager(', new Map([
+      ['mobile/shop_pos/lib/printer_services.dart', '_requireAndroidBluetoothPrinter'],
+    ])],
+  ])
   for (const [token, allowed] of guardedPrimitives) {
     for (const path of dartPaths) {
       const text = codeOnly(sources[path])
       let cursor = 0
       while ((cursor = text.indexOf(token, cursor)) >= 0) {
         const capability = allowed.get(path)
-        if (!capability || !hasTerminatingGuardBefore(text, capability, cursor)) {
+        const explicitGuard = explicitPrimitiveGuards.get(token)?.get(path)
+        const guarded = capability && (
+          hasTerminatingGuardBefore(text, capability, cursor)
+            || (explicitGuard && hasImmediateGuardCallBefore(text, explicitGuard, cursor))
+        )
+        if (!guarded) {
           add(blockers, 'dangerous_primitive_not_terminated', `${path}:${token}`)
         }
         cursor += token.length

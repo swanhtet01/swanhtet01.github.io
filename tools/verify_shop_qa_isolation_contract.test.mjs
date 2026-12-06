@@ -156,6 +156,46 @@ function fixture() {
   }
 }
 
+function fixtureWithBluetoothPrinterConstructors() {
+  const sources = fixture()
+  sources['mobile/shop_pos/lib/printer_services.dart'] += `
+class PrinterDiscoveryService {
+  PrinterDiscoveryService({ShopRuntimeScope? runtimeScope});
+}
+class BluetoothPrinterDiscoveryService {
+  BluetoothPrinterDiscoveryService({ShopRuntimeScope? runtimeScope});
+}`
+  sources['mobile/shop_pos/lib/printer_setup_screen.dart'] += `
+void openNetworkPrinterDiscovery(ShopRuntimeScope scope) {
+  if (!scope.capabilities.networkPrinter) return;
+  PrinterDiscoveryService(runtimeScope: scope);
+}
+void openBluetoothPrinterDiscovery(ShopRuntimeScope scope) {
+  BluetoothPrinterDiscoveryService(runtimeScope: scope);
+}`
+  return sources
+}
+
+function fixtureWithGuardedPrinterManagers() {
+  const sources = fixture()
+  sources['mobile/shop_pos/lib/printer_services.dart'] = `
+ShopRuntimeScope scope;
+void openNetworkPrinter() {
+  if (!scope.capabilities.networkPrinter) return;
+  final manager = PrinterManager();
+}
+void openBluetoothPrinter() {
+  _requireAndroidBluetoothPrinter(scope);
+  final manager = PrinterManager();
+}
+void _requireAndroidBluetoothPrinter(ShopRuntimeScope scope) {
+  if (!scope.capabilities.androidBluetoothPrinter) {
+    throw StateError('shop_android_bluetooth_printer_unavailable');
+  }
+}`
+  return sources
+}
+
 test('a complete source contract remains source-only and not launch authority', () => {
   const result = assessShopQaIsolationContract({ sources: fixture() })
   assert.equal(result.ok, true, JSON.stringify(result))
@@ -253,6 +293,104 @@ test('a new unreviewed Dart I/O callsite fails even in audit mode', () => {
     assert.equal(result.ok, false, token)
     assert.ok(result.fatal.some(item => item.code === 'new_unsafe_io_callsite'), token)
   }
+})
+
+test('Bluetooth printer constructors do not consume network constructor ceilings', () => {
+  const result = assessShopQaIsolationContract({
+    sources: fixtureWithBluetoothPrinterConstructors(),
+  })
+  assert.equal(result.ok, true, JSON.stringify(result))
+  assert.equal(result.strictReady, true, JSON.stringify(result))
+})
+
+test('an extra real network discovery constructor still exceeds its ceiling', () => {
+  const sources = fixtureWithBluetoothPrinterConstructors()
+  const path = 'mobile/shop_pos/lib/printer_setup_screen.dart'
+  sources[path] += `
+void openSecondNetworkPrinterDiscovery(ShopRuntimeScope scope) {
+  if (!scope.capabilities.networkPrinter) return;
+  PrinterDiscoveryService(runtimeScope: scope);
+}`
+  const result = assessShopQaIsolationContract({ sources })
+  assert.equal(result.ok, false, JSON.stringify(result))
+  assert.ok(result.fatal.some(item =>
+    item.code === 'new_unsafe_io_callsite'
+      && item.detail === `${path}:PrinterDiscoveryService(:2>1`,
+  ), JSON.stringify(result))
+})
+
+test('nested exact constructors cannot evade an unsafe-callsite ceiling', () => {
+  const sources = fixture()
+  const path = 'mobile/shop_pos/lib/main.dart'
+  sources[path] += ' void unsafe() { ImagePicker(ImagePicker(ImagePicker())); }'
+  const result = assessShopQaIsolationContract({ sources })
+  assert.equal(result.ok, false, JSON.stringify(result))
+  assert.ok(result.fatal.some(item =>
+    item.code === 'new_unsafe_io_callsite'
+      && item.detail === `${path}:ImagePicker(:3>2`,
+  ), JSON.stringify(result))
+})
+
+test('an explicit Android Bluetooth guard authorizes only its PrinterManager', () => {
+  const result = assessShopQaIsolationContract({
+    sources: fixtureWithGuardedPrinterManagers(),
+  })
+  assert.equal(result.ok, true, JSON.stringify(result))
+  assert.equal(result.strictReady, true, JSON.stringify(result))
+})
+
+test('a Bluetooth PrinterManager without its explicit guard fails closed', () => {
+  const sources = fixtureWithGuardedPrinterManagers()
+  sources['mobile/shop_pos/lib/printer_services.dart'] =
+    sources['mobile/shop_pos/lib/printer_services.dart'].replace(
+      '_requireAndroidBluetoothPrinter(scope);',
+      'final guardWasRemoved = true;',
+    )
+  const result = assessShopQaIsolationContract({ sources })
+  assert.equal(result.strictReady, false, JSON.stringify(result))
+  assert.ok(result.blockers.some(item =>
+    item.code === 'dangerous_primitive_not_terminated'
+      && item.detail === 'mobile/shop_pos/lib/printer_services.dart:PrinterManager(',
+  ), JSON.stringify(result))
+})
+
+test('an Android Bluetooth guard cannot authorize network socket I/O', () => {
+  const sources = fixtureWithGuardedPrinterManagers()
+  sources['mobile/shop_pos/lib/printer_services.dart'] += `
+void openNetworkSocketWithWrongGuard() {
+  _requireAndroidBluetoothPrinter(scope);
+  Socket.connect('192.168.1.2', 9100);
+}`
+  const result = assessShopQaIsolationContract({ sources })
+  assert.equal(result.strictReady, false, JSON.stringify(result))
+  assert.ok(result.blockers.some(item =>
+    item.code === 'dangerous_primitive_not_terminated'
+      && item.detail === 'mobile/shop_pos/lib/printer_services.dart:Socket.connect',
+  ), JSON.stringify(result))
+})
+
+test('a Bluetooth-only branch cannot replace the network PrinterManager guard', () => {
+  const sources = fixture()
+  sources['mobile/shop_pos/lib/printer_services.dart'] = `
+ShopRuntimeScope scope;
+void openPrinter({required bool bluetooth}) {
+  if (bluetooth) {
+    _requireAndroidBluetoothPrinter(scope);
+  }
+  final manager = PrinterManager();
+}
+bool networkPrinterCapability() => scope.capabilities.networkPrinter;
+void _requireAndroidBluetoothPrinter(ShopRuntimeScope scope) {
+  if (!scope.capabilities.androidBluetoothPrinter) {
+    throw StateError('shop_android_bluetooth_printer_unavailable');
+  }
+}`
+  const result = assessShopQaIsolationContract({ sources })
+  assert.equal(result.strictReady, false, JSON.stringify(result))
+  assert.ok(result.blockers.some(item =>
+    item.code === 'dangerous_primitive_not_terminated'
+      && item.detail === 'mobile/shop_pos/lib/printer_services.dart:PrinterManager(',
+  ), JSON.stringify(result))
 })
 
 test('strict rejects retained legacy direct I/O even below audit ceilings', () => {
