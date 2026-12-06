@@ -113,6 +113,8 @@ const implementationPaths = [...new Set([
   'tools/postgres17_windows_trace_observer.ps1',
   'tools/postgres17_windows_trace_observer.test.mjs',
   'tools/postgres17_windows_evidence_contract.mjs',
+  'tools/postgres17_task6b_native_admission.mjs',
+  'tools/postgres17_task6b_native_admission.test.mjs',
   'tools/inspect_windows_authenticode.ps1',
   'hq/research/postgres17-toolchain-profile.json',
   'hq/research/postgres17-publisher-policy.json',

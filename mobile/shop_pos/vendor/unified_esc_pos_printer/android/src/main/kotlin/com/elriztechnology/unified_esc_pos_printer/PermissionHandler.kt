@@ -22,13 +22,13 @@ class PermissionHandler(private val context: Context) {
         this.activity = activity
     }
 
-    fun requestPermissions(result: MethodChannel.Result) {
+    fun requestPermissions(includeDiscovery: Boolean, result: MethodChannel.Result) {
         // Check what's still missing using the application context. This works
         // even without an Activity (e.g. from a background isolate such as a
         // Firebase Messaging background handler or WorkManager), so callers can
         // proceed when the permissions were already granted in a prior
         // foreground session (issue #12).
-        val needed = getRequiredPermissions().filter {
+        val needed = getRequiredPermissions(includeDiscovery).filter {
             ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
         }
 
@@ -65,20 +65,26 @@ class PermissionHandler(private val context: Context) {
         return true
     }
 
-    private fun getRequiredPermissions(): List<String> {
+    private fun getRequiredPermissions(includeDiscovery: Boolean): List<String> {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            // Android 12+
-            listOf(
-                Manifest.permission.BLUETOOTH_SCAN,
-                Manifest.permission.BLUETOOTH_CONNECT,
-            )
+            if (includeDiscovery) {
+                listOf(
+                    Manifest.permission.BLUETOOTH_SCAN,
+                    Manifest.permission.BLUETOOTH_CONNECT,
+                )
+            } else {
+                listOf(Manifest.permission.BLUETOOTH_CONNECT)
+            }
         } else {
-            // Pre-Android 12
-            listOf(
-                Manifest.permission.BLUETOOTH,
-                Manifest.permission.BLUETOOTH_ADMIN,
-                Manifest.permission.ACCESS_FINE_LOCATION,
-            )
+            if (includeDiscovery) {
+                listOf(
+                    Manifest.permission.BLUETOOTH,
+                    Manifest.permission.BLUETOOTH_ADMIN,
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                )
+            } else {
+                listOf(Manifest.permission.BLUETOOTH)
+            }
         }
     }
 }

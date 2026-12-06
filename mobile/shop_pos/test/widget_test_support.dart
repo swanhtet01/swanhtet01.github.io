@@ -24,6 +24,7 @@ import 'package:supermega_shop/shop_cafe_order_contract.dart';
 import 'package:supermega_shop/shop_cafe_order_store.dart';
 import 'package:supermega_shop/shop_copy.dart';
 import 'package:supermega_shop/shop_cash_shift_screen.dart';
+import 'package:supermega_shop/shop_cafe_order_screen.dart';
 import 'package:supermega_shop/shop_correction_authorization_service.dart';
 import 'package:supermega_shop/shop_database.dart';
 import 'package:supermega_shop/shop_models.dart';
@@ -33,6 +34,7 @@ import 'package:supermega_shop/shop_staff_authorization.dart';
 import 'package:supermega_shop/shop_today_screen.dart';
 import 'package:supermega_shop/stock_screen.dart';
 import 'package:supermega_shop/wallet_setup_screen.dart';
+import 'package:unified_esc_pos_printer/unified_esc_pos_printer.dart';
 
 import 'managed_staff_test_support.dart';
 
@@ -583,6 +585,105 @@ void registerWidgetTests(WidgetTestPartition partition) {
       expect(tester.takeException(), isA<StateError>());
     });
 
+    testWidgets(
+      'Shop template hides Cafe controls and a stale Cafe action stays closed',
+      (tester) async {
+        _usePhoneViewport(tester);
+        final database = ShopDatabase(NativeDatabase.memory());
+        try {
+          Widget counter(ShopPosTemplate template) => MaterialApp(
+            home: ShopHome(
+              testOnlyAllowMissingRuntimeScope: true,
+              database: database,
+              authClient: null,
+              apiBaseUrl: 'https://example.invalid',
+              myanmar: false,
+              onLanguageChanged: (_) {},
+              posTemplate: template,
+            ),
+          );
+
+          await tester.pumpWidget(counter(ShopPosTemplate.cafe));
+          await tester.pumpAndSettle();
+          final cafeAction = find.byKey(const ValueKey('shop-cafe-orders'));
+          expect(cafeAction, findsOneWidget);
+          final staleOpen = tester.widget<IconButton>(cafeAction).onPressed!;
+
+          await tester.pumpWidget(counter(ShopPosTemplate.shop));
+          await tester.pumpAndSettle();
+          expect(cafeAction, findsNothing);
+          staleOpen();
+          await tester.pumpAndSettle();
+          expect(find.byType(ShopCafeOrderScreen), findsNothing);
+
+          await database.addProduct(
+            id: 'shop-template-tea',
+            name: 'Tea',
+            priceMmk: 2500,
+            openingStock: 2,
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(find.byKey(const ValueKey('shop-product-actions')));
+          await tester.pumpAndSettle();
+          expect(find.text('Cafe orders'), findsNothing);
+          expect(tester.takeException(), isNull);
+        } finally {
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pump(const Duration(milliseconds: 1));
+          await database.close();
+        }
+      },
+    );
+
+    testWidgets(
+      'Cafe template exposes its empty and stocked counter entry points',
+      (tester) async {
+        _usePhoneViewport(tester);
+        final database = ShopDatabase(NativeDatabase.memory());
+        try {
+          await tester.pumpWidget(
+            MaterialApp(
+              home: ShopHome(
+                testOnlyAllowMissingRuntimeScope: true,
+                database: database,
+                authClient: null,
+                apiBaseUrl: 'https://example.invalid',
+                myanmar: false,
+                onLanguageChanged: (_) {},
+                posTemplate: ShopPosTemplate.cafe,
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(find.byKey(const ValueKey('shop-cafe-orders')));
+          await tester.pumpAndSettle();
+          expect(find.byType(ShopCafeOrderScreen), findsOneWidget);
+          await tester.binding.handlePopRoute();
+          await tester.pumpAndSettle();
+
+          await database.addProduct(
+            id: 'cafe-template-tea',
+            name: 'Tea',
+            priceMmk: 2500,
+            openingStock: 2,
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(find.byKey(const ValueKey('shop-product-actions')));
+          await tester.pumpAndSettle();
+          final cafeMenu = find.text('Cafe orders');
+          expect(cafeMenu, findsOneWidget);
+          await tester.tap(cafeMenu);
+          await tester.pumpAndSettle();
+          expect(find.byType(ShopCafeOrderScreen), findsOneWidget);
+          expect(tester.takeException(), isNull);
+        } finally {
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pump(const Duration(milliseconds: 1));
+          await database.close();
+        }
+      },
+    );
+
     test('every routed capability screen rejects a missing runtime scope', () {
       final database = ShopDatabase(NativeDatabase.memory());
       addTearDown(database.close);
@@ -632,6 +733,8 @@ void registerWidgetTests(WidgetTestPartition partition) {
               priceMmk: 2500,
               openingStock: 3,
             );
+            final movementsBefore = await database.countStockMovements();
+            final outboxBefore = await database.countOutboxOperations();
             await tester.pumpWidget(
               MaterialApp(
                 home: ShopHome(
@@ -664,6 +767,14 @@ void registerWidgetTests(WidgetTestPartition partition) {
             );
             await tester.tap(find.byKey(const ValueKey('shop-hold-sale')));
             await tester.pumpAndSettle();
+            expect(
+              find.text(
+                myanmar
+                    ? 'ခဏသိမ်းခြင်းသည် ဤအရောင်းစာရင်းကိုသာ သိမ်းပါသည်။ အရောင်းမပြီးမချင်း ငွေပေးချေမှုကို မှတ်တမ်းမတင်သေးဘဲ လက်ကျန်ကိုလည်း သီးသန့်မထားပါ။'
+                    : 'Holding saves this basket only. No payment is recorded and stock is not reserved until the sale is completed.',
+              ),
+              findsOneWidget,
+            );
             await tester.enterText(
               find.byKey(const ValueKey('shop-held-sale-name')),
               'Customer A',
@@ -680,6 +791,8 @@ void registerWidgetTests(WidgetTestPartition partition) {
             );
             expect((await database.readActiveProducts()).single.onHand, 3);
             expect(await database.countSales(), 0);
+            expect(await database.countStockMovements(), movementsBefore);
+            expect(await database.countOutboxOperations(), outboxBefore);
 
             await tester.tap(
               find.byKey(const ValueKey('shop-held-sales-open')),
@@ -708,6 +821,46 @@ void registerWidgetTests(WidgetTestPartition partition) {
               original.operationId,
             );
             expect(await database.readHeldSaleTickets(), isEmpty);
+            expect(
+              find.text(
+                myanmar
+                    ? 'သိမ်းထားသောအရောင်းကို ပြန်ဖွင့်ပြီးပါပြီ။ ငွေလက်ခံမီ ပစ္စည်းများကို ပြန်စစ်ပါ။'
+                    : 'Held sale reopened. Review items before taking payment.',
+              ),
+              findsOneWidget,
+            );
+            await tester.tap(
+              find.textContaining(myanmar ? 'အရောင်းစစ်ရန်' : 'Review sale'),
+            );
+            await tester.pumpAndSettle();
+            final cashSale = find.text(myanmar ? 'ငွေသား' : 'Cash sale');
+            await tester.ensureVisible(cashSale);
+            await tester.pumpAndSettle();
+            expect(cashSale.hitTestable(), findsOneWidget);
+            await tester.tap(cashSale);
+            await tester.pumpAndSettle();
+            if (find
+                .text(myanmar ? 'ငွေသားရပြီလား။' : 'Cash received?')
+                .evaluate()
+                .isEmpty) {
+              await tester.ensureVisible(cashSale);
+              await tester.pumpAndSettle();
+              expect(cashSale.hitTestable(), findsOneWidget);
+              await tester.tap(cashSale);
+              await tester.pumpAndSettle();
+            }
+            await tester.tap(
+              find.text(myanmar ? 'အတည်ပြုရန်' : 'Complete sale'),
+            );
+            await tester.pumpAndSettle();
+            expect(await database.countSales(), 1);
+            final sale = await database.select(database.shopSales).getSingle();
+            expect(sale.paymentMethod, 'cash');
+            expect(sale.totalMmk, 2500);
+            expect((await database.readActiveProducts()).single.onHand, 2);
+            expect(await database.countStockMovements(), movementsBefore + 1);
+            expect(await database.countOutboxOperations(), outboxBefore + 1);
+            expect(await database.readCounterSaleDraft(), isNull);
             expect(tester.takeException(), isNull);
           } finally {
             await tester.pumpWidget(const SizedBox.shrink());
@@ -1325,7 +1478,7 @@ void registerWidgetTests(WidgetTestPartition partition) {
           const ValueKey('shop-held-resume-label:compact-ticket'),
         );
         expect(resumeLabel, findsOneWidget);
-        expect(find.textContaining('ပြန်ဖွင့်'), findsOneWidget);
+        expect(tester.widget<Text>(resumeLabel).data, contains('ပြန်ဖွင့်'));
         expect(
           tester
               .getSize(
@@ -1358,6 +1511,168 @@ void registerWidgetTests(WidgetTestPartition partition) {
         await database.close();
       }
     });
+
+    for (final width in <double>[320, 390, 820, 1200]) {
+      for (final myanmar in <bool>[false, true]) {
+        testWidgets('held-sale sheet sizes one and many tickets at $width '
+            '(${myanmar ? 'MY' : 'EN'})', (tester) async {
+          tester.view.physicalSize = Size(width, 900);
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.resetPhysicalSize);
+          addTearDown(tester.view.resetDevicePixelRatio);
+          final semantics = tester.ensureSemantics();
+          final database = ShopDatabase(NativeDatabase.memory());
+
+          Future<void> holdTicket(int index, String name) async {
+            final suffix = index.toString().padLeft(2, '0');
+            await database.saveCounterSaleDraft(
+              operationId: 'held-operation-$suffix',
+              quantities: const {'tea': 1},
+            );
+            await database.holdCounterSaleDraft(
+              id: 'held-ticket-$suffix',
+              name: name,
+              operationId: 'held-operation-$suffix',
+            );
+          }
+
+          Future<void> openHeldSales() async {
+            final open = find.byKey(const ValueKey('shop-held-sales-open'));
+            await tester.ensureVisible(open);
+            await tester.tap(open);
+            await tester.pumpAndSettle();
+          }
+
+          Future<void> pumpShop() async {
+            await tester.pumpWidget(
+              MaterialApp(
+                home: ShopHome(
+                  testOnlyAllowMissingRuntimeScope: true,
+                  database: database,
+                  authClient: null,
+                  apiBaseUrl: 'https://example.invalid',
+                  myanmar: myanmar,
+                  onLanguageChanged: (_) {},
+                ),
+              ),
+            );
+            await tester.pumpAndSettle();
+          }
+
+          try {
+            await database.addProduct(
+              id: 'tea',
+              name: 'Tea',
+              priceMmk: 2500,
+              openingStock: 3,
+            );
+            final movementsBefore = await database.countStockMovements();
+            final outboxBefore = await database.countOutboxOperations();
+            await holdTicket(0, myanmar ? 'ကောင်တာ အော်ဒါ' : 'Counter order');
+            await pumpShop();
+
+            await openHeldSales();
+            final sheet = find.byKey(const ValueKey('shop-held-sales-sheet'));
+            final list = find.byKey(const ValueKey('shop-held-sales-list'));
+            expect(sheet, findsOneWidget);
+            expect(list, findsOneWidget);
+            final singleHeight = tester.getSize(sheet).height;
+            expect(singleHeight, lessThan(340));
+            expect(
+              find.textContaining(
+                myanmar
+                    ? 'ပြန်ဖွင့် · ကောင်တာ အော်ဒါ'
+                    : 'Resume · Counter order',
+              ),
+              findsOneWidget,
+            );
+            expect(
+              find.byKey(const ValueKey('shop-held-metadata:held-ticket-00')),
+              findsOneWidget,
+            );
+            final metadata = tester.widget<Text>(
+              find.byKey(const ValueKey('shop-held-metadata:held-ticket-00')),
+            );
+            expect(metadata.data, contains(myanmar ? 'ယခုလေးတင်' : 'Just now'));
+            expect(metadata.data, contains(myanmar ? '၁ ခု' : '1 item'));
+            expect(metadata.data, contains(shopMmk(2500, myanmar: myanmar)));
+            expect(
+              metadata.data,
+              contains(myanmar ? 'ပြန်ဖွင့်ရန် အသင့်' : 'Ready to resume'),
+            );
+            expect(
+              find.bySemanticsLabel(
+                RegExp(
+                  myanmar
+                      ? 'ခဏသိမ်းထားသောအရောင်း:.*ပြန်ဖွင့်ရန် အသင့်'
+                      : 'Held sale:.*Ready to resume',
+                ),
+              ),
+              findsOneWidget,
+            );
+            expect(find.textContaining('held-ticket'), findsNothing);
+            expect(find.textContaining('held-operation'), findsNothing);
+            expect(
+              find.bySemanticsLabel(RegExp('held-ticket|held-operation')),
+              findsNothing,
+            );
+            final singleScrollable = find.descendant(
+              of: list,
+              matching: find.byType(Scrollable),
+            );
+            expect(singleScrollable, findsOneWidget);
+            expect(
+              tester
+                  .state<ScrollableState>(singleScrollable)
+                  .position
+                  .maxScrollExtent,
+              0,
+            );
+            expect(tester.takeException(), isNull);
+
+            Navigator.of(tester.element(sheet)).pop();
+            await tester.pumpAndSettle();
+            for (var index = 1; index < 12; index++) {
+              await holdTicket(index, 'Order ${index + 1}');
+            }
+            await tester.pumpWidget(const SizedBox.shrink());
+            await tester.pump(const Duration(milliseconds: 1));
+            await pumpShop();
+            await openHeldSales();
+            expect(sheet, findsOneWidget);
+            expect(list, findsOneWidget);
+            final manyHeight = tester.getSize(sheet).height;
+            expect(manyHeight, greaterThan(singleHeight));
+            expect(manyHeight, lessThanOrEqualTo(560));
+            final manyScrollable = find.descendant(
+              of: list,
+              matching: find.byType(Scrollable),
+            );
+            expect(manyScrollable, findsOneWidget);
+            expect(
+              tester
+                  .state<ScrollableState>(manyScrollable)
+                  .position
+                  .maxScrollExtent,
+              greaterThan(0),
+            );
+            await tester.drag(list, const Offset(0, -360));
+            await tester.pumpAndSettle();
+            expect(tester.takeException(), isNull);
+            expect(await database.readHeldSaleTickets(), hasLength(12));
+            expect(await database.countSales(), 0);
+            expect((await database.readActiveProducts()).single.onHand, 3);
+            expect(await database.countStockMovements(), movementsBefore);
+            expect(await database.countOutboxOperations(), outboxBefore);
+          } finally {
+            await tester.pumpWidget(const SizedBox.shrink());
+            await tester.pump(const Duration(milliseconds: 1));
+            semantics.dispose();
+            await database.close();
+          }
+        });
+      }
+    }
 
     testWidgets('reopened held sale waits when another sale used its stock', (
       tester,
@@ -4229,6 +4544,91 @@ void registerWidgetTests(WidgetTestPartition partition) {
       }
     });
 
+    for (final width in <double>[320, 390, 820, 1200]) {
+      for (final myanmar in <bool>[false, true]) {
+        testWidgets('synthetic QA banner is compact and localized at $width '
+            '(${myanmar ? 'MY' : 'EN'})', (tester) async {
+          tester.view.physicalSize = Size(width, 840);
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.resetPhysicalSize);
+          addTearDown(tester.view.resetDevicePixelRatio);
+          final semantics = tester.ensureSemantics();
+          final database = ShopDatabase(NativeDatabase.memory());
+          final visibleText = myanmar
+              ? 'စမ်းသပ်ဒေတာသာ · ဖောက်သည်ဆိုင် မဟုတ်ပါ'
+              : 'Synthetic QA data · not a customer store';
+          final semanticsLabel = myanmar
+              ? 'စမ်းသပ်ဒေတာသာ ဖြစ်သည်။ ဖောက်သည်ဆိုင် မဟုတ်ပါ။'
+              : 'Synthetic QA data. Not a customer store.';
+          try {
+            await tester.pumpWidget(
+              ShopApp(
+                testOnlyAllowMissingRuntimeScope: true,
+                database: database,
+                authClient: null,
+                apiBaseUrl: '',
+                initialMyanmar: myanmar,
+                runtimeCapabilities: ShopRuntimeCapabilities.syntheticQa,
+              ),
+            );
+            await tester.pumpAndSettle();
+
+            final banner = find.byKey(
+              const ValueKey('shop-synthetic-qa-banner'),
+            );
+            expect(banner, findsOneWidget);
+            expect(find.text(visibleText), findsOneWidget);
+            final bannerSize = tester.getSize(banner);
+            expect(bannerSize.width, closeTo(width, 0.01));
+            expect(bannerSize.height, inInclusiveRange(24, 48));
+            final bannerText = tester.widget<Text>(find.text(visibleText));
+            expect(
+              bannerText.style?.fontFamily,
+              myanmar ? 'NotoSansMyanmarUI' : 'Inter',
+            );
+            expect(
+              bannerText.style?.fontFamilyFallback,
+              myanmar
+                  ? const ['NotoSansMyanmar', 'Inter']
+                  : const ['NotoSansMyanmarUI', 'NotoSansMyanmar'],
+            );
+            expect(bannerText.style?.fontSize, myanmar ? 13 : 12);
+            expect(bannerText.style?.height, myanmar ? 1.35 : 1.25);
+            expect(bannerText.style?.fontWeight, FontWeight.w700);
+            expect(bannerText.style?.decoration, TextDecoration.none);
+            expect(
+              bannerText.style?.color,
+              Theme.of(tester.element(banner)).colorScheme.onSurface,
+            );
+            expect(find.bySemanticsLabel(semanticsLabel), findsOneWidget);
+            expect(tester.takeException(), isNull);
+
+            await tester.pumpWidget(const SizedBox.shrink());
+            await tester.pumpAndSettle();
+            await tester.pumpWidget(
+              ShopApp(
+                testOnlyAllowMissingRuntimeScope: true,
+                database: database,
+                authClient: null,
+                apiBaseUrl: 'https://example.invalid',
+                initialMyanmar: myanmar,
+                runtimeCapabilities: ShopRuntimeCapabilities.production,
+              ),
+            );
+            await tester.pumpAndSettle();
+            expect(banner, findsNothing);
+            expect(find.text(visibleText), findsNothing);
+            expect(tester.takeException(), isNull);
+          } finally {
+            await tester.pumpWidget(const SizedBox.shrink());
+            await tester.pump(const Duration(milliseconds: 1));
+            semantics.dispose();
+            await database.close();
+          }
+        });
+      }
+    }
+
     for (final width in <double>[390, 1200]) {
       for (final myanmar in <bool>[false, true]) {
         for (final reversed in <bool>[false, true]) {
@@ -5327,6 +5727,296 @@ void registerWidgetTests(WidgetTestPartition partition) {
         range.value = (ip: '192.168.20.10', mask: '255.255.255.248');
         expect(await settings.readHost(), isNull);
         expect(discovery.testReceiptsSent, 1);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'Bluetooth setup scans only on tap and saves the exact paired address',
+      (tester) async {
+        SharedPreferences.setMockInitialValues({});
+        var pairedReads = 0;
+        var testSends = 0;
+        String? testedAddress;
+        final bluetooth = BluetoothPrinterDiscoveryService(
+          pairedDeviceProvider: () async {
+            pairedReads++;
+            return [
+              BluetoothPrinterDevice(
+                name: 'Counter printer',
+                address: 'AA:BB:CC:DD:EE:31',
+              ),
+              BluetoothPrinterDevice(
+                name: 'Counter printer',
+                address: 'AA:BB:CC:DD:EE:32',
+              ),
+            ];
+          },
+          sendTicket: (device, ticket) async {
+            testSends++;
+            testedAddress = device.address;
+            expect(ticket.bytes, isNotEmpty);
+          },
+          testOnlyAllowMissingRuntimeScope: true,
+        );
+        final settings = ReceiptPrinterSettings(
+          rangeProvider: () async =>
+              (ip: '192.168.20.10', mask: '255.255.255.248'),
+          session: VerifiedPrinterSession(),
+          testOnlyAllowMissingRuntimeScope: true,
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: PrinterSetupScreen(
+              myanmar: false,
+              testOnlyBluetoothService: bluetooth,
+              testOnlyPrinterSettings: settings,
+              testOnlyAllowMissingRuntimeScope: true,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(pairedReads, 0);
+        expect(testSends, 0);
+
+        final scan = find.byKey(const ValueKey('shop-bluetooth-printer-scan'));
+        await tester.ensureVisible(scan);
+        await tester.tap(scan);
+        await tester.pumpAndSettle();
+        expect(pairedReads, 1);
+        expect(find.textContaining('AA:BB:CC:DD:EE:31'), findsOneWidget);
+        expect(find.textContaining('AA:BB:CC:DD:EE:32'), findsOneWidget);
+
+        final selected = find.byKey(
+          const ValueKey('shop-bluetooth-printer:AA:BB:CC:DD:EE:32'),
+        );
+        final testButton = find.descendant(
+          of: selected,
+          matching: find.widgetWithText(FilledButton, 'Test once'),
+        );
+        final setupList = find.byKey(const ValueKey('shop-printer-setup-list'));
+        final setupScrollable = find.descendant(
+          of: setupList,
+          matching: find.byType(Scrollable),
+        );
+        expect(setupList, findsOneWidget);
+        expect(setupScrollable, findsOneWidget);
+        await tester.scrollUntilVisible(
+          testButton,
+          180,
+          scrollable: setupScrollable,
+          maxScrolls: 8,
+          duration: const Duration(milliseconds: 50),
+        );
+        await Scrollable.ensureVisible(
+          tester.element(testButton),
+          alignment: 0.5,
+          duration: const Duration(milliseconds: 100),
+        );
+        await tester.pumpAndSettle(
+          const Duration(milliseconds: 20),
+          EnginePhase.sendSemanticsUpdate,
+          const Duration(seconds: 1),
+        );
+        expect(testButton.hitTestable(), findsOneWidget);
+        final activate =
+            tester.widget<FilledButton>(testButton).onPressed!
+                as Future<void> Function();
+        late Future<void> activation;
+        final sent = await tester.runAsync(() async {
+          activation = activate();
+          final deadline = DateTime.now().add(const Duration(seconds: 2));
+          while (testSends == 0 && DateTime.now().isBefore(deadline)) {
+            await Future<void>.delayed(const Duration(milliseconds: 10));
+          }
+          return testSends == 1;
+        });
+        expect(
+          sent,
+          isTrue,
+          reason: 'The bounded test-ticket render did not reach its sender.',
+        );
+        final paperConfirmation = find.text('Did the test ticket print?');
+        for (
+          var frame = 0;
+          frame < 40 && paperConfirmation.evaluate().isEmpty;
+          frame++
+        ) {
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+        expect(pairedReads, 2);
+        expect(testSends, 1);
+        expect(testedAddress, 'AA:BB:CC:DD:EE:32');
+        expect(paperConfirmation, findsOneWidget);
+        expect(await settings.readSavedPrinter(), isNull);
+        await tester.tap(
+          find.byKey(const ValueKey('shop-bluetooth-paper-confirmed')),
+        );
+        await tester.pump();
+        await tester.runAsync(
+          () => activation.timeout(const Duration(seconds: 2)),
+        );
+        await tester.pumpAndSettle();
+        final trusted = await settings.readTrustedPrinter();
+        expect(trusted, isA<BluetoothClassicReceiptPrinterTarget>());
+        expect(
+          (trusted! as BluetoothClassicReceiptPrinterTarget).address,
+          'AA:BB:CC:DD:EE:32',
+        );
+
+        final narrowPaper = find.text('58 mm');
+        await tester.ensureVisible(narrowPaper);
+        await tester.tap(narrowPaper);
+        await tester.pumpAndSettle();
+        expect(await settings.readTrustedPrinter(), isNull);
+        expect(testSends, 1);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'Bluetooth unpaired recheck sends nothing and shows precise EN and MY guidance',
+      (tester) async {
+        const fixtures = [
+          (
+            myanmar: false,
+            message: 'Printer is no longer paired. No test ticket was sent. Pair it in Android Settings, then scan again.',
+          ),
+          (
+            myanmar: true,
+            message: 'ပရင်တာကို ဘလူးတုသ်ဖြင့် တွဲထားခြင်း မရှိတော့ပါ။ စမ်းသပ်စာရွက် မပို့ရသေးပါ။ Android ဆက်တင်တွင် ပြန်တွဲပြီး ထပ်ရှာပါ။',
+          ),
+        ];
+
+        for (final fixture in fixtures) {
+          SharedPreferences.setMockInitialValues({});
+          var pairedReads = 0;
+          var testSends = 0;
+          final bluetooth = BluetoothPrinterDiscoveryService(
+            pairedDeviceProvider: () async {
+              pairedReads++;
+              if (pairedReads != 1) return <BluetoothPrinterDevice>[];
+              return [
+                BluetoothPrinterDevice(
+                  name: 'Counter printer',
+                  address: 'AA:BB:CC:DD:EE:33',
+                ),
+              ];
+            },
+            sendTicket: (_, _) async {
+              testSends++;
+            },
+            testOnlyAllowMissingRuntimeScope: true,
+          );
+          final settings = ReceiptPrinterSettings(
+            rangeProvider: () async =>
+                (ip: '192.168.20.10', mask: '255.255.255.248'),
+            session: VerifiedPrinterSession(),
+            testOnlyAllowMissingRuntimeScope: true,
+          );
+
+          await tester.pumpWidget(
+            MaterialApp(
+              home: PrinterSetupScreen(
+                myanmar: fixture.myanmar,
+                testOnlyBluetoothService: bluetooth,
+                testOnlyPrinterSettings: settings,
+                testOnlyAllowMissingRuntimeScope: true,
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          final scan = find.byKey(
+            const ValueKey('shop-bluetooth-printer-scan'),
+          );
+          await tester.ensureVisible(scan);
+          await tester.tap(scan);
+          await tester.pumpAndSettle();
+
+          final selected = find.byKey(
+            const ValueKey('shop-bluetooth-printer:AA:BB:CC:DD:EE:33'),
+          );
+          final testButton = find.descendant(
+            of: selected,
+            matching: find.byType(FilledButton),
+          );
+          await tester.ensureVisible(testButton);
+          await tester.tap(testButton);
+          await tester.pumpAndSettle();
+
+          expect(pairedReads, 2);
+          expect(testSends, 0);
+          expect(find.text(fixture.message), findsOneWidget);
+          expect(
+            find.textContaining('Test delivery is uncertain'),
+            findsNothing,
+          );
+          expect(
+            find.byKey(const ValueKey('shop-bluetooth-paper-confirmed')),
+            findsNothing,
+          );
+          expect(selected, findsNothing);
+          expect(await settings.readSavedPrinter(), isNull);
+          expect(tester.takeException(), isNull);
+
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pumpAndSettle();
+        }
+      },
+    );
+
+    testWidgets(
+      'Bluetooth permission denial saves nothing and never enables use',
+      (tester) async {
+        SharedPreferences.setMockInitialValues({});
+        var pairedReads = 0;
+        final bluetooth = BluetoothPrinterDiscoveryService(
+          pairedDeviceProvider: () async {
+            pairedReads++;
+            throw const PrinterPermissionException('denied by fixture');
+          },
+          sendTicket: (_, _) async {
+            fail('permission denial must not send a ticket');
+          },
+          testOnlyAllowMissingRuntimeScope: true,
+        );
+        final settings = ReceiptPrinterSettings(
+          rangeProvider: () async =>
+              (ip: '192.168.20.10', mask: '255.255.255.248'),
+          session: VerifiedPrinterSession(),
+          testOnlyAllowMissingRuntimeScope: true,
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: PrinterSetupScreen(
+              myanmar: false,
+              testOnlyBluetoothService: bluetooth,
+              testOnlyPrinterSettings: settings,
+              testOnlyAllowMissingRuntimeScope: true,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(pairedReads, 0);
+        final scan = find.byKey(const ValueKey('shop-bluetooth-printer-scan'));
+        await tester.ensureVisible(scan);
+        await tester.tap(scan);
+        await tester.pumpAndSettle();
+
+        expect(pairedReads, 1);
+        expect(
+          find.text(
+            'Bluetooth permission was denied. Allow Nearby devices in Android Settings, then scan again.',
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('shop-bluetooth-paper-confirmed')),
+          findsNothing,
+        );
+        expect(await settings.readSavedPrinter(), isNull);
         expect(tester.takeException(), isNull);
       },
     );
@@ -11238,6 +11928,98 @@ END
         await database.close();
       },
     );
+
+    for (final myanmar in [false, true]) {
+      testWidgets('unconfirmed mobile money setup returns to the intact '
+          '${myanmar ? 'MY' : 'EN'} basket', (tester) async {
+        _usePhoneViewport(tester);
+        final database = ShopDatabase(NativeDatabase.memory());
+        try {
+          await database.addProduct(
+            id: 'wallet-setup-tea',
+            name: 'Tea',
+            priceMmk: 2500,
+            openingStock: 3,
+          );
+          await database.saveWalletSetup(
+            MerchantWalletSetup(
+              provider: 'KBZPay',
+              merchantPhone: '09123456789',
+              officialQrPayload: _testStaticMmqr(),
+              issuerConfirmed: false,
+            ),
+          );
+          final movementsBefore = await database.countStockMovements();
+          final outboxBefore = await database.countOutboxOperations();
+          await tester.pumpWidget(
+            ShopApp(
+              testOnlyAllowMissingRuntimeScope: true,
+              initialCounter: true,
+              database: database,
+              authClient: null,
+              apiBaseUrl: 'https://app.supermega.dev',
+              initialMyanmar: myanmar,
+            ),
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(
+            find.byKey(const ValueKey('shop-catalog-row:wallet-setup-tea')),
+          );
+          await tester.pumpAndSettle();
+          final draftBefore = await database.readCounterSaleDraft();
+          expect(draftBefore?.quantities, {'wallet-setup-tea': 1});
+          expect(draftBefore?.unitPricesMmk, {'wallet-setup-tea': 2500});
+          expect(draftBefore?.productNames, {'wallet-setup-tea': 'Tea'});
+
+          await tester.tap(
+            find.textContaining(myanmar ? 'အရောင်းစစ်ရန်' : 'Review sale'),
+          );
+          await tester.pumpAndSettle();
+          final mobileMoney = find.widgetWithText(
+            OutlinedButton,
+            myanmar ? 'မိုဘိုင်းငွေပေးချေမှု' : 'Mobile money',
+          );
+          await tester.ensureVisible(mobileMoney);
+          await tester.pumpAndSettle();
+          expect(mobileMoney.hitTestable(), findsOneWidget);
+          await tester.tap(mobileMoney);
+          await tester.pumpAndSettle();
+
+          expect(find.byType(WalletSetupScreen), findsOneWidget);
+          expect(find.text('KBZPay'), findsOneWidget);
+          expect(await database.readPendingWalletCheckout(), isNull);
+          expect(await database.countSales(), 0);
+          expect((await database.readActiveProducts()).single.onHand, 3);
+          expect(await database.countStockMovements(), movementsBefore);
+          expect(await database.countOutboxOperations(), outboxBefore);
+
+          await tester.binding.handlePopRoute();
+          await tester.pumpAndSettle();
+          final draftAfter = await database.readCounterSaleDraft();
+          expect(draftAfter?.operationId, draftBefore?.operationId);
+          expect(draftAfter?.quantities, draftBefore?.quantities);
+          expect(draftAfter?.unitPricesMmk, draftBefore?.unitPricesMmk);
+          expect(draftAfter?.productNames, draftBefore?.productNames);
+          expect(find.text('Tea'), findsWidgets);
+          expect(find.text(shopMmk(2500, myanmar: myanmar)), findsWidgets);
+          expect(
+            find.text(myanmar ? 'မိုဘိုင်းငွေပေးချေမှု' : 'Mobile money'),
+            findsOneWidget,
+          );
+          expect(find.text(myanmar ? 'ငွေသား' : 'Cash sale'), findsOneWidget);
+          expect(await database.readPendingWalletCheckout(), isNull);
+          expect(await database.countSales(), 0);
+          expect((await database.readActiveProducts()).single.onHand, 3);
+          expect(await database.countStockMovements(), movementsBefore);
+          expect(await database.countOutboxOperations(), outboxBefore);
+          expect(tester.takeException(), isNull);
+        } finally {
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pump(const Duration(milliseconds: 1));
+          await database.close();
+        }
+      });
+    }
 
     testWidgets(
       'wallet QR checkout writes only after the cashier verifies payment',

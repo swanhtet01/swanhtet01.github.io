@@ -163,6 +163,8 @@ Future<SupabaseClient> _initializeManagedAuth(
   return Supabase.instance.client;
 }
 
+enum ShopPosTemplate { shop, cafe }
+
 class ShopApp extends StatefulWidget {
   ShopApp({
     required this.database,
@@ -174,6 +176,7 @@ class ShopApp extends StatefulWidget {
     this.testOnlyAllowMissingRuntimeScope = false,
     this.scopedPreferences,
     this.initialCounter = false,
+    this.posTemplate = ShopPosTemplate.shop,
     this.staffContext = const ShopStaffCommandContext.unavailable(),
     ShopConnectedApplicationBoundary? connectedApplicationBoundary,
     super.key,
@@ -199,6 +202,7 @@ class ShopApp extends StatefulWidget {
   final ShopRuntimeScope? runtimeScope;
   final bool testOnlyAllowMissingRuntimeScope;
   final ShopScopedPreferences? scopedPreferences;
+  final ShopPosTemplate posTemplate;
   final ShopStaffCommandContext staffContext;
   final ShopConnectedApplicationBoundary connectedApplicationBoundary;
 
@@ -410,30 +414,51 @@ class _ShopAppState extends State<ShopApp> {
       builder: (context, child) {
         final content = child ?? const SizedBox.shrink();
         if (!widget.runtimeCapabilities.syntheticEvidence) return content;
+        final bannerText = shopCopy(
+          _myanmar,
+          'Synthetic QA data · not a customer store',
+          'စမ်းသပ်ဒေတာသာ · ဖောက်သည်ဆိုင် မဟုတ်ပါ',
+        );
+        final bannerSemantics = shopCopy(
+          _myanmar,
+          'Synthetic QA data. Not a customer store.',
+          'စမ်းသပ်ဒေတာသာ ဖြစ်သည်။ ဖောက်သည်ဆိုင် မဟုတ်ပါ။',
+        );
+        final bannerTheme = Theme.of(context);
+        final bannerStyle = bannerTheme.textTheme.labelMedium?.copyWith(
+          color: bannerTheme.colorScheme.onSurface,
+          fontFamily: fontFamily,
+          fontFamilyFallback: fontFallback,
+          fontSize: _myanmar ? 13 : 12,
+          fontWeight: FontWeight.w700,
+          height: _myanmar ? 1.35 : 1.25,
+          letterSpacing: 0,
+          decoration: TextDecoration.none,
+        );
         return Column(
+          verticalDirection: VerticalDirection.up,
           children: [
+            Expanded(child: content),
             Semantics(
+              key: const ValueKey('shop-synthetic-qa-banner'),
               container: true,
-              label: 'Synthetic QA data. Not a customer store.',
+              excludeSemantics: true,
+              label: bannerSemantics,
+              textDirection: TextDirection.ltr,
               child: Container(
                 width: double.infinity,
                 color: const Color(0xfffff3cd),
                 padding: const EdgeInsets.symmetric(
                   horizontal: 12,
-                  vertical: 8,
+                  vertical: 6,
                 ),
                 child: Text(
-                  shopCopy(
-                    _myanmar,
-                    'Synthetic QA data · not a customer store',
-                    'စမ်းသပ်ဒေတာသာ · ဖောက်သည်ဆိုင် မဟုတ်ပါ',
-                  ),
+                  bannerText,
                   textAlign: TextAlign.center,
-                  style: const TextStyle(fontWeight: FontWeight.w700),
+                  style: bannerStyle,
                 ),
               ),
             ),
-            Expanded(child: content),
           ],
         );
       },
@@ -623,6 +648,7 @@ class _ShopAppState extends State<ShopApp> {
               testOnlyAllowMissingRuntimeScope:
                   widget.testOnlyAllowMissingRuntimeScope,
               scopedPreferences: widget.scopedPreferences,
+              posTemplate: widget.posTemplate,
               staffContext: widget.staffContext,
               savedReceiptPrintCoordinator: _savedReceiptPrintCoordinator,
               myanmar: _myanmar,
@@ -698,6 +724,7 @@ class _ShopAppState extends State<ShopApp> {
                                           .testOnlyAllowMissingRuntimeScope,
                                       scopedPreferences:
                                           widget.scopedPreferences,
+                                      posTemplate: widget.posTemplate,
                                       staffContext: widget.staffContext,
                                       savedReceiptPrintCoordinator:
                                           _savedReceiptPrintCoordinator,
@@ -847,6 +874,7 @@ class ShopHome extends StatefulWidget {
     ShopRuntimeScope? runtimeScope,
     this.testOnlyAllowMissingRuntimeScope = false,
     this.scopedPreferences,
+    this.posTemplate = ShopPosTemplate.shop,
     this.staffContext = const ShopStaffCommandContext.unavailable(),
     super.key,
   }) : runtimeScope = requireShopRuntimeScopeOrTestSeam(
@@ -881,6 +909,7 @@ class ShopHome extends StatefulWidget {
   final ShopRuntimeScope? runtimeScope;
   final bool testOnlyAllowMissingRuntimeScope;
   final ShopScopedPreferences? scopedPreferences;
+  final ShopPosTemplate posTemplate;
   final ShopStaffCommandContext staffContext;
 
   @override
@@ -909,7 +938,10 @@ class _ShopHomeState extends State<ShopHome> {
 
   String _mmk(int amount) => shopMmk(amount, myanmar: widget.myanmar);
 
+  bool get _cafeOrdersEnabled => widget.posTemplate == ShopPosTemplate.cafe;
+
   void _openCafeOrders() {
+    if (!_cafeOrdersEnabled) return;
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => ShopCafeOrderScreen(
@@ -2219,21 +2251,23 @@ class _ShopHomeState extends State<ShopHome> {
               icon: const Icon(Icons.camera_alt_outlined),
             )
           : null;
-      final cafeButton = IconButton.filledTonal(
-        key: const ValueKey('shop-cafe-orders'),
-        tooltip: shopCopy(
-          widget.myanmar,
-          'Cafe orders',
-          'ကော်ဖီဆိုင် မှာစာများ',
-        ),
-        onPressed: _saving ? null : _openCafeOrders,
-        icon: const Icon(Icons.local_cafe_outlined),
-      );
+      final cafeButton = _cafeOrdersEnabled
+          ? IconButton.filledTonal(
+              key: const ValueKey('shop-cafe-orders'),
+              tooltip: shopCopy(
+                widget.myanmar,
+                'Cafe orders',
+                'ကော်ဖီဆိုင် မှာစာများ',
+              ),
+              onPressed: _saving ? null : _openCafeOrders,
+              icon: const Icon(Icons.local_cafe_outlined),
+            )
+          : null;
       if (products.isEmpty) {
         return Row(
           children: [
             Expanded(child: title),
-            cafeButton,
+            ?cafeButton,
             ?cameraButton,
           ],
         );
@@ -2282,12 +2316,17 @@ class _ShopHomeState extends State<ShopHome> {
           }
         },
         itemBuilder: (_) => [
-          PopupMenuItem(
-            value: 'cafe',
-            child: Text(
-              shopCopy(widget.myanmar, 'Cafe orders', 'ကော်ဖီဆိုင် မှာစာများ'),
+          if (_cafeOrdersEnabled)
+            PopupMenuItem(
+              value: 'cafe',
+              child: Text(
+                shopCopy(
+                  widget.myanmar,
+                  'Cafe orders',
+                  'ကော်ဖီဆိုင် မှာစာများ',
+                ),
+              ),
             ),
-          ),
           if (compactHeader && !compactTabletHeader)
             PopupMenuItem(
               value: 'new',
@@ -2391,22 +2430,25 @@ class _ShopHomeState extends State<ShopHome> {
       ReceiptPrinterSettings(runtimeScope: widget.runtimeScope);
 
   Future<SavedReceiptSender?> _resolveCounterTrustedSender() async {
-    if (!widget.runtimeCapabilities.networkPrinter) return null;
-    final host = await _printerSettings().readHost();
-    if (host == null) return null;
-    return (receipt) => _sendReceipt(host, receipt);
+    if (!widget.runtimeCapabilities.receiptPrinter) return null;
+    final target = await _printerSettings().readTrustedPrinter();
+    if (target == null) return null;
+    return (receipt) => _sendReceipt(target, receipt);
   }
 
-  Future<void> _sendReceipt(String host, ShopSaleReceipt receipt) async {
+  Future<void> _sendReceipt(
+    ReceiptPrinterTarget target,
+    ShopSaleReceipt receipt,
+  ) async {
     final sender = widget.receiptPrintSender;
     if (sender != null) {
-      await sender(host, receipt, widget.myanmar);
+      await sender(target.senderIdentity, receipt, widget.myanmar);
       return;
     }
     await ShopReceiptPrinter(
       settings: widget.receiptPrinterSettings,
       runtimeScope: widget.runtimeScope,
-    ).printSale(host, receipt, myanmar: widget.myanmar);
+    ).printSale(target, receipt, myanmar: widget.myanmar);
   }
 
   Future<void> _openCameraScanner() async {
@@ -3659,24 +3701,39 @@ class _ShopHomeState extends State<ShopHome> {
           title: Text(
             shopCopy(widget.myanmar, 'Hold sale', 'အရောင်းကို ခဏသိမ်းရန်'),
           ),
-          content: TextField(
-            key: const ValueKey('shop-held-sale-name'),
-            autofocus: true,
-            maxLength: 80,
-            textCapitalization: TextCapitalization.words,
-            decoration: InputDecoration(
-              labelText: shopCopy(
-                widget.myanmar,
-                'Name or reference',
-                'အမည် သို့မဟုတ် အမှတ်အသား',
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                shopCopy(
+                  widget.myanmar,
+                  'Holding saves this basket only. No payment is recorded and stock is not reserved until the sale is completed.',
+                  'ခဏသိမ်းခြင်းသည် ဤအရောင်းစာရင်းကိုသာ သိမ်းပါသည်။ အရောင်းမပြီးမချင်း ငွေပေးချေမှုကို မှတ်တမ်းမတင်သေးဘဲ လက်ကျန်ကိုလည်း သီးသန့်မထားပါ။',
+                ),
+                key: const ValueKey('shop-held-sale-safety-note'),
               ),
-            ),
-            onChanged: (value) => update(() => ticketName = value.trim()),
-            onSubmitted: (_) {
-              if (ticketName.isNotEmpty) {
-                Navigator.pop(dialogContext, ticketName);
-              }
-            },
+              const SizedBox(height: 12),
+              TextField(
+                key: const ValueKey('shop-held-sale-name'),
+                autofocus: true,
+                maxLength: 80,
+                textCapitalization: TextCapitalization.words,
+                decoration: InputDecoration(
+                  labelText: shopCopy(
+                    widget.myanmar,
+                    'Name or reference',
+                    'အမည် သို့မဟုတ် အမှတ်အသား',
+                  ),
+                ),
+                onChanged: (value) => update(() => ticketName = value.trim()),
+                onSubmitted: (_) {
+                  if (ticketName.isNotEmpty) {
+                    Navigator.pop(dialogContext, ticketName);
+                  }
+                },
+              ),
+            ],
           ),
           actions: [
             TextButton(
@@ -3712,8 +3769,8 @@ class _ShopHomeState extends State<ShopHome> {
       _message(
         shopCopy(
           widget.myanmar,
-          'Sale held on this device.',
-          'အရောင်းကို ဤစက်တွင် ခဏသိမ်းထားပါသည်။',
+          'Sale held on this device. No payment was recorded and stock is not reserved.',
+          'အရောင်းကို ဤစက်တွင် ခဏသိမ်းထားပါသည်။ ငွေပေးချေမှုကို မှတ်တမ်းမတင်ထားဘဲ လက်ကျန်ကိုလည်း သီးသန့်မထားပါ။',
         ),
       );
     } catch (_) {
@@ -3734,136 +3791,233 @@ class _ShopHomeState extends State<ShopHome> {
 
   Future<void> _showHeldSaleTickets() async {
     if (_heldTickets.isEmpty) return;
+    final sheetOpenedAtMillis = DateTime.now().millisecondsSinceEpoch;
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
+      constraints: const BoxConstraints(maxWidth: 640),
       builder: (sheetContext) => StatefulBuilder(
-        builder: (sheetContext, refresh) => SafeArea(
-          child: SizedBox(
-            height: MediaQuery.sizeOf(sheetContext).height * .68,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-                  child: Text(
-                    shopCopy(
-                      widget.myanmar,
-                      'Held sales',
-                      'ခဏသိမ်းထားသောအရောင်းများ',
-                    ),
-                    style: Theme.of(sheetContext).textTheme.titleLarge,
-                  ),
-                ),
-                if (_cart.isNotEmpty || _pendingWalletCheckout != null)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-                    child: Text(
-                      shopCopy(
-                        widget.myanmar,
-                        'Hold or finish the current sale before reopening another.',
-                        'အခြားအရောင်းကို ပြန်မဖွင့်မီ လက်ရှိအရောင်းကို ခဏသိမ်းပါ သို့မဟုတ် ပြီးဆုံးအောင်လုပ်ပါ။',
+        builder: (sheetContext, refresh) => LayoutBuilder(
+          builder: (sheetContext, viewport) {
+            final availableHeight = viewport.hasBoundedHeight
+                ? viewport.maxHeight
+                : MediaQuery.sizeOf(sheetContext).height;
+            final proportionalMaxHeight = availableHeight * .84;
+            final maxSheetHeight = proportionalMaxHeight < 560
+                ? proportionalMaxHeight
+                : 560.0;
+            return SafeArea(
+              child: ConstrainedBox(
+                key: const ValueKey('shop-held-sales-sheet'),
+                constraints: BoxConstraints(maxHeight: maxSheetHeight),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+                      child: Text(
+                        shopCopy(
+                          widget.myanmar,
+                          'Held sales',
+                          'ခဏသိမ်းထားသောအရောင်းများ',
+                        ),
+                        style: Theme.of(sheetContext).textTheme.titleLarge,
                       ),
                     ),
-                  ),
-                Expanded(
-                  child: ListView.separated(
-                    itemCount: _heldTickets.length,
-                    separatorBuilder: (_, _) => const Divider(height: 1),
-                    itemBuilder: (context, index) {
-                      final ticket = _heldTickets[index];
-                      final count = ticket.draft.quantities.values.fold<int>(
-                        0,
-                        (total, quantity) => total + quantity,
-                      );
-                      final totalMmk = ticket.draft.quantities.entries
-                          .fold<int>(
-                            0,
-                            (total, entry) =>
-                                total +
-                                entry.value *
-                                    ticket.draft.unitPricesMmk[entry.key]!,
-                          );
-                      final canReopen =
-                          _cart.isEmpty &&
-                          _pendingWalletCheckout == null &&
-                          !_saving &&
-                          _checkoutReady;
-                      return Semantics(
-                        hint: canReopen
-                            ? shopCopy(
-                                widget.myanmar,
-                                'Reopen this sale',
-                                'ဤအရောင်းကို ပြန်ဖွင့်ရန်',
-                              )
-                            : null,
-                        child: ListTile(
-                          key: ValueKey('shop-held-reopen:${ticket.id}'),
-                          contentPadding: const EdgeInsets.only(
-                            left: 20,
-                            right: 8,
-                          ),
-                          title: Text(
-                            canReopen
-                                ? shopCopy(
-                                    widget.myanmar,
-                                    'Resume · ${ticket.name}',
-                                    'ပြန်ဖွင့် · ${ticket.name}',
-                                  )
-                                : ticket.name,
-                            key: ValueKey(
-                              'shop-held-resume-label:${ticket.id}',
-                            ),
-                          ),
-                          subtitle: Text(
-                            shopCopy(
-                              widget.myanmar,
-                              '$count items · ${shopMmk(totalMmk)} · saved on this device',
-                              '${shopNumber(count, myanmar: true)} ခု · ${shopMmk(totalMmk, myanmar: true)} · ဤစက်တွင် သိမ်းထားသည်',
-                            ),
-                          ),
-                          onTap: canReopen
-                              ? () => _reopenHeldSale(ticket.id)
-                              : null,
-                          trailing: PopupMenuButton<String>(
-                            tooltip: shopCopy(
-                              widget.myanmar,
-                              'Ticket options',
-                              'အရောင်းရွေးချယ်မှုများ',
-                            ),
-                            onSelected: (action) {
-                              if (action == 'discard') {
-                                unawaited(
-                                  _discardHeldSale(ticket, refresh: refresh),
-                                );
-                              }
-                            },
-                            itemBuilder: (_) => [
-                              PopupMenuItem(
-                                value: 'discard',
-                                child: Text(
-                                  shopCopy(
-                                    widget.myanmar,
-                                    'Discard ticket',
-                                    'သိမ်းထားသောအရောင်းကို ဖျက်ရန်',
-                                  ),
-                                ),
-                              ),
-                            ],
+                    if (_cart.isNotEmpty || _pendingWalletCheckout != null)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+                        child: Text(
+                          shopCopy(
+                            widget.myanmar,
+                            'Hold or finish the current sale before reopening another.',
+                            'အခြားအရောင်းကို ပြန်မဖွင့်မီ လက်ရှိအရောင်းကို ခဏသိမ်းပါ သို့မဟုတ် ပြီးဆုံးအောင်လုပ်ပါ။',
                           ),
                         ),
-                      );
-                    },
-                  ),
+                      ),
+                    Flexible(
+                      fit: FlexFit.loose,
+                      child: ListView.separated(
+                        key: const ValueKey('shop-held-sales-list'),
+                        shrinkWrap: true,
+                        padding: const EdgeInsets.only(bottom: 8),
+                        itemCount: _heldTickets.length,
+                        separatorBuilder: (_, _) => const Divider(height: 1),
+                        itemBuilder: (context, index) {
+                          final ticket = _heldTickets[index];
+                          final count = ticket.draft.quantities.values
+                              .fold<int>(
+                                0,
+                                (total, quantity) => total + quantity,
+                              );
+                          final totalMmk = ticket.draft.quantities.entries
+                              .fold<int>(
+                                0,
+                                (total, entry) =>
+                                    total +
+                                    entry.value *
+                                        ticket.draft.unitPricesMmk[entry.key]!,
+                              );
+                          final canReopen =
+                              _cart.isEmpty &&
+                              _pendingWalletCheckout == null &&
+                              !_saving &&
+                              _checkoutReady;
+                          final fallbackLabel = shopCopy(
+                            widget.myanmar,
+                            'Held sale',
+                            'ခဏသိမ်းထားသောအရောင်း',
+                          );
+                          final cleanName = ticket.name.trim();
+                          final displayName = cleanName.isEmpty
+                              ? fallbackLabel
+                              : cleanName;
+                          final titleLabel = canReopen
+                              ? shopCopy(
+                                  widget.myanmar,
+                                  'Resume · $displayName',
+                                  'ပြန်ဖွင့် · $displayName',
+                                )
+                              : displayName;
+                          final ageLabel = _heldSaleAgeLabel(
+                            createdAtMillis: ticket.createdAtMillis,
+                            nowMillis: sheetOpenedAtMillis,
+                          );
+                          final itemCountLabel = shopCopy(
+                            widget.myanmar,
+                            '$count ${count == 1 ? 'item' : 'items'}',
+                            '${shopNumber(count, myanmar: true)} ခု',
+                          );
+                          final totalLabel = shopMmk(
+                            totalMmk,
+                            myanmar: widget.myanmar,
+                          );
+                          final stateLabel = shopCopy(
+                            widget.myanmar,
+                            canReopen
+                                ? 'Ready to resume'
+                                : 'Finish the current sale first',
+                            canReopen
+                                ? 'ပြန်ဖွင့်ရန် အသင့်'
+                                : 'လက်ရှိအရောင်းကို အရင်ပြီးဆုံးပါ',
+                          );
+                          final metadataLabel =
+                              '$ageLabel · $itemCountLabel · $totalLabel\n'
+                              '$stateLabel';
+                          return Semantics(
+                            hint: canReopen
+                                ? shopCopy(
+                                    widget.myanmar,
+                                    'Reopen this sale',
+                                    'ဤအရောင်းကို ပြန်ဖွင့်ရန်',
+                                  )
+                                : null,
+                            child: ListTile(
+                              key: ValueKey('shop-held-reopen:${ticket.id}'),
+                              contentPadding: const EdgeInsets.only(
+                                left: 20,
+                                right: 8,
+                              ),
+                              title: Text(
+                                titleLabel,
+                                key: ValueKey(
+                                  'shop-held-resume-label:${ticket.id}',
+                                ),
+                                semanticsLabel:
+                                    '$fallbackLabel: $displayName. '
+                                    '$stateLabel.',
+                              ),
+                              subtitle: Text(
+                                metadataLabel,
+                                key: ValueKey(
+                                  'shop-held-metadata:${ticket.id}',
+                                ),
+                                semanticsLabel:
+                                    '$ageLabel. $itemCountLabel. '
+                                    '$totalLabel. $stateLabel.',
+                              ),
+                              isThreeLine: true,
+                              onTap: canReopen
+                                  ? () => _reopenHeldSale(ticket.id)
+                                  : null,
+                              trailing: PopupMenuButton<String>(
+                                tooltip: shopCopy(
+                                  widget.myanmar,
+                                  'Ticket options',
+                                  'အရောင်းရွေးချယ်မှုများ',
+                                ),
+                                onSelected: (action) {
+                                  if (action == 'discard') {
+                                    unawaited(
+                                      _discardHeldSale(
+                                        ticket,
+                                        refresh: refresh,
+                                      ),
+                                    );
+                                  }
+                                },
+                                itemBuilder: (_) => [
+                                  PopupMenuItem(
+                                    value: 'discard',
+                                    child: Text(
+                                      shopCopy(
+                                        widget.myanmar,
+                                        'Discard ticket',
+                                        'သိမ်းထားသောအရောင်းကို ဖျက်ရန်',
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
                 ),
-              ],
-            ),
-          ),
+              ),
+            );
+          },
         ),
       ),
     );
     _focusScannerIfReady();
+  }
+
+  String _heldSaleAgeLabel({
+    required int createdAtMillis,
+    required int nowMillis,
+  }) {
+    final elapsedMillis = nowMillis - createdAtMillis;
+    final age = Duration(milliseconds: elapsedMillis < 0 ? 0 : elapsedMillis);
+    if (age.inMinutes < 1) {
+      return shopCopy(widget.myanmar, 'Just now', 'ယခုလေးတင်');
+    }
+    if (age.inHours < 1) {
+      final minutes = age.inMinutes;
+      return shopCopy(
+        widget.myanmar,
+        '$minutes ${minutes == 1 ? 'minute' : 'minutes'} ago',
+        'လွန်ခဲ့သော ${shopNumber(minutes, myanmar: true)} မိနစ်',
+      );
+    }
+    if (age.inDays < 1) {
+      final hours = age.inHours;
+      return shopCopy(
+        widget.myanmar,
+        '$hours ${hours == 1 ? 'hour' : 'hours'} ago',
+        'လွန်ခဲ့သော ${shopNumber(hours, myanmar: true)} နာရီ',
+      );
+    }
+    final days = age.inDays;
+    return shopCopy(
+      widget.myanmar,
+      '$days ${days == 1 ? 'day' : 'days'} ago',
+      'လွန်ခဲ့သော ${shopNumber(days, myanmar: true)} ရက်',
+    );
   }
 
   Future<void> _reopenHeldSale(String id) async {
@@ -3879,7 +4033,16 @@ class _ShopHomeState extends State<ShopHome> {
     try {
       await widget.database.reopenHeldSaleTicket(id);
       await _loadCheckoutState();
-      if (mounted && _checkoutReady) Navigator.of(context).pop();
+      if (mounted && _checkoutReady) {
+        Navigator.of(context).pop();
+        _message(
+          shopCopy(
+            widget.myanmar,
+            'Held sale reopened. Review items before taking payment.',
+            'သိမ်းထားသောအရောင်းကို ပြန်ဖွင့်ပြီးပါပြီ။ ငွေလက်ခံမီ ပစ္စည်းများကို ပြန်စစ်ပါ။',
+          ),
+        );
+      }
     } catch (_) {
       if (mounted) {
         _message(
@@ -5159,7 +5322,7 @@ class _ShopHomeState extends State<ShopHome> {
       }
       var printResult = SavedReceiptPrintResult.printerUnavailable;
       var printerNeedsTest = false;
-      if (widget.runtimeCapabilities.networkPrinter) {
+      if (widget.runtimeCapabilities.receiptPrinter) {
         printResult = await _savedReceiptPrintCoordinator.printSavedReceipt(
           receiptId: receipt.id,
           purpose: SavedReceiptPrintPurpose.initial,
@@ -5168,7 +5331,7 @@ class _ShopHomeState extends State<ShopHome> {
         );
         if (printResult == SavedReceiptPrintResult.printerUnavailable) {
           try {
-            printerNeedsTest = await _printerSettings().readSavedHost() != null;
+            printerNeedsTest = await _printerSettings().hasSavedPrinter();
           } catch (_) {
             printResult = SavedReceiptPrintResult.ambiguous;
           }
@@ -5325,7 +5488,7 @@ class _ShopHomeState extends State<ShopHome> {
     required SavedReceiptPrintPurpose purpose,
     required bool Function() stillCurrent,
   }) async {
-    if (!widget.runtimeCapabilities.networkPrinter || !stillCurrent()) return;
+    if (!widget.runtimeCapabilities.receiptPrinter || !stillCurrent()) return;
     final result = await _savedReceiptPrintCoordinator.printSavedReceipt(
       receiptId: receipt.id,
       purpose: purpose,
@@ -5454,7 +5617,7 @@ class _ShopHomeState extends State<ShopHome> {
 
   Future<void> _testPrinterThenPrint(ShopSaleReceipt receipt) async {
     final runtimeScope = widget.runtimeScope;
-    if (!widget.runtimeCapabilities.networkPrinter ||
+    if (!widget.runtimeCapabilities.receiptPrinter ||
         runtimeScope == null ||
         _receiptPrintActionPending ||
         !_isCurrentReceiptNeedingPrinterTest(receipt)) {
@@ -6430,7 +6593,7 @@ class _ShopSettingsScreenState extends State<ShopSettingsScreen> {
                     ),
                     const Divider(height: 1),
                   ],
-                  if (_runtimeCapabilities.networkPrinter) ...[
+                  if (_runtimeCapabilities.receiptPrinter) ...[
                     _SetupTile(
                       icon: Icons.print_outlined,
                       title: shopCopy(

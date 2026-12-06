@@ -142,6 +142,18 @@ void main() {
         scope.preferences.keys.receiptPaperWidth,
         'shop_receipt_paper_width_v1',
       );
+      expect(
+        scope.preferences.keys.receiptPrinterTransport,
+        'shop_receipt_printer_transport_v1',
+      );
+      expect(
+        scope.preferences.keys.receiptBluetoothAddress,
+        'shop_receipt_bluetooth_address_v1',
+      );
+      expect(
+        scope.preferences.keys.receiptBluetoothName,
+        'shop_receipt_bluetooth_name_v1',
+      );
     },
   );
 
@@ -171,6 +183,18 @@ void main() {
     expect(
       scope.preferences.keys.localeMyanmar,
       'qa.synthetic-qa-v1.shop_locale_myanmar',
+    );
+    expect(
+      scope.preferences.keys.receiptPrinterTransport,
+      'qa.synthetic-qa-v1.shop_receipt_printer_transport_v1',
+    );
+    expect(
+      scope.preferences.keys.receiptBluetoothAddress,
+      'qa.synthetic-qa-v1.shop_receipt_bluetooth_address_v1',
+    );
+    expect(
+      scope.preferences.keys.receiptBluetoothName,
+      'qa.synthetic-qa-v1.shop_receipt_bluetooth_name_v1',
     );
 
     final reopened = await ShopRuntimeScope.resolve(

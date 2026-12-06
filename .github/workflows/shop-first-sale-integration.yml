@@ -18,13 +18,19 @@ jobs:
       github.event.action == 'synchronize' &&
       github.repository == 'swanhtet01/swanhtet01.github.io' &&
       github.repository_id == '1034056731' &&
-      github.event.pull_request.number == 752 &&
+      github.event.pull_request.number == 756 &&
+      github.event.pull_request.state == 'open' &&
       github.event.pull_request.draft == true &&
+      github.event.pull_request.base.repo.full_name == 'swanhtet01/swanhtet01.github.io' &&
+      github.event.pull_request.head.repo.full_name == 'swanhtet01/swanhtet01.github.io' &&
       github.event.pull_request.base.repo.id == 1034056731 &&
       github.event.pull_request.head.repo.id == 1034056731 &&
       github.event.pull_request.base.ref == 'codex/shop-main-integration-20261022' &&
       github.event.pull_request.base.sha == '4977d4caafa6921e83c97c950a154d3bd8aaf584' &&
-      github.event.pull_request.head.ref == 'codex/postgres17-provenance-integration-20261031' &&
+      github.event.pull_request.head.ref == 'codex/shop-clean-history-admission-20261205' &&
+      github.event.pull_request.user.id == 98728123 &&
+      github.event.before == '63552958486c48c928b43828dd14e0fe1a65caea' &&
+      github.event.pull_request.head.sha != github.event.before &&
       github.actor_id == '98728123' &&
       github.event.sender.id == 98728123 &&
       github.event.sender.type == 'User' &&
@@ -52,16 +58,21 @@ jobs:
           QA_REPOSITORY: ${{ github.repository }}
           QA_REPOSITORY_ID: ${{ github.repository_id }}
           QA_PR_NUMBER: ${{ github.event.pull_request.number }}
+          QA_BASE_REPOSITORY: ${{ github.event.pull_request.base.repo.full_name }}
+          QA_HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
           QA_BASE_REF: ${{ github.event.pull_request.base.ref }}
           QA_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           QA_HEAD_REF: ${{ github.event.pull_request.head.ref }}
           QA_BASE_REPOSITORY_ID: ${{ github.event.pull_request.base.repo.id }}
           QA_HEAD_REPOSITORY_ID: ${{ github.event.pull_request.head.repo.id }}
+          QA_PR_STATE: ${{ github.event.pull_request.state }}
           QA_DRAFT: ${{ github.event.pull_request.draft }}
+          QA_PR_CREATOR_ID: ${{ github.event.pull_request.user.id }}
           QA_ACTOR_ID: ${{ github.actor_id }}
           QA_SENDER_ID: ${{ github.event.sender.id }}
           QA_SENDER_TYPE: ${{ github.event.sender.type }}
           QA_ATTEMPT: ${{ github.run_attempt }}
+          QA_BEFORE_SHA: ${{ github.event.before }}
           QA_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: python3 tools/run_shop_first_sale_integration.py --preflight-only
 
@@ -79,16 +90,21 @@ jobs:
           QA_REPOSITORY: ${{ github.repository }}
           QA_REPOSITORY_ID: ${{ github.repository_id }}
           QA_PR_NUMBER: ${{ github.event.pull_request.number }}
+          QA_BASE_REPOSITORY: ${{ github.event.pull_request.base.repo.full_name }}
+          QA_HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
           QA_BASE_REF: ${{ github.event.pull_request.base.ref }}
           QA_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           QA_HEAD_REF: ${{ github.event.pull_request.head.ref }}
           QA_BASE_REPOSITORY_ID: ${{ github.event.pull_request.base.repo.id }}
           QA_HEAD_REPOSITORY_ID: ${{ github.event.pull_request.head.repo.id }}
+          QA_PR_STATE: ${{ github.event.pull_request.state }}
           QA_DRAFT: ${{ github.event.pull_request.draft }}
+          QA_PR_CREATOR_ID: ${{ github.event.pull_request.user.id }}
           QA_ACTOR_ID: ${{ github.actor_id }}
           QA_SENDER_ID: ${{ github.event.sender.id }}
           QA_SENDER_TYPE: ${{ github.event.sender.type }}
           QA_ATTEMPT: ${{ github.run_attempt }}
+          QA_BEFORE_SHA: ${{ github.event.before }}
           QA_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           QA_RUN_ID: ${{ github.run_id }}
           SUPABASE_URL: ''

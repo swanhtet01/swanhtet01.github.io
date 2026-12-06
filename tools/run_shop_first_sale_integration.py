@@ -5,8 +5,8 @@ import errno
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
-BASE="66229b44ad8723063eb4b854b4b508f07571e9f4"
-BASE_TREE="182e6e4579eaf7dacb9a2047440590a424c39419"
+BASE="63552958486c48c928b43828dd14e0fe1a65caea"
+BASE_TREE="a8b961ace6855a89ea36d65dc92ad71107b2d25a"
 BASE_NATIVE_TREE="06cc5cea38c22c8f62e7527a6819ed5232db9fb5"
 BASE_REF="codex/shop-main-integration-20261022"
 BASE_SHA="4977d4caafa6921e83c97c950a154d3bd8aaf584"
@@ -21,23 +21,23 @@ LOCK_SHA="772540b8f7fee17c0e7a9f0185c0366775ce5d61f7c94a5ab894beeb69605ccb"
 SOURCE_WIDGET_ONLY=False
 MY_PRE_APP_DIAGNOSTIC_ONLY=True
 WIDGET_TEST=APP/"test/widget_test_support.dart"
-WIDGET_TEST_SHA="9c7e773c403f5c06fb3a0e159c64233195a43f185e9451549e4b52c9b5d520b3"
+WIDGET_TEST_SHA="e74095495331161b343885ff4971af1ed231c5119e907e0188d74d67a80f69ee"
 CART_HEIGHT_TEST=APP/"test/cart_panel_constrained_height_test.dart"
 CART_HEIGHT_TEST_SHA="52c70cab8ca7f468f55e0a5aa66741bdc0bbc197010ad2df804c9940f5f2f392"
 SHOP_TODAY=APP/"lib/shop_today_screen.dart"
 SHOP_TODAY_SHA="a2f6ce47898bf239ed723aecf817708b97669de27b355be159db30b13dc010cc"
 MAIN=APP/"lib/main.dart"
-MAIN_SHA="909ca1d0c63c8395943d894fe9dbf74f5975479eb054fef4818c897169f88055"
+MAIN_SHA="92696dd81bc493397d2009eb6d97e2649a1b94a6e76b364a7decd0f845d4c854"
 PRINTER_SERVICES=APP/"lib/printer_services.dart"
-PRINTER_SERVICES_SHA="9cae2ea67a118ec90b11270375f20fc46d5a166f593038442633232d94f6fbb6"
+PRINTER_SERVICES_SHA="50e7f419dbfa4b54eadb9407446c64bde4ec84a730563a75df7293676b703086"
 RECENT_SALES=APP/"lib/recent_sales_screen.dart"
 RECENT_SALES_SHA="263cd7fc9af6b3001cfa8c8705d22c03fda5c42f850895763c56b5708847d0f6"
 SHOP_DATABASE=APP/"lib/shop_database.dart"
 SHOP_DATABASE_SHA="4ea7fde0e31dd72cfd16861202a5a969b8b4d4d6923a2492f24b2654c5f5d81b"
 WORKFLOW=Path(".github/workflows/shop-first-sale-integration.yml")
-WORKFLOW_SHA="846ccad591680440204282d5eb3909addbef0ccdb9c43b2918acf9163e35604a"
+WORKFLOW_SHA="47ecd8adbfb9c13700fca1a8ae2420d62be4ce1211668e2e88f3e66448845d4e"
 CURRENT_STATUS=Path("CURRENT.md")
-CURRENT_STATUS_SHA="158307549fccd4fb0d6849ac9616baa17b243e59d0f81260a0a5616f34c5049c"
+CURRENT_STATUS_SHA="c2c674f500118bfd31559d1594bee44e42720302a3f57a344f51a8b842176bd6"
 IMAGE="system-images;android-35;default;x86_64"
 TABLET_DEVICE_ID="medium_tablet"
 TABLET_DEVICE_NAME="Medium Tablet"
@@ -93,8 +93,62 @@ REPORT_KEYS={
  "tabletEvidence"
 }
 ALLOWED_CHANGED={
+  ".gitattributes",
+  ".github/workflows/shop-clean-history-admission.yml",
   ".github/workflows/shop-first-sale-integration.yml",
+  ".github/workflows/shop-native-ci.yml",
+  "CURRENT.md",
+  "kernel/database-rehearsal-evidence.mjs",
+  "mobile/shop_pos/android/app/src/main/AndroidManifest.xml",
+  "mobile/shop_pos/lib/main.dart",
+  "mobile/shop_pos/lib/printer_services.dart",
+  "mobile/shop_pos/lib/printer_setup_screen.dart",
+  "mobile/shop_pos/lib/shop_runtime_profile.dart",
+  "mobile/shop_pos/lib/shop_runtime_scope.dart",
+  "mobile/shop_pos/test/shop_connected_application_boundary_test.dart",
+  "mobile/shop_pos/test/shop_connected_composition_test.dart",
+  "mobile/shop_pos/test/shop_connected_runtime_test.dart",
+  "mobile/shop_pos/test/shop_foundation_test.dart",
+  "mobile/shop_pos/test/shop_runtime_profile_test.dart",
+  "mobile/shop_pos/test/shop_runtime_scope_test.dart",
+  "mobile/shop_pos/test/widget_test_support.dart",
+  "mobile/shop_pos/vendor/unified_esc_pos_printer/android/src/main/kotlin/com/elriztechnology/unified_esc_pos_printer/BluetoothClassicManager.kt",
+  "mobile/shop_pos/vendor/unified_esc_pos_printer/android/src/main/kotlin/com/elriztechnology/unified_esc_pos_printer/PermissionHandler.kt",
+  "mobile/shop_pos/vendor/unified_esc_pos_printer/android/src/main/kotlin/com/elriztechnology/unified_esc_pos_printer/UnifiedEscPosPrinterPlugin.kt",
+  "mobile/shop_pos/vendor/unified_esc_pos_printer/lib/src/connectors/bluetooth_connector.dart",
+  "mobile/shop_pos/vendor/unified_esc_pos_printer/lib/src/platform/bluetooth_platform_channel.dart",
+  "native-capture-integration/qualify_capture.mjs",
+  "native-capture-integration/qualify_capture.test.mjs",
+  "native-etl-file-reader/RECEIPT.json",
+  "native-etl-file-reader/WindowsEtlFileReader.cs",
+  "native-etl-file-reader/run_reader_negatives.mjs",
+  "native-etl-file-reader/verify_etl_layout.cpp",
+  "native-kernel-probe/WindowsKernelCaptureProbe.cs",
+  "native-kernel-probe/run_probe_validation.mjs",
+  "native-kernel-session/CaptureOfflineTests.cs",
+  "native-kernel-session/WindowsKernelCapture.cs",
+  "native-kernel-session/WindowsKernelCaptureHost.cs",
+  "native-kernel-session/run_host_validation.mjs",
+  "native-kernel-session/verify_kernel_capture_layout.cpp",
+  "native-owned-process/RECEIPT.json",
+  "native-owned-process/WindowsOwnedProcess.cs",
+  "native-owned-process/owned_windows_process.mjs",
+  "native-owned-process/owned_windows_process.test.mjs",
+  "native-tool-build/BUILD-MANIFEST.json",
+  "native-tool-build/SOURCE-COMPOSITION-RECEIPT.json",
+  "pyproject.toml",
+  "tools/postgres17_task6b_native_admission.mjs",
+  "tools/postgres17_task6b_native_admission.test.mjs",
+  "tools/rehearse_supermega_postgres17.py",
   "tools/run_shop_first_sale_integration.py",
+  "tools/verify_python_dependency_contract.mjs",
+  "tools/verify_python_dependency_contract.test.mjs",
+  "tools/verify_shop_clean_history_admission.py",
+  "tools/verify_shop_native_ci_contract.mjs",
+  "tools/verify_shop_native_ci_contract.test.mjs",
+  "tools/verify_shop_qa_isolation_contract.mjs",
+  "tools/verify_shop_qa_isolation_contract.test.mjs",
+  "uv.lock",
 }
 FIRST_SALE_STAGES=(
     "portrait_ready", "setup_start_tapped", "setup_confirm_tapped",
@@ -3463,17 +3517,26 @@ def validate_source_admission(current_head,current_parent,expected_head,names):
          and len(names)==len(set(names)) and set(names)==ALLOWED_CHANGED,
          "changed_paths_invalid")
 
-def check_context(root):
+def validate_event_context(values):
     fixed={"QA_EVENT":"pull_request","QA_ACTION":"synchronize",
       "QA_REPOSITORY":"swanhtet01/swanhtet01.github.io","QA_REPOSITORY_ID":"1034056731",
-      "QA_PR_NUMBER":"752","QA_BASE_REF":BASE_REF,"QA_BASE_SHA":BASE_SHA,
-      "QA_HEAD_REF":"codex/postgres17-provenance-integration-20261031",
+      "QA_PR_NUMBER":"756",
+      "QA_BASE_REPOSITORY":"swanhtet01/swanhtet01.github.io",
+      "QA_HEAD_REPOSITORY":"swanhtet01/swanhtet01.github.io",
+      "QA_BASE_REF":BASE_REF,"QA_BASE_SHA":BASE_SHA,
+      "QA_HEAD_REF":"codex/shop-clean-history-admission-20261205",
       "QA_BASE_REPOSITORY_ID":"1034056731","QA_HEAD_REPOSITORY_ID":"1034056731",
-      "QA_DRAFT":"true","QA_ACTOR_ID":"98728123","QA_SENDER_ID":"98728123",
-      "QA_SENDER_TYPE":"User","QA_ATTEMPT":"1"}
-    need(all(os.environ.get(k)==v for k,v in fixed.items()),"context_invalid")
-    head=os.environ.get("QA_HEAD_SHA","")
-    need(re.fullmatch("[0-9a-f]{40}",head) is not None,"head_invalid")
+      "QA_PR_STATE":"open","QA_DRAFT":"true","QA_PR_CREATOR_ID":"98728123",
+      "QA_ACTOR_ID":"98728123","QA_SENDER_ID":"98728123",
+      "QA_SENDER_TYPE":"User","QA_ATTEMPT":"1","QA_BEFORE_SHA":BASE}
+    need(all(values.get(k)==v for k,v in fixed.items()),"context_invalid")
+    head=values.get("QA_HEAD_SHA","")
+    need(re.fullmatch("[0-9a-f]{40}",head) is not None and head!=BASE,
+         "head_invalid")
+    return head
+
+def check_context(root):
+    head=validate_event_context(os.environ)
     current_head=git(root,"rev-parse","HEAD")
     current_parent=git(root,"rev-parse","HEAD^")
     need(git(root,"rev-parse",BASE+"^{tree}")==BASE_TREE and
@@ -3513,9 +3576,9 @@ def check_source(root):
          and "minExtendedWidth: 190" in shop_today_text,
          "task_rail_source_contract_invalid")
     current_status_text=(root/CURRENT_STATUS).read_text("utf-8")
-    need("Last verified: 2026-11-30" in current_status_text
+    need("Last verified: 2026-12-06" in current_status_text
          and "database_rehearsal_evidence_stale" in current_status_text
-         and "190 × 92 logical dp" in current_status_text,
+         and "PUBLICATION AND EXACT-CANDIDATE CI NOT RUN" in current_status_text,
          "current_status_contract_invalid")
     pub_text=(root/PUB).read_text("utf-8")
     need(re.search(r"(?m)^dev_dependencies:\s*$",pub_text)
@@ -3796,6 +3859,24 @@ def run_my_pre_app_diagnostic_source_tests():
          "workflow_dispatch" not in workflow and "upload-artifact" not in workflow,
          "offline_pre_app_workflow_contract_invalid")
     cases+=1
+    guard_tokens=(
+      "github.event.pull_request.number == 756 &&",
+      "github.event.pull_request.state == 'open' &&",
+      "github.event.pull_request.base.repo.full_name == 'swanhtet01/swanhtet01.github.io' &&",
+      "github.event.pull_request.head.repo.full_name == 'swanhtet01/swanhtet01.github.io' &&",
+      "github.event.pull_request.head.ref == 'codex/shop-clean-history-admission-20261205' &&",
+      "github.event.pull_request.user.id == 98728123 &&",
+      "github.event.before == '63552958486c48c928b43828dd14e0fe1a65caea' &&",
+      "github.event.pull_request.head.sha != github.event.before &&",
+    )
+    need(all(workflow.count(token)==1 for token in guard_tokens) and
+         workflow.count("QA_BASE_REPOSITORY: ${{ github.event.pull_request.base.repo.full_name }}")==2 and
+         workflow.count("QA_HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}")==2 and
+         workflow.count("QA_PR_STATE: ${{ github.event.pull_request.state }}")==2 and
+         workflow.count("QA_PR_CREATOR_ID: ${{ github.event.pull_request.user.id }}")==2 and
+         workflow.count("QA_BEFORE_SHA: ${{ github.event.before }}")==2,
+         "offline_pre_app_workflow_binding_invalid")
+    cases+=1
     profile={"profileId":TABLET_DEVICE_ID,"name":TABLET_DEVICE_NAME,
              "oem":TABLET_DEVICE_OEM}
     display={"physicalWidth":2560,"physicalHeight":1600,"densityDpi":320,
@@ -3830,9 +3911,14 @@ def run_my_pre_app_diagnostic_source_tests():
     else: raise Refuse("offline_pre_app_wrong_locale_expected_refusal")
     cases+=1
     need(all(value is False for value in FALSE.values()) and
-         set(ALLOWED_CHANGED)=={
-             ".github/workflows/shop-first-sale-integration.yml",
-             "tools/run_shop_first_sale_integration.py"},
+         len(ALLOWED_CHANGED)==56 and
+         {
+           ".github/workflows/shop-clean-history-admission.yml",
+           ".github/workflows/shop-first-sale-integration.yml",
+           "CURRENT.md",
+           "tools/run_shop_first_sale_integration.py",
+           "tools/verify_shop_clean_history_admission.py",
+         }.issubset(ALLOWED_CHANGED),
          "offline_pre_app_authority_or_path_contract_invalid")
     return cases+1
 
@@ -3901,6 +3987,48 @@ def run_self_tests():
             cases+=1
     finally:
         globals()["git"]=saved_git
+    valid_event_context={
+      "QA_EVENT":"pull_request","QA_ACTION":"synchronize",
+      "QA_REPOSITORY":"swanhtet01/swanhtet01.github.io",
+      "QA_REPOSITORY_ID":"1034056731","QA_PR_NUMBER":"756",
+      "QA_BASE_REPOSITORY":"swanhtet01/swanhtet01.github.io",
+      "QA_HEAD_REPOSITORY":"swanhtet01/swanhtet01.github.io",
+      "QA_BASE_REF":BASE_REF,"QA_BASE_SHA":BASE_SHA,
+      "QA_HEAD_REF":"codex/shop-clean-history-admission-20261205",
+      "QA_BASE_REPOSITORY_ID":"1034056731",
+      "QA_HEAD_REPOSITORY_ID":"1034056731","QA_PR_STATE":"open",
+      "QA_DRAFT":"true",
+      "QA_PR_CREATOR_ID":"98728123","QA_ACTOR_ID":"98728123",
+      "QA_SENDER_ID":"98728123","QA_SENDER_TYPE":"User",
+      "QA_ATTEMPT":"1","QA_BEFORE_SHA":BASE,"QA_HEAD_SHA":fixture_head,
+    }
+    need(validate_event_context(valid_event_context)==fixture_head,
+         "offline_event_context_valid_invalid")
+    cases+=1
+    for key,value in (
+      ("QA_EVENT","push"),("QA_ACTION","opened"),("QA_REPOSITORY","other/repo"),
+      ("QA_REPOSITORY_ID","1"),("QA_PR_NUMBER","752"),
+      ("QA_BASE_REPOSITORY","other/repo"),("QA_HEAD_REPOSITORY","other/repo"),
+      ("QA_BASE_REF","other"),("QA_BASE_SHA","0"*40),
+      ("QA_HEAD_REF","other"),("QA_BASE_REPOSITORY_ID","1"),
+      ("QA_HEAD_REPOSITORY_ID","1"),("QA_PR_STATE","closed"),
+      ("QA_DRAFT","false"),
+      ("QA_PR_CREATOR_ID","1"),("QA_ACTOR_ID","1"),("QA_SENDER_ID","1"),
+      ("QA_SENDER_TYPE","Bot"),("QA_ATTEMPT","2"),("QA_BEFORE_SHA","0"*40),
+    ):
+        changed={**valid_event_context,key:value}
+        try: validate_event_context(changed)
+        except Refuse as error:
+            need(str(error)=="context_invalid","offline_event_context_wrong_reason")
+        else: raise Refuse("offline_event_context_expected_refusal")
+        cases+=1
+    for invalid_head in (BASE,"not-a-sha"):
+        changed={**valid_event_context,"QA_HEAD_SHA":invalid_head}
+        try: validate_event_context(changed)
+        except Refuse as error:
+            need(str(error)=="head_invalid","offline_event_head_wrong_reason")
+        else: raise Refuse("offline_event_head_expected_refusal")
+        cases+=1
     exact_paths=sorted(ALLOWED_CHANGED)
     validate_source_admission(fixture_head,BASE,fixture_head,exact_paths)
     cases+=1
@@ -4589,7 +4717,7 @@ def run_self_tests():
     need(widget_diagnostic_cases==9,"offline_widget_diagnostic_case_count")
     cases+=widget_diagnostic_cases
     pre_app_cases=run_my_pre_app_diagnostic_source_tests()
-    need(pre_app_cases==8,"offline_pre_app_diagnostic_case_count")
+    need(pre_app_cases==9,"offline_pre_app_diagnostic_case_count")
     cases+=pre_app_cases
     fs_cases=run_emulator_metadata_filesystem_tests()
     need(fs_cases==6,"offline_emulator_metadata_fs_case_count")

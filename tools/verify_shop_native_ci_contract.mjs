@@ -199,26 +199,6 @@ function requireAndroidBackupStep(job, name, command, before, after, failure, fa
   }
 }
 
-function literalBlockValues(source, key) {
-  const lines = source.split(/\r?\n/)
-  const matches = []
-  for (let index = 0; index < lines.length; index += 1) {
-    const match = lines[index].match(new RegExp(`^(\\s*)${key}:\\s*\\|\\s*$`))
-    if (!match) continue
-    const indent = match[1].length
-    const values = []
-    for (let cursor = index + 1; cursor < lines.length; cursor += 1) {
-      const line = lines[cursor]
-      if (!line.trim()) continue
-      const valueIndent = line.match(/^\s*/)[0].length
-      if (valueIndent <= indent) break
-      values.push(line.trim())
-    }
-    matches.push(values)
-  }
-  return matches
-}
-
 function declaredTestInventory(source) {
   const match = source.match(
     /cat > \/tmp\/shop-test-files\.expected <<'EOF'\n([\s\S]*?)\n\s+EOF/,
@@ -255,105 +235,6 @@ function checkoutSteps(source) {
     steps.push(block.join('\n'))
   }
   return steps
-}
-
-function namedJob(source, name) {
-  const jobs = [...source.matchAll(/^  ([a-z0-9-]+):\s*$/gm)]
-  const matches = jobs.filter(match => match[1] === name)
-  if (matches.length !== 1) return null
-  const start = matches[0].index
-  const next = jobs.find(match => match.index > start)
-  const end = next?.index ?? source.length
-  return { start, end, text: source.slice(start, end) }
-}
-
-function namedStep(job, name) {
-  const marker = `      - name: ${name}\n`
-  const start = job.indexOf(marker)
-  if (start < 0 || job.indexOf(marker, start + marker.length) >= 0) return null
-  const next = job.indexOf('\n      - name:', start + marker.length)
-  return job.slice(start, next < 0 ? job.length : next)
-}
-
-function verifiedReadbackJob(source, failures) {
-  const job = namedJob(source, 'android-qa-original-zip-readback')
-  const producer = namedJob(source, 'android-qa')
-  if (!job || !producer) {
-    failures.push('android_qa_readback_job_missing_or_duplicate')
-    return null
-  }
-  const header = job.text.slice(0, job.text.indexOf('    steps:\n') + '    steps:\n'.length)
-  const expectedHeader = `  android-qa-original-zip-readback:
-    name: Read back original Android QA ZIP (integrity only)
-    needs: android-qa
-    if: >-
-      github.event_name == 'pull_request' &&
-      github.event.pull_request.number == 752 &&
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      github.event.pull_request.head.ref == 'codex/postgres17-provenance-integration-20261031'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: read
-    steps:
-`
-  if (header !== expectedHeader) failures.push('android_qa_readback_job_unrestricted')
-  const expectedCheckout = `      - name: Check out exact merge source
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          ref: \${{ github.sha }}
-          persist-credentials: false`
-  const checkout = namedStep(job.text, 'Check out exact merge source')
-  const checkouts = checkoutSteps(job.text)
-  if (checkout?.trimEnd() !== expectedCheckout || checkouts.length !== 1
-    || !checkoutDisablesCredentialPersistence(checkouts[0])) {
-    failures.push('android_qa_readback_checkout_invalid')
-  }
-  const producerBinding = `    outputs:
-      qa_artifact_id: \${{ steps.qa_upload.outputs.artifact-id }}
-      qa_artifact_digest: \${{ steps.qa_upload.outputs.artifact-digest }}`
-  const expectedPreflight = `      - name: Require same-run upload identity before download
-        env:
-          QA_ARTIFACT_ID: \${{ needs.android-qa.outputs.qa_artifact_id }}
-          QA_ARTIFACT_DIGEST: \${{ needs.android-qa.outputs.qa_artifact_digest }}
-        run: |
-          [[ "$QA_ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]]
-          [[ "$QA_ARTIFACT_DIGEST" =~ ^[0-9a-f]{64}$ ]]`
-  const expectedDownload = `      - name: Download original same-run ZIP bytes
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          artifact-ids: \${{ needs.android-qa.outputs.qa_artifact_id }}
-          skip-decompress: true
-          digest-mismatch: error
-          path: \${{ runner.temp }}/shop-qa-original-zip-readback`
-  const expectedVerify = `      - name: Verify ZIP, six members and source identity
-        env:
-          QA_DOWNLOAD_DIR: \${{ runner.temp }}/shop-qa-original-zip-readback
-          QA_ARTIFACT_ID: \${{ needs.android-qa.outputs.qa_artifact_id }}
-          QA_ARTIFACT_DIGEST: \${{ needs.android-qa.outputs.qa_artifact_digest }}
-          QA_RUN_ID: \${{ github.run_id }}
-          QA_MERGE_SHA: \${{ github.sha }}
-        run: |
-          test "$(git rev-parse HEAD)" = "$QA_MERGE_SHA"
-          QA_SOURCE_TREE="$(git rev-parse 'HEAD^{tree}')" \\
-          QA_NATIVE_TREE="$(git rev-parse 'HEAD:mobile/shop_pos')" \\
-            node tools/verify_shop_android_qa_same_run_readback.mjs`
-  const preflight = namedStep(job.text, 'Require same-run upload identity before download')
-  const download = namedStep(job.text, 'Download original same-run ZIP bytes')
-  const verify = namedStep(job.text, 'Verify ZIP, six members and source identity')
-  const expectedJob = `${expectedHeader}${[
-    expectedCheckout, expectedPreflight, expectedDownload, expectedVerify,
-  ].join('\n\n')}`
-  const upload = namedStep(producer.text, 'Upload promotion-ineligible Android QA artifact')
-  if (!producer.text.includes(producerBinding)
-    || !upload?.startsWith('      - name: Upload promotion-ineligible Android QA artifact\n        id: qa_upload\n        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2\n')
-    || preflight?.trimEnd() !== expectedPreflight
-    || download?.trimEnd() !== expectedDownload
-    || verify?.trimEnd() !== expectedVerify
-    || job.text.trimEnd() !== expectedJob) {
-    failures.push('android_qa_readback_artifact_binding_invalid')
-  }
-  return failures.some(failure => failure.startsWith('android_qa_readback_')) ? null : job
 }
 
 function checkoutDisablesCredentialPersistence(step) {
@@ -406,12 +287,8 @@ export function verifyShopNativeCiContract(source, gradleWrapperSource = '', act
   const flutterVersionPins = source.match(new RegExp(`flutter-version: '${FLUTTER_VERSION.replaceAll('.', '\\.')}'`, 'g')) ?? []
   if (flutterVersionPins.length !== 6) failures.push('flutter_sdk_not_exactly_pinned_for_all_native_jobs')
   if (/^\s*channel:\s*stable\s*$/m.test(source)) failures.push('flutter_sdk_uses_mutable_stable_channel')
-  const readbackJob = verifiedReadbackJob(source, failures)
   const checkoutBlocks = checkoutSteps(source)
-  const legacyCheckoutBlocks = checkoutSteps(readbackJob
-    ? source.slice(0, readbackJob.start) + source.slice(readbackJob.end)
-    : source)
-  if (legacyCheckoutBlocks.length !== 6) failures.push('native_checkout_step_count_not_exactly_six')
+  if (checkoutBlocks.length !== 6) failures.push('native_checkout_step_count_not_exactly_six')
   if (checkoutBlocks.some(block => !checkoutDisablesCredentialPersistence(block))) {
     failures.push('native_checkout_credentials_persisted_or_unspecified')
   }
@@ -1130,24 +1007,22 @@ export function verifyShopNativeCiContract(source, gradleWrapperSource = '', act
     'native_visual_capture_failure_not_propagated',
     failures,
   )
-  const galleryUploadBlock = source.match(
-    /- name: Retain Flutter-rendered screens for design review[\s\S]*?retention-days: 14/,
+  const expectedGalleryPaths = PUBLIC_GALLERY_CAPTURE_PATHS
+    .map(path => path.replace(/^mobile\/shop_pos\//, ''))
+    .join('\n          ')
+  const expectedGalleryCheck = `      - name: Verify Flutter-rendered screens locally
+        run: |
+          while IFS= read -r rendered_screen; do
+            test -s "$rendered_screen"
+          done <<'EOF'
+          ${expectedGalleryPaths}
+          EOF`
+  const galleryCheckBlock = source.match(
+    /      - name: Verify Flutter-rendered screens locally[\s\S]*?(?=\n      - name:)/,
   )?.[0] || ''
-  const galleryPathBlocks = literalBlockValues(galleryUploadBlock, 'path')
-  const galleryPathKeys = galleryUploadBlock.match(/^\s*path\s*:/gm) || []
-  const missingBehaviorKeys = galleryUploadBlock.match(/^\s*if-no-files-found\s*:[^\r\n]*$/gm) || []
-  const missingBehaviorValue = missingBehaviorKeys[0]
-    ?.replace(/^\s*if-no-files-found\s*:\s*/, '')
-    .replace(/\s+#.*$/, '')
-    .trim()
-  const galleryUploadPaths = galleryPathBlocks[0] || []
-  if (galleryPathKeys.length !== 1
-    || galleryPathBlocks.length !== 1
-    || missingBehaviorKeys.length !== 1
-    || missingBehaviorValue !== 'error'
-    || galleryUploadPaths.length !== PUBLIC_GALLERY_CAPTURE_PATHS.length
-    || galleryUploadPaths.some((path, index) => path !== PUBLIC_GALLERY_CAPTURE_PATHS[index])) {
-    failures.push('native_public_gallery_artifact_contract_drift')
+  if (source.split('name: Verify Flutter-rendered screens locally').length - 1 !== 1
+    || galleryCheckBlock.trimEnd() !== expectedGalleryCheck) {
+    failures.push('native_public_gallery_local_check_drift')
   }
 
   requireToken(
@@ -1164,25 +1039,18 @@ export function verifyShopNativeCiContract(source, gradleWrapperSource = '', act
   )
 
   for (const [token, failure] of [
-    ['name: supermega-shop-android-production-debug-${{ github.sha }}', 'android_artifact_not_explicitly_debug'],
     ['sha256sum app-production-debug.apk > app-production-debug.apk.sha256', 'android_inner_checksum_not_recorded'],
     ['sha256sum --check app-production-debug.apk.sha256', 'android_inner_checksum_not_verified'],
-    ['mobile/shop_pos/build/app/outputs/flutter-apk/app-production-debug.apk.sha256', 'android_checksum_not_retained'],
     ['name: Reject unsigned Android release packaging', 'android_release_negative_gate_missing'],
     ["grep -F 'shop_android_release_signing_unavailable'", 'android_release_failure_marker_not_verified'],
     ["./gradlew assembleProductionRelease --console=plain", 'android_aggregate_release_gate_not_tested'],
     ["find build/app/outputs/flutter-apk -maxdepth 1 -name 'app-production-release*.apk'", 'android_release_artifact_absence_not_verified'],
     ["trap 'result=$?; cleanup_release_outputs || result=1; trap - EXIT; exit \"$result\"' EXIT", 'android_release_artifact_cleanup_not_always_run'],
-    ['name: supermega-shop-windows-unsigned-${{ github.sha }}', 'windows_artifact_not_explicitly_unsigned'],
     ["Get-FileHash -Algorithm SHA256 -LiteralPath $packagePath", 'windows_inner_checksum_not_recorded'],
     ["if ($recordedChecksum -cne $expectedChecksum)", 'windows_inner_checksum_not_verified'],
-    ['supermega-shop-windows-unsigned.zip.sha256', 'windows_checksum_not_retained'],
     ['& .\\windows_overlay\\apply.ps1', 'windows_connected_security_overlay_missing'],
     ['Build iOS app without signing', 'ios_no_codesign_boundary_missing'],
     ['flutter build ios --debug --no-codesign --no-pub', 'ios_no_codesign_command_missing'],
-    ['name: synthetic-qa-promotion-ineligible-${{ github.sha }}-sha-256-android', 'android_qa_artifact_not_bound_to_source_or_promotion_state'],
-    ['name: synthetic-qa-promotion-ineligible-${{ github.sha }}-sha-256-ios', 'ios_qa_artifact_not_bound_to_source_or_promotion_state'],
-    ['name: synthetic-qa-promotion-ineligible-${{ github.sha }}-sha-256-windows', 'windows_qa_artifact_not_bound_to_source_or_promotion_state'],
     ['android_sdk_root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"', 'android_qa_postbuild_analyzer_not_pinned_to_sdk'],
     ['test "$(readlink -f "$ANDROID_SDK_ROOT")" = "$(readlink -f "$ANDROID_HOME")"', 'android_qa_postbuild_analyzer_not_pinned_to_sdk'],
     ['android_sdk_root="$(readlink -f "$android_sdk_root")"', 'android_qa_postbuild_analyzer_not_pinned_to_sdk'],
@@ -1260,69 +1128,66 @@ export function verifyShopNativeCiContract(source, gradleWrapperSource = '', act
     )
   }
 
-  requirePattern(
-    source,
-    /^\s+mobile\/shop_pos\/build\/app\/outputs\/flutter-apk\/app-production-debug\.apk\s*$/m,
-    'android_binary_not_retained',
-    failures,
-  )
-  requirePattern(
-    source,
-    /^\s+mobile\/shop_pos\/build\/supermega-shop-windows-unsigned\.zip\s*$/m,
-    'windows_binary_not_retained',
-    failures,
-  )
-
-  requireOrder(
-    source,
-    'sha256sum --check app-production-debug.apk.sha256',
-    'name: Retain Android debug APK for device QA',
-    'android_checksum_not_verified_before_retention',
-    failures,
-  )
-  requireOrder(
-    source,
-    'Set-Content -LiteralPath $checksumPath',
-    'name: Retain Windows QA package',
-    'windows_checksum_not_recorded_before_retention',
-    failures,
-  )
-
   const iosStart = source.indexOf('\n  ios:')
   const windowsStart = source.indexOf('\n  windows:')
   if (iosStart < 0 || windowsStart <= iosStart) {
     failures.push('ios_job_boundary_missing')
-  } else if (source.slice(iosStart, windowsStart).includes('actions/upload-artifact')) {
-    failures.push('unsigned_ios_build_must_not_be_retained_as_installable')
   }
   if (
     /^\s+mobile\/shop_pos\/build\/app\/outputs\/flutter-apk\/app-release\.apk\s*$/m.test(source)
     || /name:\s*supermega-shop-android-release-/.test(source)
   ) {
-    failures.push('unauthorized_android_release_artifact_retained')
+    failures.push('unauthorized_android_release_artifact_path_present')
   }
 
-  const retainedArtifactCount = (source.match(/actions\/upload-artifact@/g) ?? []).length
-  const launchWindowRetentionCount = (source.match(/retention-days:\s*14\b/g) ?? []).length
-  const qaRetentionCount = (source.match(/retention-days:\s*7\b/g) ?? []).length
-  if (
-    retainedArtifactCount !== 6 ||
-    launchWindowRetentionCount !== 3 ||
-    qaRetentionCount !== 3
-  ) {
-    failures.push('native_artifact_retention_below_launch_window')
+  const actionUses = [...source.matchAll(/^\s+uses:\s*([^\s#]+)/gm)].map(match => match[1])
+  const expectedActions = new Map([
+    ['actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803', 6],
+    ['subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2', 6],
+  ])
+  for (const [action, expectedCount] of expectedActions) {
+    if (actionUses.filter(value => value === action).length !== expectedCount) {
+      failures.push(`native_action_allowlist_count_invalid:${action}`)
+    }
+  }
+  if (actionUses.length !== 12 || actionUses.some(action => !expectedActions.has(action))) {
+    failures.push('native_action_allowlist_invalid')
+  }
+  const forbiddenArtifactTransport = [
+    /actions\/(?:upload|download)-artifact@/i,
+    /@actions\/artifact\b/i,
+    /\bgh\s+run\s+download\b/i,
+    /\bgh\s+release\s+(?:create|upload)\b/i,
+    /\bgh\s+api\b[^\r\n]*\/actions\/(?:runs\/[^/\s]+\/)?artifacts(?:\/|\b)/i,
+    /\/actions\/(?:runs\/[^/\s]+\/)?artifacts(?:\/|\b)/i,
+    /\bgh\s+api\b[^\r\n]*\/releases(?:\/[^/\s]+)?\/assets(?:\/|\b)/i,
+    /\buploads\.github\.com\/[^\s]*\/releases\/[^/\s]+\/assets(?:\?|\b)/i,
+    /\bACTIONS_(?:RUNTIME_TOKEN|RESULTS_URL)\b/,
+  ]
+  const publicArtifactTransportDetected = forbiddenArtifactTransport.some(pattern => pattern.test(source))
+  if (publicArtifactTransportDetected) {
+    failures.push('native_public_artifact_transport_forbidden')
+  }
+  if (/^\s*retention-days\s*:/m.test(source)
+    || /\b(?:artifact-id|artifact-digest|qa_artifact_id|qa_artifact_digest|qa_upload)\b/.test(source)
+    || /^  android-qa-original-zip-readback:\s*$/m.test(source)) {
+    failures.push('native_public_artifact_retention_binding_forbidden')
   }
 
   return {
     ok: failures.length === 0,
-    contract: 'supermega.shop.native-ci-artifact-identity.v1',
+    contract: 'supermega.shop.native-ci-no-public-artifact-retention.v2',
     workflow: WORKFLOW_PATH,
     androidArtifactKind: 'debug',
     androidReleaseArtifactRetained: false,
     windowsArtifactKind: 'unsigned',
     iosArtifactRetained: false,
     innerChecksumsRequired: true,
-    minimumRetentionDays: 14,
+    publicArtifactsRetained: false,
+    artifactUploadCount: actionUses.filter(action => /^actions\/upload-artifact@/i.test(action)).length,
+    artifactDownloadCount: actionUses.filter(action => /^actions\/download-artifact@/i.test(action)).length,
+    publicArtifactTransportDetected,
+    runnerLocalPackageChecksRequired: true,
     flutterVersion: FLUTTER_VERSION,
     gradleDistribution: GRADLE_DISTRIBUTION,
     gradleDistributionSha256: GRADLE_DISTRIBUTION_SHA256,

@@ -1,0 +1,147 @@
+{
+  "schema": "supermega.pg17.windows_native_source_composition.v2",
+  "recordedAt": "2026-11-28T22:05:03Z",
+  "scope": "Private source-only composition receipt for native Windows evidence primitives.",
+  "base": {
+    "tree": "da2c0a750b5d6cce6117f6f47eda1cffea535245",
+    "wrapperCommit": "6e4f2a35d3281d44deecbaa468a13123902e76af",
+    "parentCommit": "8402600815a8d2d6d61ee94ebc2b96b58b33f2f3"
+  },
+  "inputPackets": [
+    {
+      "name": "owned-process",
+      "gitBlob": "72a3161a0928b1e435cbcfdcdce992f96116dac2",
+      "bytes": 70143,
+      "sha256": "aca1f73699d22f8f3007412aa1567680af054275c1ff41d19df347db45f64d71",
+      "successorCorrection": "native-owned-process/RECEIPT.json"
+    },
+    {
+      "name": "kernel-session-controller",
+      "gitBlob": "0c32b3d2fbac3f7ef3c6903439626580891b0a45",
+      "bytes": 83618,
+      "sha256": "21a09a6721e2e10ffd3b5e90df868dca361a157be47b4be24d2722c00befa605"
+    },
+    {
+      "name": "kernel-probe-qualifier",
+      "gitBlob": "4e90db5fe58b962cc967e28efd78fee36e595c49",
+      "bytes": 62506,
+      "sha256": "fed54171701d26ef772901d9fe493822b20a625ce9e6c604c84bccc5a0a7ca75"
+    },
+    {
+      "name": "capture-integration-bridge",
+      "gitBlob": "61275136f356521db697127b8e1523fdce385eac",
+      "bytes": 23951,
+      "sha256": "5fa327a077bae71bf8cd51ff590ab3a70cbf5475b4796eda0c35523607cfb8f2"
+    },
+    {
+      "name": "native-build-manifest",
+      "gitBlob": "acb4d4079fe0bd6f3a07a8d12efca8c04dfb493d",
+      "bytes": 29703,
+      "sha256": "a4e346c9e65bbc28561325596414a9e5af363a50789882e5a6917d5e66b73f44"
+    }
+  ],
+  "readerInputs": {
+    "basePacketGitBlob": "8b4c971788b1d5799e77d1b9972fefb8e5aa202b",
+    "correctionPacketGitBlob": "a17d05ef2c945c3c728a5bfef5ab90410f88836f",
+    "revisionReadbackGitBlob": "37164ba917b756a508c63ee78671eec9482d00ec",
+    "successorCorrection": "native-etl-file-reader/RECEIPT.json"
+  },
+  "bindingCorrections": [
+    {
+      "path": "native-capture-integration/qualify_capture.mjs",
+      "reason": "Pin the corrected owned-process bridge digest.",
+      "preimage": {
+        "bytes": 10306,
+        "sha256": "d14fe1eb33c9f534327d02d2492a032add1d748d629df4a40026ef79df60ef94",
+        "gitBlob": "d9c8d6eac04cc9260896cf2317ba2c6f81d7eb84"
+      },
+      "postimage": {
+        "bytes": 10306,
+        "sha256": "9fbec1e96dd79afb067e55cb3308cf7d9905aa2e24352ab962fd0b6ef4adf947",
+        "gitBlob": "bf00106cf0eedf5e9f115a1ea38f61e8432104fb"
+      }
+    },
+    {
+      "path": "native-etl-file-reader/run_reader_negatives.mjs",
+      "reason": "Load the tracked sibling bridge, verify its corrected digest, and bind it as an input.",
+      "preimage": {
+        "bytes": 4696,
+        "sha256": "cc46de85f6ff34ae7da5060cb0929b501d3de62d682b778b2dd62da256678cd8",
+        "gitBlob": "1609778f613d0dd7e2caf6808104b9b424b2d37e"
+      },
+      "postimage": {
+        "bytes": 5049,
+        "sha256": "8f55a6bc29bbbc5725be6b07c7b7d95d7c815c368dc3f8a68e87c2552b0d8cf7",
+        "gitBlob": "e909fa7d26d161a4c292d92495ede289c3cc9ed2"
+      }
+    },
+    {
+      "path": "native-capture-integration/qualify_capture.test.mjs",
+      "reason": "Load both integration entry points and verify their exact corrected bridge binding.",
+      "preimage": {
+        "bytes": 4602,
+        "sha256": "4c566874c1ca973beaad531c67c11c9cf7643289bc62478bed18c3254b7cefc2",
+        "gitBlob": "7ad73b5af71b38c70006bf9ce1c655043ead7bd4"
+      },
+      "postimage": {
+        "bytes": 5881,
+        "sha256": "d05319c3294a5e2ffadfe34edfbd4752db1c950c0d1fb5659874ab22c4886ead",
+        "gitBlob": "61f213c1df57168483e0c8a9f0f3f4a5de9810a7"
+      }
+    }
+  ],
+  "trackedPaths": [
+    ".gitattributes",
+    "native-owned-process/WindowsOwnedProcess.cs",
+    "native-owned-process/owned_windows_process.mjs",
+    "native-owned-process/owned_windows_process.test.mjs",
+    "native-owned-process/RECEIPT.json",
+    "native-kernel-session/WindowsKernelCapture.cs",
+    "native-kernel-session/WindowsKernelCaptureHost.cs",
+    "native-kernel-session/CaptureOfflineTests.cs",
+    "native-kernel-session/run_host_validation.mjs",
+    "native-kernel-session/verify_kernel_capture_layout.cpp",
+    "native-kernel-probe/WindowsKernelCaptureProbe.cs",
+    "native-kernel-probe/run_probe_validation.mjs",
+    "native-capture-integration/qualify_capture.mjs",
+    "native-capture-integration/qualify_capture.test.mjs",
+    "native-etl-file-reader/WindowsEtlFileReader.cs",
+    "native-etl-file-reader/run_reader_negatives.mjs",
+    "native-etl-file-reader/verify_etl_layout.cpp",
+    "native-etl-file-reader/RECEIPT.json",
+    "native-tool-build/BUILD-MANIFEST.json",
+    "native-tool-build/SOURCE-COMPOSITION-RECEIPT.json"
+  ],
+  "excludedFromSourceTree": [
+    "Raw build, validation, reproduction, and SDK-layout logs",
+    "Machine-specific receipts containing local absolute paths",
+    "Historical ownership and authority prose",
+    "The absent calibration-adapter packet and its binding tests",
+    "Native binaries and trace data"
+  ],
+  "execution": {
+    "sourceChecks": "PASS",
+    "nodeSyntax": {
+      "status": "PASS",
+      "files": 7
+    },
+    "focusedSyntheticTests": {
+      "status": "PASS",
+      "command": "node --test native-owned-process/owned_windows_process.test.mjs native-capture-integration/qualify_capture.test.mjs",
+      "tests": 112,
+      "passed": 112,
+      "failed": 0,
+      "skipped": 0
+    },
+    "nativeCompile": "NOT_RUN",
+    "windowsRuntime": "NOT_RUN",
+    "postgresqlRuntime": "NOT_RUN",
+    "appRuntime": "NOT_RUN"
+  },
+  "independentReview": "PENDING_EXTERNAL_FINAL_TREE_RECEIPT",
+  "authorityGranted": false,
+  "promotionEligible": false,
+  "rehearsalAccepted": false,
+  "policyChanged": false,
+  "releaseStateChanged": false
+}

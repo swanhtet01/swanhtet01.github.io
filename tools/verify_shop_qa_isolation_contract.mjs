@@ -292,10 +292,6 @@ function requiredStepIsUnconditional(step) {
     && (!shell || /^(?:bash|pwsh|powershell)$/.test(shell))
 }
 
-function exactArtifactEntries(value) {
-  return new Set(value.split(/\r?\n/).map(entry => entry.trim()).filter(Boolean))
-}
-
 function escapedPattern(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
@@ -303,6 +299,24 @@ function escapedPattern(value) {
 function qaWorkflowBlockers(workflow) {
   const steps = workflowSteps(workflow)
   const missing = []
+  const forbiddenArtifactTransport = [
+    /actions\/(?:upload|download)-artifact@/i,
+    /@actions\/artifact\b/i,
+    /\bgh\s+run\s+download\b/i,
+    /\bgh\s+release\s+(?:create|upload)\b/i,
+    /\bgh\s+api\b[^\r\n]*\/actions\/(?:runs\/[^/\s]+\/)?artifacts(?:\/|\b)/i,
+    /\/actions\/(?:runs\/[^/\s]+\/)?artifacts(?:\/|\b)/i,
+    /\bgh\s+api\b[^\r\n]*\/releases(?:\/[^/\s]+)?\/assets(?:\/|\b)/i,
+    /\buploads\.github\.com\/[^\s]*\/releases\/[^/\s]+\/assets(?:\?|\b)/i,
+    /\bACTIONS_(?:RUNTIME_TOKEN|RESULTS_URL)\b/,
+  ]
+  if (forbiddenArtifactTransport.some(pattern => pattern.test(workflow))) {
+    missing.push('workflow:public_artifact_transport_forbidden')
+  }
+  if (/^\s*retention-days\s*:/m.test(workflow)
+      || /\b(?:artifact-id|artifact-digest|qa_artifact_id|qa_artifact_digest|qa_upload)\b/.test(workflow)) {
+    missing.push('workflow:public_artifact_retention_binding_forbidden')
+  }
   const invalidDefaultShells = workflowDefaultRunShells(workflow).filter(shell => !/^(?:bash|pwsh|powershell)$/.test(shell))
   if (invalidDefaultShells.length) missing.push('workflow:non_executing_default_shell')
   const tupleJobs = new Map()
@@ -367,27 +381,13 @@ function qaWorkflowBlockers(workflow) {
     const metadataStep = laterSteps.find(step => requiredStepIsUnconditional(step)
       && executableCommands(step.run).some(command => command === manifestCommand))
     const metadata = Boolean(metadataStep)
-    const upload = laterSteps.find(step => /^actions\/upload-artifact@(?:v4(?:\.\d+\.\d+)?|[0-9a-f]{40})$/.test(step.uses)
-      && requiredStepIsUnconditional(step)
-      && /synthetic-qa/i.test(step.artifactName)
-      && /promotion-ineligible/i.test(step.artifactName)
-      && step.artifactName.includes('${{ github.sha }}')
-      && /sha-?256/i.test(step.artifactName)
-      && exactArtifactEntries(step.artifactPath).has(tuple.artifact)
-      && exactArtifactEntries(step.artifactPath).has(`${tuple.artifact}.sha256`)
-      && exactArtifactEntries(step.artifactPath).has(`${tuple.artifact}.manifest`)
-      && exactArtifactEntries(step.artifactPath).has(`${tuple.artifact}.toolchain.json`)
-      && exactArtifactEntries(step.artifactPath).has(`${tuple.artifact}.signing.json`)
-      && (tuple.platform !== 'android'
-        || exactArtifactEntries(step.artifactPath).has(`${tuple.artifact}.identity.json`)))
     const orderedBinding = Boolean(
-      checksumStep && toolchainStep && metadataStep && upload
+      checksumStep && toolchainStep && metadataStep
       && checksumStep.index < toolchainStep.index
-      && toolchainStep.index < metadataStep.index
-      && metadataStep.index < upload.index,
+      && toolchainStep.index < metadataStep.index,
     )
-    if (!checksum || !metadata || !upload || !inspectedBeforeChecksum || !windowsCanonicalChecksum || !orderedBinding) {
-      missing.push(`${tuple.platform}:${tuple.profile}:artifact_checksum_promotion_binding(checksum=${checksum},metadata=${metadata},upload=${Boolean(upload)},inspection=${inspectedBeforeChecksum},canonical=${windowsCanonicalChecksum},ordered=${orderedBinding})`)
+    if (!checksum || !metadata || !inspectedBeforeChecksum || !windowsCanonicalChecksum || !orderedBinding) {
+      missing.push(`${tuple.platform}:${tuple.profile}:artifact_checksum_local_metadata_binding(checksum=${checksum},metadata=${metadata},inspection=${inspectedBeforeChecksum},canonical=${windowsCanonicalChecksum},ordered=${orderedBinding})`)
     }
   }
   for (const platform of ['android', 'ios', 'windows']) {

@@ -10,6 +10,18 @@ import test from 'node:test'
 import { verifyShopNativeCiContract } from './verify_shop_native_ci_contract.mjs'
 
 const workflow = await readFile('.github/workflows/shop-native-ci.yml', 'utf8')
+const automaticWorkflowPaths = Object.freeze([
+  '.github/workflows/showroom-ci.yml',
+  '.github/workflows/dependency-security.yml',
+  '.github/workflows/kernel-deploy.yml',
+  '.github/workflows/shop-connected-pg17-native-bridge.yml',
+  '.github/workflows/shop-native-ci.yml',
+  '.github/workflows/shop-first-sale-integration.yml',
+  '.github/workflows/shop-clean-history-admission.yml',
+])
+const automaticWorkflows = new Map(await Promise.all(automaticWorkflowPaths.map(async path => (
+  [path, await readFile(path, 'utf8')]
+))))
 const gradleWrapper = await readFile('mobile/shop_pos/android/gradle/wrapper/gradle-wrapper.properties', 'utf8')
 const qaManifest = await readFile('mobile/shop_pos/android/app/src/qa/AndroidManifest.xml', 'utf8')
 const windowsOverlayScript = await readFile('mobile/shop_pos/windows_overlay/apply.ps1', 'utf8')
@@ -63,15 +75,19 @@ test('Android QA source declares the exact fail-closed recovery capability tuple
   assert.equal(qaManifest.split('android:value="true"').length - 1, 2)
 })
 
-test('native CI retains checksums for the actual Android and Windows QA files', () => {
+test('native CI verifies runner-local packages without public artifact retention', () => {
   const result = verifyShopNativeCiContract(workflow, gradleWrapper, actualTestPaths)
   assert.deepEqual(result.failures, [])
   assert.equal(result.ok, true)
+  assert.equal(result.contract, 'supermega.shop.native-ci-no-public-artifact-retention.v2')
   assert.equal(result.androidArtifactKind, 'debug')
   assert.equal(result.androidReleaseArtifactRetained, false)
   assert.equal(result.windowsArtifactKind, 'unsigned')
   assert.equal(result.iosArtifactRetained, false)
-  assert.equal(result.minimumRetentionDays, 14)
+  assert.equal(result.publicArtifactsRetained, false)
+  assert.equal(result.artifactUploadCount, 0)
+  assert.equal(result.artifactDownloadCount, 0)
+  assert.equal(result.runnerLocalPackageChecksRequired, true)
   assert.equal(result.flutterVersion, '3.47.8')
   assert.equal(result.gradleDistribution, 'gradle-9.3.1-bin.zip')
   assert.equal(result.gradleDistributionSha256, 'b266d5ff6b90eada6dc3b20cb090e3731302e553a27c5d3e4df1f0d76beaff06')
@@ -94,7 +110,7 @@ test('held-sale layout runs as a bounded isolated gate before Flutter shards', (
   assert.doesNotMatch(block, /continue-on-error:|\n        if:/)
 })
 
-test('both built Android flavors must pass the compiled backup check before retention', () => {
+test('both built Android flavors must pass the compiled backup check before package verification', () => {
   const productionStep = [
     '      - name: Verify compiled Android production backup policy',
     '        working-directory: ${{ github.workspace }}',
@@ -343,50 +359,37 @@ test('Windows sealed-state filenames are digest-only and collision resistant', (
   assert.equal(windowsMaterialFileName('alias', 'm'.repeat(129)), null)
 })
 
-test('native CI retains exactly the contracted 18-file public gallery artifact', () => {
-  const lastGalleryPath = 'mobile/shop_pos/test/goldens/shop_today_820_my.png'
+test('native CI verifies exactly the contracted 18 runner-local gallery files', () => {
+  const firstGalleryPath = 'test/goldens/shop_checkout_1200_en.png'
+  const lastGalleryPath = 'test/goldens/shop_today_820_my.png'
   for (const changed of [
-    workflow.replace('mobile/shop_pos/test/goldens/shop_checkout_1200_en.png\n', ''),
+    workflow.replace(`${firstGalleryPath}\n`, ''),
     workflow.replace(
-      'mobile/shop_pos/test/goldens/shop_checkout_1200_en.png',
-      'mobile/shop_pos/test/goldens/shop_checkout_1200_en.png\n            mobile/shop_pos/test/goldens/shop_checkout_1200_en.png',
+      firstGalleryPath,
+      `${firstGalleryPath}\n          ${firstGalleryPath}`,
     ),
     workflow.replace(
-      'mobile/shop_pos/test/goldens/shop_checkout_1200_en.png',
-      'mobile/shop_pos/test/goldens/shop_unreviewed_extra.png',
+      firstGalleryPath,
+      'test/goldens/shop_unreviewed_extra.png',
     ),
     workflow.replace(
-      'mobile/shop_pos/test/goldens/shop_checkout_1200_en.png',
-      'mobile/shop_pos/test/goldens/shop_*.png',
+      firstGalleryPath,
+      'test/goldens/shop_*.png',
     ),
-    workflow.replace('if-no-files-found: error', 'if-no-files-found: warn'),
-    workflow.replace(
-      lastGalleryPath,
-      `${lastGalleryPath}\n            mobile/shop_pos/test/goldens/*.png`,
-    ),
+    workflow.replace('test -s "$rendered_screen"', 'test -e "$rendered_screen"'),
+    workflow.replace('done <<\'EOF\'', 'done <<EOF'),
     workflow.replace(
       lastGalleryPath,
-      `${lastGalleryPath}\n            mobile/shop_pos/test/goldens/unreviewed.png`,
+      `${lastGalleryPath}\n          test/goldens/*.png`,
     ),
     workflow.replace(
-      '          if-no-files-found: error',
-      '          path: |\n            mobile/shop_pos/test/goldens/*.png\n          if-no-files-found: error',
+      lastGalleryPath,
+      `${lastGalleryPath}\n          test/goldens/unreviewed.png`,
     ),
-    workflow.replace(
-      '          if-no-files-found: error',
-      '          if-no-files-found: error\n          if-no-files-found: warn',
-    ),
-    workflow.replace(
-      '          if-no-files-found: error',
-      '          path: mobile/shop_pos/test/goldens/*.png\n          if-no-files-found: error',
-    ),
-    workflow.replace(
-      '          if-no-files-found: error',
-      '          if-no-files-found: error\n          if-no-files-found: warn # duplicate override',
-    ),
+    workflow.replace('name: Verify Flutter-rendered screens locally', 'name: Skip Flutter-rendered screens'),
   ]) {
     const result = verifyShopNativeCiContract(changed, gradleWrapper, actualTestPaths)
-    assert.ok(result.failures.includes('native_public_gallery_artifact_contract_drift'))
+    assert.ok(result.failures.includes('native_public_gallery_local_check_drift'))
   }
 })
 
@@ -585,66 +588,31 @@ test('native CI checkouts never persist the workflow credential', () => {
   )
 })
 
-test('Android QA readback checkout remains exact-source and same-run guarded', () => {
-  const readback = workflow.match(/\n  android-qa-original-zip-readback:[\s\S]*?(?=\n  ios-qa:)/)?.[0]
-  assert.ok(readback)
-  const changeReadback = mutate => workflow.replace(readback, mutate(readback))
-  const readbackCheckout = readback.match(
-    /      - name: Check out exact merge source[\s\S]*?(?=\n\n      - name: Require)/,
-  )?.[0]
-  assert.ok(readbackCheckout)
-  const cases = [
-    [workflow.replace(readback, ''), 'android_qa_readback_job_missing_or_duplicate'],
-    [workflow.replace('\n  ios-qa:', `${readback}\n  ios-qa:`), 'android_qa_readback_job_missing_or_duplicate'],
-    [changeReadback(block => block.replace(`${readbackCheckout}\n\n`, '')),
-      'android_qa_readback_checkout_invalid'],
-    [changeReadback(block => block.replace('\n\n      - name: Require',
-      `\n\n${readbackCheckout}\n\n      - name: Require`)), 'android_qa_readback_checkout_invalid'],
-    [changeReadback(block => block.replace(
-      'actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803',
-      'actions/checkout@0000000000000000000000000000000000000000',
-    )), 'android_qa_readback_checkout_invalid'],
-    [changeReadback(block => block.replace('ref: ${{ github.sha }}', 'ref: ${{ github.ref }}')),
-      'android_qa_readback_checkout_invalid'],
-    [changeReadback(block => block.replace(
-      '        with:\n          ref: ${{ github.sha }}',
-      '        env:\n          ref: ${{ github.sha }}',
-    )), 'android_qa_readback_checkout_invalid'],
-    [changeReadback(block => block.replace('persist-credentials: false', 'persist-credentials: true')),
-      'native_checkout_credentials_persisted_or_unspecified'],
-    [changeReadback(block => block.replace(
-      '          ref: ${{ github.sha }}\n          persist-credentials: false',
-      '          ref: ${{ github.sha }}\n        env:\n          persist-credentials: false',
-    )), 'native_checkout_credentials_persisted_or_unspecified'],
-    [changeReadback(block => block.replace("github.event.pull_request.number == 752", 'true')),
-      'android_qa_readback_job_unrestricted'],
-    [changeReadback(block => block.replace(
-      '[[ "$QA_ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]]', 'true',
-    )), 'android_qa_readback_artifact_binding_invalid'],
-    [changeReadback(block => block.replace(
-      '[[ "$QA_ARTIFACT_DIGEST" =~ ^[0-9a-f]{64}$ ]]',
-      '[[ "$QA_ARTIFACT_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]',
-    )), 'android_qa_readback_artifact_binding_invalid'],
-    [changeReadback(block => block.replace('skip-decompress: true', 'skip-decompress: false')),
-      'android_qa_readback_artifact_binding_invalid'],
-    [changeReadback(block => block.replace(
-      'test "$(git rev-parse HEAD)" = "$QA_MERGE_SHA"',
-      'true',
-    )), 'android_qa_readback_artifact_binding_invalid'],
-    [changeReadback(block => block.replace(
-      '      - name: Verify ZIP, six members and source identity',
-      '      - name: Verify ZIP, six members and source identity\n        if: false',
-    )), 'android_qa_readback_artifact_binding_invalid'],
-    [changeReadback(block => block.replace(
-      'artifact-ids: ${{ needs.android-qa.outputs.qa_artifact_id }}',
-      'artifact-ids: 0',
-    )), 'android_qa_readback_artifact_binding_invalid'],
-    [workflow.replace('qa_artifact_digest: ${{ steps.qa_upload.outputs.artifact-digest }}',
-      'qa_artifact_digest: unset'), 'android_qa_readback_artifact_binding_invalid'],
+test('public artifact transport and retention bindings fail closed', () => {
+  const injected = [
+    '      - uses: actions/upload-artifact@0000000000000000000000000000000000000000',
+    '      - uses: actions/download-artifact@0000000000000000000000000000000000000000',
+    '      - run: gh run download 123',
+    '      - run: gh release upload v1 package.zip',
+    '      - run: gh api /repos/example/example/actions/artifacts',
+    '      - run: curl https://api.github.test/repos/example/example/actions/runs/1/artifacts',
+    '      - run: gh api /repos/example/example/releases/1/assets',
+    '      - run: curl https://uploads.github.com/repos/example/example/releases/1/assets?name=package.zip',
+    '      - run: test -z "$ACTIONS_RUNTIME_TOKEN"',
   ]
-  for (const [changed, failure] of cases) {
-    const result = verifyShopNativeCiContract(changed, gradleWrapper)
-    assert.ok(result.failures.includes(failure), failure)
+  for (const step of injected) {
+    const changed = workflow.replace('\n  ios:', `\n${step}\n\n  ios:`)
+    const result = verifyShopNativeCiContract(changed, gradleWrapper, actualTestPaths)
+    assert.ok(result.failures.includes('native_public_artifact_transport_forbidden'), step)
+  }
+  for (const binding of [
+    '      retention-days: 1',
+    '      qa_artifact_id: 1',
+    '  android-qa-original-zip-readback:',
+  ]) {
+    const changed = workflow.replace('\n  ios:', `\n${binding}\n\n  ios:`)
+    const result = verifyShopNativeCiContract(changed, gradleWrapper, actualTestPaths)
+    assert.ok(result.failures.includes('native_public_artifact_retention_binding_forbidden'), binding)
   }
 })
 
@@ -1288,14 +1256,9 @@ test('missing or unverified Android checksum fails closed', () => {
     workflow.replace('sha256sum --check app-production-debug.apk.sha256', 'true'),
   )
   assert.ok(unchecked.failures.includes('android_inner_checksum_not_verified'))
-
-  const binaryMissing = verifyShopNativeCiContract(
-    workflow.replace(/^\s+mobile\/shop_pos\/build\/app\/outputs\/flutter-apk\/app-production-debug\.apk\s*$/m, ''),
-  )
-  assert.ok(binaryMissing.failures.includes('android_binary_not_retained'))
 })
 
-test('missing Windows checksum or truthful artifact labels fails closed', () => {
+test('missing or unverified Windows checksum fails closed', () => {
   const noChecksum = verifyShopNativeCiContract(
     workflow.replace('Get-FileHash -Algorithm SHA256 -LiteralPath $packagePath', 'Write-Output $packagePath'),
   )
@@ -1305,30 +1268,22 @@ test('missing Windows checksum or truthful artifact labels fails closed', () => 
     workflow.replace("if ($recordedChecksum -cne $expectedChecksum)", 'if ($false)'),
   )
   assert.ok(unchecked.failures.includes('windows_inner_checksum_not_verified'))
-
-  const binaryMissing = verifyShopNativeCiContract(
-    workflow.replace(/^\s+mobile\/shop_pos\/build\/supermega-shop-windows-unsigned\.zip\s*$/m, ''),
-  )
-  assert.ok(binaryMissing.failures.includes('windows_binary_not_retained'))
-
-  const mislabeled = verifyShopNativeCiContract(
-    workflow.replace('supermega-shop-windows-unsigned-${{ github.sha }}', 'supermega-shop-windows-release-${{ github.sha }}'),
-  )
-  assert.ok(mislabeled.failures.includes('windows_artifact_not_explicitly_unsigned'))
 })
 
-test('no-codesign iOS output cannot be retained as an installable artifact', () => {
+test('no-codesign iOS output cannot be added to public artifact transport', () => {
   const withUpload = workflow.replace(
     '\n  windows:',
     '\n      - uses: actions/upload-artifact@synthetic\n        with:\n          path: mobile/shop_pos/build/ios\n\n  windows:',
   )
   const result = verifyShopNativeCiContract(withUpload)
-  assert.ok(result.failures.includes('unsigned_ios_build_must_not_be_retained_as_installable'))
+  assert.ok(result.failures.includes('native_public_artifact_transport_forbidden'))
 })
 
-test('native QA artifacts remain available through the launch window', () => {
-  const result = verifyShopNativeCiContract(workflow.replaceAll('retention-days: 14', 'retention-days: 7'))
-  assert.ok(result.failures.includes('native_artifact_retention_below_launch_window'))
+test('all automatically admitted PR workflows avoid artifact transport', () => {
+  const forbidden = /actions\/(?:upload|download)-artifact@|@actions\/artifact\b|\bgh\s+run\s+download\b|\bgh\s+release\s+(?:create|upload)\b|\bgh\s+api\b[^\r\n]*\/(?:actions\/(?:runs\/[^/\s]+\/)?artifacts|releases(?:\/[^/\s]+)?\/assets)(?:\/|\b)|\/actions\/(?:runs\/[^/\s]+\/)?artifacts(?:\/|\b)|\buploads\.github\.com\/[^\s]*\/releases\/[^/\s]+\/assets(?:\?|\b)|\bACTIONS_(?:RUNTIME_TOKEN|RESULTS_URL)\b/i
+  for (const [path, source] of automaticWorkflows) {
+    assert.doesNotMatch(source, forbidden, path)
+  }
 })
 
 test('Android release packaging stays fail-closed and unretained', () => {
@@ -1348,10 +1303,7 @@ test('Android release packaging stays fail-closed and unretained', () => {
   assert.ok(inheritedCredential.failures.includes('android_release_ci_may_inherit_signing_credentials:SHOP_ANDROID_KEY_ALIAS'))
 
   const retainedRelease = verifyShopNativeCiContract(
-    workflow.replace(
-      'name: Retain Android debug APK for device QA',
-      'uses: actions/upload-artifact@synthetic\n        with:\n          path: |\n            mobile/shop_pos/build/app/outputs/flutter-apk/app-release.apk\n\n      - name: Retain Android debug APK for device QA',
-    ),
+    `${workflow}\n      mobile/shop_pos/build/app/outputs/flutter-apk/app-release.apk\n`,
   )
-  assert.ok(retainedRelease.failures.includes('unauthorized_android_release_artifact_retained'))
+  assert.ok(retainedRelease.failures.includes('unauthorized_android_release_artifact_path_present'))
 })

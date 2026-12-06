@@ -1,0 +1,94 @@
+{
+  "schema": "supermega.windows-etl-reader.source-correction.v2",
+  "recordedAt": "2026-11-28T22:05:03Z",
+  "scope": "Private source-only successor receipt for the finalized ETL reader.",
+  "compositionBaseTree": "da2c0a750b5d6cce6117f6f47eda1cffea535245",
+  "sourceInputs": {
+    "basePacket": {
+      "gitBlob": "8b4c971788b1d5799e77d1b9972fefb8e5aa202b",
+      "bytes": 62269,
+      "sha256": "388babb4e567ad9ff785ce5d3c0bce81509284c24a5f977f60e2392395b37ce9"
+    },
+    "correctionPacket": {
+      "gitBlob": "a17d05ef2c945c3c728a5bfef5ab90410f88836f",
+      "bytes": 11699,
+      "sha256": "63f4dc7f90459b532aaff35381b8b8ed9f0464e59f13f304ea47670d340e8ae0"
+    },
+    "revisionReadback": {
+      "gitBlob": "37164ba917b756a508c63ee78671eec9482d00ec",
+      "bytes": 55040,
+      "sha256": "97caa895a2babbdcb2082a65075ca091d2d7790bc0243e7efe24c628734b99f2"
+    }
+  },
+  "correction": {
+    "historicalEvidencePath": "native-etl-file-reader/SDK-LAYOUT-BUILD.json",
+    "reason": "Resolve the predecessor packet's final-line-ending contradiction by binding the verified 833-byte no-final-LF evidence identity outside the source tree.",
+    "preimage": {
+      "bytes": 834,
+      "sha256": "5ecd08a3bb641e9a4161fc560022d88c3f417bcfb1d4b110a12c436bbbfcd48a",
+      "gitBlob": "0258c8a5a699c625b80b4bb7ceb6514fbd0322ae"
+    },
+    "postimage": {
+      "bytes": 833,
+      "sha256": "d86aef4508f4b2a0b6299f4d13f6313ec55926d24fdf14264a584486707fe460",
+      "gitBlob": "bb12fc5a793596da2b7c940ead9fc06c8c62b835"
+    },
+    "trackedInSourceTree": false
+  },
+  "compositionBindingCorrection": {
+    "path": "native-etl-file-reader/run_reader_negatives.mjs",
+    "reason": "Resolve and load the corrected owned-process bridge from its tracked sibling component, bind its successor digest, and include it in sourceBindings.",
+    "preimage": {
+      "bytes": 4696,
+      "sha256": "cc46de85f6ff34ae7da5060cb0929b501d3de62d682b778b2dd62da256678cd8",
+      "gitBlob": "1609778f613d0dd7e2caf6808104b9b424b2d37e"
+    },
+    "postimage": {
+      "bytes": 5049,
+      "sha256": "8f55a6bc29bbbc5725be6b07c7b7d95d7c815c368dc3f8a68e87c2552b0d8cf7",
+      "gitBlob": "e909fa7d26d161a4c292d92495ede289c3cc9ed2"
+    }
+  },
+  "files": [
+    {
+      "path": "native-etl-file-reader/WindowsEtlFileReader.cs",
+      "bytes": 22763,
+      "sha256": "036bf5b9d46b3b9574b179f1306c494734383f33d02300eb4e25a6c34001943c",
+      "gitBlob": "1dee5eba8d509124dd26dc52c884dd4d6b969529"
+    },
+    {
+      "path": "native-etl-file-reader/verify_etl_layout.cpp",
+      "bytes": 1590,
+      "sha256": "a80a6261cc98828e0028065296e29973ef85371a167bf528f4d382fae67dfad0",
+      "gitBlob": "b67571cdb6d6a68705a6cea08c4135c316c30962"
+    },
+    {
+      "path": "native-etl-file-reader/run_reader_negatives.mjs",
+      "bytes": 5049,
+      "sha256": "8f55a6bc29bbbc5725be6b07c7b7d95d7c815c368dc3f8a68e87c2552b0d8cf7",
+      "gitBlob": "e909fa7d26d161a4c292d92495ede289c3cc9ed2"
+    }
+  ],
+  "excludedPrivateEvidence": [
+    "Raw SDK layout output",
+    "Native build output",
+    "Offline native-driver output",
+    "Machine-specific absolute paths"
+  ],
+  "execution": {
+    "nodeSyntax": "PASS",
+    "nativeCompile": "NOT_RUN",
+    "finalizedEtlRead": "NOT_RUN",
+    "postgresqlRuntime": "NOT_RUN",
+    "appRuntime": "NOT_RUN"
+  },
+  "independentReview": "PENDING_EXTERNAL_FINAL_TREE_RECEIPT",
+  "authorityGranted": false,
+  "promotionEligible": false,
+  "rehearsalAccepted": false,
+  "limitations": [
+    "This receipt supersedes source identities only; immutable predecessor evidence remains private.",
+    "The 833-byte SDK layout evidence identity is preserved outside the publishable source candidate.",
+    "No native compilation, ETL completeness, authenticated rehearsal, deployment, or release claim is made."
+  ]
+}

@@ -59,6 +59,21 @@ test('dependency group or lock drift fails closed', () => {
   assert.ok(lockDrift.failures.includes('audit_direct_pin_missing_from_uv_lock:pip-audit'))
 })
 
+test('audit-only transitive security constraint fails closed', () => {
+  const constraintDrift = verifyPythonDependencyContract(mutate({
+    pyproject: inputs.pyproject.replace('filelock==4.3.0', 'filelock>=4.2.12'),
+  }))
+  assert.ok(constraintDrift.failures.includes('uv_constraint_missing_or_drifted:filelock'))
+
+  const lockDrift = verifyPythonDependencyContract(mutate({
+    uvLock: inputs.uvLock.replace(
+      'name = "filelock"\nversion = "4.3.0"',
+      'name = "filelock"\nversion = "4.2.4"',
+    ),
+  }))
+  assert.ok(lockDrift.failures.includes('uv_constraint_lock_pin_missing:filelock'))
+})
+
 test('security audit must inspect the synced locked environment', () => {
   const source = inputs.workflows.security.replace(
     'uv run --frozen --group test --group audit pip-audit --local --skip-editable',

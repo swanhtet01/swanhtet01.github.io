@@ -7,7 +7,9 @@ import 'dart:ui' as ui;
 import 'package:cryptography/cryptography.dart';
 import 'package:drift/drift.dart' show Variable;
 import 'package:drift/native.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -4947,6 +4949,524 @@ void main() {
         isFalse,
       );
       expect(sent, hasLength(1));
+    });
+
+    test('paired Bluetooth scan is explicit, canonical, deduplicated and stale-safe', () async {
+      SharedPreferences.setMockInitialValues({});
+      var providerCalls = 0;
+      var sendCalls = 0;
+      String? sentAddress;
+      final settings = ReceiptPrinterSettings(
+        rangeProvider: () async =>
+            (ip: '192.168.20.10', mask: '255.255.255.248'),
+        session: VerifiedPrinterSession(),
+        testOnlyAllowMissingRuntimeScope: true,
+      );
+      final service = BluetoothPrinterDiscoveryService(
+        pairedDeviceProvider: () async {
+          providerCalls++;
+          return [
+            BluetoothPrinterDevice(
+              name: 'Counter printer',
+              address: 'aa:bb:cc:dd:ee:01',
+            ),
+            BluetoothPrinterDevice(
+              name: 'Counter printer',
+              address: 'AA:BB:CC:DD:EE:02',
+            ),
+            BluetoothPrinterDevice(
+              name: 'Duplicate address',
+              address: 'AA:BB:CC:DD:EE:01',
+            ),
+            BluetoothPrinterDevice(name: 'Malformed', address: 'not-a-mac'),
+          ];
+        },
+        sendTicket: (device, ticket) async {
+          sendCalls++;
+          sentAddress = device.address;
+          expect(ticket.bytes, isNotEmpty);
+        },
+        testOnlyAllowMissingRuntimeScope: true,
+      );
+
+      expect(providerCalls, 0);
+      final firstScan = await service.scanPaired();
+      expect(providerCalls, 1);
+      expect(firstScan.map((printer) => printer.address), [
+        'AA:BB:CC:DD:EE:01',
+        'AA:BB:CC:DD:EE:02',
+      ]);
+      expect(firstScan.map((printer) => printer.displayName), [
+        'Counter printer',
+        'Counter printer',
+      ]);
+
+      expect(
+        await service.testAndAuthorizeForReceipts(
+          firstScan.first,
+          settings: settings,
+          confirmPaperOutput: () async => false,
+        ),
+        BluetoothPrinterActivationResult.paperNotConfirmed,
+      );
+      expect(providerCalls, 2);
+      expect(sendCalls, 1);
+      expect(sentAddress, 'AA:BB:CC:DD:EE:01');
+      expect(await settings.readSavedPrinter(), isNull);
+      await expectLater(
+        service.testAndAuthorizeForReceipts(
+          firstScan.first,
+          settings: settings,
+          confirmPaperOutput: () async => true,
+        ),
+        throwsFormatException,
+      );
+
+      await service.scanPaired();
+      await expectLater(
+        service.testAndAuthorizeForReceipts(
+          firstScan.first,
+          settings: settings,
+          confirmPaperOutput: () async => true,
+        ),
+        throwsFormatException,
+      );
+      expect(sendCalls, 1);
+
+      var failedSends = 0;
+      final failingService = BluetoothPrinterDiscoveryService(
+        pairedDeviceProvider: () async => [
+          BluetoothPrinterDevice(
+            name: 'Uncertain printer',
+            address: 'AA:BB:CC:DD:EE:03',
+          ),
+        ],
+        sendTicket: (_, _) async {
+          failedSends++;
+          throw StateError('synthetic uncertain Bluetooth write');
+        },
+        testOnlyAllowMissingRuntimeScope: true,
+      );
+      final failingCandidate = (await failingService.scanPaired()).single;
+      var confirmCalls = 0;
+      await expectLater(
+        failingService.testAndAuthorizeForReceipts(
+          failingCandidate,
+          settings: settings,
+          confirmPaperOutput: () async {
+            confirmCalls++;
+            return true;
+          },
+        ),
+        throwsStateError,
+      );
+      expect(failedSends, 1);
+      expect(confirmCalls, 0);
+      await expectLater(
+        failingService.testAndAuthorizeForReceipts(
+          failingCandidate,
+          settings: settings,
+          confirmPaperOutput: () async => true,
+        ),
+        throwsFormatException,
+      );
+      expect(failedSends, 1);
+    });
+
+    test(
+      'Bluetooth activation rechecks pairing and consumes concurrent attempts',
+      () async {
+        SharedPreferences.setMockInitialValues({});
+        final settings = ReceiptPrinterSettings(
+          rangeProvider: () async =>
+              (ip: '192.168.20.10', mask: '255.255.255.248'),
+          session: VerifiedPrinterSession(),
+          testOnlyAllowMissingRuntimeScope: true,
+        );
+        var pairedReads = 0;
+        var stillPaired = true;
+        var sends = 0;
+        var confirmations = 0;
+        final service = BluetoothPrinterDiscoveryService(
+          pairedDeviceProvider: () async {
+            pairedReads++;
+            return stillPaired
+                ? [
+                    BluetoothPrinterDevice(
+                      name: 'Counter',
+                      address: 'AA:BB:CC:DD:EE:04',
+                    ),
+                  ]
+                : [];
+          },
+          sendTicket: (_, _) async {
+            sends++;
+          },
+          testOnlyAllowMissingRuntimeScope: true,
+        );
+
+        final removed = (await service.scanPaired()).single;
+        stillPaired = false;
+        await expectLater(
+          service.testAndAuthorizeForReceipts(
+            removed,
+            settings: settings,
+            confirmPaperOutput: () async {
+              confirmations++;
+              return true;
+            },
+          ),
+          throwsA(isA<BluetoothPrinterNoLongerPaired>()),
+        );
+        expect(pairedReads, 2);
+        expect(sends, 0);
+        expect(confirmations, 0);
+        expect(await settings.readSavedPrinter(), isNull);
+        await expectLater(
+          service.testAndAuthorizeForReceipts(
+            removed,
+            settings: settings,
+            confirmPaperOutput: () async => true,
+          ),
+          throwsFormatException,
+        );
+
+        final sendStarted = Completer<void>();
+        final releaseSend = Completer<void>();
+        final racingService = BluetoothPrinterDiscoveryService(
+          pairedDeviceProvider: () async => [
+            BluetoothPrinterDevice(
+              name: 'Counter',
+              address: 'AA:BB:CC:DD:EE:05',
+            ),
+          ],
+          sendTicket: (_, _) async {
+            sends++;
+            sendStarted.complete();
+            await releaseSend.future;
+          },
+          testOnlyAllowMissingRuntimeScope: true,
+        );
+        final racingCandidate = (await racingService.scanPaired()).single;
+        final firstAttempt = racingService.testAndAuthorizeForReceipts(
+          racingCandidate,
+          settings: settings,
+          confirmPaperOutput: () async {
+            confirmations++;
+            return false;
+          },
+        );
+        await sendStarted.future;
+        await expectLater(
+          racingService.testAndAuthorizeForReceipts(
+            racingCandidate,
+            settings: settings,
+            confirmPaperOutput: () async => true,
+          ),
+          throwsFormatException,
+        );
+        releaseSend.complete();
+        expect(
+          await firstAttempt,
+          BluetoothPrinterActivationResult.paperNotConfirmed,
+        );
+        expect(sends, 1);
+        expect(confirmations, 1);
+        expect(await settings.readSavedPrinter(), isNull);
+      },
+    );
+
+    test(
+      'Bluetooth source contract is paired-only and checks bond at connect',
+      () {
+        final printerServices = File('lib/printer_services.dart')
+            .readAsStringSync();
+        expect(printerServices, isNot(contains('saveBluetoothAfterTest')));
+        expect(printerServices, contains('testAndAuthorizeForReceipts'));
+        expect(printerServices, contains('_saveConfirmedBluetooth'));
+
+        final manifest = File('android/app/src/main/AndroidManifest.xml')
+            .readAsStringSync();
+        expect(manifest, contains('android.permission.BLUETOOTH_CONNECT'));
+        expect(manifest, contains('android.permission.BLUETOOTH'));
+        expect(manifest, isNot(contains('android.permission.BLUETOOTH_SCAN')));
+        expect(manifest, isNot(contains('android.permission.BLUETOOTH_ADMIN')));
+        expect(manifest, isNot(contains('ACCESS_FINE_LOCATION')));
+        expect(manifest, isNot(contains('ACCESS_COARSE_LOCATION')));
+
+        final connector = File(
+          'vendor/unified_esc_pos_printer/lib/src/connectors/bluetooth_connector.dart',
+        ).readAsStringSync();
+        expect(
+          RegExp(r'includeDiscovery:\s*false').allMatches(connector).length,
+          2,
+        );
+
+        final native = File(
+          'vendor/unified_esc_pos_printer/android/src/main/kotlin/'
+          'com/elriztechnology/unified_esc_pos_printer/'
+          'BluetoothClassicManager.kt',
+        ).readAsStringSync();
+        final bondCheck = native.indexOf(
+          'device.bondState != BluetoothDevice.BOND_BONDED',
+        );
+        expect(bondCheck, greaterThanOrEqualTo(0));
+        expect(
+          bondCheck,
+          lessThan(native.indexOf('already connected to the same printer')),
+        );
+        expect(native, contains('"NOT_BONDED"'));
+        expect(native, contains('"PERMISSION_DENIED"'));
+      },
+    );
+
+    test('Bluetooth connector disconnects after a job and releases a failed connect', () async {
+      const methodChannel = MethodChannel(
+        'com.elriztechnology.unified_esc_pos_printer/methods',
+      );
+      const stateChannel = MethodChannel(
+        'com.elriztechnology.unified_esc_pos_printer/connection_state',
+      );
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      final calls = <String>[];
+      var failInitialization = false;
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      messenger.setMockMethodCallHandler(methodChannel, (call) async {
+        calls.add(call.method);
+        switch (call.method) {
+          case 'requestPermissions':
+            expect(
+              (call.arguments as Map<Object?, Object?>)['includeDiscovery'],
+              isFalse,
+            );
+            return true;
+          case 'btConnect':
+          case 'btDisconnect':
+            return null;
+          case 'btWrite':
+            if (failInitialization) {
+              failInitialization = false;
+              throw PlatformException(code: 'synthetic_write_failure');
+            }
+            return null;
+          default:
+            throw PlatformException(code: 'unexpected_${call.method}');
+        }
+      });
+      messenger.setMockMethodCallHandler(stateChannel, (call) async => null);
+      addTearDown(() {
+        messenger.setMockMethodCallHandler(methodChannel, null);
+        messenger.setMockMethodCallHandler(stateChannel, null);
+        debugDefaultTargetPlatformOverride = null;
+      });
+
+      final device = BluetoothPrinterDevice(
+        name: 'Counter printer',
+        address: 'AA:BB:CC:DD:EE:44',
+      );
+      final connector = BluetoothConnector(
+        maxDrainWait: Duration.zero,
+        drainBytesPerSecond: 1000000,
+      );
+      await connector.connect(device);
+      await connector.writeBytes(const [0x1b, 0x40, 0x0a]);
+      await connector.disconnect();
+      await connector.dispose();
+      expect(calls.where((method) => method == 'btDisconnect'), hasLength(1));
+      expect(connector.state, PrinterConnectionState.disconnected);
+
+      calls.clear();
+      failInitialization = true;
+      final failed = BluetoothConnector(maxDrainWait: Duration.zero);
+      await expectLater(
+        failed.connect(device),
+        throwsA(isA<PrinterConnectionException>()),
+      );
+      await failed.dispose();
+      expect(calls.where((method) => method == 'btDisconnect'), hasLength(1));
+      expect(failed.state, PrinterConnectionState.disconnected);
+    });
+
+    test(
+      'Bluetooth target requires current-session test and exact paper width',
+      () async {
+        SharedPreferences.setMockInitialValues({});
+        final session = VerifiedPrinterSession();
+        final settings = ReceiptPrinterSettings(
+          rangeProvider: () async =>
+              (ip: '192.168.20.10', mask: '255.255.255.248'),
+          session: session,
+          testOnlyAllowMissingRuntimeScope: true,
+        );
+        final discovery = BluetoothPrinterDiscoveryService(
+          pairedDeviceProvider: () async => [
+            BluetoothPrinterDevice(
+              name: 'Front counter',
+              address: 'aa:bb:cc:dd:ee:09',
+            ),
+          ],
+          sendTicket: (_, _) async {},
+          testOnlyAllowMissingRuntimeScope: true,
+        );
+        var candidate = (await discovery.scanPaired()).single;
+
+        expect(
+          await discovery.testAndAuthorizeForReceipts(
+            candidate,
+            settings: settings,
+            confirmPaperOutput: () async => true,
+            paperWidth: ReceiptPaperWidth.mm58,
+          ),
+          BluetoothPrinterActivationResult.saved,
+        );
+        final trusted = await settings.readTrustedPrinter();
+        expect(trusted, isA<BluetoothClassicReceiptPrinterTarget>());
+        final bluetooth = trusted! as BluetoothClassicReceiptPrinterTarget;
+        expect(bluetooth.address, 'AA:BB:CC:DD:EE:09');
+        expect(bluetooth.displayName, 'Front counter');
+        expect(bluetooth.paperWidth, ReceiptPaperWidth.mm58);
+        expect(bluetooth.senderIdentity, 'AA:BB:CC:DD:EE:09');
+        expect(
+          bluetooth.sessionIdentity,
+          'bluetooth-classic:AA:BB:CC:DD:EE:09',
+        );
+
+        final preferences = await SharedPreferences.getInstance();
+        expect(
+          preferences.getString(shopReceiptPrinterTransportKey),
+          ReceiptPrinterTransport.bluetoothClassic.name,
+        );
+        await preferences.setString(shopReceiptPaperWidthKey, 'mm80');
+        expect(await settings.readTrustedPrinter(), isNull);
+
+        candidate = (await discovery.scanPaired()).single;
+        expect(
+          await discovery.testAndAuthorizeForReceipts(
+            candidate,
+            settings: settings,
+            confirmPaperOutput: () async => true,
+            paperWidth: ReceiptPaperWidth.mm80,
+          ),
+          BluetoothPrinterActivationResult.saved,
+        );
+        expect(await settings.readTrustedPrinter(), isNotNull);
+        expect(
+          await ReceiptPrinterSettings(
+            rangeProvider: () async =>
+                (ip: '192.168.20.10', mask: '255.255.255.248'),
+            session: VerifiedPrinterSession(),
+            testOnlyAllowMissingRuntimeScope: true,
+          ).readTrustedPrinter(),
+          isNull,
+        );
+      },
+    );
+
+    test('ambiguous Bluetooth dispatch needs confirmation and never duplicates sale effects', () async {
+      SharedPreferences.setMockInitialValues({});
+      final database = ShopDatabase(NativeDatabase.memory());
+      try {
+        await database.addProduct(
+          id: 'bluetooth-tea',
+          name: 'Tea',
+          priceMmk: 2500,
+          openingStock: 3,
+        );
+        final receipt = await database.recordManagedTestCashSale(
+          operationId: 'bluetooth-sale-operation',
+          lines: const [
+            ShopSaleLineInput(productId: 'bluetooth-tea', quantity: 1),
+          ],
+        );
+        final baseline = (
+          sales: await database.countSales(),
+          stock: await database.countStockMovements(),
+          outbox: await database.countOutboxOperations(),
+          onHand: (await database.readActiveProducts()).single.onHand,
+        );
+        final settings = ReceiptPrinterSettings(
+          rangeProvider: () async =>
+              (ip: '192.168.20.10', mask: '255.255.255.248'),
+          session: VerifiedPrinterSession(),
+          testOnlyAllowMissingRuntimeScope: true,
+        );
+        final discovery = BluetoothPrinterDiscoveryService(
+          pairedDeviceProvider: () async => [
+            BluetoothPrinterDevice(
+              name: 'Counter',
+              address: 'AA:BB:CC:DD:EE:10',
+            ),
+          ],
+          sendTicket: (_, _) async {},
+          testOnlyAllowMissingRuntimeScope: true,
+        );
+        expect(
+          await discovery.testAndAuthorizeForReceipts(
+            (await discovery.scanPaired()).single,
+            settings: settings,
+            confirmPaperOutput: () async => true,
+          ),
+          BluetoothPrinterActivationResult.saved,
+        );
+        var sendCalls = 0;
+        final reprint = ReceiptReprintService(
+          settings: settings,
+          send: (address, persisted, myanmar) async {
+            sendCalls++;
+            expect(address, 'AA:BB:CC:DD:EE:10');
+            expect(persisted.id, receipt.id);
+            throw StateError('synthetic ambiguous write');
+          },
+          testOnlyAllowMissingRuntimeScope: true,
+        );
+        final coordinator = SavedReceiptPrintCoordinator(database);
+
+        expect(
+          await coordinator.printSavedReceipt(
+            receiptId: receipt.id,
+            purpose: SavedReceiptPrintPurpose.initial,
+            resolveTrustedSender: () =>
+                reprint.resolveTrustedSender(myanmar: false),
+            confirmPaper: () async => false,
+          ),
+          SavedReceiptPrintResult.ambiguous,
+        );
+        expect(sendCalls, 1);
+
+        expect(
+          await coordinator.printSavedReceipt(
+            receiptId: receipt.id,
+            purpose: SavedReceiptPrintPurpose.initial,
+            resolveTrustedSender: () =>
+                reprint.resolveTrustedSender(myanmar: false),
+            confirmPaper: () async => false,
+          ),
+          SavedReceiptPrintResult.cancelled,
+        );
+        expect(sendCalls, 1);
+
+        expect(
+          await coordinator.printSavedReceipt(
+            receiptId: receipt.id,
+            purpose: SavedReceiptPrintPurpose.initial,
+            resolveTrustedSender: () =>
+                reprint.resolveTrustedSender(myanmar: false),
+            confirmPaper: () async => true,
+          ),
+          SavedReceiptPrintResult.ambiguous,
+        );
+        expect(sendCalls, 2);
+        expect(await database.countSales(), baseline.sales);
+        expect(await database.countStockMovements(), baseline.stock);
+        expect(await database.countOutboxOperations(), baseline.outbox);
+        expect(
+          (await database.readActiveProducts()).single.onHand,
+          baseline.onHand,
+        );
+      } finally {
+        await database.close();
+      }
     });
 
     test('saved IP needs current-session printer trust', () async {

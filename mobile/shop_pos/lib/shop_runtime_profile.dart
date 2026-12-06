@@ -16,6 +16,7 @@ class ShopRuntimeCapabilities {
     required this.connectedOrders,
     required this.connectedSite,
     required this.networkPrinter,
+    required this.androidBluetoothPrinter,
     required this.camera,
     required this.gallery,
     required this.remoteImport,
@@ -34,6 +35,8 @@ class ShopRuntimeCapabilities {
   /// are independently verified for one exact candidate.
   final bool connectedSite;
   final bool networkPrinter;
+  final bool androidBluetoothPrinter;
+  bool get receiptPrinter => networkPrinter || androidBluetoothPrinter;
   final bool camera;
   final bool gallery;
   final bool remoteImport;
@@ -48,6 +51,7 @@ class ShopRuntimeCapabilities {
     connectedOrders: true,
     connectedSite: false,
     networkPrinter: true,
+    androidBluetoothPrinter: true,
     camera: true,
     gallery: true,
     remoteImport: true,
@@ -63,6 +67,7 @@ class ShopRuntimeCapabilities {
     connectedOrders: false,
     connectedSite: false,
     networkPrinter: false,
+    androidBluetoothPrinter: false,
     camera: false,
     gallery: false,
     remoteImport: false,
@@ -80,6 +85,7 @@ class ShopRuntimeCapabilities {
     connectedOrders: false,
     connectedSite: false,
     networkPrinter: false,
+    androidBluetoothPrinter: false,
     camera: false,
     gallery: false,
     remoteImport: false,

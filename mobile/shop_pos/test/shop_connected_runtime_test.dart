@@ -340,6 +340,7 @@ ShopRuntimeCapabilities _capabilities({required bool connectedSite}) =>
       connectedOrders: false,
       connectedSite: connectedSite,
       networkPrinter: false,
+      androidBluetoothPrinter: false,
       camera: false,
       gallery: false,
       remoteImport: false,

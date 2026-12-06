@@ -14,25 +14,12 @@ function workflowFixture() {
             ? `flutter --version --machine > ${artifact}.toolchain.json`
             : `flutter --version --machine | Set-Content -LiteralPath '${artifact}.toolchain.json' -Encoding utf8NoBOM`}
 `
-    const receiptPaths = `            ${artifact}.toolchain.json
-            ${artifact}.signing.json
-${platform === 'android' ? `            ${artifact}.identity.json
-` : ''}
-`
     return `
       - name: Hash QA artifact
         run: ${checksum}
 ${toolchainStep}
       - name: Bind QA artifact
-        run: node tools/write_shop_qa_artifact_manifest.mjs --platform ${platform} --artifact ${artifact} --checksum ${artifact}.sha256 --toolchain ${artifact}.toolchain.json --signing ${artifact}.signing.json${platform === 'android' ? ` --identity ${artifact}.identity.json` : ''} --output ${artifact}.manifest
-      - name: Upload synthetic QA evidence
-        uses: actions/upload-artifact@v4
-        with:
-          name: synthetic-qa-promotion-ineligible-\${{ github.sha }}-sha-256
-          path: |
-            ${artifact}
-            ${artifact}.sha256
-${receiptPaths}            ${artifact}.manifest`
+        run: node tools/write_shop_qa_artifact_manifest.mjs --platform ${platform} --artifact ${artifact} --checksum ${artifact}.sha256 --toolchain ${artifact}.toolchain.json --signing ${artifact}.signing.json${platform === 'android' ? ` --identity ${artifact}.identity.json` : ''} --output ${artifact}.manifest`
   }
   const inspections = Object.freeze({
     android: `
@@ -495,7 +482,7 @@ test('wrong workflow job, command order, flavor, or QA define fails closed', () 
       .replace('run: node tools/generate_shop_build_identity.mjs --platform android --profile synthetic_qa_v1', 'run: true')
       .replace(' --dart-define=SHOP_RUNTIME_PROFILE=synthetic_qa_v1 --dart-define=SHOP_QA_PROFILE_ID=synthetic-qa-v1', ''),
     workflow => workflow.replace('node tools/write_shop_qa_artifact_manifest.mjs --platform android --artifact app-qa-debug.apk --checksum app-qa-debug.apk.sha256 --toolchain app-qa-debug.apk.toolchain.json --signing app-qa-debug.apk.signing.json --identity app-qa-debug.apk.identity.json --output app-qa-debug.apk.manifest', 'echo loose-android-manifest'),
-    workflow => workflow.replace('            app-qa-debug.apk.identity.json', '            unrelated.identity.json'),
+    workflow => workflow.replace('--identity app-qa-debug.apk.identity.json', '--identity unrelated.identity.json'),
     workflow => workflow.replace(/^  android-production:/m, '  android:').replace(/^  android-qa:\n    steps:\n/m, ''),
   ].entries()) {
     const original = workflowFixture()
@@ -508,7 +495,7 @@ test('wrong workflow job, command order, flavor, or QA define fails closed', () 
   }
 })
 
-test('iOS and Windows manifest writers are exact, ordered and uploaded with their artifact', () => {
+test('iOS and Windows manifest writers are exact, ordered and bound to runner-local artifacts', () => {
   const iosWriter = 'node tools/write_shop_qa_artifact_manifest.mjs --platform ios --artifact Runner.app.zip --checksum Runner.app.zip.sha256 --toolchain Runner.app.zip.toolchain.json --signing Runner.app.zip.signing.json --output Runner.app.zip.manifest'
   const windowsWriter = 'node tools/write_shop_qa_artifact_manifest.mjs --platform windows --artifact supermega-shop-windows-qa.zip --checksum supermega-shop-windows-qa.zip.sha256 --toolchain supermega-shop-windows-qa.zip.toolchain.json --signing supermega-shop-windows-qa.zip.signing.json --output supermega-shop-windows-qa.zip.manifest'
   for (const mutate of [
@@ -522,8 +509,6 @@ test('iOS and Windows manifest writers are exact, ordered and uploaded with thei
       `      - name: Bind QA artifact\n        run: ${windowsWriter}`,
       `      - name: Bind QA artifact\n        if: \${{ false }}\n        run: ${windowsWriter}`,
     ),
-    workflow => workflow.replace('            Runner.app.zip.manifest', '            foreign-Runner.app.zip.manifest'),
-    workflow => workflow.replace('            supermega-shop-windows-qa.zip.manifest', '            foreign-windows.manifest'),
   ]) {
     const sources = fixture()
     sources['.github/workflows/shop-native-ci.yml'] = mutate(workflowFixture())
@@ -548,13 +533,34 @@ test('disabled, error-tolerant, or non-executing required jobs and steps fail cl
   }
 })
 
-test('foreign upload action and artifact-name substrings do not bind evidence', () => {
-  for (const mutate of [
-    workflow => workflow.replace('uses: actions/upload-artifact@v4', 'uses: attacker/actions/upload-artifact@v4'),
-    workflow => workflow.replace('            app-qa-debug.apk\n', '            prefix-app-qa-debug.apk-suffix\n'),
-  ]) {
-    const sources = fixture(); sources['.github/workflows/shop-native-ci.yml'] = mutate(workflowFixture())
-    assert.equal(assessShopQaIsolationContract({ sources }).strictReady, false)
+test('public artifact transport and retention bindings fail closed', () => {
+  const injected = [
+    '      - uses: actions/upload-artifact@0000000000000000000000000000000000000000',
+    '      - uses: actions/download-artifact@0000000000000000000000000000000000000000',
+    '      - run: node -e "require(\'@actions/artifact\')"',
+    '      - run: gh run download 123',
+    '      - run: gh release upload v1 package.zip',
+    '      - run: gh api /repos/example/example/actions/artifacts',
+    '      - run: curl https://api.github.test/repos/example/example/actions/runs/1/artifacts',
+    '      - run: gh api /repos/example/example/releases/1/assets',
+    '      - run: curl https://uploads.github.com/repos/example/example/releases/1/assets?name=package.zip',
+    '      - run: test -z "$ACTIONS_RUNTIME_TOKEN"',
+  ]
+  for (const step of injected) {
+    const sources = fixture()
+    sources['.github/workflows/shop-native-ci.yml'] = workflowFixture().replace('\n  ios-production:', `\n${step}\n\n  ios-production:`)
+    const result = assessShopQaIsolationContract({ sources })
+    assert.equal(result.strictReady, false, step)
+    assert.ok(result.blockers.some(item => item.code === 'qa_build_contract_missing'
+      && item.detail.includes('workflow:public_artifact_transport_forbidden')), step)
+  }
+  for (const binding of ['      retention-days: 1', '      qa_artifact_id: 1']) {
+    const sources = fixture()
+    sources['.github/workflows/shop-native-ci.yml'] = workflowFixture().replace('\n  ios-production:', `\n${binding}\n\n  ios-production:`)
+    const result = assessShopQaIsolationContract({ sources })
+    assert.equal(result.strictReady, false, binding)
+    assert.ok(result.blockers.some(item => item.code === 'qa_build_contract_missing'
+      && item.detail.includes('workflow:public_artifact_retention_binding_forbidden')), binding)
   }
 })
 
