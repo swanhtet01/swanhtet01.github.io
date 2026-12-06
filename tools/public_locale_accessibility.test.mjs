@@ -131,6 +131,12 @@ test('localized header accessible name and email privacy disclosures match each 
   assert.match(myanmarPrivacy, /အချက်အလက်ဖုံးကွယ်ခြင်း၊ ဖျက်ခြင်း သို့မဟုတ် သိမ်းဆည်းထားမည့်ကာလတစ်ခုနှင့်ပတ်သက်၍ ဤစာမျက်နှာက ကတိမပေးပါ။/)
   assert.match(myanmarPrivacy, /href="mailto:swanhtet@supermega\.dev">ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ အီးမေးလ်မူကြမ်းဖွင့်ရန်<\/a>/)
   assert.match(myanmarPrivacy, /သင့်အီးမေးလ်အက်ပ်တွင် “ပို့ရန်” ကိုနှိပ်မှသာ စာပို့မည်။ ပြန်ကြားမည့်အချိန်ကို ကတိမပေးပါ။/)
+  for (const privacy of [englishPrivacy, myanmarPrivacy]) {
+    const questions = privacy.match(/<section class="privacy-questions">([\s\S]*?)<\/section>/)?.[0] || ''
+    assert.match(questions, /^<section class="privacy-questions"><h3>[^<]+<\/h3><div class="privacy-question-details">/)
+    assert.match(questions, /<a class="button primary" href="mailto:swanhtet@supermega\.dev">/)
+    assert.match(questions, /<\/div><\/section>$/)
+  }
   assert.doesNotMatch(myanmarPrivacy, /\bContact\b/)
   assert.doesNotMatch(englishPrivacy + myanmarPrivacy, /href="\/(?:my\/)?contact\/">(?:Contact about Shop|Shop အကြောင်း ဆက်သွယ်ရန်)<\/a>/)
   assert.doesNotMatch(englishPrivacy + myanmarPrivacy, /\b[0-9]+\s*(?:minutes?|hours?|days?|weeks?|months?|years?)\b|[0-9၀-၉]+\s*(?:မိနစ်|နာရီ|ရက်|ပတ်|လ|နှစ်)/i)
