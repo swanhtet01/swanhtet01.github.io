@@ -22,10 +22,10 @@ PNG identities:
 
 ## Phone captures and app-source equivalence
 
-The phone slot now uses the clean Sell-screen frames from Native run
-`46440577146`, artifact `15392102885`, produced on historical Shop PR #752 head
-`66229b44ad8723063eb4b854b4b508f07571e9f4`. Current Shop app source is draft
-PR #756 head `b5922e8bbfd7b8ec24013aeeba0e6fd3b568ddaf`. GitHub tree read-back
+The retained 390 x 844 phone captures are the clean Sell-screen frames from
+Native run `46440577146`, artifact `15392102885`, produced on historical Shop
+PR #752 head `66229b44ad8723063eb4b854b4b508f07571e9f4`. Current Shop app source is
+draft PR #756 head `b5922e8bbfd7b8ec24013aeeba0e6fd3b568ddaf`. GitHub tree read-back
 confirms both commits have the same `mobile/shop_pos` subtree
 `06cc5cea38c22c8f62e7527a6819ed5232db9fb5`. These images are therefore
 source-equivalent to that subtree, but were not captured from a #756 run. The
@@ -39,9 +39,10 @@ completed sale, installed-app behavior, device acceptance, or merchant use.
 | `shop_sell_390_en.png` | `shop-sell-390-en.png` | 390 x 844 | 87,387 | `a90bb0826e8a3ebb47af4106576f52770fa6dec4cc6127a94a18dc2b3a93e99a` |
 | `shop_sell_390_my.png` | `shop-sell-390-my.png` | 390 x 844 | 99,133 | `f88e7ec2ec7666f242e410653c86b14227bd9db21dd4ff9b5ca61f3b8b0ecf2f` |
 
-All six selected phone/tablet/desktop files were read from that same artifact;
-the four wider checkout images match the existing English and Burmese website
-assets byte for byte. The phone frame is a Sell screen, not a checkout screen.
+All six retained phone/tablet/desktop source files were read from that same
+artifact; the four wider checkout images match the existing English and Burmese
+website assets byte for byte. The retained phone frame is a Sell screen, not a
+checkout screen, and is not emitted to the public site.
 
 All captures show synthetic product records and sample MMK values. They are
 static Flutter widget renders, not installed-app, payment integration, live
@@ -51,19 +52,22 @@ needs fluent review.
 
 ## Visual-use review for this candidate
 
-- The 390 x 844 phone Sell frames come from the Native run on PR #752 head
+- The retained 390 x 844 phone Sell frames come from the Native run on PR #752
+  head
   `66229b44ad8723063eb4b854b4b508f07571e9f4`; the same `mobile/shop_pos`
   subtree appears in current draft PR #756 head
   `b5922e8bbfd7b8ec24013aeeba0e6fd3b568ddaf`. This is source equivalence, not
-  a render produced by #756. The 820 x 1000 tablet and 1200 x 900 desktop
-  checkout frames match images from that same Native artifact. At widths up to
-  480 px the page uses the Sell frame; 481–900 px uses tablet, and wider pages
-  use desktop.
+  a render produced by #756, and the phone frames are not emitted to the public
+  site. The 820 x 1000 tablet and 1200 x 900 desktop checkout frames match
+  images from that same Native artifact. At widths through 760 px, the Shop
+  page hides the checkout picture and shows an HTML sample-sale card. From
+  761–900 px it uses the tablet frame; above 900 px it uses the desktop frame.
 - The visible caption is concise: illustrative sample data, and no sale or
   payment is processed on the page. The exact capture details remain here.
-- Each route shows one image and one caption. The old repeated crop strip and
-  phone crop are not emitted. The full-width desktop placement keeps the
-  interface type larger than the earlier two-column hero treatment.
+- Each Shop locale route shows one primary visual and one caption. The old
+  repeated crop strip and retained phone Sell frames are not emitted. The
+  full-width desktop placement keeps the interface type larger than the earlier
+  two-column hero treatment.
 - This is private review material. Burmese copy still requires fluent review;
   it is not publication or product-acceptance evidence.
 
@@ -109,9 +113,10 @@ The earlier English phone landing-page crop, `shop-checkout-390-sale-sheet-en.pn
 was a literal 390 x 420 pixel crop at x=0, y=424 from the unchanged 390 x 844
 native render above. No pixel retouching or UI reconstruction was applied. Its
 SHA-256 is `e81ee0b9b53fa7abaef8b2d227185aac0fc0ebf5c5e9e0c083a5412335e577d2`.
-The full English phone capture and its crop are historical assets and are not
-emitted in this candidate; the historical Sell frame above, from the
-app-source-equivalent tree, is used at phone widths.
+The full English phone capture, its crop, and the historical 390 x 844 Sell
+frame are provenance assets and are not emitted by the current public build.
+At phone widths, the public Shop page uses the HTML sample-sale card described
+above.
 
 The earlier Burmese page used a language-neutral strip made from five 58 x 58
 pixel crops of grocery photographs already embedded in the 1200 x 900 render.
