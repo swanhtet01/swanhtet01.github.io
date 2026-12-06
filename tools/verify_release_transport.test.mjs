@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import vm from 'node:vm'
 const app = await readFile(new URL('./verify_app_release_live.mjs', import.meta.url), 'utf8')
-const preview = await readFile(new URL('./verify_public_preview_live.mjs', import.meta.url), 'utf8')
+const preview = await readFile(new URL('./public_deployment_live_verifier.mjs', import.meta.url), 'utf8')
 const publicSource = await readFile(new URL('./verify_public_release_live.mjs', import.meta.url), 'utf8')
 const extract = (s, start, end) => {
   const from = s.indexOf(start)
@@ -27,21 +27,25 @@ test('app fetch rejects redirects without following another release endpoint', a
 })
 
 test('protected app and public page CLI reads have deadlines and preserve deployment arguments', async () => {
-  for (const [code, invocation] of [[appGet, "get('/__release.json', 1)"], [extract(preview, 'function get(', 'const routeList = publicOnlyPreview'), "get('/__release.json')"]]) {
+  for (const [code, invocation, publicPreview] of [[appGet, "get('/__release.json', 1)", false], [extract(preview, 'function get(', 'function validateEmailOnlyContactJourney'), "get('/__release.json')", true]]) {
     let call
     const value = await vm.runInNewContext(`${code}; ${invocation}`, {
       protectedPreview: true, baseUrl: 'https://candidate.vercel.app', expectedCommit: '', process: {platform:'linux'}, cliEnv:{}, maxAttempts:1,
-      execFileSync: (exe,args,options) => { call={exe,args,options};return 'receipt' },
+      execFileSync: (exe,args,options) => { call={exe,args,options};return publicPreview ? 'receipt\n__SUPERMEGA_HTTP_STATUS__:200' : 'receipt' },
     })
     assert.ok(value)
     assert.equal(call.options.timeout,15000)
     assert.equal(call.options.killSignal,'SIGKILL')
     assert.equal(call.args[call.args.indexOf('--deployment')+1],'https://candidate.vercel.app')
+    if (publicPreview) {
+      assert.ok(call.args.includes('--write-out'))
+      assert.ok(call.args.includes('\n__SUPERMEGA_HTTP_STATUS__:%{http_code}'))
+    }
   }
 })
 
 test('all deployment inspection calls have the same timeout', () => {
-  for (const [source, count] of [[app,2],[preview,3]]) {
+  for (const [source, count] of [[app,2],[preview,4]]) {
     const calls=[...source.matchAll(/maxBuffer: 8 \* 1024 \* 1024, timeout: 15000, killSignal: 'SIGKILL'/g)]
     assert.equal(calls.length,count)
   }

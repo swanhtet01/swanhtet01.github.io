@@ -115,3 +115,10 @@ export function validatePreviewDeployment(deployment, { origin, projectId, deplo
     || !Object.hasOwn(deployment, 'target') || ![null, 'preview'].includes(deployment.target)
     || deployment.meta?.githubCommitSha !== commit) throw new Error('public_preview_provider_binding_mismatch')
 }
+
+export function validateProductionCandidateDeployment(deployment, { origin, projectId, deploymentId, commit }) {
+  if (!deployment || deployment.id !== deploymentId || deployment.projectId !== projectId
+    || `https://${deployment.url}` !== origin || deployment.readyState !== 'READY'
+    || deployment.target !== 'production'
+    || deployment.meta?.githubCommitSha !== commit) throw new Error('public_production_candidate_provider_binding_mismatch')
+}

@@ -18,10 +18,21 @@ globalThis.fetch=async input=>{
  const headers={...config.routes.find(r=>r.headers?.['content-security-policy']).headers};
  if(mode==='privacy-header') headers['referrer-policy']='strict-origin-when-cross-origin';
  if(mode==='usb-policy') headers['permissions-policy']='camera=(), microphone=(), geolocation=(), payment=()';
+ if(mode==='script-source-host') headers['content-security-policy']=headers['content-security-policy'].replace("script-src 'self'","script-src 'self' https://example.com");
+ if(mode==='script-source-wildcard') headers['content-security-policy']=headers['content-security-policy'].replace("script-src 'self'","script-src 'self' *");
+ if(mode==='script-source-data') headers['content-security-policy']=headers['content-security-policy'].replace("script-src 'self'","script-src 'self' data:");
+ if(mode==='script-source-unsafe-inline') headers['content-security-policy']=headers['content-security-policy'].replace("script-src 'self'","script-src 'self' 'unsafe-inline'");
+ if(mode==='script-source-unsafe-eval') headers['content-security-policy']=headers['content-security-policy'].replace("script-src 'self'","script-src 'self' 'unsafe-eval'");
+ if(mode==='script-attribute-weakened') headers['content-security-policy']=headers['content-security-policy'].replace("script-src-attr 'none'","script-src-attr 'none' 'unsafe-inline'");
+ if(mode==='script-source-duplicate') headers['content-security-policy']+="; script-src 'self'";
+ if(mode==='script-element-override') headers['content-security-policy']+="; script-src-elem *";
  const json=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{...headers,'content-type':'application/json','cache-control':'no-store'}});
  if(u.pathname==='/__release.json') return json({...release,...(mode==='wrong-commit'?{commit:'0'.repeat(40)}:{})});
  if(u.pathname==='/api/health') return json({ok:true,status:'ready',service:'supermega-public-site',brand_version:release.brandVersion,context_version:release.contextVersion,catalog_version:release.catalogVersion});
- if(u.pathname==='/api/contact-submissions/status') return json({status:mode==='contact-down'?'unavailable':'ready',accepting:true,controls:{idempotency:'required',edge_rate_limit:'required',trial_proof:'optional_client_provided'}});
+ if(u.pathname.startsWith('/api/contact-submissions')) {
+  if(mode==='active-contact-api'&&u.pathname==='/api/contact-submissions/status') return json({status:'ready',accepting:true});
+  return json({status:'not_found'},404);
+ }
  if(u.pathname.startsWith('/api/pipeline-control')) return json({status:'not_found'},404);
  const redirect=config.routes.find(r=>r.status===308 && new RegExp(r.src).test(u.pathname));
  if(redirect) return new Response(null,{status:308,headers:{location:mode==='old-redirect'&&u.pathname==='/products/factory/'?'/#plant':redirect.headers.Location}});
@@ -38,16 +49,33 @@ globalThis.fetch=async input=>{
  if(!page&&!locale) throw Error('offline_fixture_unknown_route');
  let html=fs.readFileSync('.vercel/output/static/'+(page? page.file : locale.myanmarFile),'utf8');
  if(mode==='pilot-pitch'&&u.pathname==='/contact/') html+='<p>Request managed company intelligence.</p>';
- if(mode==='missing-source'&&u.pathname==='/contact/') html=html.replaceAll('source.value=location.href','REMOVED');
  if(mode==='missing-offer'&&u.pathname==='/shop/') html=html.replaceAll('class="platform-image shop-checkout-visual"','REMOVED');
- if(mode==='missing-landing-contact'&&u.pathname==='/shop/') html=html.replace('class="shop-contact-link" href="/contact/?product=shop"','class="shop-contact-link" href="/missing/"');
- if(mode==='missing-action'&&u.pathname==='/') html=html.replace('href="/shop/#shop-preview">See the Shop screen</a>','REMOVED');
+ if(mode==='missing-landing-contact'&&u.pathname==='/shop/') html=html.replaceAll('href="/contact/">Contact</a>','href="/missing/">Missing</a>');
+ if(mode==='missing-action'&&u.pathname==='/') html=html.replace('<a class="button primary" href="/shop/">Explore Shop</a>','<span class="button primary">REMOVED</span>');
+ if(mode==='wrong-myanmar-action'&&u.pathname==='/my/') html=html.replace('<a class="button primary" href="/my/shop/">Shop ကို လေ့လာရန်</a>','<a class="button primary" href="/shop/">Shop ကို လေ့လာရန်</a>');
+ if(mode==='dead-public-link'&&u.pathname==='/privacy/') html+='<a href="/missing/">Missing</a>';
  if(mode==='missing-guided') html += '<a href="https://app.supermega.dev/login">Login</a>';
  if(mode==='missing-assisted') html=html.replaceAll('>Contact</a>','>REMOVED</a>');
  if(mode==='plant-marketing'&&u.pathname==='/') html+='<a href="/plant/">Plant</a>';
  if(mode==='plant-indexed'&&u.pathname==='/plant/') html=html.replace('noindex,nofollow','index,follow');
  if(mode==='website-indexed'&&u.pathname==='/website/') html=html.replace('noindex,nofollow','index,follow');
  if(mode==='website-product-schema'&&u.pathname==='/website/') html+='<script type="application/ld+json">{ "@type" : "Product", "name" : "Sites" }</script>';
+ if(mode==='inline-classic-script'&&u.pathname==='/') html+='<script>globalThis.unexpected=true</script>';
+ if(mode==='inline-module-script'&&u.pathname==='/my/') html+='<script type="module">globalThis.unexpected=true</script>';
+ if(mode==='unexpected-script-path'&&u.pathname==='/contact/') html=html.replace('src="/vercel-insights.js"','src="/unexpected.js"');
+ if(mode==='cross-origin-script'&&u.pathname==='/my/contact/') html=html.replace('src="/vercel-insights.js"','src="https://example.com/unexpected.js"');
+ if(mode==='script-onload-attribute'&&u.pathname==='/my/contact/') html=html.replace('src="/vercel-insights.js"','src="/vercel-insights.js" onload="globalThis.unexpected=true"');
+ if(mode==='inline-event-handler'&&u.pathname==='/my/') html+='<button onclick="globalThis.unexpected=true">Unexpected</button>';
+ if(mode==='missing-contact-email'&&u.pathname==='/contact/') html=html.replace('href="mailto:swanhtet@supermega.dev"','href="#content"');
+ if(mode==='missing-contact-fallback'&&u.pathname==='/contact/') html=html.replace('If your email app does not open, write to swanhtet@supermega.dev.','REMOVED');
+ if(mode==='missing-contact-send-disclosure'&&u.pathname==='/my/contact/') html=html.replace('သင့်အီးမေးလ်အက်ပ်တွင် ပို့ရန် ကိုနှိပ်မှသာ စာပို့မည်။','REMOVED');
+ if(mode==='wrong-contact-privacy-locale'&&u.pathname==='/my/contact/') html=html.replace('href="/my/privacy/">ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ အသိပေးချက်</a>','href="/privacy/">ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ အသိပေးချက်</a>');
+ if(mode==='contact-form-reintroduced'&&u.pathname==='/contact/') html+='<form><input name="email"><button type="submit">Send</button></form>';
+ if(mode==='contact-api-marker-reintroduced'&&u.pathname==='/my/contact/') html+='<div data-contact-form="/api/contact-submissions"></div>';
+ if(mode==='missing-privacy-email-copy'&&u.pathname==='/privacy/') html=html.replace('This site does not send it for you.','REMOVED');
+ if(mode==='missing-myanmar-privacy-provider-copy'&&u.pathname==='/my/privacy/') html=html.replace('ဝန်ဆောင်မှုပေးသူအလိုက် အီးမေးလ်သိမ်းဆည်းသည့်ကာလကို ဤစာမျက်နှာတွင် မဖော်ပြထားပါ။','REMOVED');
+ if(mode==='wrong-privacy-contact-locale'&&u.pathname==='/my/privacy/') html=html.replace('href="/my/contact/">Shop အကြောင်း ဆက်သွယ်ရန်</a>','href="/contact/">Shop အကြောင်း ဆက်သွယ်ရန်</a>');
+ if(mode==='provider-retention-claim'&&u.pathname==='/privacy/') html+='<p>Email is retained for 90 days.</p>';
  return new Response(html,{headers});
 };
 `
@@ -76,13 +104,28 @@ test('current generated Shop-only public pages pass exact-release checks through
 
 for (const [mutation, failure] of [
   ['privacy-header', 'page_security_header_wrong'], ['usb-policy', 'page_security_header_wrong'],
-  ['missing-offer', 'landing_headline_missing'], ['missing-landing-contact', 'landing_contact_route_missing'], ['missing-action', 'homepage_shop_action_missing'],
+  ['script-source-host', 'page_csp_wrong'], ['script-source-wildcard', 'page_csp_wrong'],
+  ['script-source-data', 'page_csp_wrong'], ['script-source-unsafe-inline', 'page_csp_wrong'],
+  ['script-source-unsafe-eval', 'page_csp_wrong'], ['script-attribute-weakened', 'page_csp_wrong'],
+  ['script-source-duplicate', 'page_csp_wrong'], ['script-element-override', 'page_csp_wrong'],
+  ['inline-classic-script', 'page_inline_executable_script_present'],
+  ['inline-module-script', 'page_inline_executable_script_present'],
+  ['unexpected-script-path', 'page_script_element_wrong'], ['cross-origin-script', 'page_script_element_wrong'],
+  ['script-onload-attribute', 'page_script_element_wrong'], ['inline-event-handler', 'page_inline_event_handler_present'],
+  ['missing-offer', 'landing_headline_missing'], ['missing-landing-contact', 'page_contact_route_missing'],
+  ['missing-action', 'homepage_shop_action_missing'], ['wrong-myanmar-action', 'homepage_shop_action_missing'],
+  ['dead-public-link', 'page_link_unavailable'],
   ['missing-guided', 'unavailable_login_exposed'], ['missing-assisted', 'page_contact_route_missing'],
   ['plant-marketing', 'internal_product_link_marketed'], ['plant-indexed', 'retired_product_boundary_missing'],
   ['website-indexed', 'retired_product_boundary_missing'], ['website-product-schema', 'retired_product_boundary_missing'],
-  ['wrong-commit', 'release_commit_wrong'], ['contact-down', 'contact_not_accepting'],
+  ['wrong-commit', 'release_commit_wrong'], ['active-contact-api', 'contact_api_active'],
   ['old-redirect', 'redirect_destination_wrong'],
-  ['pilot-pitch', 'retired_managed_pilot_pitch_present'], ['missing-source', 'contact_trial_proof_contract_missing'],
+  ['pilot-pitch', 'retired_managed_pilot_pitch_present'],
+  ['missing-contact-email', 'contact_email_contract_missing'], ['missing-contact-fallback', 'contact_email_contract_missing'],
+  ['missing-contact-send-disclosure', 'contact_email_contract_missing'], ['wrong-contact-privacy-locale', 'contact_email_contract_missing'],
+  ['contact-form-reintroduced', 'contact_onsite_submission_present'], ['contact-api-marker-reintroduced', 'contact_onsite_submission_present'],
+  ['missing-privacy-email-copy', 'privacy_email_contract_missing'], ['missing-myanmar-privacy-provider-copy', 'privacy_email_contract_missing'],
+  ['wrong-privacy-contact-locale', 'privacy_email_contract_missing'], ['provider-retention-claim', 'unsupported_contact_retention_duration_present'],
   ['image-missing', 'interface_image_http_error'], ['image-html', 'interface_image_content_type_wrong'],
   ['image-corrupt', 'interface_image_invalid'], ['image-stale', 'interface_image_byte_count_wrong'],
 ]) test('rejects ' + mutation, () => {

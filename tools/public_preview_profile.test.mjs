@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { bindPreviewNavigation } from './public_preview_navigation.mjs'
-import { previewProfile, validatePreviewContact, validatePreviewLinks, validatePreviewLocaleContent, validatePreviewDeployment } from './public_preview_profile.mjs'
+import { previewProfile, validatePreviewContact, validatePreviewLinks, validatePreviewLocaleContent, validatePreviewDeployment, validateProductionCandidateDeployment } from './public_preview_profile.mjs'
+import { validatePublicPreviewProjectLink } from './verify_public_preview_project_link.mjs'
 const commit = 'a'.repeat(40)
 const app = { origin: 'https://megaos-123456789-swanhtet01s-projects.vercel.app',
   projectId: 'prj_1GAMPH8qlSAXno5BhO1wkYx1jkGG', deploymentId: 'dpl_12345678', commit }
@@ -102,10 +105,36 @@ test('public-only preview requires distinct Burmese headings and meaningful Myan
 })
 
 test('public-only live verifier compares each configured English and Myanmar page pair', () => {
-  const source = readFileSync(new URL('./verify_public_preview_live.mjs', import.meta.url), 'utf8')
+  const source = readFileSync(new URL('./public_deployment_live_verifier.mjs', import.meta.url), 'utf8')
   assert.match(source, /const verifiedPages = new Map\(\)/)
   assert.match(source, /verifiedPages\.set\(route, html\)/)
   assert.match(source, /validatePreviewLocaleContent\(verifiedPages\.get\(pair\.englishRoute\), verifiedPages\.get\(pair\.myanmarRoute\), pair\.myanmarRoute\)/)
+})
+
+test('production candidate identity requires the exact isolated production target', () => {
+  const deployment = { id: 'dpl_12345678', projectId: 'prj_Yaf0cZYbiFXcLkMcKaAm4alPWMhR',
+    url: 'supermega-public-123456789-swanhtet01s-projects.vercel.app', readyState: 'READY', target: 'production',
+    meta: { githubCommitSha: commit } }
+  const expected = { origin: `https://${deployment.url}`, projectId: deployment.projectId,
+    deploymentId: deployment.id, commit }
+  validateProductionCandidateDeployment(deployment, expected)
+  for (const bad of [
+    { ...deployment, id: 'dpl_other1234' }, { ...deployment, projectId: 'prj_other' },
+    { ...deployment, target: null }, { ...deployment, target: 'preview' }, { ...deployment, target: undefined },
+    { ...deployment, meta: { githubCommitSha: 'b'.repeat(40) } }, { ...deployment, readyState: 'BUILDING' },
+  ]) assert.throws(() => validateProductionCandidateDeployment(bad, expected), /binding_mismatch/)
+})
+
+test('Preview link receipt binds both CLI selectors to the canonical project and team', () => {
+  const env = { VERCEL_PROJECT_ID: 'prj_Yaf0cZYbiFXcLkMcKaAm4alPWMhR',
+    PUBLIC_PREVIEW_PROJECT_ID: 'prj_Yaf0cZYbiFXcLkMcKaAm4alPWMhR', VERCEL_ORG_ID: 'team_wI4l7ZgSxcEztQPSlCCYVeJ5' }
+  const link = { projectId: env.VERCEL_PROJECT_ID, orgId: env.VERCEL_ORG_ID }
+  assert.equal(validatePublicPreviewProjectLink(link, env).projectId, env.VERCEL_PROJECT_ID)
+  for (const [badLink, badEnv] of [
+    [{ ...link, projectId: 'prj_wrong' }, env], [{ ...link, orgId: 'team_wrong' }, env],
+    [link, { ...env, VERCEL_PROJECT_ID: 'prj_wrong' }],
+    [link, { ...env, PUBLIC_PREVIEW_PROJECT_ID: 'prj_wrong' }], [link, { ...env, VERCEL_ORG_ID: 'team_wrong' }],
+  ]) assert.throws(() => validatePublicPreviewProjectLink(badLink, badEnv), /project_link_wrong/)
 })
 
 test('public-only preview provider identity must match exact project deployment and commit', () => {
@@ -120,4 +149,148 @@ test('public-only preview provider identity must match exact project deployment 
     { ...deployment, target: 'production' }, { ...deployment, meta: { githubCommitSha: 'b'.repeat(40) } },
     { ...deployment, readyState: 'BUILDING' },
   ]) assert.throws(() => validatePreviewDeployment(bad, expected), /binding_mismatch/)
+})
+
+// Runs the real top-level Preview verifier against an offline Vercel CLI fixture.
+// The preload replaces child_process before the verifier imports it, so these
+// tests perform no provider, deployment, alias, credential, or customer writes.
+const fixtureBaseUrl = 'https://supermega-public-123456789-swanhtet01s-projects.vercel.app'
+const fixtureProjectId = 'prj_Yaf0cZYbiFXcLkMcKaAm4alPWMhR'
+const fixtureTeamId = 'team_wI4l7ZgSxcEztQPSlCCYVeJ5'
+const fixtureDeploymentId = 'dpl_12345678'
+const fixturePreload = `
+import fs from 'node:fs';
+import { createRequire, syncBuiltinESMExports } from 'node:module';
+const require=createRequire(process.cwd()+'/preview-fixture-preload.mjs');
+const child=require('node:child_process');
+const manifest=JSON.parse(fs.readFileSync('site-manifest.json','utf8'));
+const release=JSON.parse(fs.readFileSync('.vercel/output/static/__release.json','utf8'));
+const mutation=process.env.TEST_PREVIEW_MUTATION||'';
+const candidateKind=process.env.TEST_CANDIDATE_KIND||'preview';
+const base=process.env.PUBLIC_BASE_URL;
+const deploymentId='${fixtureDeploymentId}';
+const projectId=process.env.PUBLIC_VERCEL_PROJECT_ID;
+const receipt=(body,status)=>String(body)+'\\n__SUPERMEGA_HTTP_STATUS__:'+status;
+const expectArgs=(actual,expected,label)=>{
+ if(JSON.stringify(actual)!==JSON.stringify(expected)) throw Error('offline_preview_fixture_'+label+'_args_wrong:'+JSON.stringify(actual));
+};
+function page(pathname){
+ const entry=manifest.pages.find(item=>item.route===pathname);
+ const locale=manifest.publicLocaleRoutes.find(item=>item.myanmarRoute===pathname&&!item.noindex);
+ if(!entry&&!locale) throw Error('offline_preview_fixture_unknown_route:'+pathname);
+ let html=fs.readFileSync('.vercel/output/static/'+(entry?entry.file:locale.myanmarFile),'utf8');
+ if(mutation==='broken-locale'&&pathname==='/my/contact/') html=html.replace('href="/my/privacy/">ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ အသိပေးချက်</a>','href="/privacy/">ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ အသိပေးချက်</a>');
+ if(mutation==='surprise-form'&&pathname==='/contact/') html+='<form><input name="email"><button type="submit">Send</button></form>';
+ return html;
+}
+child.execFileSync=(_executable,args)=>{
+ const command=args[2];
+ if(command==='curl'){
+  const pathname=args[3];
+  expectArgs(args,['--yes','vercel@56.1.0','curl',pathname,'--deployment',base,'--','--write-out','\\n__SUPERMEGA_HTTP_STATUS__:%{http_code}'],'curl');
+  if(pathname==='/__release.json') return receipt(JSON.stringify({...release,
+   ...(mutation==='wrong-release'?{commit:'0'.repeat(40)}:{}),
+   ...(mutation==='wrong-service'?{service:'wrong-service'}:{}),
+   ...(mutation==='wrong-catalog'?{catalogVersion:'wrong-catalog'}:{}),
+  }),200);
+  if(pathname==='/api/contact-submissions/status'&&mutation==='active-contact-api') return receipt(JSON.stringify({status:'ready',accepting:true}),200);
+  if(pathname==='/api/contact-submissions/status'&&mutation==='wrong-contact-json') return receipt(JSON.stringify({status:'not_found',extra:true}),404);
+  if(pathname==='/api/contact-submissions'||pathname==='/api/contact-submissions/status') return receipt(JSON.stringify({status:'not_found'}),404);
+  return receipt(page(pathname),200);
+ }
+ if(command==='api'){
+  expectArgs(args,['--yes','vercel@56.1.0','api','/v9/projects/'+projectId+'?teamId=${fixtureTeamId}','--raw'],'api');
+  return JSON.stringify({
+  id:projectId,name:'supermega-public',gitProviderOptions:{createDeployments:'disabled'},
+  ssoProtection:{deploymentType:mutation==='unprotected'?'none':'all_except_custom_domains'},
+  protectionBypass:{automation:{scope:'automation-bypass'}},crons:{definitions:[]},
+  });
+ }
+ if(command==='inspect'){
+  expectArgs(args,['--yes','vercel@56.1.0','inspect',base,'--format=json'],'inspect');
+  return JSON.stringify({
+  id:deploymentId,projectId,url:base.slice(8),readyState:'READY',
+  target:mutation==='incorrect-target'?(candidateKind==='preview'?'production':'preview'):(candidateKind==='preview'?null:'production'),meta:{githubCommitSha:release.commit},
+  builds:[{output:[{type:'lambda',path:'api/health.js'},...(mutation==='missing-function'?[]:[{type:'lambda',path:'api/not-found.js'}])]}],
+  });
+ }
+ throw Error('offline_preview_fixture_unexpected_command:'+args.join(' '));
+};
+syncBuiltinESMExports();
+`
+
+function runCandidateFixture(kind, mutation = '') {
+  const release = JSON.parse(readFileSync(resolve('.vercel', 'output', 'static', '__release.json'), 'utf8'))
+  const script = kind === 'preview' ? 'tools/verify_public_preview_live.mjs' : 'tools/verify_public_production_candidate_live.mjs'
+  const result = spawnSync(process.execPath, [
+    '--import', `data:text/javascript;base64,${Buffer.from(fixturePreload).toString('base64')}`,
+    script,
+  ], {
+    cwd: resolve(import.meta.dirname, '..'),
+    encoding: 'utf8',
+    timeout: 20000,
+    env: {
+      SystemRoot: process.env.SystemRoot,
+      PATH: process.env.PATH,
+      EXPECTED_RELEASE_COMMIT: release.commit,
+      PUBLIC_BASE_URL: fixtureBaseUrl,
+      ...(kind === 'preview' && mutation !== 'missing-deployment-id'
+        ? { PUBLIC_PREVIEW_DEPLOYMENT_ID: fixtureDeploymentId } : {}),
+      PUBLIC_VERCEL_PROJECT_ID: fixtureProjectId,
+      VERCEL_ORG_ID: fixtureTeamId,
+      TEST_PREVIEW_MUTATION: mutation,
+      TEST_CANDIDATE_KIND: kind,
+      ...(kind === 'preview'
+        ? { PUBLIC_PREVIEW_PROFILE: 'production-contract' }
+        : mutation === 'profile-override' ? { PUBLIC_PREVIEW_PROFILE: 'public-only-preview' } : {}),
+    },
+  })
+  return { ...result, output: result.stdout + result.stderr }
+}
+
+const candidateMutations = [
+  ['wrong-release', 'preview_commit_wrong'],
+  ['wrong-service', 'preview_service_wrong'],
+  ['wrong-catalog', 'preview_catalog_version_wrong'],
+  ['unprotected', 'public_preview_protection_wrong'],
+  ['active-contact-api', 'protected_preview_http_status_wrong'],
+  ['wrong-contact-json', 'preview_contact_api_body_wrong'],
+  ['broken-locale', 'preview_contact_email_contract_missing'],
+  ['surprise-form', 'preview_contact_onsite_submission_present'],
+  ['missing-function', 'deployment_function_surface_wrong'],
+]
+
+for (const kind of ['preview', 'production-candidate']) {
+  test(`protected ${kind} verifier accepts exact email-only bilingual fixture`, () => {
+    const result = runCandidateFixture(kind)
+    assert.equal(result.status, 0, result.output)
+    const report = JSON.parse(result.stdout)
+    assert.equal(report.kind, kind)
+    assert.equal(report.contact, 'email_only')
+    assert.equal(report.contactApiHttpStatus, 404)
+    assert.equal(report.protectedDeployment, true)
+    assert.equal(report.protectedPreview, kind === 'preview')
+    assert.deepEqual(report.deploymentFunctions, ['api/health.js', 'api/not-found.js'])
+  })
+
+  for (const [mutation, failure] of [
+    ...candidateMutations,
+    ['incorrect-target', kind === 'preview' ? 'public_preview_provider_binding_mismatch' : 'public_production_candidate_provider_binding_mismatch'],
+  ]) test(`protected ${kind} verifier rejects ${mutation}`, () => {
+    const result = runCandidateFixture(kind, mutation)
+    assert.equal(result.status, 1, result.output)
+    assert.ok(result.output.includes(failure), result.output)
+  })
+}
+
+test('production candidate wrapper rejects a Preview-profile override', () => {
+  const result = runCandidateFixture('production-candidate', 'profile-override')
+  assert.equal(result.status, 1, result.output)
+  assert.ok(result.output.includes('production_candidate_profile_override_forbidden'), result.output)
+})
+
+test('strict Preview wrapper requires an expected deployment ID', () => {
+  const result = runCandidateFixture('preview', 'missing-deployment-id')
+  assert.equal(result.status, 1, result.output)
+  assert.ok(result.output.includes('public_preview_identity_required'), result.output)
 })

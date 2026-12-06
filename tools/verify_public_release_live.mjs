@@ -31,6 +31,11 @@ const verificationScope = expectedCommit ? 'exact_release' : 'availability_and_c
 const manifest = JSON.parse(await readFile(new URL('../site-manifest.json', import.meta.url), 'utf8'))
 const publicProducts = activeProductContracts(manifest).filter(product => manifest.publicDiscoverableProductIds.includes(product.id))
 const activeLandingPages = manifest.pages.filter(page => publicProducts.some(product => product.id === page.productId))
+const declaredPublicRoutes = new Set([
+  ...manifest.pages.map(page => page.route),
+  ...manifest.publicLocaleRoutes.flatMap(pair => [pair.englishRoute, pair.myanmarRoute]),
+])
+const productionOrigin = new URL(manifest.release.productionDomain).origin
 const baseUrl = String(process.env.PUBLIC_BASE_URL || manifest.release.productionDomain).replace(/\/$/, '')
 const attempts = Number(process.env.PUBLIC_VERIFY_ATTEMPTS || (verifyCurrentHead ? 1 : 6))
 const retryDelayMs = Number(process.env.PUBLIC_VERIFY_RETRY_MS || 5000)
@@ -46,6 +51,102 @@ function sleep(ms) {
 
 function url(path, origin = baseUrl) {
   return new URL(path, `${origin}/`).href
+}
+
+function parseCspDirectives(value) {
+  const directives = new Map()
+  let duplicate = false
+  for (const segment of value.split(';')) {
+    const tokens = segment.trim().split(/\s+/).filter(Boolean)
+    if (!tokens.length) continue
+    const name = tokens.shift().toLowerCase()
+    if (directives.has(name)) duplicate = true
+    else directives.set(name, tokens)
+  }
+  return { directives, duplicate }
+}
+
+function exactDirective(directives, name, expected) {
+  const actual = directives.get(name)
+  return Array.isArray(actual)
+    && actual.length === expected.length
+    && actual.every((token, index) => token === expected[index])
+}
+
+function verifyPageScripts(html, route) {
+  const openings = html.match(/<script\b/gi) || []
+  const elements = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)]
+  assert(elements.length === openings.length, 'page_script_element_wrong', {
+    route,
+    reason: 'unmatched_script_element',
+    openings: openings.length,
+    elements: elements.length,
+  })
+
+  let observabilityBootstraps = 0
+  for (const [, rawAttributes, body] of elements) {
+    const attributes = rawAttributes.trim()
+    if (attributes === 'src="/vercel-insights.js"') {
+      assert(body.trim() === '', 'page_script_element_wrong', {
+        route,
+        reason: 'external_script_body_present',
+      })
+      observabilityBootstraps += 1
+      continue
+    }
+    if (attributes === 'type="application/ld+json"') {
+      try {
+        JSON.parse(body)
+      } catch {
+        assert(false, 'structured_data_not_json', { route })
+      }
+      continue
+    }
+    assert(false, attributes.includes('src=')
+      ? 'page_script_element_wrong'
+      : 'page_inline_executable_script_present', { route, attributes })
+  }
+
+  assert(observabilityBootstraps === 1, 'page_script_element_wrong', {
+    route,
+    reason: 'observability_bootstrap_count',
+    actual: observabilityBootstraps,
+    expected: 1,
+  })
+  assert(!/<[a-z][^>]*\s+on[a-z0-9_:-]+\s*=/i.test(html), 'page_inline_event_handler_present', { route })
+  assert(!/\b(?:href|src|action|formaction)\s*=\s*["']\s*javascript:/i.test(html), 'page_javascript_url_present', { route })
+}
+
+function verifyPageLinks(html, route) {
+  const openings = html.match(/<a\b/gi) || []
+  const links = [...html.matchAll(/<a\b[^>]*\bhref\s*=\s*(["'])(.*?)\1[^>]*>/gi)]
+  assert(links.length === openings.length, 'page_link_unavailable', {
+    route,
+    reason: 'anchor_without_quoted_href',
+    openings: openings.length,
+    links: links.length,
+  })
+
+  for (const [, , href] of links) {
+    if (href.startsWith('mailto:')) {
+      assert((route === '/contact/' || route === '/my/contact/') && href === 'mailto:swanhtet@supermega.dev', 'page_link_unavailable', { route, href })
+      continue
+    }
+    let target
+    try {
+      target = new URL(href, new URL(route, `${productionOrigin}/`))
+    } catch {
+      assert(false, 'page_link_unavailable', { route, href, reason: 'invalid_url' })
+    }
+    assert(target.origin === productionOrigin
+      && declaredPublicRoutes.has(target.pathname)
+      && target.search === ''
+      && (target.hash === '' || (href === '#content' && target.hash === '#content')), 'page_link_unavailable', {
+      route,
+      href,
+      target: target.href,
+    })
+  }
 }
 
 async function request(path, options = {}) {
@@ -66,11 +167,14 @@ async function readPage(route) {
   const response = await request(route)
   assert(response.status === 200, 'page_http_error', { route, status: response.status })
   const csp = response.headers.get('content-security-policy') || ''
-  assert(csp.includes("default-src 'self'")
+  const { directives, duplicate } = parseCspDirectives(csp)
+  assert(!duplicate
+    && exactDirective(directives, 'script-src', ["'self'"])
+    && exactDirective(directives, 'script-src-attr', ["'none'"])
+    && !directives.has('script-src-elem')
+    && csp.includes("default-src 'self'")
     && csp.includes("frame-ancestors 'none'")
-    && csp.includes("script-src-attr 'none'")
     && csp.includes("style-src-attr 'none'")
-    && /script-src 'self' 'sha256-[A-Za-z0-9+/=]+'/.test(csp)
     && /style-src 'self' 'sha256-[A-Za-z0-9+/=]+'/.test(csp)
     && !csp.includes("'unsafe-inline'")
     && !csp.includes("'unsafe-eval'"), 'page_csp_wrong', { route, csp })
@@ -78,6 +182,7 @@ async function readPage(route) {
     assert(response.headers.get(name) === value, 'page_security_header_wrong', { route, name, expected: value, actual: response.headers.get(name) })
   }
   const html = await response.text()
+  verifyPageScripts(html, route)
   assert(!html.includes('href="https://app.supermega.dev/login"'), 'unavailable_login_exposed', { route })
   const myanmar = route.startsWith('/my/')
   for (const token of [
@@ -89,6 +194,7 @@ async function readPage(route) {
   const contactRouteToken = myanmar ? 'href="/my/contact/">ဆက်သွယ်ရန်</a>' : 'href="/contact/">Contact</a>'
   assert(html.includes(contactRouteToken), 'page_contact_route_missing', { route, token: contactRouteToken })
   for (const token of manifest.retiredPublicNames) assert(!html.toLowerCase().includes(token.toLowerCase()), 'retired_context_live', { route, token })
+  verifyPageLinks(html, route)
   return html
 }
 
@@ -134,7 +240,10 @@ async function verifyOnce() {
   assert(!pages.get('/')?.includes('href="https://app.supermega.dev/login"'), 'unavailable_login_exposed')
   const homepage = pages.get('/') || ''
   assert(homepage.includes('In development. Pilot access is not open yet.'), 'homepage_shop_status_missing')
-  assert(homepage.includes('href="/shop/#shop-preview">See the Shop screen</a>'), 'homepage_shop_action_missing')
+  for (const [route, action] of [
+    ['/', '<a class="button primary" href="/shop/">Explore Shop</a>'],
+    ['/my/', '<a class="button primary" href="/my/shop/">Shop ကို လေ့လာရန်</a>'],
+  ]) assert(pages.get(route)?.includes(action), 'homepage_shop_action_missing', { route, action })
   assert(!/href="\/(?:website|ecommerce|plant)\//.test(homepage), 'internal_product_link_marketed')
   const shop = publicProducts.find(product => product.id === 'shop')
   const shopAction = `href="${shop.primaryCta.url}">${shop.primaryCta.label}</a>`
@@ -146,9 +255,15 @@ async function verifyOnce() {
     assert(!landing.includes('href="https://app.supermega.dev/login"'), 'landing_unavailable_login_exposed', { product: product.id })
     assert(!landing.includes(shopAction), 'retired_shop_action_present')
     assert(landing.includes('Pilot access is not open yet.'), 'landing_status_missing', { product: product.id })
-    if (product.id === 'shop') {
-      assert(landing.includes('<a class="shop-contact-link" href="/contact/?product=shop">Contact SuperMega</a>'), 'landing_contact_route_missing', { product: product.id })
-    }
+  }
+  for (const [route, contactRouteToken] of [
+    ['/shop/', 'href="/contact/">Contact</a>'],
+    ['/my/shop/', 'href="/my/contact/">ဆက်သွယ်ရန်</a>'],
+  ]) {
+    const landing = pages.get(route)
+    if (landing != null) assert(landing.includes(contactRouteToken)
+      && !landing.includes('class="shop-contact-link"')
+      && !landing.includes('?product=shop'), 'landing_contact_route_missing', { route })
   }
   for (const product of manifest.customerProducts.filter(product => !publicProducts.includes(product))) {
     assert(!homepage.includes(`href="/${product.id}/"`) && !homepage.includes(`product=${product.id}`), 'retired_product_marketed', { product: product.id })
@@ -158,15 +273,50 @@ async function verifyOnce() {
   }
   for (const internalLabel of ['SuperMega HQ', 'One next action for the company', 'Gated R&amp;D']) assert(!pages.get('/')?.includes(internalLabel), 'internal_system_exposed', { internalLabel })
   assert(pages.get('/')?.includes('href="/privacy/"'), 'privacy_navigation_missing')
-  const contactPage = pages.get('/contact/') || ''
-  for (const token of ['supermega.managed_trial_proof.v2', 'data-trial-proof', 'Tell us what your business needs.', 'We use your email to reply about this request.', 'name="proof_digest"', 'name="proof_readiness"', 'name="proof_behavior"', 'name="proof_sources"', 'name="proof_decisions"', 'proof_outcome', 'proof_outcome_digest', 'proof_outcome_accepted', 'digest-bound aggregate summary', 'trial_proof_invalid', 'Attached summary removed. Review the updated request before sending.', 'Request received:', 'source.value=location.href', '>Send message</button>']) {
-    assert(contactPage.includes(token), 'contact_trial_proof_contract_missing', { token })
+  const contactPages = [
+    ['/contact/', [
+      'href="mailto:swanhtet@supermega.dev">Open email draft</a>',
+      'If your email app does not open, write to swanhtet@supermega.dev.',
+      'Nothing is sent until you press Send in your email app.',
+      'href="/privacy/">Privacy notice</a>',
+    ]],
+    ['/my/contact/', [
+      'href="mailto:swanhtet@supermega.dev">အီးမေးလ်မူကြမ်းဖွင့်ရန်</a>',
+      'အီးမေးလ်အက်ပ် မပွင့်ပါက swanhtet@supermega.dev သို့ စာရေးပို့နိုင်ပါသည်။',
+      'သင့်အီးမေးလ်အက်ပ်တွင် ပို့ရန် ကိုနှိပ်မှသာ စာပို့မည်။',
+      'href="/my/privacy/">ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ အသိပေးချက်</a>',
+    ]],
+  ]
+  for (const [route, required] of contactPages) {
+    const contactPage = pages.get(route) || ''
+    for (const token of required) assert(contactPage.includes(token), 'contact_email_contract_missing', { route, token })
+    assert(!/<form\b|<button\b[^>]*type=["']submit|<input\b|<textarea\b|data-contact-form|\/api\/contact-submissions|\bfetch\s*\(/i.test(contactPage), 'contact_onsite_submission_present', { route })
   }
+  const contactPage = pages.get('/contact/') || ''
   for (const token of ['Request managed company intelligence.', "submit.textContent='Request managed pilot'", 'managedIntelligenceRequest']) {
     assert(!contactPage.includes(token), 'retired_managed_pilot_pitch_present', { token })
   }
-  const privacyPage = pages.get('/privacy/') || ''
-  assert(privacyPage.includes('optional attached request summary, outcome status, and digest') && privacyPage.includes('digest-bound aggregate outcome') && privacyPage.includes('excludes raw product records, questions, approval contents, and account details'), 'trial_proof_privacy_copy_missing')
+  const privacyPages = [
+    ['/privacy/', [
+      'If you email SuperMega about Shop, the message goes through your email app and email providers.',
+      'This site does not send it for you.',
+      'Include only information you choose to share.',
+      'This page does not state a provider-specific email retention period.',
+      'href="/contact/">Contact about Shop</a>',
+    ]],
+    ['/my/privacy/', [
+      'Shop အကြောင်း SuperMega သို့ အီးမေးလ်ပို့ပါက မက်ဆေ့ချ်သည် သင့်အီးမေးလ် app နှင့် အီးမေးလ်ဝန်ဆောင်မှုပေးသူများမှတစ်ဆင့် သွားပါမည်။',
+      'ဤဆိုက်က သင့်အစား မပို့ပါ။',
+      'မျှဝေရန် သင်ရွေးချယ်သည့် အချက်အလက်များကိုသာ ထည့်ပါ။',
+      'ဝန်ဆောင်မှုပေးသူအလိုက် အီးမေးလ်သိမ်းဆည်းသည့်ကာလကို ဤစာမျက်နှာတွင် မဖော်ပြထားပါ။',
+      'href="/my/contact/">Shop အကြောင်း ဆက်သွယ်ရန်</a>',
+    ]],
+  ]
+  for (const [route, required] of privacyPages) {
+    const privacyPage = pages.get(route) || ''
+    for (const token of required) assert(privacyPage.includes(token), 'privacy_email_contract_missing', { route, token })
+  }
+  assert(!/\b[0-9]+\s*(?:days?|months?|years?)\b|[0-9၀-၉]+\s*(?:ရက်|လ|နှစ်)/i.test(privacyPages.map(([route]) => pages.get(route) || '').join('\n')), 'unsupported_contact_retention_duration_present')
 
   // The share-and-schema surface (og-card asset, og:image/twitter metadata,
   // JSON-LD structured data, skip-to-content link) ships with a release, exactly
@@ -266,10 +416,9 @@ async function verifyOnce() {
     assert(createHash('sha256').update(bytes).digest('hex') === createHash('sha256').update(source).digest('hex'), 'interface_image_release_mismatch', { path })
   }
 
-  const [{ body: release, headers: releaseHeaders }, { body: health }, { body: contact }] = await Promise.all([
+  const [{ body: release, headers: releaseHeaders }, { body: health }] = await Promise.all([
     readJson(manifest.release.releaseEndpoint),
     readJson('/api/health'),
-    readJson('/api/contact-submissions/status'),
   ])
   assert(release.service === 'supermega-public-site', 'release_service_wrong', release)
   assert(/^[0-9a-f]{40}$/.test(String(release.commit || '')), 'release_commit_not_immutable', release)
@@ -280,8 +429,13 @@ async function verifyOnce() {
   assert(/no-store/i.test(releaseHeaders.get('cache-control') || ''), 'release_metadata_cacheable')
   assert(health.ok === true && health.status === 'ready' && health.service === 'supermega-public-site', 'health_contract_wrong', health)
   assert(health.brand_version === manifest.brand.version && health.context_version === manifest.contextVersion && health.catalog_version === manifest.catalogVersion, 'health_version_wrong', health)
-  assert(contact.status === 'ready' && contact.accepting === true, 'contact_not_accepting', contact)
-  assert(contact.controls?.idempotency === 'required' && contact.controls?.edge_rate_limit === 'required' && contact.controls?.trial_proof === 'optional_client_provided', 'contact_controls_wrong', contact)
+
+  await Promise.all(['/api/contact-submissions', '/api/contact-submissions/status'].map(async (path) => {
+    const retired = await request(path, { accept: 'application/json' })
+    assert(retired.status === 404, 'contact_api_active', { path, status: retired.status })
+    const retiredBody = await retired.json().catch(() => null)
+    assert(retiredBody !== null && retiredBody.status === 'not_found' && Object.keys(retiredBody).length === 1, 'contact_api_active', { path, retiredBody })
+  }))
 
   // Retired public API surface. The legacy ops endpoints (for example
   // /api/pipeline-control/status) were deliberately removed in the public-site
@@ -320,7 +474,7 @@ async function verifyOnce() {
     pendingGatedRoutes: [...pendingRoutes],
     pendingGatedFeatures: [...pendingFeatures],
     release,
-    contact: contact.status,
+    contact: 'email_only',
   }
 }
 

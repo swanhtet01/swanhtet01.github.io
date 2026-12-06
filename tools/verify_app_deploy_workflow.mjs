@@ -15,6 +15,7 @@ const readFile = async (...args) => {
 const root = resolve(import.meta.dirname, '..')
 const appWorkflow = await readFile(resolve(root, '.github/workflows/supermega-app-deploy.yml'), 'utf8')
 const workflow = await readFile(resolve(root, '.github/workflows/supermega-public-release.yml'), 'utf8')
+const publicPreviewWorkflow = await readFile(resolve(root, '.github/workflows/supermega-public-preview.yml'), 'utf8')
 const ciWorkflow = await readFile(resolve(root, '.github/workflows/showroom-ci.yml'), 'utf8')
 const renderedJourneyVerifier = await readFile(resolve(root, 'tools/verify_app_entry_rendered.mjs'), 'utf8')
 const dependencyAuditWorkflow = await readFile(resolve(root, '.github/workflows/dependency-security.yml'), 'utf8')
@@ -23,6 +24,10 @@ const kernelWorkflow = await readFile(resolve(root, '.github/workflows/kernel-de
 const generator = await readFile(resolve(root, 'tools/write_app_vercel_config.mjs'), 'utf8')
 const appVerifier = await readFile(resolve(root, 'tools/verify_app_release_live.mjs'), 'utf8')
 const publicVerifier = await readFile(resolve(root, 'tools/verify_public_release_live.mjs'), 'utf8')
+const publicDeploymentVerifier = await readFile(resolve(root, 'tools/public_deployment_live_verifier.mjs'), 'utf8')
+const publicPreviewVerifier = await readFile(resolve(root, 'tools/verify_public_preview_live.mjs'), 'utf8')
+const publicProductionCandidateVerifier = await readFile(resolve(root, 'tools/verify_public_production_candidate_live.mjs'), 'utf8')
+const publicPreviewProfile = await readFile(resolve(root, 'tools/public_preview_profile.mjs'), 'utf8')
 const packageJson = JSON.parse(await readFile(resolve(root, 'package.json'), 'utf8'))
 const gitIgnore = await readFile(resolve(root, '.gitignore'), 'utf8')
 const releaseBarrier = await readFile(resolve(root, 'tools/verify_coordinated_release_live.mjs'), 'utf8')
@@ -47,6 +52,11 @@ const agentConnectorMap = previewServer.slice(
 )
 const failures = []
 const checks = []
+const exactPublicPreviewVerifier = "import { verifyPublicDeployment } from './public_deployment_live_verifier.mjs'\n\nconst report = await verifyPublicDeployment({ kind: 'preview' })\nconsole.log(JSON.stringify(report, null, 2))\n"
+const exactPublicProductionCandidateVerifier = "import { verifyPublicDeployment } from './public_deployment_live_verifier.mjs'\n\nconst report = await verifyPublicDeployment({ kind: 'production-candidate' })\nconsole.log(JSON.stringify(report, null, 2))\n"
+const publicPreviewVercelCommands = [...publicPreviewWorkflow.matchAll(/\b(?:npx(?:[ \t]+--yes)?|npm[ \t]+exec|pnpm[ \t]+dlx|yarn[ \t]+dlx)[ \t]+(?:vercel|vc)(?:@[^\s"'()]+)?[ \t]+(?:--[ \t]+)?[a-z][a-z-]*/g)].map(match => match[0])
+const publicPreviewTriggerBlock = publicPreviewWorkflow.match(/^on:\n([\s\S]*?)^permissions:/m)?.[1] || ''
+const publicPreviewTriggers = [...publicPreviewTriggerBlock.matchAll(/^  ([a-z_]+):/gm)].map(match => match[1])
 
 // Exact supported PR event shape has no path, branch, or draft exclusions.
 const allPullRequests = source => {
@@ -558,6 +568,53 @@ requireContract('operators can verify the exact checked-out release',
   && appVerifier.includes("execFileSync('git', ['rev-parse', 'HEAD']")
   && publicVerifier.includes("execFileSync('git', ['rev-parse', 'HEAD']"))
 requireContract('isolated candidates exist for both domains', (workflow.match(/deploy --prebuilt --prod --skip-domain --yes/g) || []).length === 2 && workflow.includes('Deploy isolated app production candidate') && workflow.includes('Deploy isolated production candidate'))
+requireContract('public production candidate uses the explicit production-target verifier',
+  workflow.includes('Verify isolated production candidate content')
+  && workflow.includes('node tools/verify_public_production_candidate_live.mjs')
+  && !workflow.includes('node tools/verify_public_preview_live.mjs')
+  && workflow.indexOf('node tools/verify_public_production_candidate_live.mjs') < workflow.indexOf('Verify candidate release identity barrier')
+  && publicProductionCandidateVerifier === exactPublicProductionCandidateVerifier
+  && publicPreviewVerifier === exactPublicPreviewVerifier
+  && publicDeploymentVerifier.includes("if (kind === 'preview') validatePreviewDeployment(deployment, expectedDeployment)")
+  && publicDeploymentVerifier.includes('else validateProductionCandidateDeployment(deployment, expectedDeployment)')
+  && publicPreviewProfile.includes("deployment.target !== 'production'"))
+requireContract('public Preview QA is isolated from production release authority',
+  publicPreviewWorkflow.includes('name: SuperMega Public - Protected Preview QA')
+  && JSON.stringify(publicPreviewTriggers) === JSON.stringify(['workflow_dispatch'])
+  && publicPreviewWorkflow.includes('environment: public-preview')
+  && publicPreviewWorkflow.includes('[ "$REQUESTED_PREVIEW_COMMIT" != "$GITHUB_SHA" ]')
+  && publicPreviewWorkflow.includes('[ "$PREVIEW_TRIGGERING_ACTOR" != "swanhtet01" ]')
+  && publicPreviewWorkflow.includes('ACTUAL_SHA="$(git rev-parse HEAD)"')
+  && publicPreviewWorkflow.includes('[ "$ACTUAL_SHA" != "$REQUESTED_PREVIEW_COMMIT" ]')
+  && publicPreviewWorkflow.includes('VERCEL_PROJECT_ID: prj_Yaf0cZYbiFXcLkMcKaAm4alPWMhR')
+  && publicPreviewWorkflow.includes('PUBLIC_PREVIEW_PROJECT_ID: prj_Yaf0cZYbiFXcLkMcKaAm4alPWMhR')
+  && publicPreviewWorkflow.includes('npx --yes vercel@56.1.0 pull --yes --environment=preview --token="$VERCEL_TOKEN"')
+  && (publicPreviewWorkflow.match(/--environment(?:=|\s+)/g) || []).length === 1
+  && publicPreviewWorkflow.includes('node tools/verify_public_preview_project_link.mjs')
+  && (publicPreviewWorkflow.match(/deploy --prebuilt --target=preview --yes/g) || []).length === 1
+  && publicPreviewWorkflow.includes('npx --yes vercel@56.1.0 api "/v9/projects/$PUBLIC_PREVIEW_PROJECT_ID?teamId=$VERCEL_ORG_ID" --raw --token="$VERCEL_TOKEN" | node tools/verify_vercel_project_state.mjs public')
+  && publicPreviewWorkflow.includes('PUBLIC_PREVIEW_PROFILE: production-contract')
+  && publicPreviewWorkflow.includes('PUBLIC_PREVIEW_DEPLOYMENT_ID: ${{ steps.inspect.outputs.deployment_id }}')
+  && publicPreviewWorkflow.includes("printf 'deployment_id=%s\\n' \"$DEPLOYMENT_ID\" >> \"$GITHUB_OUTPUT\"")
+  && publicPreviewWorkflow.includes('node tools/verify_public_preview_live.mjs')
+  && JSON.stringify(publicPreviewVercelCommands) === JSON.stringify([
+    'npx --yes vercel@56.1.0 pull', 'npx --yes vercel@56.1.0 api',
+    'npx --yes vercel@56.1.0 deploy', 'npx --yes vercel@56.1.0 inspect',
+  ])
+  && (publicPreviewWorkflow.match(/vercel@56\.1\.0/g) || []).length === 4
+  && !/--prod(?:\s|\b)|--target[=\s]production|--environment[=\s]production/.test(publicPreviewWorkflow)
+  && !/vercel@56\.1\.0\s+(?:promote|rollback|alias|domains?|env)\b/.test(publicPreviewWorkflow))
+requireContract('coordinated guard watches every public Preview authority file', [
+  "'.github/workflows/supermega-public-preview.yml'",
+  "'tools/public_deployment_live_verifier.mjs'",
+  "'tools/verify_public_preview_live.mjs'",
+  "'tools/verify_public_production_candidate_live.mjs'",
+  "'tools/verify_public_preview_project_link.mjs'",
+  "'tools/public_preview_profile.mjs'",
+  "'tools/public_preview_profile.test.mjs'",
+  "'tools/verify_public_deploy_guard.mjs'",
+  "'tools/verify_public_deploy_guard.test.mjs'",
+].every(token => appWorkflow.includes(token)))
 requireContract('candidate identity barrier is protected', workflow.includes('Verify candidate release identity barrier') && workflow.includes('APP_BASE_URL: ${{ steps.deploy-app.outputs.url }}') && workflow.includes('PUBLIC_BASE_URL: ${{ steps.deploy.outputs.url }}') && releaseBarrier.includes('protected_preview_token_required'))
 requireContract('candidate identity barrier selects each Vercel project', releaseBarrier.includes('APP_VERCEL_PROJECT_ID') && releaseBarrier.includes('PUBLIC_VERCEL_PROJECT_ID') && releaseBarrier.includes('VERCEL_PROJECT_ID: projectId') && releaseBarrier.includes("'--deployment', baseUrl, '--yes'"))
 requireContract('public project switch clears app build and environment state', workflow.includes('rm -rf -- .vercel') && workflow.indexOf('rm -rf -- .vercel') < workflow.indexOf('npm run public:prebuilt'))
@@ -657,11 +714,11 @@ requireContract('production release requires an exact manual owner instruction b
   && workflow.indexOf('Require exact owner release instruction') < workflow.indexOf('Require production deploy credential')
   && !/^\s*push:/m.test(workflow))
 requireContract('deployment metadata uses the guarded runtime ref', (workflow.match(/githubCommitRef=\$\{\{ github\.ref_name \}\}/g) || []).length === 2 && !workflow.includes('githubCommitRef=main'))
-const coreWorkflowActions = `${workflow}\n${appWorkflow}\n${ciWorkflow}\n${publicHealthWorkflow}\n${kernelWorkflow}`
+const coreWorkflowActions = `${workflow}\n${publicPreviewWorkflow}\n${appWorkflow}\n${ciWorkflow}\n${publicHealthWorkflow}\n${kernelWorkflow}`
 requireContract('core actions are commit-pinned', !/uses:\s+[^\s#]+@v\d+/m.test(coreWorkflowActions) && /uses:\s+actions\/checkout@[0-9a-f]{40}/.test(workflow))
 requireContract('core workflows use Node 24 action revisions',
-  (coreWorkflowActions.match(/actions\/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1/g) || []).length === 6
-  && (coreWorkflowActions.match(/actions\/setup-node@820762786026740c76f36085b0efc47a31fe5020/g) || []).length === 6
+  (coreWorkflowActions.match(/actions\/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1/g) || []).length === 7
+  && (coreWorkflowActions.match(/actions\/setup-node@820762786026740c76f36085b0efc47a31fe5020/g) || []).length === 7
   && (coreWorkflowActions.match(/actions\/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97/g) || []).length === 3
   && !/(?:11d5960a326750d5838078e36cf38b85af677262|49933ea5288caeca8642d1e84afbd3f7d6820020|a26af69be951a213d495a4c3e4e4022e16d87065)/.test(coreWorkflowActions))
 requireContract('coordinated release caches python verifier dependencies',
@@ -784,7 +841,7 @@ const orderedSteps = [
   'Enforce exact app runtime database and RLS gate',
   'Deploy isolated app production candidate',
   'Inspect and verify app candidate',
-  'Verify protected candidate content',
+  'Verify isolated production candidate content',
   'Verify candidate release identity barrier',
   'Promote the verified app artifact',
   'Promote the verified artifact',
