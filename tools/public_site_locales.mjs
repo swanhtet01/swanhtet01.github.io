@@ -14,7 +14,7 @@ export const MY_PUBLIC_COPY = Object.freeze([
   ['Contact | SuperMega', 'ဆက်သွယ်ရန် | SuperMega'],
   ['Email SuperMega about Shop. Shop is in development; pilot access is not open yet.', 'Shop အကြောင်း SuperMega သို့ အီးမေးလ်ပို့နိုင်ပါသည်။ Shop ကို ဖွံ့ဖြိုးနေဆဲဖြစ်သည်။ စမ်းသပ်အသုံးပြုခွင့်ကို ယခု မဖွင့်သေးပါ။'],
   ['Email SuperMega', 'SuperMega သို့ အီးမေးလ်ပို့ရန်'],
-  ['Tell us what you sell and what you want Shop to solve.', 'သင်ရောင်းချသည့်အရာများနှင့် Shop ဖြင့် ဖြေရှင်းလိုသည့်အခက်အခဲကို ပြောပြပါ။'],
+  ['In your email, write a short question about Shop. Do not include payment details or customer records.', 'အီးမေးလ်တွင် Shop အကြောင်း မေးလိုသည်ကို အတိုချုံးရေးပါ။ ငွေပေးချေမှုအချက်အလက်များ သို့မဟုတ် ဖောက်သည်မှတ်တမ်းများ မထည့်ပါနှင့်။'],
   ['Open email draft', 'အီးမေးလ်မူကြမ်းဖွင့်ရန်'],
   ['If your email app does not open, write to swanhtet@supermega.dev.', 'အီးမေးလ်အက်ပ် မပွင့်ပါက swanhtet@supermega.dev သို့ စာရေးပို့နိုင်ပါသည်။'],
   ['Nothing is sent until you press Send in your email app.', 'သင့်အီးမေးလ်အက်ပ်တွင် “ပို့ရန်” ကိုနှိပ်မှသာ စာပို့မည်။'],

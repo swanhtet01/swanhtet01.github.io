@@ -130,12 +130,13 @@ test('localized header accessible name and email privacy disclosures match each 
 test('Contact pages offer the verified company email without an on-site intake form', () => {
   const english = read('contact/index.html')
   const myanmar = read('my/contact/index.html')
-  for (const [html, language, heading, action, sendInstruction, development, privacyHref, privacyLabel] of [
-    [english, 'en', 'Email SuperMega', 'Open email draft', 'Nothing is sent until you press Send in your email app.', 'Shop is in development; pilot access is not open yet.', 'href="/privacy/"', 'Privacy notice'],
-    [myanmar, 'my', 'SuperMega သို့ အီးမေးလ်ပို့ရန်', 'အီးမေးလ်မူကြမ်းဖွင့်ရန်', 'သင့်အီးမေးလ်အက်ပ်တွင် “ပို့ရန်” ကိုနှိပ်မှသာ စာပို့မည်။', 'Shop ကို ဖွံ့ဖြိုးနေဆဲဖြစ်သည်။ စမ်းသပ်အသုံးပြုခွင့်ကို ယခု မဖွင့်သေးပါ။', 'href="/my/privacy/"', 'ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ အသိပေးချက်'],
+  for (const [html, language, heading, prompt, action, sendInstruction, development, privacyHref, privacyLabel] of [
+    [english, 'en', 'Email SuperMega', 'In your email, write a short question about Shop. Do not include payment details or customer records.', 'Open email draft', 'Nothing is sent until you press Send in your email app.', 'Shop is in development; pilot access is not open yet.', 'href="/privacy/"', 'Privacy notice'],
+    [myanmar, 'my', 'SuperMega သို့ အီးမေးလ်ပို့ရန်', 'အီးမေးလ်တွင် Shop အကြောင်း မေးလိုသည်ကို အတိုချုံးရေးပါ။ ငွေပေးချေမှုအချက်အလက်များ သို့မဟုတ် ဖောက်သည်မှတ်တမ်းများ မထည့်ပါနှင့်။', 'အီးမေးလ်မူကြမ်းဖွင့်ရန်', 'သင့်အီးမေးလ်အက်ပ်တွင် “ပို့ရန်” ကိုနှိပ်မှသာ စာပို့မည်။', 'Shop ကို ဖွံ့ဖြိုးနေဆဲဖြစ်သည်။ စမ်းသပ်အသုံးပြုခွင့်ကို ယခု မဖွင့်သေးပါ။', 'href="/my/privacy/"', 'ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ အသိပေးချက်'],
   ]) {
     assert.ok(html.includes(`<html lang="${language}">`))
     assert.ok(html.includes(heading))
+    assert.ok(html.includes(prompt))
     assert.ok(html.includes(action))
     assert.ok(html.includes(sendInstruction))
     assert.ok(html.includes(development))
@@ -147,6 +148,7 @@ test('Contact pages offer the verified company email without an on-site intake f
     assert.ok(html.includes(privacyLabel))
     assert.doesNotMatch(html, /<form\b|<button\b|<input\b|<textarea\b|data-contact-form|\/api\/contact-submissions|fetch\(/i)
   }
+  assert.doesNotMatch(english + myanmar, /Tell us what you sell|သင်ရောင်းချသည့်အရာများနှင့် Shop ဖြင့် ဖြေရှင်းလိုသည့်အခက်အခဲ/)
   assert.match(english, /\.contact-page \.contact-closed\s*\{/)
 })
 

@@ -801,7 +801,7 @@ const contactHtml = documentHtml({
   route: '/contact/',
   title: 'Contact | SuperMega',
   description: 'Email SuperMega about Shop. Shop is in development; pilot access is not open yet.',
-  content: `<main class="frame contact-page" id="content"><section class="page-hero"><span class="eyebrow">Shop</span><h1>Contact about Shop</h1><p class="lede">Shop is in development; pilot access is not open yet.</p></section><section class="contact-layout"><div class="contact-closed"><h2>Email SuperMega</h2><p class="contact-closed-message">Tell us what you sell and what you want Shop to solve.</p><a class="button primary" href="mailto:swanhtet@supermega.dev">Open email draft</a><p class="contact-fallback">If your email app does not open, write to swanhtet@supermega.dev.</p><p class="form-note">Nothing is sent until you press Send in your email app.</p><a href="/privacy/">Privacy notice</a></div></section></main>`,
+  content: `<main class="frame contact-page" id="content"><section class="page-hero"><span class="eyebrow">Shop</span><h1>Contact about Shop</h1><p class="lede">Shop is in development; pilot access is not open yet.</p></section><section class="contact-layout"><div class="contact-closed"><h2>Email SuperMega</h2><p class="contact-closed-message">In your email, write a short question about Shop. Do not include payment details or customer records.</p><a class="button primary" href="mailto:swanhtet@supermega.dev">Open email draft</a><p class="contact-fallback">If your email app does not open, write to swanhtet@supermega.dev.</p><p class="form-note">Nothing is sent until you press Send in your email app.</p><a href="/privacy/">Privacy notice</a></div></section></main>`,
 })
 
 const privacyHtml = documentHtml({

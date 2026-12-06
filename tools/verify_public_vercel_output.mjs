@@ -407,17 +407,18 @@ for (const [route, html] of [['/', home], ...publicProducts.map(product => [`/${
 
 const contact = pages.get('/contact/')?.html || ''
 const localizedContact = readStatic('my/contact/index.html')
-for (const [route, html, heading, devStatus, privacyPath, privacyLabel] of [
-  ['/contact/', contact, 'Email SuperMega', 'Shop is in development; pilot access is not open yet.', '/privacy/', 'Privacy notice'],
-  ['/my/contact/', localizedContact, 'SuperMega သို့ အီးမေးလ်ပို့ရန်', 'Shop ကို ဖွံ့ဖြိုးနေဆဲဖြစ်သည်။ စမ်းသပ်အသုံးပြုခွင့်ကို ယခု မဖွင့်သေးပါ။', '/my/privacy/', 'ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ အသိပေးချက်'],
+for (const [route, html, heading, prompt, devStatus, privacyPath, privacyLabel] of [
+  ['/contact/', contact, 'Email SuperMega', 'In your email, write a short question about Shop. Do not include payment details or customer records.', 'Shop is in development; pilot access is not open yet.', '/privacy/', 'Privacy notice'],
+  ['/my/contact/', localizedContact, 'SuperMega သို့ အီးမေးလ်ပို့ရန်', 'အီးမေးလ်တွင် Shop အကြောင်း မေးလိုသည်ကို အတိုချုံးရေးပါ။ ငွေပေးချေမှုအချက်အလက်များ သို့မဟုတ် ဖောက်သည်မှတ်တမ်းများ မထည့်ပါနှင့်။', 'Shop ကို ဖွံ့ဖြိုးနေဆဲဖြစ်သည်။ စမ်းသပ်အသုံးပြုခွင့်ကို ယခု မဖွင့်သေးပါ။', '/my/privacy/', 'ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ အသိပေးချက်'],
 ]) {
   const main = html.slice(html.indexOf('<main'), html.indexOf('</main>') + '</main>'.length)
   if (!html.includes(`<html lang="${route.startsWith('/my/') ? 'my' : 'en'}">`)) fail('contact_locale_missing', { route })
-  if (!main || !main.includes(heading) || !main.includes(devStatus)) fail('contact_email_state_missing', { route })
+  if (!main || !main.includes(heading) || !main.includes(prompt) || !main.includes(devStatus)) fail('contact_email_state_missing', { route })
   if (!main.includes(`href="${privacyPath}">${privacyLabel}</a>`)) fail('contact_privacy_link_missing', { route })
   if (!main.includes('href="mailto:swanhtet@supermega.dev"') || !main.includes('swanhtet@supermega.dev')) fail('public_contact_email_action_missing', { route })
   if (route.startsWith('/my/') && /\bContact\b/.test(main)) fail('english_contact_label_in_myanmar', { route })
   if (/<form\b|<button\b[^>]*type=["']submit|<input\b|<textarea\b|data-contact-form|\/api\/contact-submissions|fetch\(/i.test(main)) fail('contact_interactive_control_present', { route })
+  if (/Tell us what you sell|သင်ရောင်းချသည့်အရာများနှင့် Shop ဖြင့် ဖြေရှင်းလိုသည့်အခက်အခဲ/.test(main)) fail('broad_contact_prompt_present', { route })
 }
 const contactFunctionPath = resolve(functionsDir, 'contact-submissions.js.func')
 if (existsSync(contactFunctionPath)) fail('closed_contact_function_present')
