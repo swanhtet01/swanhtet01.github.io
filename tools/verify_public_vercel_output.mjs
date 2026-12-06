@@ -208,7 +208,7 @@ for (const [route, page] of pages) {
     if (sampleSales.length !== 1
       || !sampleSales[0][1].includes('class="shop-mobile-sale"')
       || (sampleSales[0][1].match(/\bMMK\b/g) || []).length !== 5
-      || !page.html.includes('Illustrative sample data. No sale or payment is processed on this page.')) fail('shop_sample_sale_price_boundary_invalid', { route })
+      || !page.html.includes('Shop sample screen — sample data only. No real sale or payment occurs on this page.')) fail('shop_sample_sale_price_boundary_invalid', { route })
     priceCheckHtml = page.html.replace(sampleSales[0][0], '')
   }
   if (/\b(?:USD|MMK)\b|\$\s*\d|\d[\d,]*\s*(?:MMK|kyat)/i.test(priceCheckHtml)) fail('public_price_present', { route })
@@ -311,16 +311,20 @@ for (const staleToken of [
   if (home.includes(staleToken)) fail('stale_home_metadata_present', { token: staleToken })
 }
 if (/\.brand-name\s*\{[^}]*display\s*:\s*none/i.test(home)) fail('mobile_brand_name_hidden')
-for (const token of ['Business software for Myanmar operators.', 'Shop is SuperMega’s first customer-facing product, in development for counter sales, order follow-up and stock management in Myanmar.', 'In development. Pilot access is not open yet.', 'Explore Shop', 'href="/shop/"']) {
+for (const token of ['Business software for Myanmar operators.', 'SuperMega is the company. Shop is its in-development product for Myanmar shops, with work focused on counter sales, order follow-up and stock records.', 'The sample shows choosing a product, changing the basket quantity and checking the displayed total.', 'Shop is in development. Pilot access is not open.', 'Explore Shop', 'href="/shop/"']) {
   if (!home.includes(token)) fail('homepage_contract_missing', { token })
 }
 if (home.includes('class="home-contact"') || !home.includes('<a class="nav-link" href="/contact/">Contact</a>')) fail('homepage_closed_contact_cta_or_shared_navigation_invalid')
-for (const token of ['Illustrative Shop preview', 'A sample screen shows a product list, on-hand counts and a sale summary.', 'Sample records only. No sale or payment is processed here.', 'home-preview-note']) {
-  if (home.includes(token)) fail('homepage_illustrative_card_present', { token })
-}
 if (!home.includes('.locale-switch a { min-width: 44px; min-height: 44px;') || home.includes('.locale-switch a{min-width:36px}')) fail('locale_switch_target_too_small')
-if (home.includes('See a sample Shop product list beside a sale summary.') || home.includes('id="products"') || home.includes('id="shop"') || home.includes('class="home-preview-visual"') || home.includes('/images/shop-checkout-')) fail('homepage_shop_preview_missing_or_duplicated')
+if (home.includes('See a sample Shop product list beside a sale summary.') || home.includes('id="products"') || home.includes('id="shop"') || home.includes('class="home-preview-visual"')) fail('homepage_stale_shop_preview_present')
 if (!home.includes('<section class="editorial-hero home-identity">') || !home.includes('<aside class="home-next-step"') || !home.includes('<a class="button primary" href="/shop/">Explore Shop</a>')) fail('homepage_contract_missing', { token: 'company/product hierarchy and Shop route' })
+if (countOccurrences(home, 'class="home-proof"') !== 1
+  || countOccurrences(home, 'class="home-proof-figure"') !== 1
+  || !home.includes('id="home-shop-proof"')
+  || !home.includes('/images/shop-checkout-820-en.png')
+  || !home.includes('/images/shop-checkout-1200-en.png')
+  || !home.includes('Shop interface capture with sample products, basket quantities and a displayed total')
+  || !home.includes('<figcaption>Illustrative Shop interface capture using synthetic grocery records. It shows a basket and total; this website does not record a sale or take payment.</figcaption>')) fail('homepage_captioned_shop_proof_missing')
 if (!home.includes('<div class="shell home-shell">')) fail('homepage_contract_missing', { token: 'company layout wrapper' })
 if (home.includes('id="website"') || home.includes('id="ecommerce"')) fail('homepage_internal_product_pitch_present')
 if (home.includes('Sites is managed internally') || home.includes('Commerce is managed internally')) fail('homepage_internal_product_pitch_present')
@@ -355,34 +359,38 @@ if (home.includes('Commerce and Production carry real records and actions.')) fa
 // Navigation is shared across all marketing pages, with two locale-switch links.
 for (const [route, html] of [['/', home], ...publicProducts.map(product => [`/${product.id}/`, pages.get(`/${product.id}/`).html])]) {
   const body = html.slice(html.indexOf('<body'))
-  const originalLinks = route === '/' ? 10 : route === '/shop/' ? 9 : localePairs.some(pair => pair.englishRoute === route) ? 9 : 7
+  const originalLinks = route === '/' ? 10 : route === '/shop/' ? 10 : localePairs.some(pair => pair.englishRoute === route) ? 9 : 7
   const expectedLinks = originalLinks - 1 - (route === '/contact/' ? 1 : 0)
   if ((body.match(/<a\b/g) || []).length !== expectedLinks) fail('marketing_link_surface_drift', { route, expectedLinks })
   if (body.includes('href="https://app.supermega.dev/login"')) fail('unverified_public_signin_route_present', { route })
   const internalDirectRoute = ['/website/', '/ecommerce/'].includes(route)
   if (!['/', '/my/'].includes(route) && !internalDirectRoute && !body.includes('class="platform-image"') && !body.includes('class="platform-image shop-checkout-visual"')) fail('product_visual_missing', { route })
   if (route === '/shop/') {
-    for (const token of ['Sales, orders and stock for a shop counter', 'Shop is a SuperMega product for Myanmar shops. Development focuses on counter sales, order follow-up and stock management.', 'Pilot access is not open yet.', 'A counter sale, step by step', 'Choose a product', 'Add the requested items to a basket', 'Review the items and total', 'Illustrative screen and flow use synthetic records. This page does not record a real sale or accept payment; installed or merchant use has not been verified.', 'sample-banana.png', 'sample-mango.png', 'shop-checkout-820-en.png', 'shop-checkout-1200-en.png', 'id="shop-focus"']) {
+    for (const token of ['A sample basket for a counter sale', 'Shop is SuperMega’s in-development product for Myanmar shop counters, with work focused on sales, order follow-up and stock records.', 'Shop is in development. Pilot access is not open.', 'Read the sample basket', 'Product and unit price', 'Basket quantity', 'Displayed total', 'The displayed basket total is the sum of those sample line values. It is not a payment receipt.', 'Ask about Shop by email', 'sample-banana.png', 'sample-mango.png', 'shop-checkout-820-en.png', 'shop-checkout-1200-en.png', 'id="shop-focus"']) {
       if (!body.includes(token)) fail('shop_development_disclosure_missing', { route, token })
     }
-    if (countOccurrences(body, 'class="shop-sample-disclosure"') !== 1 || countOccurrences(body, 'class="home-status"') !== 1) fail('shop_single_disclosure_or_status_missing', { route })
-    if (!body.includes('<figcaption>Illustrative sample data. No sale or payment is processed on this page.</figcaption>')) fail('shop_visible_sample_caption_missing', { route })
+    if (countOccurrences(body, 'class="shop-sample-disclosure"') !== 0 || countOccurrences(body, 'class="home-status"') !== 1) fail('shop_single_caption_or_status_missing', { route })
+    if (!body.includes('<figcaption>Shop sample screen — sample data only. No real sale or payment occurs on this page.</figcaption>')) fail('shop_visible_sample_caption_missing', { route })
     if (body.includes('shop-sell-390-en.png') || body.includes('href="#shop-focus"') || body.includes('class="shop-page-actions"')) fail('shop_rejected_phone_capture_or_hero_action_present', { route })
-    for (const repeated of ['Bananas (bunch) · sample on-hand count 34', '2 bananas + 1 mango to the sample basket', 'Sample total: 8,500 (fictional example)', 'Current focus', 'Illustrative sample workflow', 'Static app-interface render using synthetic sample records. No sale or payment is processed here.']) {
+    for (const repeated of ['1 · Find', '2 · Add', '3 · Review', 'A counter sale, step by step', 'Illustrative screen and flow use synthetic records.', 'Bananas (bunch) · sample on-hand count 34', 'Sample total: 8,500 (fictional example)', 'Static app-interface render using synthetic sample records. No sale or payment is processed here.']) {
       if (body.includes(repeated)) fail('shop_repeats_sample_screen_copy', { route, repeated })
     }
-    if (!body.includes('aria-label="Illustrative Shop counter flow"') || !body.includes('class="shop-sample-steps"')) fail('shop_cta_target_does_not_describe_flow', { route })
-    if (!body.includes('href="/contact/"')) fail('shop_contact_path_missing', { route })
+    if (!body.includes('aria-label="Explanation of the illustrative Shop basket"') || !body.includes('class="shop-guide-list"') || countOccurrences(body, 'class="shop-guide-item"') !== 3) fail('shop_basket_guide_missing', { route })
+    if (countOccurrences(body, 'href="/contact/"') !== 3 || !body.includes('<a class="button primary" href="/contact/">Ask about Shop by email</a>')) fail('shop_contact_path_missing', { route })
     if (body.includes('class="feature-line"')) fail('shop_status_feature_line_present', { route })
     if (body.includes('Part of the SuperMega platform.')) fail('shop_platform_filler_present', { route })
   } else if (route === '/') {
-    for (const token of ['Business software for Myanmar operators.', 'Shop is SuperMega’s first customer-facing product, in development for counter sales, order follow-up and stock management in Myanmar.', 'In development. Pilot access is not open yet.', 'Explore Shop']) {
+    for (const token of ['Business software for Myanmar operators.', 'SuperMega is the company. Shop is its in-development product for Myanmar shops, with work focused on counter sales, order follow-up and stock records.', 'The sample shows choosing a product, changing the basket quantity and checking the displayed total.', 'Shop is in development. Pilot access is not open.', 'Explore Shop']) {
       if (!body.includes(token)) fail('homepage_status_copy_missing', { route, token })
     }
     const shopHref = route === '/my/' ? 'href="/my/shop/"' : 'href="/shop/"'
-    if (!body.includes(shopHref) || body.includes('id="home-shop-preview"')) fail('homepage_shop_link_not_localized_or_meaningful', { route })
+    if (!body.includes(shopHref) || !body.includes('id="home-shop-proof"')) fail('homepage_shop_link_or_proof_not_localized_or_meaningful', { route })
     if (body.includes('class="home-contact"') || !body.includes(route === '/my/' ? 'href="/my/contact/"' : 'href="/contact/"')) fail('homepage_closed_contact_cta_or_shared_navigation_invalid', { route })
-    if (body.includes('See a sample Shop product list beside a sale summary.') || body.includes('id="products"') || body.includes('class="home-preview-picture"') || body.includes('/images/shop-checkout-')) fail('homepage_shop_preview_duplicated', { route })
+    const homeProofSuffix = route === '/my/' ? 'my' : 'en'
+    if (body.includes('See a sample Shop product list beside a sale summary.') || body.includes('id="products"') || body.includes('class="home-preview-picture"')
+      || !body.includes(`/images/shop-checkout-820-${homeProofSuffix}.png`)
+      || !body.includes(`/images/shop-checkout-1200-${homeProofSuffix}.png`)
+      || countOccurrences(body, 'class="home-proof-figure"') !== 1) fail('homepage_shop_proof_invalid', { route })
     if (body.includes('id="website"') || body.includes('id="ecommerce"')) fail('homepage_internal_product_pitch_present', { route })
     if (body.includes('class="feature-line"')) fail('homepage_feature_availability_claim_present', { route })
   } else if (internalDirectRoute) {
@@ -398,7 +406,7 @@ const contact = pages.get('/contact/')?.html || ''
 const localizedContact = readStatic('my/contact/index.html')
 for (const [route, html, heading, devStatus, privacyPath, privacyLabel] of [
   ['/contact/', contact, 'Email SuperMega', 'Shop is in development; pilot access is not open yet.', '/privacy/', 'Privacy notice'],
-  ['/my/contact/', localizedContact, 'SuperMega သို့ အီးမေးလ်ပို့ရန်', 'Shop ကို ဖွံ့ဖြိုးတည်ဆောက်နေဆဲဖြစ်ပြီး စမ်းသပ်အသုံးပြုခွင့်ကို မဖွင့်ရသေးပါ။', '/my/privacy/', 'ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ အသိပေးချက်'],
+  ['/my/contact/', localizedContact, 'SuperMega သို့ အီးမေးလ်ပို့ရန်', 'Shop ကို ဖွံ့ဖြိုးနေဆဲဖြစ်သည်။ စမ်းသပ်အသုံးပြုခွင့်ကို ယခု မဖွင့်သေးပါ။', '/my/privacy/', 'ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ အသိပေးချက်'],
 ]) {
   const main = html.slice(html.indexOf('<main'), html.indexOf('</main>') + '</main>'.length)
   if (!html.includes(`<html lang="${route.startsWith('/my/') ? 'my' : 'en'}">`)) fail('contact_locale_missing', { route })
@@ -483,14 +491,14 @@ for (const pair of localePairs.filter(pair => !pair.noindex)) {
 }
 const localizedHome = readStatic('my/index.html')
 const localizedHomeMain = localizedHome.match(/<main\b[\s\S]*?<\/main>/)?.[0] || ''
-for (const token of ['Shop သည် SuperMega ၏ သုံးစွဲသူများအတွက် ပထမဆုံးထုတ်ကုန်ဖြစ်ပြီး မြန်မာနိုင်ငံရှိ ကောင်တာအရောင်း၊ အော်ဒါနောက်ဆက်တွဲနှင့် လက်ကျန်စာရင်းအတွက် ဖွံ့ဖြိုးတည်ဆောက်နေပါသည်။', 'href="/my/shop/"', 'Shop ကို လေ့လာရန်', 'စမ်းသပ်အသုံးပြုခွင့်ကို မဖွင့်ရသေးပါ။']) {
+for (const token of ['SuperMega သည် လုပ်ငန်းသုံးဆော့ဖ်ဝဲ ဖန်တီးသည့် ကုမ္ပဏီဖြစ်သည်။', 'ကုန်ပစ္စည်းရွေးခြင်း၊ ခြင်းတောင်းရှိ အရေအတွက်ပြင်ခြင်းနှင့် ပြထားသော စုစုပေါင်းငွေစစ်ခြင်းတို့ကို ဤနမူနာက ပြထားသည်။', 'href="/my/shop/"', 'Shop ကို လေ့လာရန်', 'စမ်းသပ်အသုံးပြုခွင့်ကို ယခု မဖွင့်သေးပါ။', '/images/shop-checkout-820-my.png', '/images/shop-checkout-1200-my.png']) {
   if (!localizedHomeMain.includes(token)) fail('localized_home_shop_first_product_or_action_missing', { token })
 }
-if (localizedHomeMain.includes('home-preview') || localizedHomeMain.includes('/images/shop-checkout-')) fail('localized_home_shop_preview_duplicated')
+if (localizedHomeMain.includes('home-preview') || countOccurrences(localizedHomeMain, 'class="home-proof-figure"') !== 1 || !localizedHomeMain.includes('နမူနာကုန်စုံဒေတာဖြင့် ပြထားသော Shop မျက်နှာပြင်ဖြစ်သည်။')) fail('localized_home_shop_proof_invalid')
 if (localizedHomeMain.includes('class="home-contact"') || !localizedHome.includes('<a class="nav-link" href="/my/contact/">ဆက်သွယ်ရန်</a>')) fail('localized_home_closed_contact_cta_or_navigation_invalid')
 const localizedShop = readStatic('my/shop/index.html')
-if (localizedShop.includes('href="#shop-focus"') || !localizedShop.includes('id="shop-focus"') || !localizedShop.includes('class="shop-sample-steps"')) fail('localized_shop_flow_section_invalid')
-for (const token of ['ဆိုင်ကောင်တာအတွက် အရောင်း၊ အော်ဒါနှင့် လက်ကျန်စာရင်း', 'ကောင်တာအရောင်းကို အဆင့်လိုက် ကြည့်ရန်', 'ကုန်ပစ္စည်းတစ်ခု ရွေးချယ်ရန်', 'လိုအပ်သောပစ္စည်းများကို ခြင်းတောင်းထဲ ထည့်ရန်', 'ပစ္စည်းများနှင့် စုစုပေါင်းကို ပြန်လည်စစ်ဆေးရန်', 'aria-label="Shop ကောင်တာအရောင်း နမူနာလုပ်ငန်းစဉ်"', 'href="/my/contact/"']) {
+if (localizedShop.includes('href="#shop-focus"') || !localizedShop.includes('id="shop-focus"') || !localizedShop.includes('class="shop-guide-list"')) fail('localized_shop_basket_guide_invalid')
+for (const token of ['ကောင်တာအရောင်းအတွက် နမူနာခြင်းတောင်း', 'ကုန်ပစ္စည်းနှင့် တစ်ယူနစ်ဈေး', 'ခြင်းတောင်းရှိ အရေအတွက်', 'ပြထားသော စုစုပေါင်းငွေ', 'ငွေပေးချေမှုလက်ခံဖြတ်ပိုင်း မဟုတ်ပါ။', 'aria-label="Shop နမူနာခြင်းတောင်း ရှင်းလင်းချက်"', '<a class="button primary" href="/my/contact/">Shop အကြောင်း အီးမေးလ်ဖြင့် မေးရန်</a>']) {
   if (!localizedShop.includes(token)) fail('localized_shop_scope_missing', { token })
 }
 const localizedShopBody = localizedShop.match(/<main\b[\s\S]*?<\/main>/)?.[0] || ''
@@ -508,10 +516,10 @@ if (['sample-banana.png', 'sample-mango.png', 'shop-checkout-820-my.png', 'shop-
   || localizedShop.includes('shop-sell-390-my.png')
   || !localizedShop.includes('class="shop-mobile-sale"')
   || !localizedShop.includes('data-shop-locale-proof="myanmar"')
-  || countOccurrences(localizedShopBody, 'class="shop-sample-disclosure"') !== 1
-  || !localizedShopBody.includes('သရုပ်ပြမျက်နှာပြင်နှင့် လုပ်ငန်းစဉ်တွင် ဖန်တီးထားသော နမူနာမှတ်တမ်းများကို အသုံးပြုထားပါသည်။')
-  || !localizedShopBody.includes('စမ်းသပ်အသုံးပြုခွင့်ကို မဖွင့်ရသေးပါ။')
-  || !localizedShopBody.includes('<figcaption>သရုပ်ပြနမူနာအချက်အလက်များသာ ဖြစ်သည်။ ဤစာမျက်နှာတွင် အမှန်တကယ်အရောင်း သို့မဟုတ် ငွေပေးချေမှု မလုပ်ဆောင်ပါ။</figcaption>')
+  || countOccurrences(localizedShopBody, 'class="shop-sample-disclosure"') !== 0
+  || countOccurrences(localizedShopBody, 'class="home-status"') !== 1
+  || !localizedShopBody.includes('စမ်းသပ်အသုံးပြုခွင့်ကို ယခု မဖွင့်သေးပါ။')
+  || !localizedShopBody.includes('<figcaption>Shop နမူနာမျက်နှာပြင် — နမူနာဒေတာသာ ဖြစ်သည်။ ဤစာမျက်နှာတွင် အမှန်တကယ် အရောင်း သို့မဟုတ် ငွေပေးချေမှု မရှိပါ။</figcaption>')
   || localizedShopBody.includes('ငှက်ပျောသီး (တစ်ဖီး) · နမူနာလက်ကျန် ၃၄')) fail('localized_shop_capture_or_disclosure_invalid')
 for (const page of manifest.pages) {
   const canonical = new URL(page.route, `${manifest.release.productionDomain}/`).href

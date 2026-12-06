@@ -50,7 +50,7 @@ globalThis.fetch=async input=>{
  let html=fs.readFileSync('.vercel/output/static/'+(page? page.file : locale.myanmarFile),'utf8');
  if(mode==='pilot-pitch'&&u.pathname==='/contact/') html+='<p>Request managed company intelligence.</p>';
  if(mode==='missing-offer'&&u.pathname==='/shop/') html=html.replaceAll('class="platform-image shop-checkout-visual"','REMOVED');
- if(mode==='missing-landing-contact'&&u.pathname==='/shop/') html=html.replaceAll('href="/contact/">Contact</a>','href="/missing/">Missing</a>');
+ if(mode==='missing-landing-contact'&&u.pathname==='/shop/') html=html.replaceAll('<a class="button primary" href="/contact/">Ask about Shop by email</a>','<span class="button primary">REMOVED</span>');
  if(mode==='missing-action'&&u.pathname==='/') html=html.replace('<a class="button primary" href="/shop/">Explore Shop</a>','<span class="button primary">REMOVED</span>');
  if(mode==='wrong-myanmar-action'&&u.pathname==='/my/') html=html.replace('<a class="button primary" href="/my/shop/">Shop ကို လေ့လာရန်</a>','<a class="button primary" href="/shop/">Shop ကို လေ့လာရန်</a>');
  if(mode==='dead-public-link'&&u.pathname==='/privacy/') html+='<a href="/missing/">Missing</a>';
@@ -68,7 +68,7 @@ globalThis.fetch=async input=>{
  if(mode==='inline-event-handler'&&u.pathname==='/my/') html+='<button onclick="globalThis.unexpected=true">Unexpected</button>';
  if(mode==='missing-contact-email'&&u.pathname==='/contact/') html=html.replace('href="mailto:swanhtet@supermega.dev"','href="#content"');
  if(mode==='missing-contact-fallback'&&u.pathname==='/contact/') html=html.replace('If your email app does not open, write to swanhtet@supermega.dev.','REMOVED');
- if(mode==='missing-contact-send-disclosure'&&u.pathname==='/my/contact/') html=html.replace('သင့်အီးမေးလ်အက်ပ်တွင် ပို့ရန် ကိုနှိပ်မှသာ စာပို့မည်။','REMOVED');
+ if(mode==='missing-contact-send-disclosure'&&u.pathname==='/my/contact/') html=html.replace('သင့်အီးမေးလ်အက်ပ်တွင် “ပို့ရန်” ကိုနှိပ်မှသာ စာပို့မည်။','REMOVED');
  if(mode==='wrong-contact-privacy-locale'&&u.pathname==='/my/contact/') html=html.replace('href="/my/privacy/">ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ အသိပေးချက်</a>','href="/privacy/">ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ အသိပေးချက်</a>');
  if(mode==='contact-form-reintroduced'&&u.pathname==='/contact/') html+='<form><input name="email"><button type="submit">Send</button></form>';
  if(mode==='contact-api-marker-reintroduced'&&u.pathname==='/my/contact/') html+='<div data-contact-form="/api/contact-submissions"></div>';
@@ -112,7 +112,7 @@ for (const [mutation, failure] of [
   ['inline-module-script', 'page_inline_executable_script_present'],
   ['unexpected-script-path', 'page_script_element_wrong'], ['cross-origin-script', 'page_script_element_wrong'],
   ['script-onload-attribute', 'page_script_element_wrong'], ['inline-event-handler', 'page_inline_event_handler_present'],
-  ['missing-offer', 'landing_headline_missing'], ['missing-landing-contact', 'page_contact_route_missing'],
+  ['missing-offer', 'landing_headline_missing'], ['missing-landing-contact', 'landing_contact_route_missing'],
   ['missing-action', 'homepage_shop_action_missing'], ['wrong-myanmar-action', 'homepage_shop_action_missing'],
   ['dead-public-link', 'page_link_unavailable'],
   ['missing-guided', 'unavailable_login_exposed'], ['missing-assisted', 'page_contact_route_missing'],

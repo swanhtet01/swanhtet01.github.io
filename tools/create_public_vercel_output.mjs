@@ -116,7 +116,7 @@ if (previewAppBinding) release.previewNavigation = previewAppBinding
 
 const faviconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="SuperMega terminal mark" shape-rendering="geometricPrecision"><rect width="64" height="64" rx="8" fill="${brand.colors.background}"/><rect x="1" y="1" width="62" height="62" rx="7" fill="none" stroke="${brand.colors.ink}" stroke-opacity=".16"/><path d="M13 18 27 32 13 46" fill="none" stroke="${brand.colors.accent}" stroke-width="4.5" stroke-linecap="square" stroke-linejoin="miter"/><path d="M34 46h17" fill="none" stroke="${brand.colors.ink}" stroke-width="4.5" stroke-linecap="square"/></svg>\n`
 
-const sharedStyle = `
+const sharedStyle = `/* Generated using AppDeploy UI skill */
   :root {
     color-scheme: light;
     --bg: #ffffff;
@@ -134,6 +134,10 @@ const sharedStyle = `
     --green: #5b4ee8;
     --green-soft: rgba(91,78,232, .1);
     --blue-soft: rgba(91,78,232, .1);
+    --shop: #2458d8;
+    --shop-strong: #163f9f;
+    --shop-soft: rgba(36,88,216,.09);
+    --shop-wash: #f5f3ed;
     --shadow: 0 22px 65px rgba(28,26,48, .1);
     --radius: 16px;
   }
@@ -435,21 +439,22 @@ const sharedStyle = `
   @media (max-width: 760px) { .offer-model-grid { grid-template-columns: 1fr; } .offer-model-lane { padding: 24px 0; } .offer-model-lane + .offer-model-lane { border-top: 1px solid var(--line-strong); border-left: 0; padding-left: 0; } .offer-model-action { align-items: stretch; flex-direction: column; } .offer-model-action .button { width: 100%; } }
   .editorial-hero {padding:100px 0 64px;max-width:940px}
   .editorial-hero h1 {font-size:clamp(48px,7.5vw,100px);line-height:1.02;letter-spacing:-.065em;margin:20px 0 28px;font-weight:650}
-  .home-identity { display:grid; grid-template-columns:minmax(0,1.45fr) minmax(280px,.55fr); align-items:start; gap:clamp(32px,6vw,82px); max-width:1080px; padding:clamp(88px,13vh,136px) 0 88px; }
+  .home-identity { display:grid; grid-template-columns:minmax(0,1.45fr) minmax(280px,.55fr); align-items:start; gap:clamp(32px,6vw,82px); max-width:1080px; padding:clamp(72px,11vh,118px) 0 64px; }
   .home-identity h1 { max-width:760px; margin:20px 0 0; font-size:clamp(52px,6vw,82px); line-height:1.04; letter-spacing:-.06em; }
   .home-explanation { max-width:680px; margin:24px 0 0; color:var(--muted); font-size:18px; line-height:1.65; }
   .home-next-step { border-left:1px solid var(--line-strong); padding:8px 0 10px 24px; }
+  .home-task { margin:14px 0 0; color:var(--ink); font-size:18px; font-weight:680; line-height:1.55; }
   .home-next-step .home-status { margin:14px 0 18px; }
   .home-evidence { margin:18px 0 0; color:var(--muted); font-size:14px; line-height:1.6; }
   .home-actions { display:flex; align-items:center; flex-wrap:wrap; gap:12px 20px; }
-  .home-preview { max-width:1200px; margin:0 auto 72px; }
-  .home-preview-heading { display:flex; align-items:end; justify-content:space-between; gap:24px; margin-bottom:18px; }
-  .home-preview-heading h2 { margin:8px 0 0; font-size:clamp(25px,3vw,34px); letter-spacing:-.035em; }
-  .home-preview-visual { margin:0; padding:clamp(12px,2vw,22px); border:1px solid var(--line-strong); border-radius:24px; background:var(--panel-solid); box-shadow:var(--shadow); overflow:hidden; }
-  .home-preview-picture { display:block; }
-  .home-preview-picture img { display:block; width:100%; height:auto; border-radius:var(--radius); }
-  .home-preview figcaption { padding:14px 4px 2px; color:var(--muted); font-size:13px; line-height:1.55; }
-  @media(min-width:761px){.home-shell > main{display:flex;flex-direction:column}.home-shell > main > .home-identity{flex:1;align-content:center;padding-block:56px}}
+  .home-proof { display:grid; grid-template-columns:minmax(230px,.55fr) minmax(0,1.45fr); gap:clamp(24px,4vw,58px); align-items:start; border-top:1px solid var(--line); padding:40px 0 78px; }
+  .home-proof-heading { position:sticky; top:112px; }
+  .home-proof-heading h2 { margin:10px 0 14px; font-size:clamp(28px,3vw,40px); line-height:1.15; letter-spacing:-.04em; }
+  .home-proof-heading p { margin:0; color:var(--muted); line-height:1.65; }
+  .home-proof-figure { margin:0; overflow:hidden; border:1px solid rgba(36,88,216,.24); border-top:5px solid var(--shop); border-radius:22px; padding:clamp(10px,1.6vw,18px); background:var(--shop-wash); box-shadow:0 24px 70px rgba(30,45,82,.11); }
+  .home-proof-picture { display:block; }
+  .home-proof-picture img { display:block; width:100%; height:auto; border-radius:14px; background:#fff; }
+  .home-proof-figure figcaption { padding:14px 4px 2px; color:var(--muted); font-size:13px; line-height:1.6; }
   @media(max-width:900px){.home-identity{grid-template-columns:1fr;gap:32px;padding:88px 0 64px}.home-identity h1{font-size:clamp(42px,7vw,64px)}.home-next-step{max-width:620px;border-left:0;border-top:1px solid var(--line-strong);padding:20px 0 0}}
   html[lang="my"] .editorial-hero h1, html[lang="my"] .page-hero h1 { font-size: clamp(30px, 4vw, 46px); line-height: 1.4; letter-spacing: 0; }
   html[lang="my"] body { font-family: "Noto Sans Myanmar", "Myanmar Text", "Segoe UI", sans-serif; line-height: 1.75; }
@@ -504,22 +509,20 @@ const sharedStyle = `
   .shop-my-focus-list .card-index { display:grid; width:42px; height:42px; place-items:center; border-radius:13px; background:var(--blue-soft); color:var(--blue); font:700 13px/1.2 ui-monospace,monospace; }
   .shop-my-focus-list strong { font-size:clamp(16px,2vw,20px); line-height:1.55; }
   html[lang="my"] .shop-my-focus-list strong { font-size:17px; line-height:1.8; }
-  .shop-scope { padding:24px 0 58px; }
-  .shop-scope-heading { display:flex; align-items:end; justify-content:space-between; gap:24px; border-bottom:1px solid var(--line); padding-bottom:18px; }
-  .shop-scope-heading h2 { margin:8px 0 0; font-size:clamp(25px,3vw,34px); letter-spacing:-.035em; }
-  .shop-scope-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; padding-top:16px; }
-  .shop-scope-card { min-height:104px; display:flex; flex-direction:column; justify-content:space-between; border:1px solid var(--line); border-radius:16px; padding:18px 20px; background:var(--panel-solid); }
-  .shop-scope-card .card-index { color:var(--blue); }
-  .shop-scope-card h3 { max-width:250px; margin:18px 0 0; font-size:clamp(17px,1.8vw,21px); line-height:1.35; }
-  .shop-sample-workflow { margin-top:20px; border:1px solid var(--line-strong); border-radius:18px; padding:22px; background:var(--blue-soft); }
-  .shop-sample-workflow h3 { margin:7px 0 8px; font-size:clamp(20px,2.4vw,26px); }
-  .shop-sample-workflow > p { max-width:760px; margin:0; color:var(--muted); line-height:1.6; }
-  .shop-sample-steps { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin:18px 0 0; padding:0; list-style:none; counter-reset:sample-step; }
-  .shop-sample-steps li { min-height:90px; border:1px solid var(--line); border-radius:13px; padding:14px; background:var(--panel-solid); line-height:1.5; }
-  .shop-sample-steps strong { display:block; margin-bottom:5px; color:var(--ink); }
-  .shop-sample-disclosure { margin-top:14px !important; font-size:13px; }
-  html[lang="my"] .shop-sample-workflow h3 { line-height:1.6; }
-  html[lang="my"] .shop-sample-steps li { line-height:1.8; }
+  .shop-guide { padding:20px 0 64px; }
+  .shop-guide-heading { display:grid; grid-template-columns:minmax(0,.7fr) minmax(280px,1.3fr); gap:clamp(24px,5vw,70px); align-items:end; border-bottom:1px solid var(--line); padding-bottom:20px; }
+  .shop-guide-heading h2 { margin:8px 0 0; font-size:clamp(28px,3.4vw,42px); line-height:1.14; letter-spacing:-.04em; }
+  .shop-guide-heading p { max-width:620px; margin:0; color:var(--muted); font-size:17px; line-height:1.65; }
+  .shop-guide-list { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:0; margin:0; }
+  .shop-guide-item { min-width:0; border-bottom:1px solid var(--line); padding:24px clamp(16px,2.5vw,30px) 28px 0; }
+  .shop-guide-item + .shop-guide-item { border-left:1px solid var(--line); padding-left:clamp(16px,2.5vw,30px); }
+  .shop-guide-item dt { color:var(--shop); font:760 12px/1.3 "SFMono-Regular",Consolas,monospace; letter-spacing:.04em; text-transform:uppercase; }
+  .shop-guide-item dd { margin:12px 0 0; color:var(--ink); font-size:17px; line-height:1.6; }
+  .shop-contact-bridge { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:28px; align-items:center; margin-top:28px; border:1px solid rgba(36,88,216,.24); border-radius:20px; padding:clamp(22px,3vw,34px); background:linear-gradient(135deg,var(--shop-soft),rgba(255,255,255,.96)); }
+  .shop-contact-bridge h2 { margin:8px 0 8px; font-size:clamp(24px,2.8vw,34px); letter-spacing:-.035em; }
+  .shop-contact-bridge p { max-width:650px; margin:0; color:var(--muted); line-height:1.65; }
+  .shop-contact-bridge .button.primary { border-color:var(--shop); background:var(--shop); box-shadow:0 12px 28px rgba(36,88,216,.2); }
+  .shop-contact-bridge .button.primary:hover { background:var(--shop-strong); }
   .product-story {padding:80px 0;border-top:1px solid var(--line)}
   .story-heading {display:grid;grid-template-columns:1fr 1fr;gap:48px;align-items:end;margin-bottom:32px}
   .story-heading h2 {font-size:clamp(32px,4vw,52px);letter-spacing:-.045em;line-height:1.12;margin:12px 0 0}
@@ -529,9 +532,9 @@ const sharedStyle = `
   .site-header {background:#fff}
   @media(max-width:560px){.shop-checkout-visual.platform-image{padding:10px}}
   @media(max-width:760px){.header-inner{gap:8px}.header-actions{gap:2px}.locale-switch{margin-right:2px}.nav{gap:0}.nav-link{padding-inline:7px;font-size:12px}.editorial-hero{padding:64px 0 40px}.editorial-hero .lede{font-size:18px}.story-heading{grid-template-columns:1fr;gap:18px}.product-story{padding:48px 0}.platform-image{padding:10px;border-radius:14px}.platform-image img{border-radius:8px}.feature-line{gap:12px 20px}}
-  @media(max-width:420px){.site-header .header-inner{position:relative;flex-wrap:wrap;justify-content:flex-start;align-content:center;gap:0;min-height:100px;padding-block:7px}.site-header .header-inner>.brand{flex:0 0 100%;min-height:42px;justify-content:flex-start;font-size:15px}.site-header .header-actions{width:100%;min-height:44px;display:flex;justify-content:flex-start}.site-header .nav{flex:1;justify-content:flex-start;gap:4px}.site-header .nav-link{min-height:44px;padding-inline:11px;font-size:13px;white-space:nowrap}.site-header .locale-switch{position:absolute;top:7px;right:0;margin:0}}
-  @media(max-width:760px){.home-preview{margin-bottom:44px}.home-preview-heading{display:block}.shop-page-hero{padding:32px 0 28px}.shop-page-hero .shop-hero-proof{min-width:0}.shop-page-hero h1{font-size:clamp(36px,8vw,46px);line-height:1.13;letter-spacing:-.025em}.shop-page-hero .lede{font-size:17px;margin-top:12px}.shop-page-hero .home-status{margin-top:12px}.shop-scope{padding:18px 0 42px}.shop-scope-heading{display:block}.shop-scope-grid{grid-template-columns:1fr;gap:8px}.shop-scope-card{min-height:72px;padding:13px 16px}.shop-scope-card h3{margin-top:10px;font-size:18px}.shop-sample-workflow{padding:17px}.shop-sample-steps{grid-template-columns:1fr;gap:8px}.shop-sample-steps li{min-height:0}}
-  @media(max-width:760px){.home-identity{padding:64px 0 48px;gap:28px}.home-identity h1{font-size:clamp(36px,9vw,48px);line-height:1.12;letter-spacing:-.035em}.home-next-step{padding-top:18px}}
+  @media(max-width:420px){.site-header .header-inner{position:relative;flex-wrap:wrap;justify-content:flex-start;align-content:center;gap:0;min-height:100px;padding-block:7px}.site-header .header-inner>.brand{flex:0 0 100%;min-height:44px;justify-content:flex-start;font-size:15px}.site-header .header-actions{width:100%;min-height:44px;display:flex;justify-content:flex-start}.site-header .nav{flex:1;justify-content:flex-start;gap:4px}.site-header .nav-link{min-height:44px;padding-inline:11px;font-size:13px;white-space:nowrap}.site-header .locale-switch{position:absolute;top:7px;right:0;margin:0}}
+  @media(max-width:760px){.shop-page-hero{padding:32px 0 28px}.shop-page-hero .shop-hero-proof{min-width:0}.shop-page-hero h1{font-size:clamp(36px,8vw,46px);line-height:1.13;letter-spacing:-.025em}.shop-page-hero .lede{font-size:17px;margin-top:12px}.shop-page-hero .home-status{margin-top:12px}.shop-guide{padding:14px 0 42px}.shop-guide-heading{grid-template-columns:1fr;gap:12px}.shop-guide-list{grid-template-columns:1fr}.shop-guide-item{padding:20px 0}.shop-guide-item+.shop-guide-item{border-left:0;padding-left:0}.shop-contact-bridge{grid-template-columns:1fr;gap:20px}.shop-contact-bridge .button{width:100%}}
+  @media(max-width:760px){.home-identity{padding:64px 0 44px;gap:28px}.home-identity h1{font-size:clamp(36px,9vw,48px);line-height:1.12;letter-spacing:-.035em}.home-next-step{padding-top:18px}.home-proof{grid-template-columns:1fr;gap:20px;padding:30px 0 52px}.home-proof-heading{position:static}.home-proof-figure{border-radius:16px}}
 
 `
 
@@ -655,7 +658,7 @@ assert(typeof homePage.title === 'string' && homePage.title.includes('SuperMega'
 assert(typeof homePage.description === 'string' && homePage.description.length >= 40, 'home_page_description_invalid')
 
 const stories = {
- shop: {title:'Sales, orders and stock for a shop counter', body:'Shop is a SuperMega product for Myanmar shops. Development focuses on counter sales, order follow-up and stock management.', features:[]},
+ shop: {title:'A sample basket for a counter sale', body:'Shop is SuperMega’s in-development product for Myanmar shop counters, with work focused on sales, order follow-up and stock records.', features:[]},
  website: {title:'A website that works for you.', body:'Manage your pages, services and inquiries without rebuilding your website.', image:'platform-pages.jpg', alt:'Page editor with page paths and content checks', features:['Page editing','Search metadata','Inquiry inbox']},
  ecommerce: {title:'Turn your catalog into orders.', body:'Browse products and send an order. Your team confirms each order and payment. Arrange delivery with your customer. Manage stock in Shop.', image:'platform-catalog.jpg', alt:'Catalog with product cards, prices and cart controls', features:['Product catalog','Cart and requests','Order follow-through']},
 }
@@ -666,7 +669,7 @@ function productStory(id, standalone = false, story = stories[id]) {
 }
 const homeHtml = documentHtml({route:'/',title:homePage.title,description:homePage.description,
  schema:{'@type':'Organization',name:'SuperMega',url:canonical('/'),description:homePage.description},
- content:`<main class="frame" id="content"><section class="editorial-hero home-identity"><div class="home-copy"><span class="eyebrow">SuperMega</span><h1>${escapeHtml(manifest.company.positioning)}</h1><p class="home-explanation">Shop is SuperMega’s first customer-facing product, in development for counter sales, order follow-up and stock management in Myanmar.</p></div><aside class="home-next-step" aria-label="Shop information"><span class="eyebrow">Shop</span><p class="home-status">In development. Pilot access is not open yet.</p><div class="home-actions"><a class="button primary" href="/shop/">Explore Shop</a></div></aside></section></main>`,
+ content:`<main class="frame" id="content"><section class="editorial-hero home-identity"><div class="home-copy"><span class="eyebrow">SuperMega</span><h1>${escapeHtml(manifest.company.positioning)}</h1><p class="home-explanation">SuperMega is the company. Shop is its in-development product for Myanmar shops, with work focused on counter sales, order follow-up and stock records.</p></div><aside class="home-next-step" aria-label="Shop information"><span class="eyebrow">One counter task</span><p class="home-task">The sample shows choosing a product, changing the basket quantity and checking the displayed total.</p><p class="home-status">Shop is in development. Pilot access is not open.</p><div class="home-actions"><a class="button primary" href="/shop/">Explore Shop</a></div></aside></section><section class="home-proof" id="home-shop-proof" aria-labelledby="home-proof-title"><div class="home-proof-heading"><span class="eyebrow">Product proof</span><h2 id="home-proof-title">A Shop basket, with context</h2><p>This existing interface capture shows the sample task described above.</p></div><figure class="home-proof-figure"><picture class="home-proof-picture"><source media="(max-width: 900px)" srcset="/images/shop-checkout-820-en.png" type="image/png"><img src="/images/shop-checkout-1200-en.png" alt="Shop interface capture with sample products, basket quantities and a displayed total" width="1200" height="900" loading="lazy" decoding="async"></picture><figcaption>Illustrative Shop interface capture using synthetic grocery records. It shows a basket and total; this website does not record a sale or take payment.</figcaption></figure></section></main>`,
 
 })
 
@@ -682,7 +685,7 @@ function shopSaleVisual(locale) {
    ['mango', 'Mango (each) × 1', '3,500 MMK each', '3,500 MMK'],
  ]
  const mobile = `<!-- shop-sample-sale:start --><div class="shop-mobile-sale" aria-label="${sample}"><header><span>${sample}</span><strong>${my ? '၈,၅၀၀ ကျပ်' : '8,500 MMK'}</strong></header>${items.map(([photo,name,unit,total]) => `<div class="shop-mobile-sale-row"><img src="/images/sample-${photo}.png" alt="" width="48" height="48" loading="lazy"><div><strong>${name}</strong><span>${unit}</span></div><b>${total}</b></div>`).join('')}</div><!-- shop-sample-sale:end -->`
- const figure = `<figure class="platform-image shop-checkout-visual" id="shop-preview" aria-label="${my ? 'Shop အရောင်းလုပ်ငန်းစဉ် နမူနာ' : 'Illustrative Shop counter sale'}"><picture class="shop-checkout-picture"><source media="(max-width: 900px)" srcset="/images/shop-checkout-820-${image}.png" type="image/png"><img src="/images/shop-checkout-1200-${image}.png" alt="${my ? 'နမူနာကုန်ပစ္စည်းများနှင့် စုစုပေါင်းငွေပါသော Shop အရောင်းမျက်နှာပြင်' : 'Shop sell screen with sample products, basket and total'}" width="1200" height="900" loading="lazy" decoding="async"></picture>${mobile}<figcaption>${my ? 'သရုပ်ပြနမူနာအချက်အလက်များသာ ဖြစ်သည်။ ဤစာမျက်နှာတွင် အမှန်တကယ်အရောင်း သို့မဟုတ် ငွေပေးချေမှု မလုပ်ဆောင်ပါ။' : 'Illustrative sample data. No sale or payment is processed on this page.'}</figcaption></figure>`
+ const figure = `<figure class="platform-image shop-checkout-visual" id="shop-preview" aria-label="${my ? 'Shop အရောင်းလုပ်ငန်းစဉ် နမူနာ' : 'Illustrative Shop counter sale'}"><picture class="shop-checkout-picture"><source media="(max-width: 900px)" srcset="/images/shop-checkout-820-${image}.png" type="image/png"><img src="/images/shop-checkout-1200-${image}.png" alt="${my ? 'နမူနာကုန်ပစ္စည်းများနှင့် စုစုပေါင်းငွေပါသော Shop အရောင်းမျက်နှာပြင်' : 'Shop sell screen with sample products, basket and total'}" width="1200" height="900" loading="lazy" decoding="async"></picture>${mobile}<figcaption>${my ? 'Shop နမူနာမျက်နှာပြင် — နမူနာဒေတာသာ ဖြစ်သည်။ ဤစာမျက်နှာတွင် အမှန်တကယ် အရောင်း သို့မဟုတ် ငွေပေးချေမှု မရှိပါ။' : 'Shop sample screen — sample data only. No real sale or payment occurs on this page.'}</figcaption></figure>`
  return `<div class="shop-hero-proof" data-shop-locale-proof="${my ? 'myanmar' : 'english-only'}">${figure}</div>`
 }
 
@@ -690,8 +693,8 @@ function productLandingHtml(product,page,{discoverable=true}={}) {
  const description=discoverable?(page.description||product.description):'Direct internal review route. Not listed for public discovery.'
  const title=discoverable?page.title:'Internal review | SuperMega'
  const internalOfferRoute=!discoverable&&['website','ecommerce'].includes(product.id)
- const shopScope = `<section class="shop-scope" id="shop-focus" aria-label="Illustrative Shop counter flow"><div class="shop-scope-heading"><div><span class="eyebrow">Shop</span><h2>A counter sale, step by step</h2></div></div><ol class="shop-sample-steps"><li><strong>1 · Find</strong>Choose a product</li><li><strong>2 · Add</strong>Add the requested items to a basket</li><li><strong>3 · Review</strong>Review the items and total</li></ol><p class="shop-sample-disclosure">Illustrative screen and flow use synthetic records. This page does not record a real sale or accept payment; installed or merchant use has not been verified.</p></section>`
- const shopContent = `<main class="frame" id="content"><section class="page-hero shop-page-hero"><div class="shop-hero-copy"><span class="eyebrow">Shop</span><h1>${stories.shop.title}</h1><p class="lede">${stories.shop.body}</p><p class="home-status">Pilot access is not open yet.</p></div>${shopSaleVisual('en')}</section>${shopScope}</main>`
+ const shopScope = `<section class="shop-guide" id="shop-focus" aria-label="Explanation of the illustrative Shop basket"><div class="shop-guide-heading"><div><span class="eyebrow">Basket guide</span><h2>Read the sample basket</h2></div><p>The three labels below explain the values already visible in the basket.</p></div><dl class="shop-guide-list"><div class="shop-guide-item"><dt>Product and unit price</dt><dd>Bananas are priced by the bunch; mangoes are priced per item.</dd></div><div class="shop-guide-item"><dt>Basket quantity</dt><dd>The sample basket contains two bunches of bananas and one mango.</dd></div><div class="shop-guide-item"><dt>Displayed total</dt><dd>The displayed basket total is the sum of those sample line values. It is not a payment receipt.</dd></div></dl><div class="shop-contact-bridge"><div><span class="eyebrow">Email-only contact</span><h2>Ask about Shop</h2><p>This site has no contact form. The Contact page opens an email draft; nothing is sent until you press Send in your email app. No response time is promised.</p></div><a class="button primary" href="/contact/">Ask about Shop by email</a></div></section>`
+ const shopContent = `<main class="frame" id="content"><section class="page-hero shop-page-hero"><div class="shop-hero-copy"><span class="eyebrow">Shop</span><h1>${stories.shop.title}</h1><p class="lede">${stories.shop.body}</p><p class="home-status">Shop is in development. Pilot access is not open.</p></div>${shopSaleVisual('en')}</section>${shopScope}</main>`
  const content=internalOfferRoute
   ? `<main class="frame" id="content"><section class="editorial-hero"><span class="eyebrow">Internal review route</span><h1>Internal review route</h1><p class="lede">This direct route is retained for internal reference and is not a current product offer.</p><p class="home-status">This direct route is not listed for public discovery.</p></section></main>`
   : product.id === 'shop' ? shopContent : `<main class="frame" id="content"><section class="editorial-hero"><span class="eyebrow">${discoverable?`SuperMega / ${escapeHtml(product.name)}`:'Internal review route'}</span><h1>${stories[product.id].title}</h1><p class="lede">${stories[product.id].body}</p>${discoverable?'':'<p class="home-status">This direct route is not listed for public discovery.</p>'}</section>${productStory(product.id, true)}<p class="platform-note">Part of the SuperMega platform.</p></main>`

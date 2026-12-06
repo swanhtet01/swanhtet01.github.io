@@ -86,7 +86,7 @@ function validateEmailOnlyContactJourney(pages) {
     ['/my/contact/', [
       'href="mailto:swanhtet@supermega.dev">အီးမေးလ်မူကြမ်းဖွင့်ရန်</a>',
       'အီးမေးလ်အက်ပ် မပွင့်ပါက swanhtet@supermega.dev သို့ စာရေးပို့နိုင်ပါသည်။',
-      'သင့်အီးမေးလ်အက်ပ်တွင် ပို့ရန် ကိုနှိပ်မှသာ စာပို့မည်။',
+      'သင့်အီးမေးလ်အက်ပ်တွင် “ပို့ရန်” ကိုနှိပ်မှသာ စာပို့မည်။',
       'href="/my/privacy/">ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ အသိပေးချက်</a>',
     ]],
   ]

@@ -239,7 +239,8 @@ async function verifyOnce() {
   assert(pages.get('/')?.includes('Business software for Myanmar operators.'), 'homepage_headline_wrong')
   assert(!pages.get('/')?.includes('href="https://app.supermega.dev/login"'), 'unavailable_login_exposed')
   const homepage = pages.get('/') || ''
-  assert(homepage.includes('In development. Pilot access is not open yet.'), 'homepage_shop_status_missing')
+  const shopClosedStatus = 'Shop is in development. Pilot access is not open.'
+  assert(homepage.includes(shopClosedStatus), 'homepage_shop_status_missing')
   for (const [route, action] of [
     ['/', '<a class="button primary" href="/shop/">Explore Shop</a>'],
     ['/my/', '<a class="button primary" href="/my/shop/">Shop ကို လေ့လာရန်</a>'],
@@ -254,11 +255,11 @@ async function verifyOnce() {
     assert(landing.includes('class="platform-image shop-checkout-visual"'), 'landing_headline_missing', { product: product.id })
     assert(!landing.includes('href="https://app.supermega.dev/login"'), 'landing_unavailable_login_exposed', { product: product.id })
     assert(!landing.includes(shopAction), 'retired_shop_action_present')
-    assert(landing.includes('Pilot access is not open yet.'), 'landing_status_missing', { product: product.id })
+    assert(landing.includes(shopClosedStatus), 'landing_status_missing', { product: product.id })
   }
   for (const [route, contactRouteToken] of [
-    ['/shop/', 'href="/contact/">Contact</a>'],
-    ['/my/shop/', 'href="/my/contact/">ဆက်သွယ်ရန်</a>'],
+    ['/shop/', '<a class="button primary" href="/contact/">Ask about Shop by email</a>'],
+    ['/my/shop/', '<a class="button primary" href="/my/contact/">Shop အကြောင်း အီးမေးလ်ဖြင့် မေးရန်</a>'],
   ]) {
     const landing = pages.get(route)
     if (landing != null) assert(landing.includes(contactRouteToken)
@@ -283,7 +284,7 @@ async function verifyOnce() {
     ['/my/contact/', [
       'href="mailto:swanhtet@supermega.dev">အီးမေးလ်မူကြမ်းဖွင့်ရန်</a>',
       'အီးမေးလ်အက်ပ် မပွင့်ပါက swanhtet@supermega.dev သို့ စာရေးပို့နိုင်ပါသည်။',
-      'သင့်အီးမေးလ်အက်ပ်တွင် ပို့ရန် ကိုနှိပ်မှသာ စာပို့မည်။',
+      'သင့်အီးမေးလ်အက်ပ်တွင် “ပို့ရန်” ကိုနှိပ်မှသာ စာပို့မည်။',
       'href="/my/privacy/">ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ အသိပေးချက်</a>',
     ]],
   ]
