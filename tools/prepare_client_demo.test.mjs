@@ -898,12 +898,16 @@ test('contact workspace rejects missing essentials and review gates before creat
         review: contactReview({ event, overrides: { [field]: false } }) }), /client_contact_review_approval_required/)
       await assert.rejects(stat(directory), { code: 'ENOENT' })
     }
-    for (const field of ['company', 'goal']) {
+    for (const field of ['goal']) {
       await assert.rejects(initializeClientWorkspaceFromContact({ directory,
         event: { ...event, record: { ...event.record, [field]: '  ' } }, review: contactReview({ event }) }),
         new RegExp('client_contact_' + field + '_invalid'))
       await assert.rejects(stat(directory), { code: 'ENOENT' })
     }
+    const invalidCompanyEvent = { ...event, record: { ...event.record, company: 'x'.repeat(181) } }
+    await assert.rejects(initializeClientWorkspaceFromContact({ directory,
+      event: invalidCompanyEvent, review: contactReview({ event }) }), /client_contact_company_invalid/)
+    await assert.rejects(stat(directory), { code: 'ENOENT' })
   } finally {
     await rm(parent, { recursive: true, force: true })
   }
