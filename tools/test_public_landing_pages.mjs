@@ -256,7 +256,7 @@ for (const [hostname, protocol] of [['preview.vercel.app', 'https:'], ['supermeg
   check(execution.appended.length === 0 && execution.window.vaq === undefined && execution.window.siq === undefined, `public_observability_non_production_inert:${protocol}//${hostname}`)
 }
 const privacy = readStatic('privacy/index.html')
-for (const token of ['Site measurement', 'seven English page paths and four Burmese public counterparts', 'removes query strings and fragments', 'SuperMega supplies no custom or conversion event', 'Vercel may add a timestamp, referrer', 'Source code or a reachable script does not prove that provider telemetry was observed.']) {
+for (const token of ['Site measurement', 'seven English page paths and four Burmese public counterparts', 'removes query strings and fragments', 'SuperMega supplies no custom or conversion event', 'Vercel may add a timestamp, referrer', 'Source code or a reachable script does not prove that provider telemetry was observed.', 'message reaches the SuperMega company mailbox through your email app and email providers', 'Copies may exist in that mailbox and, if the message is handled, in company replies or internal forwards.', 'This page does not promise redaction, deletion, or a retention period.', 'href="mailto:swanhtet@supermega.dev">Open privacy email draft</a>', 'Nothing is sent until you press Send in your email app. No response time is promised.']) {
   check(privacy.includes(token), `public_observability_privacy_disclosure:${token}`)
 }
 
@@ -574,7 +574,7 @@ check(localizedShop.includes('/images/shop-checkout-820-my.png') && localizedSho
   && !localizedShop.includes('id="shop"'), 'localized_shop_has_localized_basket_guide_without_english_screenshot')
 check(!/\b(?:USD|MMK)\b|\$\s*\d|Mango \(each\)|Bananas \(bunch\)/i.test(localizedShopMain)
   && countOccurrences(localizedShopMain, 'class="shop-mobile-sale"') === 1, 'localized_shop_has_no_english_sale_fragment')
-for (const token of ['Shop အကြောင်း SuperMega သို့ အီးမေးလ်ပို့ပါက', 'ဤဆိုက်က သင့်အစား မပို့ပါ။', 'Vercel Web Analytics က စာမျက်နှာကြည့်ရှုမှု စုစုပေါင်းကို', 'ဝန်ဆောင်မှုပေးသူအလိုက် အီးမေးလ်သိမ်းဆည်းသည့်ကာလကို ဤစာမျက်နှာတွင် မဖော်ပြထားပါ။']) {
+for (const token of ['SuperMega ၏ ကုမ္ပဏီအီးမေးလ်စာတိုက်ပုံးသို့ ရောက်ရှိပါသည်။', 'ဤဆိုက်က သင့်အစား မပို့ပါ။', 'ကုမ္ပဏီဘက်မှ ပြန်ကြားစာများ သို့မဟုတ် ကုမ္ပဏီအတွင်း ပြန်လည်ပို့စာများတွင် မိတ္တူများ ကျန်ရှိနိုင်ပါသည်။', 'အချက်အလက်ဖုံးကွယ်ခြင်း၊ ဖျက်ခြင်း သို့မဟုတ် သိမ်းဆည်းထားမည့်ကာလတစ်ခုနှင့်ပတ်သက်၍ ဤစာမျက်နှာက ကတိမပေးပါ။', 'href="mailto:swanhtet@supermega.dev">ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ အီးမေးလ်မူကြမ်းဖွင့်ရန်</a>', 'သင့်အီးမေးလ်အက်ပ်တွင် “ပို့ရန်” ကိုနှိပ်မှသာ စာပို့မည်။ ပြန်ကြားမည့်အချိန်ကို ကတိမပေးပါ။', 'Vercel Web Analytics က စာမျက်နှာကြည့်ရှုမှု စုစုပေါင်းကို']) {
   check(localizedPrivacy.includes(token), `localized_privacy_copy:${token}`)
 }
 check(!localizedPrivacy.includes('Collect what the work requires.') && !localizedPrivacy.includes('The public site uses the details you choose')
@@ -582,6 +582,9 @@ check(!localizedPrivacy.includes('Collect what the work requires.') && !localize
 check(!localizedPrivacy.includes('သင့်မေးမြန်းချက်ကို ဖြည့်ပါ။'), 'localized_privacy_no_unrelated_fragment_replacement')
 check(localizedPrivacy.includes('လွတ်လပ်စွာ ရေးသားထားသော စာသား') && !localizedPrivacy.includes('အခမဲ့စာသား'), 'localized_privacy_free_form_text_meaning')
 check(!/\bContact\b/.test(localizedPrivacy), 'localized_privacy_has_no_english_contact_label')
+check(!/href="\/(?:my\/)?contact\/">(?:Contact about Shop|Shop အကြောင်း ဆက်သွယ်ရန်)<\/a>/.test(privacy + localizedPrivacy), 'privacy_shop_contact_route_absent')
+check(!/\b[0-9]+\s*(?:minutes?|hours?|days?|weeks?|months?|years?)\b|[0-9၀-၉]+\s*(?:မိနစ်|နာရီ|ရက်|ပတ်|လ|နှစ်)/i.test(privacy + localizedPrivacy), 'unsupported_contact_retention_duration_absent')
+check(!/\b(?:messages?|copies?)\s+(?:will|are)\s+(?:be\s+)?(?:redacted|deleted)\b|(?:ဖုံးကွယ်|ဖျက်).{0,24}(?:ပေးမည်|ပြုမည်)/i.test(privacy + localizedPrivacy), 'unsupported_contact_deletion_promise_absent')
 
 
 check((home.match(/class="product-story"/g) || []).length === 0, 'home_has_no_product_story_duplicate')

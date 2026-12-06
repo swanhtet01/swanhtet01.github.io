@@ -54,18 +54,24 @@ test('generated EN and MY Contact pages use email handoff without on-site intake
 test('generated EN and MY Privacy pages explain email providers and pair locale routes', () => {
   const privacyContracts = [
     ['privacy/index.html', [
-      'If you email SuperMega about Shop, the message goes through your email app and email providers.',
+      'If you choose to email SuperMega about Shop, the message reaches the SuperMega company mailbox through your email app and email providers.',
       'This site does not send it for you.',
+      'Copies may exist in that mailbox and, if the message is handled, in company replies or internal forwards.',
       'Include only information you choose to share.',
-      'This page does not state a provider-specific email retention period.',
-      'href="/contact/">Contact about Shop</a>',
+      'This page does not promise redaction, deletion, or a retention period.',
+      'For a privacy question, email the SuperMega company mailbox directly.',
+      'href="mailto:swanhtet@supermega.dev">Open privacy email draft</a>',
+      'Nothing is sent until you press Send in your email app. No response time is promised.',
     ]],
     ['my/privacy/index.html', [
-      'Shop အကြောင်း SuperMega သို့ အီးမေးလ်ပို့ပါက မက်ဆေ့ချ်သည် သင့်အီးမေးလ် app နှင့် အီးမေးလ်ဝန်ဆောင်မှုပေးသူများမှတစ်ဆင့် သွားပါမည်။',
+      'SuperMega ၏ ကုမ္ပဏီအီးမေးလ်စာတိုက်ပုံးသို့ ရောက်ရှိပါသည်။',
       'ဤဆိုက်က သင့်အစား မပို့ပါ။',
+      'ကုမ္ပဏီဘက်မှ ပြန်ကြားစာများ သို့မဟုတ် ကုမ္ပဏီအတွင်း ပြန်လည်ပို့စာများတွင် မိတ္တူများ ကျန်ရှိနိုင်ပါသည်။',
       'မျှဝေရန် သင်ရွေးချယ်သည့် အချက်အလက်များကိုသာ ထည့်ပါ။',
-      'ဝန်ဆောင်မှုပေးသူအလိုက် အီးမေးလ်သိမ်းဆည်းသည့်ကာလကို ဤစာမျက်နှာတွင် မဖော်ပြထားပါ။',
-      'href="/my/contact/">Shop အကြောင်း ဆက်သွယ်ရန်</a>',
+      'အချက်အလက်ဖုံးကွယ်ခြင်း၊ ဖျက်ခြင်း သို့မဟုတ် သိမ်းဆည်းထားမည့်ကာလတစ်ခုနှင့်ပတ်သက်၍ ဤစာမျက်နှာက ကတိမပေးပါ။',
+      'ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ မေးခွန်းရှိပါက SuperMega ၏ ကုမ္ပဏီအီးမေးလ်စာတိုက်ပုံးသို့ တိုက်ရိုက် အီးမေးလ်ပို့ပါ။',
+      'href="mailto:swanhtet@supermega.dev">ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ အီးမေးလ်မူကြမ်းဖွင့်ရန်</a>',
+      'သင့်အီးမေးလ်အက်ပ်တွင် “ပို့ရန်” ကိုနှိပ်မှသာ စာပို့မည်။ ပြန်ကြားမည့်အချိန်ကို ကတိမပေးပါ။',
     ]],
   ]
   const pages = privacyContracts.map(([file, required]) => {
@@ -73,5 +79,8 @@ test('generated EN and MY Privacy pages explain email providers and pair locale 
     for (const token of required) assert.ok(html.includes(token), `privacy_email_contract_missing:${file}:${token}`)
     return html
   })
-  assert.doesNotMatch(pages.join('\n'), /\b[0-9]+\s*(?:days?|months?|years?)\b|[0-9၀-၉]+\s*(?:ရက်|လ|နှစ်)/i, 'unsupported_contact_retention_duration_present')
+  const combined = pages.join('\n')
+  assert.doesNotMatch(combined, /href="\/(?:my\/)?contact\/">(?:Contact about Shop|Shop အကြောင်း ဆက်သွယ်ရန်)<\/a>/, 'privacy_shop_contact_route_present')
+  assert.doesNotMatch(combined, /\b[0-9]+\s*(?:minutes?|hours?|days?|weeks?|months?|years?)\b|[0-9၀-၉]+\s*(?:မိနစ်|နာရီ|ရက်|ပတ်|လ|နှစ်)/i, 'unsupported_contact_retention_duration_present')
+  assert.doesNotMatch(combined, /\b(?:messages?|copies?)\s+(?:will|are)\s+(?:be\s+)?(?:redacted|deleted)\b|(?:ဖုံးကွယ်|ဖျက်).{0,24}(?:ပေးမည်|ပြုမည်)/i, 'unsupported_contact_deletion_promise_present')
 })

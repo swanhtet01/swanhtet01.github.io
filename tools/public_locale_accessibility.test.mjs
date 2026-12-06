@@ -119,12 +119,21 @@ test('localized header accessible name and email privacy disclosures match each 
     const header = home.match(/<header class="site-header">([\s\S]*?)<\/header>/)?.[0] || ''
     assert.ok(header.indexOf('class="locale-switch"') < header.indexOf('class="nav"'), 'keyboard order follows the phone header')
   }
-  assert.match(englishPrivacy, /If you email SuperMega about Shop, the message goes through your email app and email providers/)
-  assert.match(englishPrivacy, /does not state a provider-specific email retention period/)
-  assert.match(myanmarPrivacy, /Shop အကြောင်း SuperMega သို့ အီးမေးလ်ပို့ပါက/)
-  assert.match(myanmarPrivacy, /ဝန်ဆောင်မှုပေးသူအလိုက် အီးမေးလ်သိမ်းဆည်းသည့်ကာလကို ဤစာမျက်နှာတွင် မဖော်ပြထားပါ။/)
+  assert.match(englishPrivacy, /message reaches the SuperMega company mailbox through your email app and email providers/)
+  assert.match(englishPrivacy, /How the public site measures visits and what happens when you choose to email SuperMega about Shop\./)
+  assert.match(englishPrivacy, /Copies may exist in that mailbox and, if the message is handled, in company replies or internal forwards/)
+  assert.match(englishPrivacy, /does not promise redaction, deletion, or a retention period/)
+  assert.match(englishPrivacy, /href="mailto:swanhtet@supermega\.dev">Open privacy email draft<\/a>/)
+  assert.match(englishPrivacy, /Nothing is sent until you press Send in your email app\. No response time is promised\./)
+  assert.match(myanmarPrivacy, /SuperMega ၏ ကုမ္ပဏီအီးမေးလ်စာတိုက်ပုံးသို့ ရောက်ရှိပါသည်။/)
+  assert.match(myanmarPrivacy, /အများပြည်သူသုံး ဝဘ်ဆိုက်က လာရောက်ကြည့်ရှုမှုများကို တိုင်းတာပုံနှင့် Shop အကြောင်း SuperMega သို့ အီးမေးလ်ပို့ရန် သင်ရွေးချယ်သောအခါ ဖြစ်ပေါ်ပုံ။/)
+  assert.match(myanmarPrivacy, /ကုမ္ပဏီဘက်မှ ပြန်ကြားစာများ သို့မဟုတ် ကုမ္ပဏီအတွင်း ပြန်လည်ပို့စာများတွင် မိတ္တူများ ကျန်ရှိနိုင်ပါသည်။/)
+  assert.match(myanmarPrivacy, /အချက်အလက်ဖုံးကွယ်ခြင်း၊ ဖျက်ခြင်း သို့မဟုတ် သိမ်းဆည်းထားမည့်ကာလတစ်ခုနှင့်ပတ်သက်၍ ဤစာမျက်နှာက ကတိမပေးပါ။/)
+  assert.match(myanmarPrivacy, /href="mailto:swanhtet@supermega\.dev">ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ အီးမေးလ်မူကြမ်းဖွင့်ရန်<\/a>/)
+  assert.match(myanmarPrivacy, /သင့်အီးမေးလ်အက်ပ်တွင် “ပို့ရန်” ကိုနှိပ်မှသာ စာပို့မည်။ ပြန်ကြားမည့်အချိန်ကို ကတိမပေးပါ။/)
   assert.doesNotMatch(myanmarPrivacy, /\bContact\b/)
-  assert.doesNotMatch(englishPrivacy + myanmarPrivacy, /\b30[- ]day(?:s)?\b|30 ရက်/i)
+  assert.doesNotMatch(englishPrivacy + myanmarPrivacy, /href="\/(?:my\/)?contact\/">(?:Contact about Shop|Shop အကြောင်း ဆက်သွယ်ရန်)<\/a>/)
+  assert.doesNotMatch(englishPrivacy + myanmarPrivacy, /\b[0-9]+\s*(?:minutes?|hours?|days?|weeks?|months?|years?)\b|[0-9၀-၉]+\s*(?:မိနစ်|နာရီ|ရက်|ပတ်|လ|နှစ်)/i)
 })
 
 test('Contact pages offer the verified company email without an on-site intake form', () => {

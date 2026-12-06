@@ -129,7 +129,8 @@ function verifyPageLinks(html, route) {
 
   for (const [, , href] of links) {
     if (href.startsWith('mailto:')) {
-      assert((route === '/contact/' || route === '/my/contact/') && href === 'mailto:swanhtet@supermega.dev', 'page_link_unavailable', { route, href })
+      assert(['/contact/', '/my/contact/', '/privacy/', '/my/privacy/'].includes(route)
+        && href === 'mailto:swanhtet@supermega.dev', 'page_link_unavailable', { route, href })
       continue
     }
     let target
@@ -299,25 +300,32 @@ async function verifyOnce() {
   }
   const privacyPages = [
     ['/privacy/', [
-      'If you email SuperMega about Shop, the message goes through your email app and email providers.',
+      'If you choose to email SuperMega about Shop, the message reaches the SuperMega company mailbox through your email app and email providers.',
       'This site does not send it for you.',
+      'Copies may exist in that mailbox and, if the message is handled, in company replies or internal forwards.',
       'Include only information you choose to share.',
-      'This page does not state a provider-specific email retention period.',
-      'href="/contact/">Contact about Shop</a>',
+      'This page does not promise redaction, deletion, or a retention period.',
+      'href="mailto:swanhtet@supermega.dev">Open privacy email draft</a>',
+      'Nothing is sent until you press Send in your email app. No response time is promised.',
     ]],
     ['/my/privacy/', [
-      'Shop အကြောင်း SuperMega သို့ အီးမေးလ်ပို့ပါက မက်ဆေ့ချ်သည် သင့်အီးမေးလ် app နှင့် အီးမေးလ်ဝန်ဆောင်မှုပေးသူများမှတစ်ဆင့် သွားပါမည်။',
+      'SuperMega ၏ ကုမ္ပဏီအီးမေးလ်စာတိုက်ပုံးသို့ ရောက်ရှိပါသည်။',
       'ဤဆိုက်က သင့်အစား မပို့ပါ။',
+      'ကုမ္ပဏီဘက်မှ ပြန်ကြားစာများ သို့မဟုတ် ကုမ္ပဏီအတွင်း ပြန်လည်ပို့စာများတွင် မိတ္တူများ ကျန်ရှိနိုင်ပါသည်။',
       'မျှဝေရန် သင်ရွေးချယ်သည့် အချက်အလက်များကိုသာ ထည့်ပါ။',
-      'ဝန်ဆောင်မှုပေးသူအလိုက် အီးမေးလ်သိမ်းဆည်းသည့်ကာလကို ဤစာမျက်နှာတွင် မဖော်ပြထားပါ။',
-      'href="/my/contact/">Shop အကြောင်း ဆက်သွယ်ရန်</a>',
+      'အချက်အလက်ဖုံးကွယ်ခြင်း၊ ဖျက်ခြင်း သို့မဟုတ် သိမ်းဆည်းထားမည့်ကာလတစ်ခုနှင့်ပတ်သက်၍ ဤစာမျက်နှာက ကတိမပေးပါ။',
+      'href="mailto:swanhtet@supermega.dev">ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ အီးမေးလ်မူကြမ်းဖွင့်ရန်</a>',
+      'သင့်အီးမေးလ်အက်ပ်တွင် “ပို့ရန်” ကိုနှိပ်မှသာ စာပို့မည်။ ပြန်ကြားမည့်အချိန်ကို ကတိမပေးပါ။',
     ]],
   ]
   for (const [route, required] of privacyPages) {
     const privacyPage = pages.get(route) || ''
     for (const token of required) assert(privacyPage.includes(token), 'privacy_email_contract_missing', { route, token })
+    assert(!/href="\/(?:my\/)?contact\/">(?:Contact about Shop|Shop အကြောင်း ဆက်သွယ်ရန်)<\/a>/.test(privacyPage), 'privacy_shop_contact_route_present', { route })
   }
-  assert(!/\b[0-9]+\s*(?:days?|months?|years?)\b|[0-9၀-၉]+\s*(?:ရက်|လ|နှစ်)/i.test(privacyPages.map(([route]) => pages.get(route) || '').join('\n')), 'unsupported_contact_retention_duration_present')
+  const privacyHtml = privacyPages.map(([route]) => pages.get(route) || '').join('\n')
+  assert(!/\b[0-9]+\s*(?:minutes?|hours?|days?|weeks?|months?|years?)\b|[0-9၀-၉]+\s*(?:မိနစ်|နာရီ|ရက်|ပတ်|လ|နှစ်)/i.test(privacyHtml), 'unsupported_contact_retention_duration_present')
+  assert(!/\b(?:messages?|copies?)\s+(?:will|are)\s+(?:be\s+)?(?:redacted|deleted)\b|(?:ဖုံးကွယ်|ဖျက်).{0,24}(?:ပေးမည်|ပြုမည်)/i.test(privacyHtml), 'unsupported_contact_deletion_promise_present')
 
   // The share-and-schema surface (og-card asset, og:image/twitter metadata,
   // JSON-LD structured data, skip-to-content link) ships with a release, exactly

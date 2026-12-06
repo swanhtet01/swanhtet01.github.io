@@ -426,22 +426,29 @@ if (existsSync(resolve(functionsDir, 'contact-submissions.js.func', 'index.js'))
 if (contact.includes('tel:') || localizedContact.includes('tel:')) fail('unexpected_contact_channel_present')
 
 const privacy = pages.get('/privacy/')?.html || ''
-for (const token of ['Privacy and email', 'Email about Shop', 'This site does not send it for you.', 'Include only information you choose to share.', 'This page does not state a provider-specific email retention period.', 'Privacy questions', 'This page does not change or delete email messages and does not promise a response time.']) {
+for (const token of ['Privacy and email', 'How the public site measures visits and what happens when you choose to email SuperMega about Shop.', 'Email about Shop', 'message reaches the SuperMega company mailbox through your email app and email providers', 'This site does not send it for you.', 'Copies may exist in that mailbox and, if the message is handled, in company replies or internal forwards.', 'Include only information you choose to share.', 'This page does not promise redaction, deletion, or a retention period.', 'Privacy questions', 'For a privacy question, email the SuperMega company mailbox directly.', 'href="mailto:swanhtet@supermega.dev">Open privacy email draft</a>', 'Nothing is sent until you press Send in your email app. No response time is promised.']) {
   if (!privacy.includes(token)) fail('privacy_contract_missing', { token })
 }
 const localizedPrivacy = readStatic('my/privacy/index.html')
 for (const token of [
   'ကိုယ်ရေးအချက်အလက်နှင့် အီးမေးလ်',
+  'အများပြည်သူသုံး ဝဘ်ဆိုက်က လာရောက်ကြည့်ရှုမှုများကို တိုင်းတာပုံနှင့် Shop အကြောင်း SuperMega သို့ အီးမေးလ်ပို့ရန် သင်ရွေးချယ်သောအခါ ဖြစ်ပေါ်ပုံ။',
   'Shop အကြောင်း အီးမေးလ်',
+  'SuperMega ၏ ကုမ္ပဏီအီးမေးလ်စာတိုက်ပုံးသို့ ရောက်ရှိပါသည်။',
   'ဤဆိုက်က သင့်အစား မပို့ပါ။',
-  'ဝန်ဆောင်မှုပေးသူအလိုက် အီးမေးလ်သိမ်းဆည်းသည့်ကာလကို ဤစာမျက်နှာတွင် မဖော်ပြထားပါ။',
+  'ကုမ္ပဏီဘက်မှ ပြန်ကြားစာများ သို့မဟုတ် ကုမ္ပဏီအတွင်း ပြန်လည်ပို့စာများတွင် မိတ္တူများ ကျန်ရှိနိုင်ပါသည်။',
+  'အချက်အလက်ဖုံးကွယ်ခြင်း၊ ဖျက်ခြင်း သို့မဟုတ် သိမ်းဆည်းထားမည့်ကာလတစ်ခုနှင့်ပတ်သက်၍ ဤစာမျက်နှာက ကတိမပေးပါ။',
   'ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ မေးခွန်းများ',
-  'သင်ကိုယ်တိုင် ပို့ရန် ရွေးချယ်ထားသော အီးမေးလ်နှင့်ပတ်သက်၍ ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ မေးခွန်းရှိပါက ဆက်သွယ်ရန်စာမျက်နှာကို ကြည့်ပါ။',
+  'ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ မေးခွန်းရှိပါက SuperMega ၏ ကုမ္ပဏီအီးမေးလ်စာတိုက်ပုံးသို့ တိုက်ရိုက် အီးမေးလ်ပို့ပါ။',
+  'href="mailto:swanhtet@supermega.dev">ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ အီးမေးလ်မူကြမ်းဖွင့်ရန်</a>',
+  'သင့်အီးမေးလ်အက်ပ်တွင် “ပို့ရန်” ကိုနှိပ်မှသာ စာပို့မည်။ ပြန်ကြားမည့်အချိန်ကို ကတိမပေးပါ။',
 ]) {
   if (!localizedPrivacy.includes(token)) fail('localized_privacy_request_contract_missing', { token })
 }
 if (/\bContact\b/.test(localizedPrivacy)) fail('english_contact_label_in_myanmar_privacy')
-if (/\b30[- ]day(?:s)?\b|30 ရက်/i.test(privacy + localizedPrivacy)) fail('unsupported_contact_retention_duration_present')
+if (/href="\/(?:my\/)?contact\/">(?:Contact about Shop|Shop အကြောင်း ဆက်သွယ်ရန်)<\/a>/.test(privacy + localizedPrivacy)) fail('privacy_shop_contact_route_present')
+if (/\b[0-9]+\s*(?:minutes?|hours?|days?|weeks?|months?|years?)\b|[0-9၀-၉]+\s*(?:မိနစ်|နာရီ|ရက်|ပတ်|လ|နှစ်)/i.test(privacy + localizedPrivacy)) fail('unsupported_contact_retention_duration_present')
+if (/\b(?:messages?|copies?)\s+(?:will|are)\s+(?:be\s+)?(?:redacted|deleted)\b|(?:ဖုံးကွယ်|ဖျက်).{0,24}(?:ပေးမည်|ပြုမည်)/i.test(privacy + localizedPrivacy)) fail('unsupported_contact_deletion_promise_present')
 
 const favicon = readStatic('favicon.svg')
 for (const token of ['SuperMega terminal mark', manifest.brand.colors.background, manifest.brand.colors.accent, manifest.brand.colors.ink]) {

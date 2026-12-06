@@ -73,8 +73,11 @@ globalThis.fetch=async input=>{
  if(mode==='contact-form-reintroduced'&&u.pathname==='/contact/') html+='<form><input name="email"><button type="submit">Send</button></form>';
  if(mode==='contact-api-marker-reintroduced'&&u.pathname==='/my/contact/') html+='<div data-contact-form="/api/contact-submissions"></div>';
  if(mode==='missing-privacy-email-copy'&&u.pathname==='/privacy/') html=html.replace('This site does not send it for you.','REMOVED');
- if(mode==='missing-myanmar-privacy-provider-copy'&&u.pathname==='/my/privacy/') html=html.replace('ဝန်ဆောင်မှုပေးသူအလိုက် အီးမေးလ်သိမ်းဆည်းသည့်ကာလကို ဤစာမျက်နှာတွင် မဖော်ပြထားပါ။','REMOVED');
- if(mode==='wrong-privacy-contact-locale'&&u.pathname==='/my/privacy/') html=html.replace('href="/my/contact/">Shop အကြောင်း ဆက်သွယ်ရန်</a>','href="/contact/">Shop အကြောင်း ဆက်သွယ်ရန်</a>');
+ if(mode==='missing-privacy-company-mailbox'&&u.pathname==='/my/privacy/') html=html.replace('SuperMega ၏ ကုမ္ပဏီအီးမေးလ်စာတိုက်ပုံးသို့ ရောက်ရှိပါသည်။','REMOVED');
+ if(mode==='missing-privacy-copy-disclosure'&&u.pathname==='/privacy/') html=html.replace('Copies may exist in that mailbox and, if the message is handled, in company replies or internal forwards.','REMOVED');
+ if(mode==='wrong-privacy-mailbox'&&u.pathname==='/my/privacy/') html=html.replace('href="mailto:swanhtet@supermega.dev">ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ အီးမေးလ်မူကြမ်းဖွင့်ရန်</a>','href="mailto:privacy@example.com">ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ အီးမေးလ်မူကြမ်းဖွင့်ရန်</a>');
+ if(mode==='privacy-shop-contact-route'&&u.pathname==='/privacy/') html+='<a href="/contact/">Contact about Shop</a>';
+ if(mode==='privacy-deletion-promise'&&u.pathname==='/privacy/') html+='<p>Messages are deleted after closure.</p>';
  if(mode==='provider-retention-claim'&&u.pathname==='/privacy/') html+='<p>Email is retained for 90 days.</p>';
  return new Response(html,{headers});
 };
@@ -124,8 +127,10 @@ for (const [mutation, failure] of [
   ['missing-contact-email', 'contact_email_contract_missing'], ['missing-contact-fallback', 'contact_email_contract_missing'],
   ['missing-contact-send-disclosure', 'contact_email_contract_missing'], ['wrong-contact-privacy-locale', 'contact_email_contract_missing'],
   ['contact-form-reintroduced', 'contact_onsite_submission_present'], ['contact-api-marker-reintroduced', 'contact_onsite_submission_present'],
-  ['missing-privacy-email-copy', 'privacy_email_contract_missing'], ['missing-myanmar-privacy-provider-copy', 'privacy_email_contract_missing'],
-  ['wrong-privacy-contact-locale', 'privacy_email_contract_missing'], ['provider-retention-claim', 'unsupported_contact_retention_duration_present'],
+  ['missing-privacy-email-copy', 'privacy_email_contract_missing'], ['missing-privacy-company-mailbox', 'privacy_email_contract_missing'],
+  ['missing-privacy-copy-disclosure', 'privacy_email_contract_missing'], ['wrong-privacy-mailbox', 'page_link_unavailable'],
+  ['privacy-shop-contact-route', 'privacy_shop_contact_route_present'], ['privacy-deletion-promise', 'unsupported_contact_deletion_promise_present'],
+  ['provider-retention-claim', 'unsupported_contact_retention_duration_present'],
   ['image-missing', 'interface_image_http_error'], ['image-html', 'interface_image_content_type_wrong'],
   ['image-corrupt', 'interface_image_invalid'], ['image-stale', 'interface_image_byte_count_wrong'],
 ]) test('rejects ' + mutation, () => {
