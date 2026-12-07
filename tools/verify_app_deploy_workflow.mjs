@@ -160,6 +160,25 @@ function requireContract(name, condition) {
   if (!condition) failures.push(name)
 }
 
+function boundedReadOnlyRemoteHeadContract(source) {
+  const start = source.indexOf('export async function remoteHead(')
+  const end = source.indexOf('\nfunction appVerifyCommand()', start)
+  if (start < 0 || end <= start) return false
+  const block = source.slice(start, end)
+  return source.includes('export const RELEASE_HANDOFF_TRANSPORT_ATTEMPTS = 3')
+    && source.includes('const REMOTE_REF_TIMEOUT_MS = 15_000')
+    && block.includes("runGit = (args, options) => run('git', args, options)")
+    && (block.match(/\brun\('git',/g) || []).length === 1
+    && (block.match(/\brunGit\(\[/g) || []).length === 1
+    && block.includes("const result = runGit(['ls-remote', '--heads', 'origin', ref], {")
+    && block.includes('attempts = RELEASE_HANDOFF_TRANSPORT_ATTEMPTS')
+    && block.includes('allowFailure: true')
+    && block.includes('timeoutMs: REMOTE_REF_TIMEOUT_MS')
+    && block.includes('if (!retryableRemoteRefFailure(result) || attempt >= attempts)')
+    && block.includes('await delay(250 * attempt)')
+    && block.includes("fail('release_handoff_remote_ref_read_failed')")
+}
+
 requireContract('source line endings normalize across platforms',
   normalizeSourceText('line one\r\nline two\rline three') === 'line one\nline two\nline three')
 requireContract('dependency audit is read-only, scheduled, and covers every npm lockfile',
@@ -191,11 +210,32 @@ requireContract('release handoff is exact, review-only, and cannot deploy',
   && releaseHandoff.includes('verifyCurrentReleaseHandoff')
   && releaseHandoff.includes("fail('release_handoff_remote_state_changed')")
   && releaseHandoff.includes("fail('release_handoff_live_state_changed')")
-  && releaseHandoff.includes("git('ls-remote', '--heads', 'origin', ref)")
+  && boundedReadOnlyRemoteHeadContract(releaseHandoff)
   && releaseHandoff.includes('file: process.execPath')
   && releaseHandoff.includes("args: [resolve(root, 'tools', 'run_app_verify.mjs'), '--serial']")
   && !releaseHandoff.includes("args: ['/d', '/s', '/c', 'npm.cmd run app:verify']")
   && !/\b(?:vercel|gh)\s+(?:deploy|promote|rollback|workflow|api)\b/i.test(releaseHandoff))
+requireContract('release handoff remote reads reject write, unbounded, and indiscriminate retry mutations',
+  !boundedReadOnlyRemoteHeadContract(releaseHandoff.replace(
+    "runGit(['ls-remote', '--heads', 'origin', ref]",
+    "runGit(['push', 'origin', ref]",
+  ))
+  && !boundedReadOnlyRemoteHeadContract(releaseHandoff.replace(
+    'timeoutMs: REMOTE_REF_TIMEOUT_MS,',
+    'timeoutMs: 35 * 60 * 1_000,',
+  ))
+  && !boundedReadOnlyRemoteHeadContract(releaseHandoff.replace(
+    'attempts = RELEASE_HANDOFF_TRANSPORT_ATTEMPTS,',
+    'attempts = Number.POSITIVE_INFINITY,',
+  ))
+  && !boundedReadOnlyRemoteHeadContract(releaseHandoff.replace(
+    'allowFailure: true,',
+    'allowFailure: false,',
+  ))
+  && !boundedReadOnlyRemoteHeadContract(releaseHandoff.replace(
+    'if (!retryableRemoteRefFailure(result) || attempt >= attempts)',
+    'if (attempt >= attempts)',
+  )))
 requireContract('diverged release candidates produce one exact no-write integration plan',
   packageJson.scripts?.['release:integration:prepare'] === 'node tools/prepare_release_integration_plan.mjs'
   && packageJson.scripts?.['release:integration:self-test'] === 'node --test tools/prepare_release_integration_plan.test.mjs'
