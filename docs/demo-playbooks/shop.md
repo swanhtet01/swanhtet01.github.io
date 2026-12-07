@@ -7,7 +7,7 @@ Who this is for: counter-first businesses that sell and track stock — the mani
 Current public page:
 
 - `Shop | SuperMega`
-- `Shop is a SuperMega product for Myanmar shops. Development focuses on counter sales, order follow-up and stock management. Pilot access is not open yet.`
+- `Shop is the SuperMega counter workspace for Myanmar shops, focused on products, sales, order follow-up and stock records. Pilot access is not open yet.`
 
 The public website shows interface screenshots and links to Shop and Contact. It has no public login, sample, trial, setup or product-launch buttons. The Contact page is currently closed: it shows a status notice and Privacy link, with no form or submission control. A product query on a historical Contact link does not reopen intake or create a request.
 
