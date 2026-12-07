@@ -20,10 +20,10 @@ if (!['127.0.0.1', 'localhost'].includes(baseUrl.hostname) || baseUrl.protocol !
 }
 
 const routes = [
-  { name: 'home-en', path: '/', language: 'en', shop: '/shop/', contact: '/contact/', homeAction: 'View Shop sample' },
-  { name: 'shop-en', path: '/shop/', language: 'en', shop: '/shop/', contact: '/contact/', contactAction: 'Go to Shop contact page' },
-  { name: 'home-my', path: '/my/', language: 'my', shop: '/my/shop/', contact: '/my/contact/', homeAction: 'Shop နမူနာကို ကြည့်ရန်' },
-  { name: 'shop-my', path: '/my/shop/', language: 'my', shop: '/my/shop/', contact: '/my/contact/', contactAction: 'Shop အကြောင်း ဆက်သွယ်ရန်စာမျက်နှာသို့ သွားရန်' },
+  { name: 'home-en', path: '/', language: 'en', shop: '/shop/', contact: '/contact/', homeAction: 'Explore Shop' },
+  { name: 'shop-en', path: '/shop/', language: 'en', shop: '/shop/', contact: '/contact/', contactAction: 'Contact us' },
+  { name: 'home-my', path: '/my/', language: 'my', shop: '/my/shop/', contact: '/my/contact/', homeAction: 'Shop ကို ကြည့်ရန်' },
+  { name: 'shop-my', path: '/my/shop/', language: 'my', shop: '/my/shop/', contact: '/my/contact/', contactAction: 'ဆက်သွယ်ရန်' },
 ]
 const viewports = [
   { width: 390, height: 844, mobile: true },
@@ -108,9 +108,10 @@ async function reviewCase(cdp, route, viewport) {
     const url = new URL(route.path, baseUrl).href
     await navigate(cdp, sessionId, url)
     const state = await evaluate(cdp, sessionId, `(() => {
-      const contactAction = document.querySelector('.shop-contact-bridge a')
+      const contactAction = document.querySelector('.shop-hero-actions .button.primary')
       const contactActionRect = contactAction?.getBoundingClientRect()
-      const homeAction = document.querySelector('.home-actions a')
+      const homeAction = document.querySelector('.home-entry-actions .button.primary')
+      const homeContact = document.querySelector('.home-entry-actions .home-contact-link')
       return {
         language: document.documentElement.lang,
         innerWidth,
@@ -126,7 +127,11 @@ async function reviewCase(cdp, route, viewport) {
         homeActionHref: homeAction?.getAttribute('href') || '',
         homeActionText: homeAction?.textContent.trim() || '',
         homeActionTop: homeAction?.getBoundingClientRect().top ?? -1,
-        proofCount: document.querySelectorAll('.home-proof-figure, .shop-checkout-visual').length,
+        homeContactHref: homeContact?.getAttribute('href') || '',
+        homeContactWidth: homeContact?.getBoundingClientRect().width ?? 0,
+        homeContactHeight: homeContact?.getBoundingClientRect().height ?? 0,
+        homeEntryCount: document.querySelectorAll('.home-product-entry').length,
+        proofCount: document.querySelectorAll('.shop-checkout-visual').length,
       }
     })()`)
     assert.equal(state.language, route.language, 'document_language')
@@ -135,7 +140,8 @@ async function reviewCase(cdp, route, viewport) {
     assert.equal(state.forms, 0, 'unexpected_form')
     assert.equal(state.shopHref, route.shop, 'locale_matched_shop_link')
     assert.equal(state.contactHref, route.contact, 'locale_matched_contact_link')
-    assert.equal(state.proofCount, 1, 'single_product_proof')
+    assert.equal(state.proofCount, route.homeAction ? 0 : 1, 'product_capture_only_on_shop')
+    assert.equal(state.homeEntryCount, route.homeAction ? 1 : 0, 'company_entry_only_on_home')
     if (route.contactAction) {
       assert.equal(state.contactActionHref, route.contact, 'in_content_contact_link')
       assert.equal(state.contactActionText, route.contactAction, 'in_content_contact_label')
@@ -147,10 +153,13 @@ async function reviewCase(cdp, route, viewport) {
     }
     if (route.homeAction) {
       assert.equal(state.homeActionHref, route.shop, 'home_action_opens_locale_matched_shop')
-      assert.equal(state.homeActionText, route.homeAction, 'home_action_describes_shop_sample')
+      assert.equal(state.homeActionText, route.homeAction, 'home_action_describes_shop')
       assert.ok(state.homeActionTop > 0 && state.homeActionTop <= viewport.height, `home_action_below_first_fold:${state.homeActionTop}`)
+      assert.equal(state.homeContactHref, route.contact, 'home_contact_opens_locale_matched_contact')
+      assert.ok(state.homeContactWidth >= 44 && state.homeContactHeight >= 44, `home_contact_target_too_small:${state.homeContactWidth}x${state.homeContactHeight}`)
     } else {
       assert.equal(state.homeActionHref, '', 'shop_has_no_duplicate_home_action')
+      assert.equal(state.homeContactHref, '', 'shop_has_no_home_contact_link')
     }
 
     await key(cdp, sessionId, 'Tab', 'Tab', 9)
@@ -205,6 +214,19 @@ async function reviewCase(cdp, route, viewport) {
     assert.ok(dimensions.height >= viewport.height, 'screenshot_height')
     const screenshotName = `${route.name}-${viewport.width}.png`
     await writeFile(resolve(screenshotDir, screenshotName), payload, { flag: 'wx' })
+    if (route.homeAction) {
+      for (const path of [route.contact, route.language === 'my' ? '/my/privacy/' : '/privacy/']) {
+        await navigate(cdp, sessionId, new URL(path, baseUrl).href)
+        const secondaryLinks = await evaluate(cdp, sessionId, `(() => [...document.querySelectorAll('main a, footer a')].map(link => {
+          const rect = link.getBoundingClientRect()
+          return { href: link.getAttribute('href'), width: rect.width, height: rect.height }
+        }))()`)
+        assert.ok(secondaryLinks.length >= 3, `secondary_links_missing:${path}`)
+        for (const link of secondaryLinks) {
+          assert.ok(link.width >= 44 && link.height >= 44, `secondary_target_too_small:${path}:${link.href}:${link.width}x${link.height}`)
+        }
+      }
+    }
     assert.deepEqual(errors, [], 'browser_errors')
     assert.deepEqual(failedRequests, [], 'failed_local_requests')
     return {

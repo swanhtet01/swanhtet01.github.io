@@ -14,9 +14,9 @@
     }
   },
   "company": {
-    "positioning": "Business software for Myanmar operators.",
-    "statement": "SuperMega builds business software. Shop is its customer-facing product and is in development; pilot access is not open yet.",
-    "headline": "See a sample Shop product list beside a sale summary.",
+    "positioning": "Business software for Myanmar.",
+    "statement": "SuperMega builds software for Myanmar businesses. Shop is a SuperMega product; pilot access is not open yet.",
+    "headline": "Business software for Myanmar.",
     "supporting": "The public preview uses illustrative records. It does not show live Shop activity or process sales or payments.",
     "publicPricing": false
   },
@@ -1004,13 +1004,13 @@
       "route": "/",
       "file": "index.html",
       "title": "SuperMega | Business software",
-      "description": "SuperMega builds business software. Shop is its product for Myanmar shops. It is in development; pilot access is not open yet."
+      "description": "SuperMega builds software for Myanmar businesses. Shop is a SuperMega product focused on sales, orders and stock. Pilot access is not open yet."
     },
     {
       "route": "/shop/",
       "file": "shop/index.html",
       "title": "Shop | SuperMega",
-      "description": "Shop is a SuperMega product for Myanmar shops. Development focuses on counter sales, order follow-up and stock management. Pilot access is not open yet.",
+      "description": "Shop is the SuperMega counter workspace for Myanmar shops, focused on products, sales, order follow-up and stock records. Pilot access is not open yet.",
       "productId": "shop",
       "liveGate": "post-release"
     },

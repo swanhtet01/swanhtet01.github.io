@@ -160,6 +160,7 @@ const fixtureTeamId = 'team_wI4l7ZgSxcEztQPSlCCYVeJ5'
 const fixtureDeploymentId = 'dpl_12345678'
 const fixturePreload = `
 import fs from 'node:fs';
+import path from 'node:path';
 import { createRequire, syncBuiltinESMExports } from 'node:module';
 const require=createRequire(process.cwd()+'/preview-fixture-preload.mjs');
 const child=require('node:child_process');
@@ -181,13 +182,20 @@ function page(pathname){
  let html=fs.readFileSync('.vercel/output/static/'+(entry?entry.file:locale.myanmarFile),'utf8');
  if(mutation==='broken-locale'&&pathname==='/my/contact/') html=html.replace('href="/my/privacy/">ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ အသိပေးချက်</a>','href="/privacy/">ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ အသိပေးချက်</a>');
  if(mutation==='surprise-form'&&pathname==='/contact/') html+='<form><input name="email"><button type="submit">Send</button></form>';
+  if(mutation==='stale-shop-headline'&&pathname==='/shop/') html=html.replace('<h1>A Shop counter preview.</h1>','<h1>Your counter, in one view.</h1>');
+  if(mutation==='stale-myanmar-shop-headline'&&pathname==='/my/shop/') html=html.replace('<h1>Shop ကောင်တာ နမူနာမြင်ကွင်း</h1>','<h1>ကောင်တာလုပ်ငန်း တစ်နေရာတည်းမှာ</h1>');
  return html;
 }
-child.execFileSync=(_executable,args)=>{
- const command=args[2];
+child.execFileSync=(executable,args)=>{
+ const onWindows=process.platform==='win32';
+ const expectedExecutable=onWindows?process.execPath:'npx';
+ const expectedCli=path.resolve(path.dirname(process.execPath),'node_modules','npm','bin','npx-cli.js');
+ if(executable!==expectedExecutable||(onWindows&&args[0]!==expectedCli)) throw Error('offline_preview_fixture_cli_binding_wrong');
+ const cliArgs=onWindows?args.slice(1):args;
+ const command=cliArgs[2];
  if(command==='curl'){
-  const pathname=args[3];
-  expectArgs(args,['--yes','vercel@56.1.0','curl',pathname,'--deployment',base,'--','--write-out','\\n__SUPERMEGA_HTTP_STATUS__:%{http_code}'],'curl');
+  const pathname=cliArgs[3];
+  expectArgs(cliArgs,['--yes','vercel@56.1.0','curl',pathname,'--deployment',base,'--','--write-out','\\n__SUPERMEGA_HTTP_STATUS__:%{http_code}'],'curl');
   if(pathname==='/__release.json') return receipt(JSON.stringify({...release,
    ...(mutation==='wrong-release'?{commit:'0'.repeat(40)}:{}),
    ...(mutation==='wrong-service'?{service:'wrong-service'}:{}),
@@ -199,7 +207,7 @@ child.execFileSync=(_executable,args)=>{
   return receipt(page(pathname),200);
  }
  if(command==='api'){
-  expectArgs(args,['--yes','vercel@56.1.0','api','/v9/projects/'+projectId+'?teamId=${fixtureTeamId}','--raw'],'api');
+  expectArgs(cliArgs,['--yes','vercel@56.1.0','api','/v9/projects/'+projectId+'?teamId=${fixtureTeamId}','--raw'],'api');
   return JSON.stringify({
   id:projectId,name:'supermega-public',gitProviderOptions:{createDeployments:'disabled'},
   ssoProtection:{deploymentType:mutation==='unprotected'?'none':'all_except_custom_domains'},
@@ -207,14 +215,14 @@ child.execFileSync=(_executable,args)=>{
   });
  }
  if(command==='inspect'){
-  expectArgs(args,['--yes','vercel@56.1.0','inspect',base,'--format=json'],'inspect');
+  expectArgs(cliArgs,['--yes','vercel@56.1.0','inspect',base,'--format=json'],'inspect');
   return JSON.stringify({
   id:deploymentId,projectId,url:base.slice(8),readyState:'READY',
   target:mutation==='incorrect-target'?(candidateKind==='preview'?'production':'preview'):(candidateKind==='preview'?null:'production'),meta:{githubCommitSha:release.commit},
   builds:[{output:[{type:'lambda',path:'api/health.js'},...(mutation==='missing-function'?[]:[{type:'lambda',path:'api/not-found.js'}])]}],
   });
  }
- throw Error('offline_preview_fixture_unexpected_command:'+args.join(' '));
+ throw Error('offline_preview_fixture_unexpected_command:'+cliArgs.join(' '));
 };
 syncBuiltinESMExports();
 `
@@ -257,6 +265,8 @@ const candidateMutations = [
   ['wrong-contact-json', 'preview_contact_api_body_wrong'],
   ['broken-locale', 'preview_contact_email_contract_missing'],
   ['surprise-form', 'preview_contact_onsite_submission_present'],
+  ['stale-shop-headline', 'preview_shop_headline_unverified:/shop/'],
+  ['stale-myanmar-shop-headline', 'preview_shop_headline_unverified:/my/shop/'],
   ['missing-function', 'deployment_function_surface_wrong'],
 ]
 

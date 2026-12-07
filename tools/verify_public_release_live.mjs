@@ -237,15 +237,23 @@ async function verifyOnce() {
   const myanmarPageResults = await Promise.all(myanmarRoutes.map(async route => [route, await readPage(route)]))
   const pageResults = [...englishPageResults, ...myanmarPageResults]
   const pages = new Map(pageResults)
-  assert(pages.get('/')?.includes('Business software for Myanmar operators.'), 'homepage_headline_wrong')
+  assert(pages.get('/')?.includes('Business software for Myanmar.'), 'homepage_headline_wrong')
   assert(!pages.get('/')?.includes('href="https://app.supermega.dev/login"'), 'unavailable_login_exposed')
   const homepage = pages.get('/') || ''
   const shopClosedStatus = 'Shop is in development. Pilot access is not open.'
   assert(homepage.includes(shopClosedStatus), 'homepage_shop_status_missing')
   for (const [route, action] of [
-    ['/', '<a class="button primary" href="/shop/">View Shop sample</a>'],
-    ['/my/', '<a class="button primary" href="/my/shop/">Shop နမူနာကို ကြည့်ရန်</a>'],
+    ['/', '<a class="button primary" href="/shop/">Explore Shop</a>'],
+    ['/my/', '<a class="button primary" href="/my/shop/">Shop ကို ကြည့်ရန်</a>'],
   ]) assert(pages.get(route)?.includes(action), 'homepage_shop_action_missing', { route, action })
+  for (const route of ['/', '/my/']) {
+    const main = pages.get(route)?.match(/<main\b[\s\S]*?<\/main>/)?.[0] || ''
+    const contact = route === '/' ? '/contact/' : '/my/contact/'
+    assert(main.includes('id="home-shop-entry"')
+      && main.includes(`<a class="home-contact-link" href="${contact}">`)
+      && !/<(?:img|picture)\b/.test(main)
+      && !main.includes('shop-checkout-'), 'homepage_company_product_distinction_missing', { route })
+  }
   assert(!/href="\/(?:website|ecommerce|plant)\//.test(homepage), 'internal_product_link_marketed')
   const shop = publicProducts.find(product => product.id === 'shop')
   const shopAction = `href="${shop.primaryCta.url}">${shop.primaryCta.label}</a>`
@@ -258,9 +266,16 @@ async function verifyOnce() {
     assert(!landing.includes(shopAction), 'retired_shop_action_present')
     assert(landing.includes(shopClosedStatus), 'landing_status_missing', { product: product.id })
   }
+  for (const [route, headline] of [
+    ['/shop/', 'A Shop counter preview.'],
+    ['/my/shop/', 'Shop ကောင်တာ နမူနာမြင်ကွင်း'],
+  ]) {
+    const landing = pages.get(route)
+    if (landing != null) assert(landing.includes(`<h1>${headline}</h1>`), 'landing_preview_scope_missing', { route })
+  }
   for (const [route, contactRouteToken] of [
-    ['/shop/', '<a class="button primary" href="/contact/">Go to Shop contact page</a>'],
-    ['/my/shop/', '<a class="button primary" href="/my/contact/">Shop အကြောင်း ဆက်သွယ်ရန်စာမျက်နှာသို့ သွားရန်</a>'],
+    ['/shop/', '<a class="button primary" href="/contact/">Contact us</a>'],
+    ['/my/shop/', '<a class="button primary" href="/my/contact/">ဆက်သွယ်ရန်</a>'],
   ]) {
     const landing = pages.get(route)
     if (landing != null) assert(landing.includes(contactRouteToken)
@@ -277,15 +292,21 @@ async function verifyOnce() {
   assert(pages.get('/')?.includes('href="/privacy/"'), 'privacy_navigation_missing')
   const contactPages = [
     ['/contact/', [
-      'href="mailto:swanhtet@supermega.dev">Open email draft</a>',
-      'If your email app does not open, write to swanhtet@supermega.dev.',
-      'Nothing is sent until you press Send in your email app.',
+      'Ask a question about Shop or SuperMega.',
+      'Write a short question about Shop or SuperMega.',
+      'href="mailto:swanhtet@supermega.dev">Email us</a>',
+      '<p class="contact-fallback">swanhtet@supermega.dev</p>',
+      'Please do not send payment details or customer records.',
+      'Shop pilot access is not open yet.',
       'href="/privacy/">Privacy notice</a>',
     ]],
     ['/my/contact/', [
-      'href="mailto:swanhtet@supermega.dev">အီးမေးလ်မူကြမ်းဖွင့်ရန်</a>',
-      'အီးမေးလ်အက်ပ် မပွင့်ပါက swanhtet@supermega.dev သို့ စာရေးပို့နိုင်ပါသည်။',
-      'သင့်အီးမေးလ်အက်ပ်တွင် “ပို့ရန်” ကိုနှိပ်မှသာ စာပို့မည်။',
+      'Shop သို့မဟုတ် SuperMega အကြောင်း မေးမြန်းနိုင်ပါသည်။',
+      'Shop သို့မဟုတ် SuperMega အကြောင်း မေးလိုသည်ကို အတိုချုံး ရေးပါ။',
+      'href="mailto:swanhtet@supermega.dev">အီးမေးလ်ပို့ရန်</a>',
+      '<p class="contact-fallback">swanhtet@supermega.dev</p>',
+      'ငွေပေးချေမှုအချက်အလက် သို့မဟုတ် ဖောက်သည်မှတ်တမ်းများ မပို့ပါနှင့်။',
+      'Shop စမ်းသပ်အသုံးပြုခွင့် မဖွင့်သေးပါ။',
       'href="/my/privacy/">ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ အသိပေးချက်</a>',
     ]],
   ]
@@ -293,6 +314,7 @@ async function verifyOnce() {
     const contactPage = pages.get(route) || ''
     for (const token of required) assert(contactPage.includes(token), 'contact_email_contract_missing', { route, token })
     assert(!/<form\b|<button\b[^>]*type=["']submit|<input\b|<textarea\b|data-contact-form|\/api\/contact-submissions|\bfetch\s*\(/i.test(contactPage), 'contact_onsite_submission_present', { route })
+    assert(!/business workflow|workflow you want to improve|Tell us a little about your business|which company workflow should run better|သင့်လုပ်ငန်းစဉ်|သင့်လုပ်ငန်းနှင့် လိုအပ်ချက်/.test(contactPage), 'contact_broad_scope_present', { route })
   }
   const contactPage = pages.get('/contact/') || ''
   for (const token of ['Request managed company intelligence.', "submit.textContent='Request managed pilot'", 'managedIntelligenceRequest']) {
@@ -300,30 +322,33 @@ async function verifyOnce() {
   }
   const privacyPages = [
     ['/privacy/', [
-      'If you choose to email SuperMega about Shop, the message reaches the SuperMega company mailbox through your email app and email providers.',
-      'This site does not send it for you.',
-      'Copies may exist in that mailbox and, if the message is handled, in company replies or internal forwards.',
-      'Include only information you choose to share.',
-      'This page does not promise redaction, deletion, or a retention period.',
+      'This site is configured to use Vercel Web Analytics and Speed Insights on the production domains for page visits and site performance.',
+      'If these tools run, Vercel may add the time of a visit, referrer, approximate location, browser, operating system and device information to its reports.',
+      'Choosing the email link opens a draft in your email app; the message is sent only after you press Send.',
+      'Sending uses your email app and email providers, and the message may reach the SuperMega company mailbox.',
+      'Copies may remain with your provider, in that mailbox, and in replies or internal forwards.',
+      'do not send payment details or customer records.',
+      'SuperMega does not promise deletion or a retention period.',
       'href="mailto:swanhtet@supermega.dev">Open privacy email draft</a>',
-      'Nothing is sent until you press Send in your email app. No response time is promised.',
     ]],
     ['/my/privacy/', [
-      'SuperMega ၏ ကုမ္ပဏီအီးမေးလ်စာတိုက်ပုံးသို့ ရောက်ရှိပါသည်။',
-      'ဤဆိုက်က သင့်အစား မပို့ပါ။',
-      'ကုမ္ပဏီဘက်မှ ပြန်ကြားစာများ သို့မဟုတ် ကုမ္ပဏီအတွင်း ပြန်လည်ပို့စာများတွင် မိတ္တူများ ကျန်ရှိနိုင်ပါသည်။',
+      'Vercel Web Analytics နှင့် Speed Insights အသုံးပြုနိုင်အောင် စီစဉ်ထားပါသည်။',
+      'သင် “ပို့ရန်” ကိုနှိပ်ပြီးမှသာ မက်ဆေ့ချ်ကို ပို့ပါမည်။',
+      'မက်ဆေ့ချ်သည် SuperMega ၏ ကုမ္ပဏီအီးမေးလ်စာတိုက်ပုံးသို့ ရောက်ရှိနိုင်ပါသည်။',
+      'မိတ္တူများသည် သင့်အီးမေးလ်ဝန်ဆောင်မှုပေးသူထံ၊ ထိုစာတိုက်ပုံးနှင့် ကုမ္ပဏီဘက်မှ ပြန်ကြားစာများ သို့မဟုတ် ကုမ္ပဏီအတွင်း ပြန်လည်ပို့စာများတွင် ကျန်ရှိနိုင်ပါသည်။',
       'မျှဝေရန် သင်ရွေးချယ်သည့် အချက်အလက်များကိုသာ ထည့်ပါ။',
-      'အချက်အလက်ဖုံးကွယ်ခြင်း၊ ဖျက်ခြင်း သို့မဟုတ် သိမ်းဆည်းထားမည့်ကာလတစ်ခုနှင့်ပတ်သက်၍ ဤစာမျက်နှာက ကတိမပေးပါ။',
+      'ငွေပေးချေမှုအချက်အလက် သို့မဟုတ် ဖောက်သည်မှတ်တမ်းများ မပို့ပါနှင့်။',
+      'ဖျက်ခြင်း သို့မဟုတ် သိမ်းဆည်းထားမည့်ကာလတစ်ခုနှင့်ပတ်သက်၍ SuperMega က ကတိမပေးပါ။',
       'href="mailto:swanhtet@supermega.dev">ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ အီးမေးလ်မူကြမ်းဖွင့်ရန်</a>',
-      'သင့်အီးမေးလ်အက်ပ်တွင် “ပို့ရန်” ကိုနှိပ်မှသာ စာပို့မည်။ ပြန်ကြားမည့်အချိန်ကို ကတိမပေးပါ။',
     ]],
   ]
   for (const [route, required] of privacyPages) {
     const privacyPage = pages.get(route) || ''
     for (const token of required) assert(privacyPage.includes(token), 'privacy_email_contract_missing', { route, token })
-    assert(!/href="\/(?:my\/)?contact\/">(?:Contact about Shop|Shop အကြောင်း ဆက်သွယ်ရန်)<\/a>/.test(privacyPage), 'privacy_shop_contact_route_present', { route })
+    assert(!/<a class="button primary" href="\/(?:my\/)?contact\/">/.test(privacyPage), 'privacy_shop_contact_route_present', { route })
   }
   const privacyHtml = privacyPages.map(([route]) => pages.get(route) || '').join('\n')
+  assert(!/How the public site measures visits|အများပြည်သူသုံး ဝဘ်ဆိုက်က လာရောက်ကြည့်ရှုမှုများကို တိုင်းတာပုံ|The public site uses Vercel Web Analytics|handle delivery to the SuperMega company mailbox|SuperMega ၏ ကုမ္ပဏီအီးမေးလ်စာတိုက်ပုံးသို့ ပို့ဆောင်ပါသည်။|seven English page paths|Core Web Vitals|Source code or a reachable script|No response time is promised|အင်္ဂလိပ်စာမျက်နှာလမ်းကြောင်း ခုနစ်ခု|ပြန်ကြားမည့်အချိန်ကို ကတိမပေးပါ။|telemetry/.test(privacyHtml), 'privacy_unverified_or_editorial_claim_present')
   assert(!/\b[0-9]+\s*(?:minutes?|hours?|days?|weeks?|months?|years?)\b|[0-9၀-၉]+\s*(?:မိနစ်|နာရီ|ရက်|ပတ်|လ|နှစ်)/i.test(privacyHtml), 'unsupported_contact_retention_duration_present')
   assert(!/\b(?:messages?|copies?)\s+(?:will|are)\s+(?:be\s+)?(?:redacted|deleted)\b|(?:ဖုံးကွယ်|ဖျက်).{0,24}(?:ပေးမည်|ပြုမည်)/i.test(privacyHtml), 'unsupported_contact_deletion_promise_present')
 
@@ -476,7 +501,7 @@ async function verifyOnce() {
   const www = await fetch('https://www.supermega.dev/', { redirect: 'follow', cache: 'no-store', headers: { 'user-agent': 'SuperMegaVerifiedRelease/2.0' }, signal: AbortSignal.timeout(timeoutMs) })
   assert(www.status === 200, 'www_http_error', { status: www.status })
   const wwwHtml = await www.text()
-  assert(wwwHtml.includes('Business software for Myanmar operators.'), 'www_release_drift')
+  assert(wwwHtml.includes('Business software for Myanmar.'), 'www_release_drift')
 
   return {
     pages: [...manifest.pages.map((page) => page.route).filter((route) => !pendingRoutes.has(route)), ...myanmarRoutes],

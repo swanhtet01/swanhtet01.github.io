@@ -126,8 +126,8 @@ for (const page of landingPages) {
   check((html.match(/<h1>/g) || []).length === 1, `landing_single_headline:${page.route}`)
   check(html.includes('class="platform-image"') || html.includes('class="platform-image shop-checkout-visual"'), `landing_interface:${page.route}`)
   if (page.route === '/shop/') {
-    for (const disclosure of ['A sample basket for a counter sale', 'Shop is SuperMega’s in-development product for Myanmar shop counters, with work focused on sales, order follow-up and stock records.', 'Shop is in development. Pilot access is not open.', 'Read the sample basket', 'Product and unit price', 'Bananas are priced by the bunch; mangoes are priced per item.', 'Basket quantity', 'The sample basket contains two bunches of bananas and one mango.', 'Displayed total', 'The displayed basket total is the sum of those sample line values. It is not a payment receipt.', 'Go to Shop contact page']) {
-      check(html.includes(disclosure), `landing_shop_development_disclosure:${disclosure}`)
+    for (const disclosure of ['A Shop counter preview.', 'See products, the current basket and its total together.', 'Shop is in development. Pilot access is not open.', 'Contact us']) {
+      check(html.includes(disclosure), `landing_shop_clear_scope:${disclosure}`)
     }
     for (const repeatedExample of ['1 · Find', '2 · Add', '3 · Review', 'A counter sale, step by step', 'Illustrative screen and flow use synthetic records.', 'Bananas (bunch) · sample on-hand count 34', 'Sample total: 8,500 (fictional example)', 'Static app-interface render using synthetic sample records. No sale or payment is processed here.']) {
       check(!html.includes(repeatedExample), `landing_shop_avoids_repeating_screen_example:${repeatedExample}`)
@@ -143,26 +143,21 @@ for (const page of landingPages) {
       && html.includes('/images/sample-mango.png')
       && !html.includes('shop-sell-390-en.png')
       && !html.includes('data:image/gif;base64'), 'landing_shop_phone_uses_readable_sample_sale_instead_of_screen_capture')
-    check(html.includes('.shop-page-hero { max-width:1280px; padding:clamp(34px,6vw,72px) 0 38px; }'), 'landing_shop_desktop_proof_uses_full_width')
+    check(html.includes('.shop-page-hero { display:grid; grid-template-columns:minmax(300px,.68fr) minmax(0,1.32fr);'), 'landing_shop_desktop_proof_beside_copy')
     check(html.includes('aria-label="Illustrative Shop counter sale"') && html.includes('alt="Shop sell screen with sample products, basket and total"'), 'landing_shop_proof_is_labeled_as_sell_screen')
     check(html.includes('<figcaption>Shop sample screen — sample data only. No real sale or payment occurs on this page.</figcaption>'), 'landing_shop_figure_has_visible_sample_caption')
     check(!html.includes('/images/platform-stock.jpg'), 'landing_shop_does_not_scale_old_stock_image')
-    check(!html.includes('class="shop-page-actions"') && !html.includes('href="#shop-focus"') && html.includes('id="shop-focus"') && html.includes('class="shop-guide-list"'), 'landing_shop_replaces_redundant_steps_with_basket_guide')
-    check(countOccurrences(html, 'class="shop-guide-item"') === 3, 'landing_shop_basket_guide_has_three_visible_values')
-    check(html.includes('<a class="button primary" href="/contact/">Go to Shop contact page</a>')
-      && html.includes('This site has no contact form.')
-      && html.includes('No response time is promised.'), 'landing_shop_has_truthful_in_content_email_route')
-    check(html.indexOf('class="shop-hero-copy"') < html.indexOf('class="shop-contact-bridge"')
-      && html.indexOf('class="shop-contact-bridge"') < html.indexOf('class="shop-hero-proof"')
-      && html.indexOf('class="shop-hero-proof"') < html.indexOf('class="shop-guide-heading"'), 'landing_shop_copy_precedes_contact_proof_and_basket_guide')
+    check(!html.includes('id="shop-focus"') && !html.includes('class="shop-guide"') && !html.includes('class="shop-contact-bridge"'), 'landing_shop_omits_redundant_guide_and_contact_card')
+    check(countOccurrences(html, '<a class="button primary" href="/contact/">Contact us</a>') === 1, 'landing_shop_has_one_clear_contact_action')
+    check(html.indexOf('class="shop-hero-copy"') < html.indexOf('class="shop-hero-proof"'), 'landing_shop_copy_precedes_visual')
     check(html.includes('loading="lazy" decoding="async"'), 'landing_shop_hidden_phone_capture_does_not_load_eagerly')
     check(html.slice(html.indexOf('<main class="frame" id="content">')).indexOf('class="shop-hero-copy"') < html.slice(html.indexOf('<main class="frame" id="content">')).indexOf('class="shop-hero-proof"')
-      && html.includes('.shop-page-hero{padding:32px 0 28px}.shop-page-hero .shop-hero-proof{min-width:0}')
+      && html.includes('.shop-page-hero{grid-template-columns:1fr;gap:24px;padding:34px 0 48px}')
       && html.includes('.shop-checkout-picture { display:none; }')
       && html.includes('.shop-mobile-sale { display:block;')
       && !html.includes('.shop-page-hero .shop-hero-proof{display:none}')
       && !html.includes('.shop-page-hero .shop-hero-proof,.shop-page-hero .shop-my-visual{order:-1}'), 'landing_shop_mobile_copy_and_proof_visible_in_order')
-    check(html.includes('aria-label="Explanation of the illustrative Shop basket"'), 'landing_shop_basket_guide_is_labeled')
+    check(html.includes('aria-label="Illustrative Shop counter sale"'), 'landing_shop_sample_visual_is_labeled')
     check(!html.includes('Part of the SuperMega platform.'), 'landing_shop_has_no_empty_platform_filler')
     check(!html.includes('class="feature-line"'), 'landing_shop_has_no_feature_line')
   } else {
@@ -179,13 +174,13 @@ for (const page of landingPages) {
 }
 const shopContact = readStatic('contact/index.html')
 const myanmarShop = readStatic('my/shop/index.html')
-check(shopContact.includes('Shop is in development; pilot access is not open yet.')
+check(shopContact.includes('Shop pilot access is not open yet.')
   && shopContact.includes('href="mailto:swanhtet@supermega.dev"')
   && !/<form\b/i.test(shopContact)
   && shopContact.includes('href="/privacy/"'), 'landing_shop_contact_uses_verified_email_without_site_intake')
-check(readStatic('shop/index.html').includes('On the Contact page, you can open an email draft in your email app. Nothing is sent until you press Send.'), 'landing_shop_bridge_explains_user_controlled_email_draft')
+check(!readStatic('shop/index.html').includes('Nothing is sent until you press Send.'), 'landing_shop_has_no_email_mechanics_in_hero')
 check(myanmarShop.includes('href="/my/contact/">'), 'landing_myanmar_shop_contact_uses_local_contact_page')
-check(myanmarShop.includes('@media(max-width:420px){html[lang="my"] .shop-page-hero{padding-top:14px}}'), 'landing_myanmar_shop_narrow_action_fits_first_viewport')
+check(myanmarShop.includes('html[lang="my"] .shop-page-hero h1{font-size:clamp(26px,7vw,32px);line-height:1.48}'), 'landing_myanmar_shop_narrow_type_is_readable')
 check(myanmarShop.includes('/images/shop-checkout-820-my.png') && myanmarShop.includes('/images/shop-checkout-1200-my.png')
   && myanmarShop.includes('/images/sample-banana.png') && myanmarShop.includes('/images/sample-mango.png')
   && !myanmarShop.includes('/images/shop-sell-390-my.png')
@@ -193,17 +188,16 @@ check(myanmarShop.includes('/images/shop-checkout-820-my.png') && myanmarShop.in
   && !myanmarShop.includes('/images/shop-checkout-390-my.png')
   && !myanmarShop.includes('data:image/gif;base64')
   && myanmarShop.includes('data-shop-locale-proof="myanmar"'), 'landing_myanmar_shop_uses_localized_sale_card_and_full_tablet_desktop_captures')
-check(!myanmarShop.includes('href="#shop-focus"') && myanmarShop.includes('id="shop-focus"') && myanmarShop.includes('class="shop-guide-list"'), 'landing_myanmar_shop_has_uncluttered_basket_guide')
+check(!myanmarShop.includes('id="shop-focus"') && !myanmarShop.includes('class="shop-guide-list"'), 'landing_myanmar_shop_omits_redundant_basket_guide')
 check(myanmarShop.includes('aria-label="Shop အရောင်းလုပ်ငန်းစဉ် နမူနာ"')
   && myanmarShop.includes('alt="နမူနာကုန်ပစ္စည်းများနှင့် စုစုပေါင်းငွေပါသော Shop အရောင်းမျက်နှာပြင်"')
   && myanmarShop.includes('နမူနာခြင်းတောင်း')
   && countOccurrences(myanmarShop, 'class="shop-sample-disclosure"') === 0
   && countOccurrences(myanmarShop, 'class="home-status"') === 1
   && myanmarShop.includes('စမ်းသပ်အသုံးပြုခွင့်ကို ယခု မဖွင့်သေးပါ။')
-  && myanmarShop.includes('ကုန်ပစ္စည်းနှင့် တစ်ယူနစ်ဈေး')
-  && myanmarShop.includes('ခြင်းတောင်းရှိ အရေအတွက်')
-  && myanmarShop.includes('ပြထားသော စုစုပေါင်းငွေ')
-  && myanmarShop.includes('<a class="button primary" href="/my/contact/">Shop အကြောင်း ဆက်သွယ်ရန်စာမျက်နှာသို့ သွားရန်</a>')
+  && myanmarShop.includes('Shop ကောင်တာ နမူနာမြင်ကွင်း')
+  && myanmarShop.includes('ကုန်ပစ္စည်း၊ လက်ရှိခြင်းတောင်းနှင့် စုစုပေါင်းငွေကို အတူကြည့်နိုင်သည်။')
+  && myanmarShop.includes('<a class="button primary" href="/my/contact/">ဆက်သွယ်ရန်</a>')
   && myanmarShop.includes('ငှက်ပျောသီး (တစ်ဖီး) × ၂')
   && !myanmarShop.includes('shop-grocery-photos/'), 'landing_myanmar_shop_flow_disclosure_is_localized_and_truthful')
 check(myanmarShop.includes('<figcaption>Shop နမူနာမျက်နှာပြင် — နမူနာဒေတာသာ ဖြစ်သည်။ ဤစာမျက်နှာတွင် အမှန်တကယ် အရောင်း သို့မဟုတ် ငွေပေးချေမှု မရှိပါ။</figcaption>'), 'landing_myanmar_shop_figure_has_visible_sample_caption')
@@ -259,23 +253,24 @@ for (const [hostname, protocol] of [['preview.vercel.app', 'https:'], ['supermeg
   check(execution.appended.length === 0 && execution.window.vaq === undefined && execution.window.siq === undefined, `public_observability_non_production_inert:${protocol}//${hostname}`)
 }
 const privacy = readStatic('privacy/index.html')
-for (const token of ['Site measurement', 'seven English page paths and four Burmese public counterparts', 'removes query strings and fragments', 'SuperMega supplies no custom or conversion event', 'Vercel may add a timestamp, referrer', 'Source code or a reachable script does not prove that provider telemetry was observed.', 'message reaches the SuperMega company mailbox through your email app and email providers', 'Copies may exist in that mailbox and, if the message is handled, in company replies or internal forwards.', 'This page does not promise redaction, deletion, or a retention period.', 'href="mailto:swanhtet@supermega.dev">Open privacy email draft</a>', 'Nothing is sent until you press Send in your email app. No response time is promised.']) {
+for (const token of ['Site measurement', 'This site is configured to use Vercel Web Analytics and Speed Insights on the production domains for page visits and site performance.', 'The site configuration does not add names, email addresses, messages, customer records, payment details or commercial records.', 'If these tools run, Vercel may add the time of a visit, referrer, approximate location, browser, operating system and device information to its reports.', 'Choosing the email link opens a draft in your email app; the message is sent only after you press Send.', 'Sending uses your email app and email providers, and the message may reach the SuperMega company mailbox.', 'Copies may remain with your provider, in that mailbox, and in replies or internal forwards.', 'Send only information you choose to share, and do not send payment details or customer records.', 'SuperMega does not promise deletion or a retention period.', 'href="mailto:swanhtet@supermega.dev">Open privacy email draft</a>']) {
   check(privacy.includes(token), `public_observability_privacy_disclosure:${token}`)
 }
 
 const contact = readStatic('contact/index.html')
 const contactMy = readStatic('my/contact/index.html')
-for (const [route, html, heading, development, privacyPath, privacyLabel] of [
-  ['/contact/', contact, 'Email SuperMega', 'Shop is in development; pilot access is not open yet.', '/privacy/', 'Privacy notice'],
-  ['/my/contact/', contactMy, 'SuperMega သို့ အီးမေးလ်ပို့ရန်', 'Shop ကို ဖွံ့ဖြိုးနေဆဲဖြစ်သည်။ စမ်းသပ်အသုံးပြုခွင့်ကို ယခု မဖွင့်သေးပါ။', '/my/privacy/', 'ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ အသိပေးချက်'],
+for (const [route, html, heading, prompt, development, privacyPath, privacyLabel] of [
+  ['/contact/', contact, 'Write to SuperMega', 'Write a short question about Shop or SuperMega.', 'Shop pilot access is not open yet.', '/privacy/', 'Privacy notice'],
+  ['/my/contact/', contactMy, 'SuperMega သို့ စာရေးပါ', 'Shop သို့မဟုတ် SuperMega အကြောင်း မေးလိုသည်ကို အတိုချုံး ရေးပါ။', 'Shop စမ်းသပ်အသုံးပြုခွင့် မဖွင့်သေးပါ။', '/my/privacy/', 'ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ အသိပေးချက်'],
 ]) {
   const main = html.slice(html.indexOf('<main'), html.indexOf('</main>') + '</main>'.length)
   check(html.includes('<html lang=\"' + (route.startsWith('/my/') ? 'my' : 'en') + '\">'), `contact_locale:${route}`)
-  check(main.includes(heading) && main.includes(development), `contact_email_state:${route}`)
+  check(main.includes(heading) && main.includes(prompt) && main.includes(development), `contact_email_state:${route}`)
   check(main.includes('href=\"mailto:swanhtet@supermega.dev\"') && main.includes('swanhtet@supermega.dev'), `contact_verified_email_action:${route}`)
   check(main.includes(`href=\"${privacyPath}\">${privacyLabel}</a>`), `contact_privacy_link:${route}`)
   if (route.startsWith('/my/')) check(!/\bContact\b/.test(main), `contact_myanmar_has_no_english_contact_label:${route}`)
   check(!/<form\b|<button\b[^>]*type=[\"']submit|<input\b|<textarea\b|data-contact-form|\/api\/contact-submissions|fetch\(/i.test(main), `contact_has_no_submission_controls:${route}`)
+  check(!/business workflow|workflow you want to improve|Tell us a little about your business|which company workflow should run better|သင့်လုပ်ငန်းစဉ်|သင့်လုပ်ငန်းနှင့် လိုအပ်ချက်/.test(html), `contact_has_no_broad_workflow_offer:${route}`)
 }
 const contactConfig = JSON.parse(readFileSync(resolve(root, '.vercel/output/config.json'), 'utf8'))
 check(!contactConfig.routes.some(route => /contact-submissions/.test(route.src || '') || /contact-submissions/.test(route.dest || '')), 'contact_submission_route_absent')
@@ -284,10 +279,11 @@ check(!contactConfig.routes.some(route => /contact-submissions/.test(route.src |
 const home = readStatic('index.html')
 const homeMain = home.match(/<main class="frame" id="content">[\s\S]*?<\/main>/)?.[0] || ''
 const homePage = manifest.pages.find((page) => page.route === '/')
-const expectedHomeDescription = 'SuperMega builds business software. Shop is its product for Myanmar shops. It is in development; pilot access is not open yet.'
+const expectedHomeDescription = 'SuperMega builds software for Myanmar businesses. Shop is a SuperMega product focused on sales, orders and stock. Pilot access is not open yet.'
 check(homePage?.file === 'index.html', 'home_manifest_entry_exact')
 check(homePage?.title === 'SuperMega | Business software', 'home_manifest_business_title_exact')
 check(homePage?.description === expectedHomeDescription, 'home_manifest_description_derived_from_supported_copy')
+check(!/first customer product|first product|first customer-facing product|ပထမဆုံး\s*ထုတ်ကုန်|ပထမဆုံးထုတ်ကုန်/i.test(`${JSON.stringify(manifest.company)}\n${home}\n${readStatic('my/index.html')}`), 'unsupported_first_product_claim_absent')
 for (const token of [
   `<title>${homePage.title}</title>`,
   `<meta name="description" content="${homePage.description}" />`,
@@ -316,30 +312,26 @@ for (const [route, html] of [['/', home], ['/shop/', shopLanding], ['/contact/',
   check(header.includes('<a class="nav-link" href="/contact/"'), `shared_contact_navigation:${route}`)
   check(!header.includes('app.supermega.dev/login'), 'shared_unverified_signin_absent:' + route)
 }
-check(home.includes('Business software for Myanmar operators.'), 'company_homepage_positioning_from_manifest')
-check(home.includes('SuperMega is the company. Shop is its in-development product for Myanmar shops, with work focused on counter sales, order follow-up and stock records.'), 'company_homepage_distinguishes_company_and_product')
-check(home.includes('Visible basket details')
-  && home.includes('The illustrative Shop screen shows sample products, basket quantities and a displayed total.')
-  && home.includes('Illustrative Shop screen')
-  && home.includes('The Shop interface capture below shows sample items, basket quantities and a displayed total.'), 'company_homepage_describes_visible_basket_details')
+check(home.includes(manifest.company.positioning), 'company_homepage_positioning_from_manifest')
+check(home.includes('Shop is a SuperMega product for counter sales, order follow-up and stock management in Myanmar.'), 'company_homepage_distinguishes_company_and_product')
+check(!homeMain.includes('SuperMega is the company.') && !homeMain.includes('Visible basket details'), 'company_homepage_omits_meta_copy')
 check(!home.includes('Product proof')
   && !home.includes('choosing a product')
   && !home.includes('changing the basket quantity')
   && !home.includes('sample task described above'), 'company_homepage_does_not_claim_static_interaction')
 check(home.includes('Shop is in development. Pilot access is not open.'), 'homepage_shop_status')
-check(home.includes('<section class="editorial-hero home-identity">') && home.includes('<aside class="home-next-step"'), 'homepage_company_and_product_hierarchy')
-check(home.includes('<a class="button primary" href="/shop/">View Shop sample</a>') && home.includes('id="home-shop-proof"'), 'homepage_shop_action_and_proof_present')
+check(home.includes('<section class="editorial-hero home-identity">') && !home.includes('<aside class="home-next-step"'), 'homepage_company_and_product_hierarchy')
+check(home.includes('<a class="button primary" href="/shop/">Explore Shop</a>') && home.includes('id="home-shop-entry"'), 'homepage_shop_entry_present')
 check(!home.includes('class="home-contact"')
-  && home.includes('<a class="nav-link" href="/contact/">Contact</a>'), 'homepage_no_closed_contact_cta_shared_navigation_retained')
+  && home.includes('<a class="nav-link" href="/contact/">Contact</a>')
+  && homeMain.includes('<a class="home-contact-link" href="/contact/">Contact</a>'), 'homepage_restrained_contact_path')
 check(home.includes('<div class="shell home-shell">'), 'homepage_company_layout_fills_viewport')
 check(!homeMain.includes('See a sample Shop product list beside a sale summary.') && !homeMain.includes('id="products"') && !homeMain.includes('home-preview'), 'homepage_stale_preview_copy_absent')
-check(countOccurrences(homeMain, 'class="home-proof-figure"') === 1
-  && homeMain.includes('/images/shop-checkout-820-en.png')
-  && homeMain.includes('/images/shop-checkout-1200-en.png')
-  && homeMain.includes('alt="Shop interface capture with sample products, basket quantities and a displayed total"')
-  && homeMain.includes('<figcaption>Illustrative Shop interface capture using synthetic grocery records. It shows a basket and total; this website does not record a sale or take payment.</figcaption>'), 'homepage_has_one_captioned_rights_documented_product_proof')
+check(countOccurrences(homeMain, 'class="home-product-entry"') === 1
+  && !/<(?:img|picture)\b/.test(homeMain)
+  && !homeMain.includes('shop-checkout-'), 'homepage_typography_led_without_duplicate_product_capture')
 check(checkoutCredits.includes('shop-checkout-820-en.png') && checkoutCredits.includes('shop-checkout-1200-en.png')
-  && checkoutCredits.includes('All captures show synthetic product records and sample MMK values.'), 'homepage_proof_assets_have_source_and_rights_boundary')
+  && checkoutCredits.includes('All captures show synthetic product records and sample MMK values.'), 'shop_capture_assets_have_source_and_rights_boundary')
 check(!home.includes('id="website"') && !home.includes('id="ecommerce"'), 'homepage_internal_routes_not_customer_offerings')
 check(!home.includes('Sites is managed internally') && !home.includes('Commerce is managed internally'), 'homepage_no_internal_product_pitches')
 check(!home.includes('Manage sales and stock. Publish your website. Take orders online.'), 'homepage_old_availability_lede_absent')
@@ -351,8 +343,7 @@ for (const [route, html] of [['/', home], ...activeIds.map(id => [`/${id}/`, rea
   for (const forbidden of ['Open Shop', 'Open Ecommerce', 'Open Website', 'Profit Control', 'Choose shop type', 'Request assisted setup', 'trial', 'demo', 'theme-toggle', 'dark mode']) {
     check(!body.toLowerCase().includes(forbidden.toLowerCase()), `no_clutter:${route}:${forbidden}`)
   }
-  const visibleText = body.replace(/<style[\s\S]*?<\/style>/g, '').replace(/<[^>]+>/g, ' ')
-  check(!visibleText.toLowerCase().includes('preview'), `no_unlabeled_preview_cta:${route}`)
+  check(!/<(a|button)\b[^>]*>[^<]*\bpreview\b[^<]*<\/\1>/i.test(body), `no_unlabeled_preview_cta:${route}`)
   check(!/href="https:\/\/app\.supermega\.dev\//.test(body), 'no_unverified_app_detours:' + route)
 }
 check(!home.includes('id="shop"'), 'homepage_shop_story_absent')
@@ -542,50 +533,44 @@ const localizedShopMain = localizedShop.match(/<main class="frame" id="content">
 check(!/\b(?:Sites|Commerce)\b/.test(localizedHomeMain) && !/\b(?:Sites|Commerce)\b/.test(localizedShopMain), 'localized_home_and_shop_do_not_pitch_internal_products')
 const localizedTypeCss = localizedHome.match(/<style>([\s\S]*?)<\/style>/)?.[1] || ''
 check(localizedTypeCss.includes('html[lang="my"] .editorial-hero h1, html[lang="my"] .page-hero h1 { font-size: clamp(30px, 4vw, 46px); line-height: 1.4; letter-spacing: 0; }'), 'burmese_hero_type_hierarchy')
-check(localizedContact.includes('.contact-page .contact-closed {') && localizedContact.includes('padding: 24px;'), 'myanmar_closed_contact_layout_style')
-check(readStatic('contact/index.html').includes('.contact-page .contact-closed {'), 'english_contact_closed_card_style')
-check(localizedHome.includes('မြန်မာနိုင်ငံရှိ လုပ်ငန်းလုပ်ကိုင်သူများအတွက် လုပ်ငန်းသုံးဆော့ဖ်ဝဲ။'), 'localized_home_company_positioning')
-check(localizedHome.includes('SuperMega သည် လုပ်ငန်းသုံးဆော့ဖ်ဝဲ ဖန်တီးသည့် ကုမ္ပဏီဖြစ်သည်။')
-  && localizedHome.includes('မြင်နိုင်သော ခြင်းတောင်းအချက်အလက်များ')
-  && localizedHome.includes('Shop နမူနာမျက်နှာပြင်တွင် နမူနာကုန်ပစ္စည်းများ၊ ခြင်းတောင်းရှိ အရေအတွက်များနှင့် ဖော်ပြထားသည့် စုစုပေါင်းငွေကို မြင်နိုင်သည်။')
-  && localizedHome.includes('အောက်ပါ Shop မျက်နှာပြင်ပုံတွင် နမူနာကုန်ပစ္စည်းများ၊ ခြင်းတောင်းရှိ အရေအတွက်များနှင့် ပြထားသော စုစုပေါင်းငွေကို မြင်နိုင်သည်။'), 'localized_home_company_product_and_visible_basket_scope')
+check(localizedContact.includes('.contact-page .contact-closed {') && localizedContact.includes('padding: 28px 0 70px;'), 'myanmar_contact_open_layout_style')
+check(readStatic('contact/index.html').includes('.contact-page .contact-closed {'), 'english_contact_open_layout_style')
+check(localizedHome.includes('မြန်မာလုပ်ငန်းများအတွက် ဆော့ဖ်ဝဲ'), 'localized_home_company_positioning')
+check(localizedHome.includes('Shop သည် မြန်မာနိုင်ငံရှိ ဆိုင်များအတွက် ကောင်တာအရောင်း')
+  && localizedHome.includes('စမ်းသပ်အသုံးပြုခွင့်ကို ယခု မဖွင့်သေးပါ။'), 'localized_home_company_product_scope')
 check(!localizedHome.includes('ကုန်ပစ္စည်းရွေးခြင်း')
   && !localizedHome.includes('အရေအတွက်ပြင်ခြင်း')
   && !localizedHome.includes('နမူနာလုပ်ငန်း'), 'localized_home_does_not_claim_static_interaction')
-check(localizedHome.includes('Shop နမူနာကို ကြည့်ရန်') && localizedHome.includes('href="/my/shop/"'), 'localized_home_shop_action_opens_localized_product_page')
+check(localizedHome.includes('Shop ကို ကြည့်ရန်') && localizedHome.includes('href="/my/shop/"'), 'localized_home_shop_action_opens_localized_product_page')
 check(!localizedHomeMain.includes('class="home-contact"')
   && localizedHome.includes('<a class="nav-link" href="/my/contact/">ဆက်သွယ်ရန်</a>'), 'localized_home_no_closed_contact_cta_shared_navigation_retained')
 check(!localizedHomeMain.includes('home-preview')
-  && countOccurrences(localizedHomeMain, 'class="home-proof-figure"') === 1
-  && localizedHomeMain.includes('/images/shop-checkout-820-my.png')
-  && localizedHomeMain.includes('/images/shop-checkout-1200-my.png')
-  && localizedHomeMain.includes('နမူနာကုန်စုံဒေတာဖြင့် ပြထားသော Shop မျက်နှာပြင်ဖြစ်သည်။'), 'localized_home_has_one_captioned_shop_proof')
+  && countOccurrences(localizedHomeMain, 'class="home-product-entry"') === 1
+  && !/<(?:img|picture)\b/.test(localizedHomeMain)
+  && !localizedHomeMain.includes('shop-checkout-')
+  && localizedHomeMain.includes('<a class="home-contact-link" href="/my/contact/">ဆက်သွယ်ရန်</a>'), 'localized_home_typography_led_entry_and_contact')
 check(localizedShop.includes('/images/shop-checkout-820-my.png') && localizedShop.includes('/images/shop-checkout-1200-my.png')
   && localizedShop.includes('/images/sample-banana.png') && localizedShop.includes('/images/sample-mango.png')
   && !localizedShop.includes('/images/shop-sell-390-my.png')
   && !localizedShop.includes('/images/shop-sell-390-en.png')
   && !localizedShop.includes('/images/shop-checkout-390-my.png')
   && localizedShop.includes('data-shop-locale-proof="myanmar"')
-  && localizedShop.includes('class="shop-guide"')
-  && localizedShop.includes('ကုန်ပစ္စည်းနှင့် တစ်ယူနစ်ဈေး')
-  && localizedShop.includes('ခြင်းတောင်းရှိ အရေအတွက်')
-  && localizedShop.includes('ပြထားသော စုစုပေါင်းငွေ')
-  && localizedShop.includes('Shop အကြောင်း ဆက်သွယ်ရန်စာမျက်နှာသို့ သွားရန်')
-  && localizedShop.includes('ဆက်သွယ်ရန်စာမျက်နှာမှ သင့်အီးမေးလ်အက်ပ်တွင် သင်ကိုယ်တိုင် ပြင်ဆင်နိုင်သည့် အီးမေးလ်မူကြမ်းကို ဖွင့်နိုင်ပါသည်။')
-  && localizedShop.includes('သင့်အီးမေးလ်အက်ပ်တွင် “ပို့ရန်” ကိုနှိပ်မှသာ စာပို့မည်။')
+  && !localizedShop.includes('class="shop-guide"')
+  && localizedShop.includes('Shop ကောင်တာ နမူနာမြင်ကွင်း')
+  && localizedShop.includes('ဆက်သွယ်ရန်')
   && localizedShop.includes('နမူနာခြင်းတောင်း')
   && !localizedShop.includes('id="shop"'), 'localized_shop_has_localized_basket_guide_without_english_screenshot')
 check(!/\b(?:USD|MMK)\b|\$\s*\d|Mango \(each\)|Bananas \(bunch\)/i.test(localizedShopMain)
   && countOccurrences(localizedShopMain, 'class="shop-mobile-sale"') === 1, 'localized_shop_has_no_english_sale_fragment')
-for (const token of ['SuperMega ၏ ကုမ္ပဏီအီးမေးလ်စာတိုက်ပုံးသို့ ရောက်ရှိပါသည်။', 'ဤဆိုက်က သင့်အစား မပို့ပါ။', 'ကုမ္ပဏီဘက်မှ ပြန်ကြားစာများ သို့မဟုတ် ကုမ္ပဏီအတွင်း ပြန်လည်ပို့စာများတွင် မိတ္တူများ ကျန်ရှိနိုင်ပါသည်။', 'အချက်အလက်ဖုံးကွယ်ခြင်း၊ ဖျက်ခြင်း သို့မဟုတ် သိမ်းဆည်းထားမည့်ကာလတစ်ခုနှင့်ပတ်သက်၍ ဤစာမျက်နှာက ကတိမပေးပါ။', 'href="mailto:swanhtet@supermega.dev">ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ အီးမေးလ်မူကြမ်းဖွင့်ရန်</a>', 'သင့်အီးမေးလ်အက်ပ်တွင် “ပို့ရန်” ကိုနှိပ်မှသာ စာပို့မည်။ ပြန်ကြားမည့်အချိန်ကို ကတိမပေးပါ။', 'Vercel Web Analytics က စာမျက်နှာကြည့်ရှုမှု စုစုပေါင်းကို']) {
+for (const token of ['Vercel Web Analytics နှင့် Speed Insights အသုံးပြုနိုင်အောင် စီစဉ်ထားပါသည်။', 'ဤကိရိယာများ လည်ပတ်ပါက Vercel သည် အစီရင်ခံချက်တွင် လာရောက်ကြည့်ရှုသည့်အချိန်၊ ရည်ညွှန်းလာသည့်စာမျက်နှာ၊ ခန့်မှန်းတည်နေရာ၊ ဘရောက်ဇာ၊ လည်ပတ်မှုစနစ်နှင့် စက်ပစ္စည်းအချက်အလက်တို့ကို ထည့်နိုင်ပါသည်။', 'သင် “ပို့ရန်” ကိုနှိပ်ပြီးမှသာ မက်ဆေ့ချ်ကို ပို့ပါမည်။', 'မက်ဆေ့ချ်သည် SuperMega ၏ ကုမ္ပဏီအီးမေးလ်စာတိုက်ပုံးသို့ ရောက်ရှိနိုင်ပါသည်။', 'မိတ္တူများသည် သင့်အီးမေးလ်ဝန်ဆောင်မှုပေးသူထံ၊ ထိုစာတိုက်ပုံးနှင့် ကုမ္ပဏီဘက်မှ ပြန်ကြားစာများ သို့မဟုတ် ကုမ္ပဏီအတွင်း ပြန်လည်ပို့စာများတွင် ကျန်ရှိနိုင်ပါသည်။', 'ငွေပေးချေမှုအချက်အလက် သို့မဟုတ် ဖောက်သည်မှတ်တမ်းများ မပို့ပါနှင့်။', 'ဖျက်ခြင်း သို့မဟုတ် သိမ်းဆည်းထားမည့်ကာလတစ်ခုနှင့်ပတ်သက်၍ SuperMega က ကတိမပေးပါ။', 'href="mailto:swanhtet@supermega.dev">ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ အီးမေးလ်မူကြမ်းဖွင့်ရန်</a>']) {
   check(localizedPrivacy.includes(token), `localized_privacy_copy:${token}`)
 }
 check(!localizedPrivacy.includes('Collect what the work requires.') && !localizedPrivacy.includes('The public site uses the details you choose')
   && !localizedPrivacy.includes('We receive your name'), 'localized_privacy_english_copy_absent')
 check(!localizedPrivacy.includes('သင့်မေးမြန်းချက်ကို ဖြည့်ပါ။'), 'localized_privacy_no_unrelated_fragment_replacement')
-check(localizedPrivacy.includes('လွတ်လပ်စွာ ရေးသားထားသော စာသား') && !localizedPrivacy.includes('အခမဲ့စာသား'), 'localized_privacy_free_form_text_meaning')
+check(!/How the public site measures visits|အများပြည်သူသုံး ဝဘ်ဆိုက်က လာရောက်ကြည့်ရှုမှုများကို တိုင်းတာပုံ|The public site uses Vercel Web Analytics|handle delivery to the SuperMega company mailbox|SuperMega ၏ ကုမ္ပဏီအီးမေးလ်စာတိုက်ပုံးသို့ ပို့ဆောင်ပါသည်။|seven English page paths|Core Web Vitals|Source code or a reachable script|No response time is promised|အင်္ဂလိပ်စာမျက်နှာလမ်းကြောင်း ခုနစ်ခု|ပြန်ကြားမည့်အချိန်ကို ကတိမပေးပါ။|telemetry/.test(privacy + localizedPrivacy), 'privacy_unverified_or_editorial_claim_absent')
 check(!/\bContact\b/.test(localizedPrivacy), 'localized_privacy_has_no_english_contact_label')
-check(!/href="\/(?:my\/)?contact\/">(?:Contact about Shop|Shop အကြောင်း ဆက်သွယ်ရန်)<\/a>/.test(privacy + localizedPrivacy), 'privacy_shop_contact_route_absent')
+check(!/<a class="button primary" href="\/(?:my\/)?contact\/">/.test(privacy + localizedPrivacy), 'privacy_shop_contact_route_absent')
 check(!/\b[0-9]+\s*(?:minutes?|hours?|days?|weeks?|months?|years?)\b|[0-9၀-၉]+\s*(?:မိနစ်|နာရီ|ရက်|ပတ်|လ|နှစ်)/i.test(privacy + localizedPrivacy), 'unsupported_contact_retention_duration_absent')
 check(!/\b(?:messages?|copies?)\s+(?:will|are)\s+(?:be\s+)?(?:redacted|deleted)\b|(?:ဖုံးကွယ်|ဖျက်).{0,24}(?:ပေးမည်|ပြုမည်)/i.test(privacy + localizedPrivacy), 'unsupported_contact_deletion_promise_absent')
 

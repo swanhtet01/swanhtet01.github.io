@@ -78,15 +78,21 @@ function get(path, expectedStatus = 200) {
 function validateEmailOnlyContactJourney(pages) {
   const contactContracts = [
     ['/contact/', [
-      'href="mailto:swanhtet@supermega.dev">Open email draft</a>',
-      'If your email app does not open, write to swanhtet@supermega.dev.',
-      'Nothing is sent until you press Send in your email app.',
+      'Ask a question about Shop or SuperMega.',
+      'Write a short question about Shop or SuperMega.',
+      'href="mailto:swanhtet@supermega.dev">Email us</a>',
+      '<p class="contact-fallback">swanhtet@supermega.dev</p>',
+      'Please do not send payment details or customer records.',
+      'Shop pilot access is not open yet.',
       'href="/privacy/">Privacy notice</a>',
     ]],
     ['/my/contact/', [
-      'href="mailto:swanhtet@supermega.dev">အီးမေးလ်မူကြမ်းဖွင့်ရန်</a>',
-      'အီးမေးလ်အက်ပ် မပွင့်ပါက swanhtet@supermega.dev သို့ စာရေးပို့နိုင်ပါသည်။',
-      'သင့်အီးမေးလ်အက်ပ်တွင် “ပို့ရန်” ကိုနှိပ်မှသာ စာပို့မည်။',
+      'Shop သို့မဟုတ် SuperMega အကြောင်း မေးမြန်းနိုင်ပါသည်။',
+      'Shop သို့မဟုတ် SuperMega အကြောင်း မေးလိုသည်ကို အတိုချုံး ရေးပါ။',
+      'href="mailto:swanhtet@supermega.dev">အီးမေးလ်ပို့ရန်</a>',
+      '<p class="contact-fallback">swanhtet@supermega.dev</p>',
+      'ငွေပေးချေမှုအချက်အလက် သို့မဟုတ် ဖောက်သည်မှတ်တမ်းများ မပို့ပါနှင့်။',
+      'Shop စမ်းသပ်အသုံးပြုခွင့် မဖွင့်သေးပါ။',
       'href="/my/privacy/">ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ အသိပေးချက်</a>',
     ]],
   ]
@@ -98,35 +104,44 @@ function validateEmailOnlyContactJourney(pages) {
     if (/<form\b|<button\b[^>]*type=["']submit|<input\b|<textarea\b|data-contact-form|\/api\/contact-submissions|\bfetch\s*\(/i.test(html)) {
       throw new Error(`preview_contact_onsite_submission_present:${route}`)
     }
+    if (/business workflow|workflow you want to improve|Tell us a little about your business|which company workflow should run better|သင့်လုပ်ငန်းစဉ်|သင့်လုပ်ငန်းနှင့် လိုအပ်ချက်/.test(html)) {
+      throw new Error(`preview_contact_broad_scope_present:${route}`)
+    }
   }
 
   for (const [route, required] of [
     ['/privacy/', [
-      'the message reaches the SuperMega company mailbox through your email app and email providers.',
-      'This site does not send it for you.',
-      'Copies may exist in that mailbox and, if the message is handled, in company replies or internal forwards.',
-      'This page does not promise redaction, deletion, or a retention period.',
+      'This site is configured to use Vercel Web Analytics and Speed Insights on the production domains for page visits and site performance.',
+      'If these tools run, Vercel may add the time of a visit, referrer, approximate location, browser, operating system and device information to its reports.',
+      'the message is sent only after you press Send.',
+      'Sending uses your email app and email providers, and the message may reach the SuperMega company mailbox.',
+      'Copies may remain with your provider, in that mailbox, and in replies or internal forwards.',
+      'do not send payment details or customer records.',
+      'SuperMega does not promise deletion or a retention period.',
       'href="mailto:swanhtet@supermega.dev">Open privacy email draft</a>',
-      'Nothing is sent until you press Send in your email app. No response time is promised.',
     ]],
     ['/my/privacy/', [
-      'SuperMega ၏ ကုမ္ပဏီအီးမေးလ်စာတိုက်ပုံးသို့ ရောက်ရှိပါသည်။',
-      'ဤဆိုက်က သင့်အစား မပို့ပါ။',
-      'ကုမ္ပဏီဘက်မှ ပြန်ကြားစာများ သို့မဟုတ် ကုမ္ပဏီအတွင်း ပြန်လည်ပို့စာများတွင် မိတ္တူများ ကျန်ရှိနိုင်ပါသည်။',
-      'အချက်အလက်ဖုံးကွယ်ခြင်း၊ ဖျက်ခြင်း သို့မဟုတ် သိမ်းဆည်းထားမည့်ကာလတစ်ခုနှင့်ပတ်သက်၍ ဤစာမျက်နှာက ကတိမပေးပါ။',
+      'Vercel Web Analytics နှင့် Speed Insights အသုံးပြုနိုင်အောင် စီစဉ်ထားပါသည်။',
+      'သင် “ပို့ရန်” ကိုနှိပ်ပြီးမှသာ မက်ဆေ့ချ်ကို ပို့ပါမည်။',
+      'မက်ဆေ့ချ်သည် SuperMega ၏ ကုမ္ပဏီအီးမေးလ်စာတိုက်ပုံးသို့ ရောက်ရှိနိုင်ပါသည်။',
+      'မိတ္တူများသည် သင့်အီးမေးလ်ဝန်ဆောင်မှုပေးသူထံ၊ ထိုစာတိုက်ပုံးနှင့် ကုမ္ပဏီဘက်မှ ပြန်ကြားစာများ သို့မဟုတ် ကုမ္ပဏီအတွင်း ပြန်လည်ပို့စာများတွင် ကျန်ရှိနိုင်ပါသည်။',
+      'ငွေပေးချေမှုအချက်အလက် သို့မဟုတ် ဖောက်သည်မှတ်တမ်းများ မပို့ပါနှင့်။',
+      'ဖျက်ခြင်း သို့မဟုတ် သိမ်းဆည်းထားမည့်ကာလတစ်ခုနှင့်ပတ်သက်၍ SuperMega က ကတိမပေးပါ။',
       'href="mailto:swanhtet@supermega.dev">ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ အီးမေးလ်မူကြမ်းဖွင့်ရန်</a>',
-      'သင့်အီးမေးလ်အက်ပ်တွင် “ပို့ရန်” ကိုနှိပ်မှသာ စာပို့မည်။ ပြန်ကြားမည့်အချိန်ကို ကတိမပေးပါ။',
     ]],
   ]) {
     const html = pages.get(route) || ''
     for (const token of required) {
       if (!html.includes(token)) throw new Error(`preview_privacy_email_contract_missing:${route}:${token}`)
     }
-    if (/href="\/(?:my\/)?contact\/">(?:Contact about Shop|Shop အကြောင်း ဆက်သွယ်ရန်)<\/a>/.test(html)) {
+    if (/<a class="button primary" href="\/(?:my\/)?contact\/">/.test(html)) {
       throw new Error(`preview_privacy_shop_contact_route_present:${route}`)
     }
   }
   const privacyHtml = `${pages.get('/privacy/') || ''}\n${pages.get('/my/privacy/') || ''}`
+  if (/How the public site measures visits|အများပြည်သူသုံး ဝဘ်ဆိုက်က လာရောက်ကြည့်ရှုမှုများကို တိုင်းတာပုံ|The public site uses Vercel Web Analytics|handle delivery to the SuperMega company mailbox|SuperMega ၏ ကုမ္ပဏီအီးမေးလ်စာတိုက်ပုံးသို့ ပို့ဆောင်ပါသည်။|seven English page paths|Core Web Vitals|Source code or a reachable script|No response time is promised|အင်္ဂလိပ်စာမျက်နှာလမ်းကြောင်း ခုနစ်ခု|ပြန်ကြားမည့်အချိန်ကို ကတိမပေးပါ။|telemetry/.test(privacyHtml)) {
+    throw new Error('preview_privacy_unverified_or_editorial_claim_present')
+  }
   if (/\b[0-9]+\s*(?:minutes?|hours?|days?|weeks?|months?|years?)\b|[0-9၀-၉]+\s*(?:မိနစ်|နာရီ|ရက်|ပတ်|လ|နှစ်)/i.test(privacyHtml)) {
     throw new Error('preview_privacy_retention_duration_present')
   }
@@ -172,6 +187,12 @@ for (const route of routeList) {
 }
 for (const pair of pairedRoutes) {
   validatePreviewLocaleContent(verifiedPages.get(pair.englishRoute), verifiedPages.get(pair.myanmarRoute), pair.myanmarRoute)
+}
+for (const [route, headline] of [
+  ['/shop/', 'A Shop counter preview.'],
+  ['/my/shop/', 'Shop ကောင်တာ နမူနာမြင်ကွင်း'],
+]) {
+  if (!verifiedPages.get(route)?.includes(`<h1>${headline}</h1>`)) throw new Error(`preview_shop_headline_unverified:${route}`)
 }
 const contactJourney = validateEmailOnlyContactJourney(verifiedPages)
 
