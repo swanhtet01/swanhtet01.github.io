@@ -452,12 +452,11 @@ export async function advanceCompanyMissionStage(input, options = {}) {
     : normalizeEvidence(input.nextStageEvidence, 'company_mission_handoff_required')
   if (handoff?.ok === false) return handoff
   const replay = acceptedReplay(record, stageId, resultHash, handoff)
-  if (replay) return replay
-  if (record.status !== 'active' || index !== record.currentStageNumber - 1) {
+  if (!replay && (record.status !== 'active' || index !== record.currentStageNumber - 1)) {
     return failure('company_mission_stage_locked', { status: 'conflict' })
   }
   const stage = record.stages[index]
-  if (stage.status !== 'queued' || stage.workOrderId !== workOrderId) {
+  if (!replay && (stage.status !== 'queued' || stage.workOrderId !== workOrderId)) {
     return failure('company_mission_work_order_mismatch', { status: 'conflict' })
   }
 
@@ -465,28 +464,45 @@ export async function advanceCompanyMissionStage(input, options = {}) {
   const fetched = await fetchOrder({ clientId, workOrderId }, options)
   const order = fetched?.workOrder
   if (!fetched?.ok || !isRecord(order)) return failure('company_mission_work_order_unavailable')
+  const exactResultHash = isRecord(order.result) ? sha256(stableStringify(order.result)) : ''
   if (!validateWorkOrderBinding(order, record, stage, {
     digest: stage.evidenceDigest,
     bytes: stage.evidenceBytes,
   })
     || !ACCEPTED_ORDER_STATUSES.has(order.status)
     || !isRecord(order.result)
-    || !sameHash(order.resultHash, resultHash)) {
+    || !sameHash(order.resultHash, resultHash)
+    || !sameHash(order.resultHash, exactResultHash)) {
     return failure('company_mission_result_mismatch', { status: 'conflict' })
   }
   const fetchEvaluation = options.getCompanyWorkOrderEvaluation || getCompanyWorkOrderEvaluation
   const evaluated = await fetchEvaluation({ clientId, workOrderId }, options)
   const evaluation = evaluated?.evaluation
+  const checks = evaluation?.checks
+  const validChecks = isRecord(checks)
+    && Object.keys(checks).length === ACCEPTANCE_CHECKS.length
+    && ACCEPTANCE_CHECKS.every((field) => checks[field] === true)
+  const expectedEvaluationHash = validChecks
+    ? sha256(stableStringify({ version: 2, clientId, workOrderId, planHash: order.planHash, resultHash: exactResultHash, verdict: 'accepted', checks }))
+    : ''
   if (!evaluated?.ok
     || !isRecord(evaluation)
+    || evaluation.version !== 2
+    || evaluation.binding !== 'exact_terminal_result'
+    || evaluation.evaluationId !== `company-evaluation-v2:${workOrderId.split(':').pop()}`
     || evaluation.clientId !== clientId
     || evaluation.workOrderId !== workOrderId
     || !sameHash(evaluation.planHash, order.planHash)
-    || !HASH_RE.test(String(evaluation.evaluationHash || ''))
+    || !sameHash(evaluation.resultHash, exactResultHash)
     || evaluation.verdict !== 'accepted'
-    || !ACCEPTANCE_CHECKS.every((field) => evaluation.checks?.[field] === true)) {
+    || !validChecks
+    || !sameHash(evaluation.evaluationHash, expectedEvaluationHash)) {
     return failure('company_mission_accepted_evaluation_required', { status: 'conflict' })
   }
+  if (replay && !sameHash(stage.evaluationHash, evaluation.evaluationHash)) {
+    return failure('company_mission_accepted_evaluation_required', { status: 'conflict' })
+  }
+  if (replay) return replay
 
   const now = String(options.now?.() || new Date().toISOString())
   const stages = record.stages.map((item, itemIndex) => {
@@ -517,7 +533,12 @@ export async function advanceCompanyMissionStage(input, options = {}) {
   const transitioned = await transitionMission(record, nextRecord, options)
   if (!transitioned.updated) {
     const latest = await readMission(missionRunId, options)
-    const latestReplay = latest && acceptedReplay(latest, stageId, resultHash, handoff)
+    const latestStage = latest?.stages?.find((item) => item.stageId === stageId)
+    const latestReplay = latest?.clientId === clientId
+      && sameHash(latest?.planHash, record.planHash)
+      && latestStage?.workOrderId === workOrderId
+      && sameHash(latestStage?.evaluationHash, evaluation.evaluationHash)
+      && acceptedReplay(latest, stageId, resultHash, handoff)
     if (latestReplay) return latestReplay
     return failure(
       transitioned.reason === 'store_unavailable' ? 'company_mission_store_unavailable' : 'company_mission_transition_conflict',

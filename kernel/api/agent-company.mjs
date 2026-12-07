@@ -384,6 +384,7 @@ function statusFor(result) {
     'company_work_order_transition_conflict',
     'company_evaluation_already_claimed',
     'company_evaluation_conflict',
+    'company_evaluation_result_mismatch',
     'company_evaluation_terminal_result_required',
     'ceo_outcome_already_claimed',
     'ceo_outcome_record_conflict',

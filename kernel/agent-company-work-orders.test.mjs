@@ -459,6 +459,98 @@ test('completed dispatches replay without another specialist call', async () => 
   assert.equal(runs, 1)
 })
 
+test('failed crew results keep the same hash across JSON delivery and durable reread', async () => {
+  const state = harness()
+  const created = await createCompanyWorkOrder(work({ cycleId: 'failed-crew-wire-hash' }), state.options)
+  const result = await runCompanyWorkOrder({
+    clientId: created.workOrder.clientId,
+    workOrderId: created.workOrder.workOrderId,
+    planHash: created.workOrder.planHash,
+    confirmation: `RUN ${created.workOrder.workOrderId}`,
+  }, {
+    ...state.options,
+    runCompanyCycle: async () => ({
+      ok: false,
+      status: 'partial',
+      results: [{ agentId: 'sales-qualifier', ok: false, role: undefined, reason: 'crew_failed' }],
+    }),
+  })
+  assert.equal(result.ok, true)
+  const wire = JSON.parse(JSON.stringify(result.workOrder))
+  assert.equal(wire.resultHash, hash(wire.result))
+  assert.equal('role' in wire.result.results[0], false)
+  const reread = await getCompanyWorkOrder({
+    clientId: created.workOrder.clientId,
+    workOrderId: created.workOrder.workOrderId,
+  }, state.options)
+  assert.equal(reread.workOrder.resultHash, wire.resultHash)
+  assert.deepEqual(reread.workOrder.result, wire.result)
+})
+
+test('a stale runner cannot overwrite a different saved terminal result', async () => {
+  const state = harness()
+  const created = await createCompanyWorkOrder(work({ cycleId: 'terminal-race' }), state.options)
+  const key = `company-work-order-record:${created.workOrder.workOrderId}`
+  const transition = state.options.transitionWorkOrder
+  const winner = { ok: true, status: 'completed', results: [{ agentId: 'sales-qualifier', output: 'winner' }] }
+  let transitions = 0
+  const result = await runCompanyWorkOrder({
+    clientId: created.workOrder.clientId,
+    workOrderId: created.workOrder.workOrderId,
+    planHash: created.workOrder.planHash,
+    confirmation: `RUN ${created.workOrder.workOrderId}`,
+  }, {
+    ...state.options,
+    transitionWorkOrder: async (recordKey, expected, payload) => {
+      transitions += 1
+      if (transitions === 2) {
+        state.records.set(recordKey, { ...payload, result: winner })
+        return { updated: false, durable: true, reason: 'transition_conflict' }
+      }
+      return transition(recordKey, expected, payload)
+    },
+    runCompanyCycle: async () => ({ ok: true, status: 'completed', results: [{ agentId: 'sales-qualifier', output: 'stale' }] }),
+  })
+  assert.equal(result.reason, 'company_work_order_transition_conflict')
+  assert.deepEqual(state.records.get(key).result, winner)
+  assert.equal(transitions, 2)
+})
+
+test('uncertain claim failure cannot reset another active runner', async () => {
+  const state = harness()
+  const created = await createCompanyWorkOrder(work({ cycleId: 'active-runner-race' }), state.options)
+  const key = `company-work-order-record:${created.workOrder.workOrderId}`
+  const args = {
+    clientId: created.workOrder.clientId,
+    workOrderId: created.workOrder.workOrderId,
+    planHash: created.workOrder.planHash,
+    confirmation: `RUN ${created.workOrder.workOrderId}`,
+  }
+  let beginFirst
+  let finishFirst
+  const firstStarted = new Promise((resolve) => { beginFirst = resolve })
+  const firstCanFinish = new Promise((resolve) => { finishFirst = resolve })
+  const first = runCompanyWorkOrder(args, {
+    ...state.options,
+    runCompanyCycle: async () => {
+      beginFirst()
+      await firstCanFinish
+      return { ok: true, status: 'completed', results: [] }
+    },
+  })
+  await firstStarted
+  const second = await runCompanyWorkOrder(args, {
+    ...state.options,
+    runCompanyCycle: async () => ({ ok: false, reason: 'company_claim_unavailable', status: 'blocked' }),
+  })
+  assert.equal(second.reason, 'company_claim_unavailable')
+  assert.equal(state.records.get(key).status, 'running')
+  finishFirst()
+  const completed = await first
+  assert.equal(completed.ok, true)
+  assert.equal(state.records.get(key).status, 'completed')
+})
+
 test('completed work orders produce deterministic customer delivery proof without raw evidence', async () => {
   const state = harness()
   const completed = await completeOrder(state)
@@ -809,15 +901,16 @@ test('dispatch never spends when the running state cannot be persisted', async (
   assert.equal(runs, 0)
 })
 
-test('capacity pressure returns a work order to planned for a safe retry', async () => {
+test('capacity pressure leaves a running work order available for explicit retry', async () => {
   const state = harness()
   const created = await createCompanyWorkOrder(work({ cycleId: 'capacity-retry' }), state.options)
-  const result = await runCompanyWorkOrder({
+  const args = {
     clientId: created.workOrder.clientId,
     workOrderId: created.workOrder.workOrderId,
     planHash: created.workOrder.planHash,
     confirmation: `RUN ${created.workOrder.workOrderId}`,
-  }, {
+  }
+  const result = await runCompanyWorkOrder(args, {
     ...state.options,
     runCompanyCycle: async () => ({
       ok: false,
@@ -828,11 +921,13 @@ test('capacity pressure returns a work order to planned for a safe retry', async
   })
   assert.equal(result.reason, 'company_capacity_exhausted')
   assert.equal(result.status, 'blocked')
-  assert.equal(result.workOrder.status, 'planned')
-  assert.equal(
-    state.records.get(`company-work-order-record:${created.workOrder.workOrderId}`).lastDispatch.reason,
-    'company_capacity_exhausted',
-  )
+  assert.equal(result.workOrder.status, 'running')
+  const retried = await runCompanyWorkOrder(args, {
+    ...state.options,
+    runCompanyCycle: async () => ({ ok: true, status: 'completed', results: [] }),
+  })
+  assert.equal(retried.ok, true)
+  assert.equal(retried.workOrder.status, 'completed')
 })
 
 test('daily budget pressure records one blocked work order and requires a new cycle', async () => {

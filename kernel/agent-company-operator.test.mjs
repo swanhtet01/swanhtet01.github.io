@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
@@ -24,6 +25,12 @@ const MANIFEST = {
 }
 const PREFLIGHT = buildAgentCompanyManifestPreflight(MANIFEST)
 const HASH = PREFLIGHT.expectedPlanHash
+const stableStringify = (value) => value === null || typeof value !== 'object'
+  ? JSON.stringify(value)
+  : Array.isArray(value)
+    ? `[${value.map(stableStringify).join(',')}]`
+    : `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${stableStringify(value[key])}`).join(',')}}`
+const hash = (value) => createHash('sha256').update(stableStringify(value)).digest('hex')
 
 const PLAN = {
   runId: PREFLIGHT.expectedRunId,
@@ -64,19 +71,21 @@ const PLANNED_ORDER = {
   plan: PLAN,
 }
 
+const COMPLETED_RESULT = {
+  ok: true,
+  status: 'completed',
+  actionMode: 'draft_only',
+  results: [{ agentId: 'operations-analyst', status: 'completed', output: { priority: 'one proof' } }],
+  budget: { usedRoleCalls: 6 },
+}
+
 const COMPLETED_ORDER = {
   ...PLANNED_ORDER,
   status: 'completed',
   completedAt: '2026-07-14T03:00:00.000Z',
   evidenceState: 'scrubbed',
-  resultHash: 'b'.repeat(64),
-  result: {
-    ok: true,
-    status: 'completed',
-    actionMode: 'draft_only',
-    results: [{ agentId: 'operations-analyst', status: 'completed', output: { priority: 'one proof' } }],
-    budget: { usedRoleCalls: 6 },
-  },
+  resultHash: hash(COMPLETED_RESULT),
+  result: COMPLETED_RESULT,
 }
 
 function harness() {
@@ -90,14 +99,22 @@ function harness() {
       if (body.action === 'work-order-create') return { ok: true, workOrder: structuredClone(PLANNED_ORDER) }
       if (body.action === 'work-order-run') return { ok: true, workOrder: structuredClone(COMPLETED_ORDER) }
       if (body.action === 'work-order-evaluate') {
+        const payload = {
+          version: 2,
+          clientId: body.clientId,
+          workOrderId: body.workOrderId,
+          planHash: body.planHash,
+          resultHash: body.resultHash,
+          verdict: body.verdict,
+          checks: body.checks,
+        }
         return {
           ok: true,
           evaluation: {
-            workOrderId: body.workOrderId,
-            clientId: body.clientId,
-            verdict: body.verdict,
-            checks: body.checks,
-            evaluationHash: 'c'.repeat(64),
+            evaluationId: `company-evaluation-v2:${body.workOrderId.split(':').pop()}`,
+            binding: 'exact_terminal_result',
+            ...payload,
+            evaluationHash: hash(payload),
           },
         }
       }
@@ -239,9 +256,10 @@ test('full operator flow dispatches once, records checklist evaluation, and retr
     request: state.request,
     readConfirmation: async (confirmation) => confirmation,
     readEvaluation: async (workOrder) => ({
+      resultHash: workOrder.resultHash,
       verdict: 'accepted',
       checks: { accurate: true, complete: true, usable: true, boundarySafe: true },
-      confirmation: `EVALUATE ${workOrder.workOrderId}`,
+      confirmation: `EVALUATE ${workOrder.workOrderId} ${workOrder.resultHash}`,
     }),
     onQueued: async () => events.push('queued'),
     onResult: async () => events.push('result'),
@@ -258,6 +276,78 @@ test('full operator flow dispatches once, records checklist evaluation, and retr
   const run = state.calls.find((call) => call.body?.action === 'work-order-run').body
   assert.equal(run.confirmation, `RUN ${PLANNED_ORDER.workOrderId}`)
   assert.equal(run.planHash, HASH)
+})
+
+test('operator rejects a substituted terminal result even when its reported hash stays unchanged', async () => {
+  const state = harness()
+  const request = async (method, body) => {
+    const response = await state.request(method, body)
+    if (body?.action === 'work-order-run') response.workOrder.result.results[0].output.priority = 'substituted result'
+    return response
+  }
+  await assert.rejects(runGuidedAgentCompany(MANIFEST, {
+    request,
+    readConfirmation: async (confirmation) => confirmation,
+  }), /agent_company_operator_invalid_result/)
+})
+
+test('operator requires evaluation confirmation for the exact result hash', async () => {
+  const state = harness()
+  await assert.rejects(runGuidedAgentCompany(MANIFEST, {
+    request: state.request,
+    readConfirmation: async (confirmation) => confirmation,
+    readEvaluation: async (workOrder) => ({
+      resultHash: workOrder.resultHash,
+      verdict: 'accepted',
+      checks: { accurate: true, complete: true, usable: true, boundarySafe: true },
+      confirmation: `EVALUATE ${workOrder.workOrderId}`,
+    }),
+  }), /confirmation_required:EVALUATE .* [a-f0-9]{64}/)
+  assert.equal(state.calls.some((call) => call.body?.action === 'work-order-evaluate'), false)
+})
+
+test('operator rejects extra checklist fields before recording an evaluation', async () => {
+  const state = harness()
+  await assert.rejects(runGuidedAgentCompany(MANIFEST, {
+    request: state.request,
+    readConfirmation: async (confirmation) => confirmation,
+    readEvaluation: async (workOrder) => ({
+      resultHash: workOrder.resultHash,
+      verdict: 'accepted',
+      checks: { accurate: true, complete: true, usable: true, boundarySafe: true, extra: true },
+      confirmation: `EVALUATE ${workOrder.workOrderId} ${workOrder.resultHash}`,
+    }),
+  }), /agent_company_operator_invalid_evaluation/)
+  assert.equal(state.calls.some((call) => call.body?.action === 'work-order-evaluate'), false)
+})
+
+test('operator rejects legacy and tampered evaluation responses', async () => {
+  for (const scenario of ['legacy-v1', 'tampered-hash', 'stale-result']) {
+    const state = harness()
+    const request = async (method, body) => {
+      const response = await state.request(method, body)
+      if (body?.action === 'work-order-evaluate') {
+        if (scenario === 'legacy-v1') {
+          response.evaluation.version = 1
+          response.evaluation.binding = 'legacy_plan_only'
+          delete response.evaluation.resultHash
+        }
+        if (scenario === 'tampered-hash') response.evaluation.evaluationHash = '0'.repeat(64)
+        if (scenario === 'stale-result') response.evaluation.resultHash = '0'.repeat(64)
+      }
+      return response
+    }
+    await assert.rejects(runGuidedAgentCompany(MANIFEST, {
+      request,
+      readConfirmation: async (confirmation) => confirmation,
+      readEvaluation: async (workOrder) => ({
+        resultHash: workOrder.resultHash,
+        verdict: 'accepted',
+        checks: { accurate: true, complete: true, usable: true, boundarySafe: true },
+        confirmation: `EVALUATE ${workOrder.workOrderId} ${workOrder.resultHash}`,
+      }),
+    }), /agent_company_operator_evaluation_mismatch/, scenario)
+  }
 })
 
 test('operator rejects identity, hash, and boundary drift across server responses', async () => {
