@@ -41,6 +41,7 @@ const REVIEW_FIELDS = new Set([
   'confirmation',
 ])
 const REVIEW_DECISIONS = new Set(['accepted', 'changes_requested'])
+const ACCEPTANCE_EVALUATION_CHECKS = Object.freeze(['accurate', 'complete', 'usable', 'boundarySafe'])
 const REVIEW_SOURCES = new Set(['email', 'chat', 'call', 'in_person', 'customer_session'])
 const OPERATOR_RECORDED_REVIEW_BINDING = 'operator_recorded_customer_review'
 const CUSTOMER_SESSION_REVIEW_BINDING = 'tenant_bound_customer_session'
@@ -735,6 +736,35 @@ export async function reviewCompanyWorkOrder(input, options = {}) {
       workOrderId,
       confirmation: requiredConfirmation,
     })
+  }
+
+  if (decision === 'accepted') {
+    let evaluationResult
+    try {
+      // Load after module initialization: operations already imports work orders.
+      const { getCompanyWorkOrderEvaluation } = await import('./agent-company-operations.mjs')
+      evaluationResult = await getCompanyWorkOrderEvaluation({ clientId, workOrderId }, options)
+    } catch {
+      return failure('company_work_order_evaluation_required', { status: 'blocked', workOrderId })
+    }
+    const evaluation = evaluationResult?.evaluation
+    const checks = evaluation?.checks
+    const validChecks = isRecord(checks)
+      && Object.keys(checks).length === ACCEPTANCE_EVALUATION_CHECKS.length
+      && ACCEPTANCE_EVALUATION_CHECKS.every((field) => checks[field] === true)
+    const evaluationHash = validChecks
+      ? sha256(stableStringify({ clientId, workOrderId, planHash: record.planHash, verdict: 'accepted', checks }))
+      : ''
+    if (!evaluationResult?.ok
+      || !isRecord(evaluation)
+      || evaluation.clientId !== clientId
+      || evaluation.workOrderId !== workOrderId
+      || !sameHash(evaluation.planHash, record.planHash)
+      || evaluation.verdict !== 'accepted'
+      || !validChecks
+      || !sameHash(evaluation.evaluationHash, evaluationHash)) {
+      return failure('company_work_order_evaluation_required', { status: 'blocked', workOrderId })
+    }
   }
 
   const reviewInput = {

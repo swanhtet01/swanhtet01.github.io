@@ -92,6 +92,13 @@ Roles are deliberately narrow:
     operator-copied evidence, or by issuing a customer review code from the exact completed order. The
     customer-code record proves tenant-bound code possession only, not SSO, MFA, or a legal signature.
 
+An `accepted` customer review requires a saved, accepted internal evaluation for the same client,
+work order and plan, with all four checks true and an intact evaluation hash. `changes_requested`
+can still be recorded without an accepted evaluation. A historical accepted review without its
+evaluation remains visible in read-only proof, but cannot be replayed through the review action;
+the operator must investigate. If a new acceptance is needed, create a newly evaluated work order
+rather than fabricate a missing evaluation or silently promote that record.
+
 ## Non-Negotiable Boundaries
 
 - A playbook cannot create agents, change models, add tools, queue work, dispatch work, or write to an
