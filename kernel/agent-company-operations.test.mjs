@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 
 import {
   buildCompanyOperationsReport,
@@ -20,6 +21,12 @@ import {
 const HASH = 'a'.repeat(64)
 const AUTHORITY_DIGEST = 'c'.repeat(64)
 const SUCCESS_MEASURE_DIGEST = 'b'.repeat(64)
+const stableStringify = (value) => value === null || typeof value !== 'object'
+  ? JSON.stringify(value)
+  : Array.isArray(value)
+    ? `[${value.map(stableStringify).join(',')}]`
+    : `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${stableStringify(value[key])}`).join(',')}}`
+const hash = (value) => createHash('sha256').update(stableStringify(value)).digest('hex')
 const operatorUsage = (patch = {}) => ({
   contract: 'supermega.operator-usage.v1',
   units: 'bulk_equivalent_tokens',
@@ -71,9 +78,10 @@ const evaluationInput = (patch = {}) => ({
   clientId: 'client-acme',
   workOrderId: order().workOrderId,
   planHash: HASH,
+  resultHash: hash(order().result),
   verdict: 'accepted',
   checks: { accurate: true, complete: true, usable: true, boundarySafe: true },
-  confirmation: `EVALUATE ${order().workOrderId}`,
+  confirmation: `EVALUATE ${order().workOrderId} ${hash(order().result)}`,
   ...patch,
 })
 
@@ -171,6 +179,42 @@ test('terminal work-order evaluation is hash-bound, checklist-bound, immutable, 
   assert.equal(conflict.reason, 'company_evaluation_conflict')
 })
 
+test('result-bound evaluation v2 uses a distinct immutable record and claim', async () => {
+  const state = evaluationHarness()
+  const resultHash = hash(order().result)
+  const input = evaluationInput({
+    resultHash,
+    confirmation: `EVALUATE ${order().workOrderId} ${resultHash}`,
+  })
+  const saved = await evaluateCompanyWorkOrder(input, state.options)
+  assert.equal(saved.ok, true)
+  assert.equal(saved.evaluation.version, 2)
+  assert.equal(saved.evaluation.binding, 'exact_terminal_result')
+  assert.equal(saved.evaluation.resultHash, resultHash)
+  assert.match(saved.evaluation.evaluationId, /^company-evaluation-v2:/)
+  assert.equal(state.records.has(`company-work-order-evaluation:${order().workOrderId}:v2`), true)
+  assert.equal(state.records.has(`company-work-order-evaluation:${order().workOrderId}`), false)
+  state.records.set(`company-work-order-evaluation:${order().workOrderId}`, {
+    version: 1, workOrderId: order().workOrderId, clientId: 'client-acme',
+    planHash: HASH, verdict: 'revision_required', checks: { accurate: false },
+  })
+  const found = await getCompanyWorkOrderEvaluation({ clientId: 'client-acme', workOrderId: order().workOrderId }, state.options)
+  assert.equal(found.evaluation.version, 2)
+  assert.equal(found.evaluation.resultHash, resultHash)
+  assert.equal((await evaluateCompanyWorkOrder(input, state.options)).replayed, true)
+  const wrongHash = '0'.repeat(64)
+  assert.equal((await evaluateCompanyWorkOrder({
+    ...input, resultHash: wrongHash, confirmation: `EVALUATE ${order().workOrderId} ${wrongHash}`,
+  }, state.options)).reason, 'company_evaluation_result_mismatch')
+  const v2Key = `company-work-order-evaluation:${order().workOrderId}:v2`
+  const tampered = structuredClone(state.records.get(v2Key))
+  tampered.resultHash = wrongHash
+  state.records.set(v2Key, tampered)
+  assert.equal((await getCompanyWorkOrderEvaluation({
+    clientId: 'client-acme', workOrderId: order().workOrderId,
+  }, state.options)).reason, 'company_evaluation_invalid')
+})
+
 test('saved evaluation lookup is tenant-bound and metadata-only', async () => {
   const state = evaluationHarness()
   const saved = await evaluateCompanyWorkOrder(evaluationInput(), state.options)
@@ -194,6 +238,10 @@ test('saved evaluation lookup is tenant-bound and metadata-only', async () => {
 
 test('evaluation rejects non-terminal work, mismatched plans, weak verdicts, and unknown fields', async () => {
   const state = evaluationHarness()
+  const legacyRequest = evaluationInput()
+  delete legacyRequest.resultHash
+  legacyRequest.confirmation = `EVALUATE ${order().workOrderId}`
+  assert.equal((await evaluateCompanyWorkOrder(legacyRequest, state.options)).reason, 'company_evaluation_invalid_result_hash')
   assert.equal((await evaluateCompanyWorkOrder(evaluationInput({ planHash: 'b'.repeat(64) }), state.options)).reason, 'company_work_order_plan_mismatch')
   assert.equal((await evaluateCompanyWorkOrder(evaluationInput({ checks: { accurate: false, complete: true, usable: true, boundarySafe: true } }), state.options)).reason, 'company_evaluation_acceptance_checks_required')
   assert.equal((await evaluateCompanyWorkOrder(evaluationInput({ verdict: 'revision_required' }), state.options)).reason, 'company_evaluation_revision_check_required')
@@ -212,7 +260,7 @@ test('evaluation fails closed when its immutable claim or record is not durable'
     releaseActivityClaim: async (id) => { released = id; return true },
   })
   assert.equal(nonDurable.reason, 'company_evaluation_durable_claim_required')
-  assert.match(released, /^company-evaluation:/)
+  assert.match(released, /^company-evaluation-v2:/)
 
   let releasedAfterWrite = ''
   const failedWrite = await evaluateCompanyWorkOrder(evaluationInput(), {
@@ -222,7 +270,7 @@ test('evaluation fails closed when its immutable claim or record is not durable'
     releaseActivityClaim: async (id) => { releasedAfterWrite = id; return true },
   })
   assert.equal(failedWrite.reason, 'company_evaluation_store_unavailable')
-  assert.match(releasedAfterWrite, /^company-evaluation:/)
+  assert.match(releasedAfterWrite, /^company-evaluation-v2:/)
 })
 
 test('CEO outcome completion and owner acceptance are immutable, tenant-bound, and metadata-only', async () => {
@@ -751,18 +799,23 @@ test('operations report measures five durable accepted orders without exposing e
     startedAt: `2026-07-1${index + 1}T00:10:00.000Z`,
     completedAt: `2026-07-1${index + 1}T00:20:00.000Z`,
   }))
-  const evaluations = new Map(orders.map((item) => [
-    `company-work-order-evaluation:${item.workOrderId}`,
-    {
-      evaluationId: `company-evaluation:${item.workOrderId.split(':').pop()}`,
+  const evaluations = new Map(orders.map((item) => {
+    const payload = {
+      version: 2,
       workOrderId: item.workOrderId,
       clientId: item.clientId,
+      planHash: item.planHash,
+      resultHash: hash(item.result),
       verdict: 'accepted',
       checks: { accurate: true, complete: true, usable: true, boundarySafe: true },
+    }
+    return [`company-work-order-evaluation:${item.workOrderId}:v2`, {
+      evaluationId: `company-evaluation-v2:${item.workOrderId.split(':').pop()}`,
+      ...payload,
       evaluatedAt: item.completedAt,
-      evaluationHash: 'f'.repeat(64),
-    },
-  ]))
+      evaluationHash: hash(payload),
+    }]
+  }))
   const report = await buildCompanyOperationsReport({ clientId: 'client-acme', windowDays: 30 }, {
     listCompanyWorkOrders: async () => ({ ok: true, workOrders: orders.map(({ result, evidence, ...item }) => item) }),
     getCompanyWorkOrder: async ({ workOrderId }) => ({ ok: true, workOrder: structuredClone(orders.find((item) => item.workOrderId === workOrderId)) }),
@@ -835,6 +888,90 @@ test('operations report measures five durable accepted orders without exposing e
   assert.equal(serialized.includes('output'), false)
   assert.equal(serialized.includes('private-model'), false)
   assert.equal(serialized.includes('anthropic'), false)
+})
+
+test('operations report does not count legacy or stale-result evaluations as current acceptance', async () => {
+  const legacyOrder = order({ workOrderId: `company-order:${'2'.repeat(40)}` })
+  const staleOrder = order({ workOrderId: `company-order:${'3'.repeat(40)}` })
+  const evaluatedResultHash = hash(staleOrder.result)
+  const v2Payload = {
+    version: 2, clientId: staleOrder.clientId, workOrderId: staleOrder.workOrderId,
+    planHash: staleOrder.planHash, resultHash: evaluatedResultHash, verdict: 'accepted',
+    checks: { accurate: true, complete: true, usable: true, boundarySafe: true },
+  }
+  const evaluations = new Map([
+    [`company-work-order-evaluation:${legacyOrder.workOrderId}`, {
+      version: 1, clientId: legacyOrder.clientId, workOrderId: legacyOrder.workOrderId,
+      planHash: legacyOrder.planHash, verdict: 'accepted',
+      checks: { accurate: true, complete: true, usable: true, boundarySafe: true },
+      evaluationHash: 'f'.repeat(64),
+    }],
+    [`company-work-order-evaluation:${staleOrder.workOrderId}:v2`, {
+      evaluationId: `company-evaluation-v2:${staleOrder.workOrderId.split(':').pop()}`,
+      ...v2Payload, evaluationHash: hash(v2Payload),
+    }],
+  ])
+  staleOrder.result.results[0].output.private = 'a changed terminal result'
+  const orders = [legacyOrder, staleOrder]
+  const report = await buildCompanyOperationsReport({ clientId: 'client-acme', windowDays: 30 }, {
+    listCompanyWorkOrders: async () => ({ ok: true, workOrders: orders.map(({ result, evidence, ...item }) => item) }),
+    getCompanyWorkOrder: async ({ workOrderId }) => ({ ok: true, workOrder: structuredClone(orders.find((item) => item.workOrderId === workOrderId)) }),
+    getEvaluation: async (key) => evaluations.get(key) || null,
+    resolvePlan: async () => 'pro',
+    policyFor: () => ({ plan: 'pro', tier: 'reason', cap: 100_000 }),
+    monthlyUsageFor: async () => ({ inTokens: 0, outTokens: 0, calls: 0, total: 0, window: '2026-07', source: 'synthetic' }),
+    now: () => '2026-07-15T00:00:00.000Z',
+  })
+  assert.equal(report.counts.evaluated, 0)
+  assert.equal(report.counts.accepted, 0)
+  assert.equal(report.counts.missingEvaluation, 2)
+  assert.deepEqual(report.orders.map((item) => item.evaluation.binding), ['legacy_plan_only', 'exact_terminal_result'])
+  assert.deepEqual(report.orders.map((item) => item.evaluationCurrent), [false, false])
+})
+
+test('operations report does not project foreign evaluation metadata from a poisoned v2 key', async () => {
+  const item = order({ workOrderId: `company-order:${'4'.repeat(40)}` })
+  const v2Key = `company-work-order-evaluation:${item.workOrderId}:v2`
+  const legacyKey = `company-work-order-evaluation:${item.workOrderId}`
+  const records = new Map()
+  const options = {
+    listCompanyWorkOrders: async () => ({ ok: true, workOrders: [item] }),
+    getCompanyWorkOrder: async () => ({ ok: true, workOrder: structuredClone(item) }),
+    getEvaluation: async (key) => records.get(key) || null,
+    now: () => '2026-07-15T00:00:00.000Z',
+  }
+  const payload = {
+    version: 2, clientId: 'client-foreign', workOrderId: item.workOrderId,
+    planHash: item.planHash, resultHash: hash(item.result), verdict: 'accepted',
+    checks: { accurate: true, complete: true, usable: true, boundarySafe: true },
+  }
+  const foreignEvaluation = {
+    evaluationId: `company-evaluation-v2:${item.workOrderId.split(':').pop()}`,
+    ...payload, evaluatedAt: item.completedAt, evaluationHash: hash(payload),
+  }
+  records.set(v2Key, foreignEvaluation)
+  const report = await buildCompanyOperationsReport({ clientId: item.clientId, windowDays: 30 }, options)
+  assert.equal(report.orders[0].evaluation, null)
+  assert.equal(report.counts.accepted, 0)
+  assert.equal(JSON.stringify(report).includes('client-foreign'), false)
+  assert.equal(JSON.stringify(report).includes(foreignEvaluation.evaluationHash), false)
+
+  const otherWorkOrderId = `company-order:${'5'.repeat(40)}`
+  const mismatchedPayload = { ...payload, clientId: item.clientId, workOrderId: otherWorkOrderId }
+  records.set(v2Key, {
+    evaluationId: `company-evaluation-v2:${otherWorkOrderId.split(':').pop()}`,
+    ...mismatchedPayload, evaluationHash: hash(mismatchedPayload),
+  })
+  records.set(legacyKey, {
+    version: 1, clientId: item.clientId, workOrderId: item.workOrderId,
+    planHash: item.planHash, verdict: 'accepted', checks: payload.checks,
+    evaluationHash: 'f'.repeat(64),
+  })
+  const mismatched = await buildCompanyOperationsReport({ clientId: item.clientId, windowDays: 30 }, options)
+  assert.equal(mismatched.orders[0].evaluation, null)
+  assert.equal((await getCompanyWorkOrderEvaluation({
+    clientId: item.clientId, workOrderId: item.workOrderId,
+  }, options)).reason, 'company_evaluation_not_found')
 })
 
 test('workforce utilization aggregates specialist metadata without carrying deliverables', async () => {
@@ -1004,18 +1141,23 @@ function alertHarness(clientId) {
     startedAt: `2026-07-1${index + 1}T00:10:00.000Z`,
     completedAt: `2026-07-1${index + 1}T00:20:00.000Z`,
   }))
-  const evaluations = new Map(orders.map((item) => [
-    `company-work-order-evaluation:${item.workOrderId}`,
-    {
-      evaluationId: `company-evaluation:${item.workOrderId.split(':').pop()}`,
+  const evaluations = new Map(orders.map((item) => {
+    const payload = {
+      version: 2,
       workOrderId: item.workOrderId,
       clientId: item.clientId,
+      planHash: item.planHash,
+      resultHash: hash(item.result),
       verdict: 'accepted',
       checks: { accurate: true, complete: true, usable: true, boundarySafe: true },
+    }
+    return [`company-work-order-evaluation:${item.workOrderId}:v2`, {
+      evaluationId: `company-evaluation-v2:${item.workOrderId.split(':').pop()}`,
+      ...payload,
       evaluatedAt: item.completedAt,
-      evaluationHash: 'f'.repeat(64),
-    },
-  ]))
+      evaluationHash: hash(payload),
+    }]
+  }))
   const alertState = new Map()
   const claims = new Map()
   const sends = []

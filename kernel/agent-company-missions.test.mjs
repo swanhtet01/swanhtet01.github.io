@@ -11,6 +11,13 @@ import {
 } from './agent-company-missions.mjs'
 
 const sha256 = (value) => createHash('sha256').update(String(value)).digest('hex')
+const stableStringify = (value) => value === null || typeof value !== 'object'
+  ? JSON.stringify(value)
+  : Array.isArray(value)
+    ? `[${value.map(stableStringify).join(',')}]`
+    : `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${stableStringify(value[key])}`).join(',')}}`
+const hash = (value) => sha256(stableStringify(value))
+const TERMINAL_RESULT = { ok: true, status: 'completed', actionMode: 'draft_only', results: [] }
 const createInput = (patch = {}) => ({
   clientId: 'client-acme',
   missionId: 'cash-close-1',
@@ -90,25 +97,34 @@ function missionHarness() {
         : { ok: false, reason: 'company_evaluation_not_found' }
     },
   }
-  const completeAndAccept = (workOrderId, resultHash) => {
+  const completeAndAccept = (workOrderId) => {
     const current = workOrders.get(workOrderId)
+    const result = structuredClone(TERMINAL_RESULT)
+    const resultHash = hash(result)
     workOrders.set(workOrderId, {
       ...current,
       status: 'completed',
       completedAt: now(),
-      result: { ok: true, status: 'completed', actionMode: 'draft_only', results: [] },
+      result,
       resultHash,
     })
-    evaluations.set(workOrderId, {
-      evaluationId: `company-evaluation:${workOrderId.split(':').pop()}`,
+    const payload = {
+      version: 2,
       workOrderId,
       clientId: current.clientId,
       planHash: current.planHash,
+      resultHash,
       verdict: 'accepted',
       checks: { accurate: true, complete: true, usable: true, boundarySafe: true },
+    }
+    evaluations.set(workOrderId, {
+      evaluationId: `company-evaluation-v2:${workOrderId.split(':').pop()}`,
+      binding: 'exact_terminal_result',
+      ...payload,
       evaluatedAt: now(),
-      evaluationHash: sha256(`${workOrderId}\naccepted`),
+      evaluationHash: hash(payload),
     })
+    return resultHash
   }
   return { calls, claims, completeAndAccept, evaluations, missions, options, workOrders }
 }
@@ -220,12 +236,12 @@ test('accepted evaluation and exact reviewed handoff unlock only the next stage'
   const state = missionHarness()
   const created = await createCompanyMission(createInput(), state.options)
   const queued = await queueCompanyMissionStage(queueInput(created.mission, created.mission.stages[0], 'cash evidence'), state.options)
-  const resultHash = 'a'.repeat(64)
+  const resultHash = hash(TERMINAL_RESULT)
   const advance = advanceInput(queued.mission, queued.mission.stages[0], queued.workOrder, resultHash, 'reviewed redacted stage two packet')
 
   const beforeEvaluation = await advanceCompanyMissionStage(advance, state.options)
   assert.equal(beforeEvaluation.reason, 'company_mission_result_mismatch')
-  state.completeAndAccept(queued.workOrder.workOrderId, resultHash)
+  state.completeAndAccept(queued.workOrder.workOrderId)
   state.evaluations.get(queued.workOrder.workOrderId).verdict = 'revision_required'
   const revisionRequired = await advanceCompanyMissionStage(advance, state.options)
   assert.equal(revisionRequired.reason, 'company_mission_accepted_evaluation_required')
@@ -245,6 +261,93 @@ test('accepted evaluation and exact reviewed handoff unlock only the next stage'
   assert.equal(exact.mission.stages[1].status, 'queued')
 })
 
+test('mission advancement rejects legacy, tampered, foreign, and substituted result evaluations', async () => {
+  for (const scenario of ['stale-result', 'tampered-hash', 'extra-check', 'legacy-v1', 'foreign', 'substituted-order-result']) {
+    const state = missionHarness()
+    const created = await createCompanyMission(createInput(), state.options)
+    const queued = await queueCompanyMissionStage(
+      queueInput(created.mission, created.mission.stages[0], 'cash evidence'), state.options,
+    )
+    const workOrderId = queued.workOrder.workOrderId
+    let resultHash = state.completeAndAccept(workOrderId)
+    const evaluation = state.evaluations.get(workOrderId)
+    const changedOrder = structuredClone(state.workOrders.get(workOrderId))
+    let options = state.options
+    if (scenario === 'stale-result' || scenario === 'substituted-order-result') {
+      changedOrder.result.results = [{ agentId: 'finance-analyst', output: { answer: 'different result' } }]
+      if (scenario === 'stale-result') {
+        changedOrder.resultHash = hash(changedOrder.result)
+        resultHash = changedOrder.resultHash
+      }
+      state.workOrders.set(workOrderId, changedOrder)
+    }
+    if (scenario === 'tampered-hash') evaluation.evaluationHash = '0'.repeat(64)
+    if (scenario === 'extra-check') evaluation.checks.extra = true
+    if (scenario === 'legacy-v1') {
+      evaluation.version = 1
+      evaluation.binding = 'legacy_plan_only'
+      delete evaluation.resultHash
+    }
+    if (scenario === 'foreign') {
+      evaluation.clientId = 'client-foreign'
+      options = {
+        ...state.options,
+        getCompanyWorkOrderEvaluation: async () => ({ ok: true, evaluation: structuredClone(evaluation) }),
+      }
+    }
+    const attempted = await advanceCompanyMissionStage(
+      advanceInput(queued.mission, queued.mission.stages[0], queued.workOrder, resultHash, 'reviewed handoff'),
+      options,
+    )
+    assert.equal(attempted.reason,
+      scenario === 'substituted-order-result' ? 'company_mission_result_mismatch' : 'company_mission_accepted_evaluation_required',
+      scenario)
+  }
+})
+
+test('accepted mission replay does not bypass a now-invalid evaluation', async () => {
+  const state = missionHarness()
+  const created = await createCompanyMission(createInput(), state.options)
+  const queued = await queueCompanyMissionStage(
+    queueInput(created.mission, created.mission.stages[0], 'cash evidence'), state.options,
+  )
+  const resultHash = state.completeAndAccept(queued.workOrder.workOrderId)
+  const input = advanceInput(queued.mission, queued.mission.stages[0], queued.workOrder, resultHash, 'reviewed handoff')
+  assert.equal((await advanceCompanyMissionStage(input, state.options)).ok, true)
+  state.evaluations.get(queued.workOrder.workOrderId).version = 1
+  const replay = await advanceCompanyMissionStage(input, state.options)
+  assert.equal(replay.reason, 'company_mission_accepted_evaluation_required')
+  state.evaluations.get(queued.workOrder.workOrderId).version = 2
+  const missionKey = `company-mission-record:${queued.mission.missionRunId}`
+  const stored = state.missions.get(missionKey)
+  stored.stages[0].evaluationHash = '0'.repeat(64)
+  state.missions.set(missionKey, stored)
+  assert.equal((await advanceCompanyMissionStage(input, state.options)).reason, 'company_mission_accepted_evaluation_required')
+})
+
+test('a transition conflict cannot replay a stage accepted with another evaluation hash', async () => {
+  const state = missionHarness()
+  const created = await createCompanyMission(createInput({ missionId: 'transition-replay-binding' }), state.options)
+  const queued = await queueCompanyMissionStage(
+    queueInput(created.mission, created.mission.stages[0], 'cash evidence'), state.options,
+  )
+  const resultHash = state.completeAndAccept(queued.workOrder.workOrderId)
+  const input = advanceInput(queued.mission, queued.mission.stages[0], queued.workOrder, resultHash, 'reviewed handoff')
+  const result = await advanceCompanyMissionStage(input, {
+    ...state.options,
+    transitionMission: async (key, expected, next) => {
+      state.missions.set(key, {
+        ...next,
+        stages: next.stages.map((stage) => stage.stageId === input.stageId
+          ? { ...stage, evaluationHash: '0'.repeat(64) }
+          : stage),
+      })
+      return { updated: false, durable: true, reason: 'transition_conflict' }
+    },
+  })
+  assert.equal(result.reason, 'company_mission_transition_conflict')
+})
+
 test('a three-stage mission completes through serial server-verified gates without automatic dispatch', async () => {
   const state = missionHarness()
   let mission = (await createCompanyMission(createInput(), state.options)).mission
@@ -254,8 +357,7 @@ test('a three-stage mission completes through serial server-verified gates witho
     const evidence = index === 0 ? 'approved first-stage evidence' : handoffs[index - 1]
     const queued = await queueCompanyMissionStage(queueInput(mission, stage, evidence), state.options)
     assert.equal(queued.ok, true)
-    const resultHash = String(index + 1).repeat(64)
-    state.completeAndAccept(queued.workOrder.workOrderId, resultHash)
+    const resultHash = state.completeAndAccept(queued.workOrder.workOrderId)
     const nextEvidence = index < mission.stages.length - 1 ? handoffs[index] : undefined
     const advanced = await advanceCompanyMissionStage(
       advanceInput(queued.mission, queued.mission.stages[index], queued.workOrder, resultHash, nextEvidence),

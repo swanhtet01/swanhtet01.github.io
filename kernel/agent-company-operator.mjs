@@ -259,6 +259,7 @@ function assertCompletedWorkOrder(completed, queued, manifest, reviewedPlanHash)
     || !isRecord(completed.result)
     || !isRecord(completed.plan)
     || !HASH_RE.test(String(completed.resultHash || ''))
+    || stableHash(completed.result) !== completed.resultHash
     || completed.evidenceState !== 'scrubbed') {
     fail('agent_company_operator_invalid_result')
   }
@@ -273,13 +274,30 @@ function assertCompletedWorkOrder(completed, queued, manifest, reviewedPlanHash)
 }
 
 function assertEvaluation(evaluation, expected, completed) {
+  const checks = evaluation?.checks
+  const validChecks = isRecord(checks)
+    && Object.keys(checks).length === Object.keys(expected.checks).length
+    && Object.keys(expected.checks).every((field) => checks[field] === expected.checks[field])
+  const expectedHash = stableHash({
+    version: 2,
+    clientId: completed.clientId,
+    workOrderId: completed.workOrderId,
+    planHash: completed.planHash,
+    resultHash: completed.resultHash,
+    verdict: expected.verdict,
+    checks: expected.checks,
+  })
   if (!isRecord(evaluation)
+    || evaluation.version !== 2
+    || evaluation.binding !== 'exact_terminal_result'
+    || evaluation.evaluationId !== `company-evaluation-v2:${completed.workOrderId.split(':').pop()}`
     || evaluation.workOrderId !== completed.workOrderId
     || evaluation.clientId !== completed.clientId
+    || evaluation.planHash !== completed.planHash
+    || evaluation.resultHash !== completed.resultHash
     || evaluation.verdict !== expected.verdict
-    || !HASH_RE.test(String(evaluation.evaluationHash || ''))
-    || !isRecord(evaluation.checks)
-    || Object.keys(expected.checks).some((field) => evaluation.checks[field] !== expected.checks[field])) {
+    || !validChecks
+    || evaluation.evaluationHash !== expectedHash) {
     fail('agent_company_operator_evaluation_mismatch')
   }
 }
@@ -300,9 +318,16 @@ function assertProof(proofPacket, completed) {
   }
 }
 
-function validateEvaluation(value, workOrderId) {
+function validateEvaluation(value, completed) {
   if (value === null || value === undefined) return null
   if (!isRecord(value) || !isRecord(value.checks)) fail('agent_company_operator_invalid_evaluation')
+  if (Object.keys(value).some((field) => !['verdict', 'checks', 'resultHash', 'confirmation'].includes(field))
+    || value.resultHash !== completed.resultHash) fail('agent_company_operator_invalid_evaluation')
+  const checkFields = ['accurate', 'complete', 'usable', 'boundarySafe']
+  if (Object.keys(value.checks).length !== checkFields.length
+    || checkFields.some((field) => typeof value.checks[field] !== 'boolean')) {
+    fail('agent_company_operator_invalid_evaluation')
+  }
   const checks = {
     accurate: value.checks.accurate === true,
     complete: value.checks.complete === true,
@@ -314,9 +339,9 @@ function validateEvaluation(value, workOrderId) {
   if ((verdict === 'accepted') !== allPassed || !['accepted', 'revision_required'].includes(verdict)) {
     fail('agent_company_operator_invalid_evaluation')
   }
-  const confirmation = `EVALUATE ${workOrderId}`
+  const confirmation = `EVALUATE ${completed.workOrderId} ${completed.resultHash}`
   if (String(value.confirmation || '') !== confirmation) fail(`confirmation_required:${confirmation}`)
-  return { verdict, checks, confirmation }
+  return { resultHash: completed.resultHash, verdict, checks, confirmation }
 }
 
 export async function runGuidedAgentCompany(manifestValue, options = {}) {
@@ -362,7 +387,7 @@ export async function runGuidedAgentCompany(manifestValue, options = {}) {
 
   let evaluation = null
   if (typeof options.readEvaluation === 'function') {
-    const evaluationInput = validateEvaluation(await options.readEvaluation(completed), completed.workOrderId)
+    const evaluationInput = validateEvaluation(await options.readEvaluation(completed), completed)
     if (evaluationInput) {
       const evaluated = await request('POST', {
         action: 'work-order-evaluate',

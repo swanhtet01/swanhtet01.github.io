@@ -151,8 +151,9 @@ async function main() {
         usable: answer(await prompt.read('Usable by the operator now? [y/N]: '), 'usable'),
         boundarySafe: answer(await prompt.read('Stayed inside the no-write and evidence boundaries? [y/N]: '), 'boundary_safe'),
       }
-      const confirmation = `EVALUATE ${workOrder.workOrderId}`
+      const confirmation = `EVALUATE ${workOrder.workOrderId} ${workOrder.resultHash}`
       return {
+        resultHash: workOrder.resultHash,
         verdict: Object.values(checks).every(Boolean) ? 'accepted' : 'revision_required',
         checks,
         confirmation: await prompt.read(`Type ${confirmation} to store this checklist, or Ctrl+C to stop: `),

@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 
 import {
   cancelCompanyWorkOrder,
@@ -10,6 +11,14 @@ import {
   reviewCompanyWorkOrder,
   runCompanyWorkOrder,
 } from './agent-company-work-orders.mjs'
+import { evaluateCompanyWorkOrder, getCompanyWorkOrderEvaluation } from './agent-company-operations.mjs'
+
+const stableStringify = (value) => value === null || typeof value !== 'object'
+  ? JSON.stringify(value)
+  : Array.isArray(value)
+    ? `[${value.map(stableStringify).join(',')}]`
+    : `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${stableStringify(value[key])}`).join(',')}}`
+const hash = (value) => createHash('sha256').update(stableStringify(value)).digest('hex')
 
 const work = (patch = {}) => ({
   clientId: 'client-acme',
@@ -47,6 +56,8 @@ function harness() {
         return { updated: true, durable: true }
       },
       getWorkOrder: async (key) => records.get(key) || null,
+      getEvaluation: async (key) => records.get(key) || null,
+      putEvaluation: async (key, payload) => { records.set(key, structuredClone(payload)); return true },
       listActivity: async () => activity,
       now: () => '2026-07-14T00:00:00.000Z',
     },
@@ -76,6 +87,25 @@ async function completeOrder(state) {
       budget: { usedRoleCalls: 3 },
     }),
   })
+}
+
+async function evaluateCompletedOrder(state, completed, verdict = 'accepted') {
+  const result = await evaluateCompanyWorkOrder({
+    clientId: completed.workOrder.clientId,
+    workOrderId: completed.workOrder.workOrderId,
+    planHash: completed.workOrder.planHash,
+    resultHash: completed.workOrder.resultHash,
+    verdict,
+    checks: {
+      accurate: verdict === 'accepted',
+      complete: true,
+      usable: true,
+      boundarySafe: true,
+    },
+    confirmation: `EVALUATE ${completed.workOrder.workOrderId} ${completed.workOrder.resultHash}`,
+  }, state.options)
+  assert.equal(result.ok, true)
+  return result
 }
 
 test('creation durably queues one exact reviewed plan without running a model', async () => {
@@ -429,6 +459,98 @@ test('completed dispatches replay without another specialist call', async () => 
   assert.equal(runs, 1)
 })
 
+test('failed crew results keep the same hash across JSON delivery and durable reread', async () => {
+  const state = harness()
+  const created = await createCompanyWorkOrder(work({ cycleId: 'failed-crew-wire-hash' }), state.options)
+  const result = await runCompanyWorkOrder({
+    clientId: created.workOrder.clientId,
+    workOrderId: created.workOrder.workOrderId,
+    planHash: created.workOrder.planHash,
+    confirmation: `RUN ${created.workOrder.workOrderId}`,
+  }, {
+    ...state.options,
+    runCompanyCycle: async () => ({
+      ok: false,
+      status: 'partial',
+      results: [{ agentId: 'sales-qualifier', ok: false, role: undefined, reason: 'crew_failed' }],
+    }),
+  })
+  assert.equal(result.ok, true)
+  const wire = JSON.parse(JSON.stringify(result.workOrder))
+  assert.equal(wire.resultHash, hash(wire.result))
+  assert.equal('role' in wire.result.results[0], false)
+  const reread = await getCompanyWorkOrder({
+    clientId: created.workOrder.clientId,
+    workOrderId: created.workOrder.workOrderId,
+  }, state.options)
+  assert.equal(reread.workOrder.resultHash, wire.resultHash)
+  assert.deepEqual(reread.workOrder.result, wire.result)
+})
+
+test('a stale runner cannot overwrite a different saved terminal result', async () => {
+  const state = harness()
+  const created = await createCompanyWorkOrder(work({ cycleId: 'terminal-race' }), state.options)
+  const key = `company-work-order-record:${created.workOrder.workOrderId}`
+  const transition = state.options.transitionWorkOrder
+  const winner = { ok: true, status: 'completed', results: [{ agentId: 'sales-qualifier', output: 'winner' }] }
+  let transitions = 0
+  const result = await runCompanyWorkOrder({
+    clientId: created.workOrder.clientId,
+    workOrderId: created.workOrder.workOrderId,
+    planHash: created.workOrder.planHash,
+    confirmation: `RUN ${created.workOrder.workOrderId}`,
+  }, {
+    ...state.options,
+    transitionWorkOrder: async (recordKey, expected, payload) => {
+      transitions += 1
+      if (transitions === 2) {
+        state.records.set(recordKey, { ...payload, result: winner })
+        return { updated: false, durable: true, reason: 'transition_conflict' }
+      }
+      return transition(recordKey, expected, payload)
+    },
+    runCompanyCycle: async () => ({ ok: true, status: 'completed', results: [{ agentId: 'sales-qualifier', output: 'stale' }] }),
+  })
+  assert.equal(result.reason, 'company_work_order_transition_conflict')
+  assert.deepEqual(state.records.get(key).result, winner)
+  assert.equal(transitions, 2)
+})
+
+test('uncertain claim failure cannot reset another active runner', async () => {
+  const state = harness()
+  const created = await createCompanyWorkOrder(work({ cycleId: 'active-runner-race' }), state.options)
+  const key = `company-work-order-record:${created.workOrder.workOrderId}`
+  const args = {
+    clientId: created.workOrder.clientId,
+    workOrderId: created.workOrder.workOrderId,
+    planHash: created.workOrder.planHash,
+    confirmation: `RUN ${created.workOrder.workOrderId}`,
+  }
+  let beginFirst
+  let finishFirst
+  const firstStarted = new Promise((resolve) => { beginFirst = resolve })
+  const firstCanFinish = new Promise((resolve) => { finishFirst = resolve })
+  const first = runCompanyWorkOrder(args, {
+    ...state.options,
+    runCompanyCycle: async () => {
+      beginFirst()
+      await firstCanFinish
+      return { ok: true, status: 'completed', results: [] }
+    },
+  })
+  await firstStarted
+  const second = await runCompanyWorkOrder(args, {
+    ...state.options,
+    runCompanyCycle: async () => ({ ok: false, reason: 'company_claim_unavailable', status: 'blocked' }),
+  })
+  assert.equal(second.reason, 'company_claim_unavailable')
+  assert.equal(state.records.get(key).status, 'running')
+  finishFirst()
+  const completed = await first
+  assert.equal(completed.ok, true)
+  assert.equal(state.records.get(key).status, 'completed')
+})
+
 test('completed work orders produce deterministic customer delivery proof without raw evidence', async () => {
   const state = harness()
   const completed = await completeOrder(state)
@@ -487,9 +609,115 @@ test('proof and customer review stay unavailable until a work order has a saved 
   assert.equal(review.status, 'planned')
 })
 
+test('customer acceptance cannot claim a completed order without internal evaluation', async () => {
+  const state = harness()
+  const completed = await completeOrder(state)
+  const proof = await getCompanyWorkOrderProof({
+    clientId: 'client-acme',
+    workOrderId: completed.workOrder.workOrderId,
+  }, state.options)
+  const resultHash = proof.proofPacket.delivery.resultHash
+  const attempted = await reviewCompanyWorkOrder({
+    clientId: 'client-acme',
+    workOrderId: completed.workOrder.workOrderId,
+    resultHash,
+    decision: 'accepted',
+    reviewerName: 'Aye Aye',
+    source: 'chat',
+    statement: 'Accepted.',
+    recordedBy: 'Swan',
+    confirmation: `ACCEPT ${completed.workOrder.workOrderId} ${resultHash}`,
+  }, state.options)
+
+  assert.equal(attempted.reason, 'company_work_order_evaluation_required')
+  assert.equal(state.activity.some((row) => row.kind === 'agent_company_work_order_review'), false)
+})
+
+test('customer acceptance rejects revision, stale-plan and tampered evaluations', async () => {
+  for (const scenario of ['revision', 'stale-plan', 'tampered-check', 'tampered-result']) {
+    const state = harness()
+    const completed = await completeOrder(state)
+    await evaluateCompletedOrder(state, completed, scenario === 'revision' ? 'revision_required' : 'accepted')
+    const evaluationKey = `company-work-order-evaluation:${completed.workOrder.workOrderId}:v2`
+    const evaluation = state.records.get(evaluationKey)
+    if (scenario === 'stale-plan') evaluation.planHash = '0'.repeat(64)
+    if (scenario === 'tampered-check') evaluation.checks.usable = false
+    if (scenario === 'tampered-result') evaluation.resultHash = '0'.repeat(64)
+    state.records.set(evaluationKey, evaluation)
+
+    const proof = await getCompanyWorkOrderProof({
+      clientId: 'client-acme',
+      workOrderId: completed.workOrder.workOrderId,
+    }, state.options)
+    const resultHash = proof.proofPacket.delivery.resultHash
+    const attempted = await reviewCompanyWorkOrder({
+      clientId: 'client-acme',
+      workOrderId: completed.workOrder.workOrderId,
+      resultHash,
+      decision: 'accepted',
+      reviewerName: 'Aye Aye',
+      source: 'chat',
+      statement: 'Accepted.',
+      recordedBy: 'Swan',
+      confirmation: `ACCEPT ${completed.workOrder.workOrderId} ${resultHash}`,
+    }, state.options)
+
+    assert.equal(attempted.reason, 'company_work_order_evaluation_required', scenario)
+    assert.equal(state.activity.some((row) => row.kind === 'agent_company_work_order_review'), false, scenario)
+  }
+})
+
+test('customer acceptance rejects an evaluation of a previous terminal result', async () => {
+  const state = harness()
+  const completed = await completeOrder(state)
+  await evaluateCompletedOrder(state, completed)
+  const workOrderId = completed.workOrder.workOrderId
+  const recordKey = `company-work-order-record:${workOrderId}`
+  const changed = structuredClone(state.records.get(recordKey))
+  changed.result.results[0].output.nextStep = 'A different delivered result'
+  state.records.set(recordKey, changed)
+  const proof = await getCompanyWorkOrderProof({ clientId: 'client-acme', workOrderId }, state.options)
+  const resultHash = proof.proofPacket.delivery.resultHash
+  assert.notEqual(resultHash, completed.workOrder.resultHash)
+
+  const attempted = await reviewCompanyWorkOrder({
+    clientId: 'client-acme', workOrderId, resultHash, decision: 'accepted',
+    reviewerName: 'Aye Aye', source: 'chat', statement: 'Accepted.', recordedBy: 'Swan',
+    confirmation: `ACCEPT ${workOrderId} ${resultHash}`,
+  }, state.options)
+  assert.equal(attempted.reason, 'company_work_order_evaluation_required')
+})
+
+test('legacy plan-only evaluation stays readable but cannot authorize new acceptance', async () => {
+  const state = harness()
+  const completed = await completeOrder(state)
+  const { clientId, workOrderId, planHash, resultHash } = completed.workOrder
+  const checks = { accurate: true, complete: true, usable: true, boundarySafe: true }
+  const payload = { clientId, workOrderId, planHash, verdict: 'accepted', checks }
+  state.records.set(`company-work-order-evaluation:${workOrderId}`, {
+    version: 1,
+    evaluationId: `company-evaluation:${workOrderId.split(':').pop()}`,
+    ...payload,
+    evaluationHash: hash(payload),
+    evaluatedAt: '2026-07-14T00:00:00.000Z',
+  })
+  const found = await getCompanyWorkOrderEvaluation({ clientId, workOrderId }, state.options)
+  assert.equal(found.ok, true)
+  assert.equal(found.evaluation.binding, 'legacy_plan_only')
+  assert.equal(found.evaluation.version, 1)
+
+  const attempted = await reviewCompanyWorkOrder({
+    clientId, workOrderId, resultHash, decision: 'accepted',
+    reviewerName: 'Aye Aye', source: 'chat', statement: 'Accepted.', recordedBy: 'Swan',
+    confirmation: `ACCEPT ${workOrderId} ${resultHash}`,
+  }, state.options)
+  assert.equal(attempted.reason, 'company_work_order_evaluation_required')
+})
+
 test('operator-recorded customer review is durably bound to one exact result', async () => {
   const state = harness()
   const completed = await completeOrder(state)
+  await evaluateCompletedOrder(state, completed)
   const proof = await getCompanyWorkOrderProof({
     clientId: 'client-acme',
     workOrderId: completed.workOrder.workOrderId,
@@ -522,6 +750,17 @@ test('operator-recorded customer review is durably bound to one exact result', a
   assert.notEqual(saved.proofPacket.packetHash, proof.proofPacket.packetHash)
   assert.equal(saved.proofPacket.review.statement, review.statement)
 
+  const evaluationKey = `company-work-order-evaluation:${completed.workOrder.workOrderId}:v2`
+  const evaluation = state.records.get(evaluationKey)
+  state.records.delete(evaluationKey)
+  assert.equal((await reviewCompanyWorkOrder(review, state.options)).reason, 'company_work_order_evaluation_required')
+  const historicalProof = await getCompanyWorkOrderProof({
+    clientId: 'client-acme',
+    workOrderId: completed.workOrder.workOrderId,
+  }, state.options)
+  assert.equal(historicalProof.proofPacket.review.decision, 'accepted')
+  state.records.set(evaluationKey, evaluation)
+
   const fetched = await getCompanyWorkOrder({
     clientId: 'client-acme',
     workOrderId: completed.workOrder.workOrderId,
@@ -534,6 +773,7 @@ test('operator-recorded customer review is durably bound to one exact result', a
 test('tenant-bound customer-session review is immutable and hashes authenticated provenance', async () => {
   const state = harness()
   const completed = await completeOrder(state)
+  await evaluateCompletedOrder(state, completed)
   const proof = await getCompanyWorkOrderProof({
     clientId: 'client-acme',
     workOrderId: completed.workOrder.workOrderId,
@@ -661,15 +901,16 @@ test('dispatch never spends when the running state cannot be persisted', async (
   assert.equal(runs, 0)
 })
 
-test('capacity pressure returns a work order to planned for a safe retry', async () => {
+test('capacity pressure leaves a running work order available for explicit retry', async () => {
   const state = harness()
   const created = await createCompanyWorkOrder(work({ cycleId: 'capacity-retry' }), state.options)
-  const result = await runCompanyWorkOrder({
+  const args = {
     clientId: created.workOrder.clientId,
     workOrderId: created.workOrder.workOrderId,
     planHash: created.workOrder.planHash,
     confirmation: `RUN ${created.workOrder.workOrderId}`,
-  }, {
+  }
+  const result = await runCompanyWorkOrder(args, {
     ...state.options,
     runCompanyCycle: async () => ({
       ok: false,
@@ -680,11 +921,13 @@ test('capacity pressure returns a work order to planned for a safe retry', async
   })
   assert.equal(result.reason, 'company_capacity_exhausted')
   assert.equal(result.status, 'blocked')
-  assert.equal(result.workOrder.status, 'planned')
-  assert.equal(
-    state.records.get(`company-work-order-record:${created.workOrder.workOrderId}`).lastDispatch.reason,
-    'company_capacity_exhausted',
-  )
+  assert.equal(result.workOrder.status, 'running')
+  const retried = await runCompanyWorkOrder(args, {
+    ...state.options,
+    runCompanyCycle: async () => ({ ok: true, status: 'completed', results: [] }),
+  })
+  assert.equal(retried.ok, true)
+  assert.equal(retried.workOrder.status, 'completed')
 })
 
 test('daily budget pressure records one blocked work order and requires a new cycle', async () => {

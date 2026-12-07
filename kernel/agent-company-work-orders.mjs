@@ -41,6 +41,7 @@ const REVIEW_FIELDS = new Set([
   'confirmation',
 ])
 const REVIEW_DECISIONS = new Set(['accepted', 'changes_requested'])
+const ACCEPTANCE_EVALUATION_CHECKS = Object.freeze(['accurate', 'complete', 'usable', 'boundarySafe'])
 const REVIEW_SOURCES = new Set(['email', 'chat', 'call', 'in_person', 'customer_session'])
 const OPERATOR_RECORDED_REVIEW_BINDING = 'operator_recorded_customer_review'
 const CUSTOMER_SESSION_REVIEW_BINDING = 'tenant_bound_customer_session'
@@ -108,6 +109,15 @@ function stableStringify(value) {
   if (value === null || typeof value !== 'object') return JSON.stringify(value)
   if (Array.isArray(value)) return `[${value.map(stableStringify).join(',')}]`
   return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${stableStringify(value[key])}`).join(',')}}`
+}
+
+function materializeJsonResult(value) {
+  try {
+    const result = JSON.parse(JSON.stringify(value))
+    return isRecord(result) ? result : null
+  } catch {
+    return null
+  }
 }
 
 function sha256(value) {
@@ -531,6 +541,8 @@ export async function runCompanyWorkOrder(input, options = {}) {
   let result
   try { result = await execute(record.input) }
   catch { result = failure('company_work_order_dispatch_failed', { status: 'failed' }) }
+  result = materializeJsonResult(result)
+    || failure('company_work_order_invalid_result', { status: 'failed' })
 
   if ([
     'company_claim_unavailable',
@@ -538,9 +550,16 @@ export async function runCompanyWorkOrder(input, options = {}) {
     'company_capacity_unavailable',
     'company_capacity_exhausted',
   ].includes(result.reason)) {
-    const retryable = { ...running, status: 'planned', updatedAt: now(), lastDispatch: { reason: result.reason } }
-    try { await save(recordKey(workOrderId), retryable) } catch { /* next read reports running */ }
-    return failure(result.reason, { status: 'blocked', workOrderId, workOrder: publicWorkOrder(retryable) })
+    // Another runner may hold the cycle claim. Leave the durable running state intact
+    // so a failed claim/capacity check cannot mask its eventual terminal result.
+    const latest = await readWorkOrder(workOrderId, options)
+    if (latest && FINAL_STATUSES.has(latest.status) && isRecord(latest.result)) {
+      return { ok: true, mode: 'work_order_run', replayed: true, workOrder: publicWorkOrder(latest), cycleResult: latest.result }
+    }
+    if (!latest || latest.status !== 'running' || !sameHash(latest.planHash, running.planHash)) {
+      return failure('company_work_order_state_unavailable', { status: 'recovery_required', workOrderId })
+    }
+    return failure(result.reason, { status: 'blocked', workOrderId, workOrder: publicWorkOrder(latest) })
   }
   if (result.reason === 'company_cycle_already_claimed') {
     const latest = await readWorkOrder(workOrderId, options) || running
@@ -562,15 +581,25 @@ export async function runCompanyWorkOrder(input, options = {}) {
     input: null,
     result,
   }
-  let finalStored = false
-  try { finalStored = Boolean(await save(recordKey(workOrderId), finished)) }
-  catch { finalStored = false }
-  if (!finalStored) {
-    return failure('company_work_order_state_unavailable', {
-      status: 'recovery_required',
+  const transitioned = await transitionWorkOrder(running, finished, options)
+  if (!transitioned.updated) {
+    const latest = await readWorkOrder(workOrderId, options)
+    if (latest && FINAL_STATUSES.has(latest.status) && isRecord(latest.result)
+      && sameHash(sha256(stableStringify(latest.result)), sha256(stableStringify(result)))) {
+      return {
+        ok: true,
+        mode: 'work_order_run',
+        replayed: true,
+        workOrder: publicWorkOrder(latest),
+        cycleResult: latest.result,
+      }
+    }
+    const unavailable = transitioned.reason === 'store_unavailable'
+    return failure(unavailable ? 'company_work_order_state_unavailable' : 'company_work_order_transition_conflict', {
+      status: unavailable ? 'recovery_required' : 'conflict',
       workOrderId,
-      cycleResult: result,
-      workOrder: publicWorkOrder(finished),
+      ...(unavailable ? { cycleResult: result } : {}),
+      ...(latest ? { workOrder: publicWorkOrder(latest) } : {}),
     })
   }
   return {
@@ -735,6 +764,38 @@ export async function reviewCompanyWorkOrder(input, options = {}) {
       workOrderId,
       confirmation: requiredConfirmation,
     })
+  }
+
+  if (decision === 'accepted') {
+    let evaluationResult
+    try {
+      // Load after module initialization: operations already imports work orders.
+      const { getCompanyWorkOrderEvaluation } = await import('./agent-company-operations.mjs')
+      evaluationResult = await getCompanyWorkOrderEvaluation({ clientId, workOrderId }, options)
+    } catch {
+      return failure('company_work_order_evaluation_required', { status: 'blocked', workOrderId })
+    }
+    const evaluation = evaluationResult?.evaluation
+    const checks = evaluation?.checks
+    const validChecks = isRecord(checks)
+      && Object.keys(checks).length === ACCEPTANCE_EVALUATION_CHECKS.length
+      && ACCEPTANCE_EVALUATION_CHECKS.every((field) => checks[field] === true)
+    const evaluationHash = validChecks
+      ? sha256(stableStringify({ version: 2, clientId, workOrderId, planHash: record.planHash, resultHash: exactResultHash, verdict: 'accepted', checks }))
+      : ''
+    if (!evaluationResult?.ok
+      || !isRecord(evaluation)
+      || evaluation.clientId !== clientId
+      || evaluation.workOrderId !== workOrderId
+      || evaluation.version !== 2
+      || evaluation.binding !== 'exact_terminal_result'
+      || !sameHash(evaluation.planHash, record.planHash)
+      || !sameHash(evaluation.resultHash, exactResultHash)
+      || evaluation.verdict !== 'accepted'
+      || !validChecks
+      || !sameHash(evaluation.evaluationHash, evaluationHash)) {
+      return failure('company_work_order_evaluation_required', { status: 'blocked', workOrderId })
+    }
   }
 
   const reviewInput = {
