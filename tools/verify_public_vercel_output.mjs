@@ -382,6 +382,7 @@ for (const [route, html] of [['/', home], ...publicProducts.map(product => [`/${
     if (!(body.indexOf('class="shop-hero-copy"') < body.indexOf('class="shop-hero-actions"')
       && body.indexOf('class="shop-hero-actions"') < body.indexOf('class="shop-hero-proof"'))) fail('shop_buyer_action_order_invalid', { route })
     if (!body.includes('<a class="button primary" href="/contact/">Contact us</a>')) fail('shop_contact_path_missing', { route })
+    if (body.includes('Ask about Shop') || body.includes('See Shop screens')) fail('shop_rejected_hero_action_present', { route })
     if (body.includes('class="feature-line"')) fail('shop_status_feature_line_present', { route })
     if (body.includes('Part of the SuperMega platform.')) fail('shop_platform_filler_present', { route })
   } else if (route === '/') {

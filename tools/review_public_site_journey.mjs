@@ -20,10 +20,12 @@ if (!['127.0.0.1', 'localhost'].includes(baseUrl.hostname) || baseUrl.protocol !
 }
 
 const routes = [
-  { name: 'home-en', path: '/', language: 'en', shop: '/shop/', contact: '/contact/', homeAction: 'Explore Shop' },
-  { name: 'shop-en', path: '/shop/', language: 'en', shop: '/shop/', contact: '/contact/', contactAction: 'Contact us' },
-  { name: 'home-my', path: '/my/', language: 'my', shop: '/my/shop/', contact: '/my/contact/', homeAction: 'Shop ကို ကြည့်ရန်' },
-  { name: 'shop-my', path: '/my/shop/', language: 'my', shop: '/my/shop/', contact: '/my/contact/', contactAction: 'ဆက်သွယ်ရန်' },
+  { name: 'home-en', path: '/', language: 'en', shop: '/shop/', contact: '/contact/', proofCount: 0, homeAction: 'Explore Shop' },
+  { name: 'shop-en', path: '/shop/', language: 'en', shop: '/shop/', contact: '/contact/', proofCount: 1, contactAction: 'Contact us' },
+  { name: 'contact-en', path: '/contact/', language: 'en', shop: '/shop/', contact: '/contact/', proofCount: 0 },
+  { name: 'home-my', path: '/my/', language: 'my', shop: '/my/shop/', contact: '/my/contact/', proofCount: 0, homeAction: 'Shop ကို ကြည့်ရန်' },
+  { name: 'shop-my', path: '/my/shop/', language: 'my', shop: '/my/shop/', contact: '/my/contact/', proofCount: 1, contactAction: 'ဆက်သွယ်ရန်' },
+  { name: 'contact-my', path: '/my/contact/', language: 'my', shop: '/my/shop/', contact: '/my/contact/', proofCount: 0 },
 ]
 const viewports = [
   { width: 390, height: 844, mobile: true },
@@ -110,6 +112,7 @@ async function reviewCase(cdp, route, viewport) {
     const state = await evaluate(cdp, sessionId, `(() => {
       const contactAction = document.querySelector('.shop-hero-actions .button.primary')
       const contactActionRect = contactAction?.getBoundingClientRect()
+      const contactStatusRect = document.querySelector('.shop-hero-copy .home-status')?.getBoundingClientRect()
       const homeAction = document.querySelector('.home-entry-actions .button.primary')
       const homeContact = document.querySelector('.home-entry-actions .home-contact-link')
       return {
@@ -124,6 +127,8 @@ async function reviewCase(cdp, route, viewport) {
         contactActionTop: contactActionRect?.top ?? -1,
         contactActionBottom: contactActionRect?.bottom ?? -1,
         contactActionHeight: contactActionRect?.height ?? 0,
+        contactActionWidth: contactActionRect?.width ?? 0,
+        contactStatusGap: contactActionRect && contactStatusRect ? contactStatusRect.top - contactActionRect.bottom : -1,
         homeActionHref: homeAction?.getAttribute('href') || '',
         homeActionText: homeAction?.textContent.trim() || '',
         homeActionTop: homeAction?.getBoundingClientRect().top ?? -1,
@@ -140,7 +145,7 @@ async function reviewCase(cdp, route, viewport) {
     assert.equal(state.forms, 0, 'unexpected_form')
     assert.equal(state.shopHref, route.shop, 'locale_matched_shop_link')
     assert.equal(state.contactHref, route.contact, 'locale_matched_contact_link')
-    assert.equal(state.proofCount, route.homeAction ? 0 : 1, 'product_capture_only_on_shop')
+    assert.equal(state.proofCount, route.proofCount, 'expected_product_capture_count')
     assert.equal(state.homeEntryCount, route.homeAction ? 1 : 0, 'company_entry_only_on_home')
     if (route.contactAction) {
       assert.equal(state.contactActionHref, route.contact, 'in_content_contact_link')
@@ -148,6 +153,9 @@ async function reviewCase(cdp, route, viewport) {
       assert.ok(state.contactActionTop > 0 && state.contactActionTop <= viewport.height, `in_content_contact_action_below_first_fold:${state.contactActionTop}`)
       assert.ok(state.contactActionBottom <= viewport.height, `in_content_contact_action_not_fully_visible:${state.contactActionBottom}`)
       assert.ok(state.contactActionHeight >= 44, `in_content_contact_action_too_small:${state.contactActionHeight}`)
+      assert.ok(state.contactStatusGap >= 14 && state.contactStatusGap <= 20, `in_content_contact_status_spacing:${state.contactStatusGap}`)
+      if (viewport.mobile) assert.ok(state.contactActionWidth >= viewport.width - 32, `mobile_contact_action_not_full_width:${state.contactActionWidth}`)
+      else assert.ok(state.contactActionWidth >= 168 && state.contactActionWidth <= 320, `desktop_contact_action_width:${state.contactActionWidth}`)
     } else {
       assert.equal(state.contactActionHref, '', 'home_has_no_contact_funnel')
     }
@@ -237,8 +245,10 @@ async function reviewCase(cdp, route, viewport) {
       dimensions,
       focusOrder,
       primaryAction: route.contactAction
-        ? { kind: 'contact', href: state.contactActionHref, text: state.contactActionText, top: state.contactActionTop, bottom: state.contactActionBottom, height: state.contactActionHeight }
-        : { kind: 'shop', href: state.homeActionHref, text: state.homeActionText, top: state.homeActionTop },
+        ? { kind: 'contact', href: state.contactActionHref, text: state.contactActionText, top: state.contactActionTop, bottom: state.contactActionBottom, width: state.contactActionWidth, height: state.contactActionHeight, statusGap: state.contactStatusGap }
+        : route.homeAction
+          ? { kind: 'shop', href: state.homeActionHref, text: state.homeActionText, top: state.homeActionTop }
+          : null,
     }
   } finally {
     for (const dispose of disposers) dispose()

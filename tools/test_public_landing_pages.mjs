@@ -149,6 +149,7 @@ for (const page of landingPages) {
     check(!html.includes('/images/platform-stock.jpg'), 'landing_shop_does_not_scale_old_stock_image')
     check(!html.includes('id="shop-focus"') && !html.includes('class="shop-guide"') && !html.includes('class="shop-contact-bridge"'), 'landing_shop_omits_redundant_guide_and_contact_card')
     check(countOccurrences(html, '<a class="button primary" href="/contact/">Contact us</a>') === 1, 'landing_shop_has_one_clear_contact_action')
+    check(!html.includes('Ask about Shop') && !html.includes('See Shop screens'), 'landing_shop_omits_rejected_hero_actions')
     check(html.indexOf('class="shop-hero-copy"') < html.indexOf('class="shop-hero-proof"'), 'landing_shop_copy_precedes_visual')
     check(html.includes('loading="lazy" decoding="async"'), 'landing_shop_hidden_phone_capture_does_not_load_eagerly')
     check(html.slice(html.indexOf('<main class="frame" id="content">')).indexOf('class="shop-hero-copy"') < html.slice(html.indexOf('<main class="frame" id="content">')).indexOf('class="shop-hero-proof"')

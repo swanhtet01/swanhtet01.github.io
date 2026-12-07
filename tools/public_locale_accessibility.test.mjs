@@ -21,6 +21,7 @@ test('Shop page uses a readable mobile sale and locale-matched tablet and deskto
   assert.match(english, /A Shop counter preview\./)
   assert.match(english, /See products, the current basket and its total together\./)
   assert.match(english, /<a class="button primary" href="\/contact\/">Contact us<\/a>/)
+  assert.doesNotMatch(english, /Ask about Shop|See Shop screens/)
   assert.doesNotMatch(english, /class="shop-guide-list"|id="shop-focus"|class="shop-contact-bridge"/)
   assert.equal((english.match(/class="shop-sample-disclosure"/g) || []).length, 0)
   assert.equal((english.match(/class="home-status"/g) || []).length, 1)
