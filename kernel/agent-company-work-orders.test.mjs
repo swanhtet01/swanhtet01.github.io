@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 
 import {
   cancelCompanyWorkOrder,
@@ -10,7 +11,14 @@ import {
   reviewCompanyWorkOrder,
   runCompanyWorkOrder,
 } from './agent-company-work-orders.mjs'
-import { evaluateCompanyWorkOrder } from './agent-company-operations.mjs'
+import { evaluateCompanyWorkOrder, getCompanyWorkOrderEvaluation } from './agent-company-operations.mjs'
+
+const stableStringify = (value) => value === null || typeof value !== 'object'
+  ? JSON.stringify(value)
+  : Array.isArray(value)
+    ? `[${value.map(stableStringify).join(',')}]`
+    : `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${stableStringify(value[key])}`).join(',')}}`
+const hash = (value) => createHash('sha256').update(stableStringify(value)).digest('hex')
 
 const work = (patch = {}) => ({
   clientId: 'client-acme',
@@ -86,6 +94,7 @@ async function evaluateCompletedOrder(state, completed, verdict = 'accepted') {
     clientId: completed.workOrder.clientId,
     workOrderId: completed.workOrder.workOrderId,
     planHash: completed.workOrder.planHash,
+    resultHash: completed.workOrder.resultHash,
     verdict,
     checks: {
       accurate: verdict === 'accepted',
@@ -93,7 +102,7 @@ async function evaluateCompletedOrder(state, completed, verdict = 'accepted') {
       usable: true,
       boundarySafe: true,
     },
-    confirmation: `EVALUATE ${completed.workOrder.workOrderId}`,
+    confirmation: `EVALUATE ${completed.workOrder.workOrderId} ${completed.workOrder.resultHash}`,
   }, state.options)
   assert.equal(result.ok, true)
   return result
@@ -533,14 +542,15 @@ test('customer acceptance cannot claim a completed order without internal evalua
 })
 
 test('customer acceptance rejects revision, stale-plan and tampered evaluations', async () => {
-  for (const scenario of ['revision', 'stale-plan', 'tampered-check']) {
+  for (const scenario of ['revision', 'stale-plan', 'tampered-check', 'tampered-result']) {
     const state = harness()
     const completed = await completeOrder(state)
     await evaluateCompletedOrder(state, completed, scenario === 'revision' ? 'revision_required' : 'accepted')
-    const evaluationKey = `company-work-order-evaluation:${completed.workOrder.workOrderId}`
+    const evaluationKey = `company-work-order-evaluation:${completed.workOrder.workOrderId}:v2`
     const evaluation = state.records.get(evaluationKey)
     if (scenario === 'stale-plan') evaluation.planHash = '0'.repeat(64)
     if (scenario === 'tampered-check') evaluation.checks.usable = false
+    if (scenario === 'tampered-result') evaluation.resultHash = '0'.repeat(64)
     state.records.set(evaluationKey, evaluation)
 
     const proof = await getCompanyWorkOrderProof({
@@ -563,6 +573,53 @@ test('customer acceptance rejects revision, stale-plan and tampered evaluations'
     assert.equal(attempted.reason, 'company_work_order_evaluation_required', scenario)
     assert.equal(state.activity.some((row) => row.kind === 'agent_company_work_order_review'), false, scenario)
   }
+})
+
+test('customer acceptance rejects an evaluation of a previous terminal result', async () => {
+  const state = harness()
+  const completed = await completeOrder(state)
+  await evaluateCompletedOrder(state, completed)
+  const workOrderId = completed.workOrder.workOrderId
+  const recordKey = `company-work-order-record:${workOrderId}`
+  const changed = structuredClone(state.records.get(recordKey))
+  changed.result.results[0].output.nextStep = 'A different delivered result'
+  state.records.set(recordKey, changed)
+  const proof = await getCompanyWorkOrderProof({ clientId: 'client-acme', workOrderId }, state.options)
+  const resultHash = proof.proofPacket.delivery.resultHash
+  assert.notEqual(resultHash, completed.workOrder.resultHash)
+
+  const attempted = await reviewCompanyWorkOrder({
+    clientId: 'client-acme', workOrderId, resultHash, decision: 'accepted',
+    reviewerName: 'Aye Aye', source: 'chat', statement: 'Accepted.', recordedBy: 'Swan',
+    confirmation: `ACCEPT ${workOrderId} ${resultHash}`,
+  }, state.options)
+  assert.equal(attempted.reason, 'company_work_order_evaluation_required')
+})
+
+test('legacy plan-only evaluation stays readable but cannot authorize new acceptance', async () => {
+  const state = harness()
+  const completed = await completeOrder(state)
+  const { clientId, workOrderId, planHash, resultHash } = completed.workOrder
+  const checks = { accurate: true, complete: true, usable: true, boundarySafe: true }
+  const payload = { clientId, workOrderId, planHash, verdict: 'accepted', checks }
+  state.records.set(`company-work-order-evaluation:${workOrderId}`, {
+    version: 1,
+    evaluationId: `company-evaluation:${workOrderId.split(':').pop()}`,
+    ...payload,
+    evaluationHash: hash(payload),
+    evaluatedAt: '2026-07-14T00:00:00.000Z',
+  })
+  const found = await getCompanyWorkOrderEvaluation({ clientId, workOrderId }, state.options)
+  assert.equal(found.ok, true)
+  assert.equal(found.evaluation.binding, 'legacy_plan_only')
+  assert.equal(found.evaluation.version, 1)
+
+  const attempted = await reviewCompanyWorkOrder({
+    clientId, workOrderId, resultHash, decision: 'accepted',
+    reviewerName: 'Aye Aye', source: 'chat', statement: 'Accepted.', recordedBy: 'Swan',
+    confirmation: `ACCEPT ${workOrderId} ${resultHash}`,
+  }, state.options)
+  assert.equal(attempted.reason, 'company_work_order_evaluation_required')
 })
 
 test('operator-recorded customer review is durably bound to one exact result', async () => {
@@ -601,7 +658,7 @@ test('operator-recorded customer review is durably bound to one exact result', a
   assert.notEqual(saved.proofPacket.packetHash, proof.proofPacket.packetHash)
   assert.equal(saved.proofPacket.review.statement, review.statement)
 
-  const evaluationKey = `company-work-order-evaluation:${completed.workOrder.workOrderId}`
+  const evaluationKey = `company-work-order-evaluation:${completed.workOrder.workOrderId}:v2`
   const evaluation = state.records.get(evaluationKey)
   state.records.delete(evaluationKey)
   assert.equal((await reviewCompanyWorkOrder(review, state.options)).reason, 'company_work_order_evaluation_required')

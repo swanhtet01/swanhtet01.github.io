@@ -63,7 +63,7 @@ const WORKCELL_DELIVERY_CLAIM_RE = /^workcell:[a-f0-9]{40}$/
 const TERMINAL_STATUSES = new Set(['completed', 'partial', 'blocked', 'failed'])
 const CEO_DELIVERY_STATUSES = new Set(['sent', 'failed', 'uncertain'])
 const VERDICTS = new Set(['accepted', 'revision_required'])
-const EVALUATION_FIELDS = new Set(['clientId', 'workOrderId', 'planHash', 'verdict', 'checks', 'confirmation'])
+const EVALUATION_FIELDS = new Set(['clientId', 'workOrderId', 'planHash', 'resultHash', 'verdict', 'checks', 'confirmation'])
 const GET_EVALUATION_FIELDS = new Set(['clientId', 'workOrderId'])
 const REPORT_FIELDS = new Set(['clientId', 'windowDays'])
 const CEO_OUTCOME_CYCLE_STATE_FIELDS = new Set(['clientId', 'authorityDigest', 'asOf', 'includeDelivery'])
@@ -151,8 +151,9 @@ const MAX_USAGE_TOKENS_PER_CALL = 10_000_000
 
 const failure = (reason, extra = {}) => ({ ok: false, reason, ...extra })
 const isRecord = (value) => value && typeof value === 'object' && !Array.isArray(value)
-const evaluationIdFor = (workOrderId) => `company-evaluation:${String(workOrderId).split(':').pop()}`
+const evaluationIdFor = (workOrderId) => `company-evaluation-v2:${String(workOrderId).split(':').pop()}`
 const evaluationKey = (workOrderId) => `company-work-order-evaluation:${workOrderId}`
+const evaluationV2Key = (workOrderId) => `${evaluationKey(workOrderId)}:v2`
 const ceoRecordKey = (operationId) => `${CEO_OUTCOME_RECORD_PREFIX}${String(operationId).split(':').pop()}`
 const ceoEvaluationKey = (operationId) => `${CEO_OUTCOME_EVALUATION_PREFIX}${String(operationId).split(':').pop()}`
 const ceoDeliveryKey = (operationId) => `${CEO_OUTCOME_DELIVERY_PREFIX}${String(operationId).split(':').pop()}`
@@ -402,11 +403,17 @@ function normalizeChecks(value) {
 }
 
 function publicEvaluation(record) {
+  const version = record.version === 2 ? 2 : 1
   return {
+    version,
+    binding: version === 2
+      ? (validV2Evaluation(record) ? 'exact_terminal_result' : 'invalid_v2')
+      : 'legacy_plan_only',
     evaluationId: record.evaluationId,
     workOrderId: record.workOrderId,
     clientId: record.clientId,
     planHash: record.planHash,
+    ...(version === 2 ? { resultHash: record.resultHash } : {}),
     verdict: record.verdict,
     checks: record.checks,
     evaluatedAt: record.evaluatedAt,
@@ -414,11 +421,41 @@ function publicEvaluation(record) {
   }
 }
 
-async function readEvaluation(workOrderId, options = {}) {
+function validV2Evaluation(record) {
+  if (!isRecord(record)
+    || record.version !== 2
+    || !ID_RE.test(String(record.clientId || ''))
+    || !ID_RE.test(String(record.workOrderId || ''))
+    || record.evaluationId !== evaluationIdFor(record.workOrderId)
+    || !HASH_RE.test(String(record.planHash || ''))
+    || !HASH_RE.test(String(record.resultHash || ''))
+    || !VERDICTS.has(record.verdict)) return false
+  const checks = normalizeChecks(record.checks)
+  if (checks.ok === false
+    || (record.verdict === 'accepted' && CHECK_FIELDS.some((field) => !checks[field]))
+    || (record.verdict === 'revision_required' && CHECK_FIELDS.every((field) => checks[field]))) return false
+  const payload = {
+    version: 2,
+    clientId: record.clientId,
+    workOrderId: record.workOrderId,
+    planHash: record.planHash,
+    resultHash: record.resultHash,
+    verdict: record.verdict,
+    checks,
+  }
+  return sameHash(record.evaluationHash, sha256(stableStringify(payload)))
+}
+
+async function readEvaluation(workOrderId, options = {}, { v2Only = false } = {}) {
   const read = options.getEvaluation || getCachedResponse
   try {
-    const record = await read(evaluationKey(workOrderId))
-    return isRecord(record) && record.workOrderId === workOrderId ? record : null
+    const current = await read(evaluationV2Key(workOrderId))
+    if (current !== null && current !== undefined) {
+      return isRecord(current) && current.workOrderId === workOrderId ? current : null
+    }
+    if (v2Only) return null
+    const legacy = await read(evaluationKey(workOrderId))
+    return isRecord(legacy) && legacy.workOrderId === workOrderId ? { ...legacy, version: 1 } : null
   } catch {
     return null
   }
@@ -432,7 +469,10 @@ export async function getCompanyWorkOrderEvaluation(input, options = {}) {
   const workOrderId = normalizeId(input.workOrderId, 'company_work_order_invalid_id')
   if (isRecord(workOrderId)) return workOrderId
   const evaluation = await readEvaluation(workOrderId, options)
-  if (!evaluation || evaluation.clientId !== clientId) return failure('company_evaluation_not_found')
+  if (!isRecord(evaluation) || evaluation.clientId !== clientId || evaluation.workOrderId !== workOrderId) {
+    return failure('company_evaluation_not_found')
+  }
+  if (evaluation.version === 2 && !validV2Evaluation(evaluation)) return failure('company_evaluation_invalid')
   return { ok: true, mode: 'work_order_evaluation_get', evaluation: publicEvaluation(evaluation) }
 }
 
@@ -453,10 +493,13 @@ export async function evaluateCompanyWorkOrder(input, options = {}) {
   if (verdict === 'revision_required' && CHECK_FIELDS.every((field) => checks[field])) {
     return failure('company_evaluation_revision_check_required')
   }
-  if (String(input.confirmation || '') !== `EVALUATE ${workOrderId}`) {
+  const requestedResultHash = String(input.resultHash || '')
+  if (!HASH_RE.test(requestedResultHash)) return failure('company_evaluation_invalid_result_hash')
+  const confirmation = `EVALUATE ${workOrderId} ${requestedResultHash}`
+  if (String(input.confirmation || '') !== confirmation) {
     return failure('company_evaluation_confirmation_required', {
       workOrderId,
-      confirmation: `EVALUATE ${workOrderId}`,
+      confirmation,
     })
   }
 
@@ -470,8 +513,12 @@ export async function evaluateCompanyWorkOrder(input, options = {}) {
   if (!TERMINAL_STATUSES.has(order.status) || !isRecord(order.result)) {
     return failure('company_evaluation_terminal_result_required', { status: 'conflict', workOrderId })
   }
+  const exactResultHash = sha256(stableStringify(order.result))
+  if (!sameHash(requestedResultHash, exactResultHash)) {
+    return failure('company_evaluation_result_mismatch', { status: 'conflict', workOrderId })
+  }
 
-  const evaluationPayload = { clientId, workOrderId, planHash: order.planHash, verdict, checks }
+  const evaluationPayload = { version: 2, clientId, workOrderId, planHash: order.planHash, resultHash: exactResultHash, verdict, checks }
   const evaluationHash = sha256(stableStringify(evaluationPayload))
   const evaluationId = evaluationIdFor(workOrderId)
   const reserve = options.claimActivity || claimActivity
@@ -491,9 +538,9 @@ export async function evaluateCompanyWorkOrder(input, options = {}) {
   }
   if (!claim?.fresh) {
     if (!claim?.durable) return failure('company_evaluation_store_unavailable', { status: 'blocked' })
-    const existing = await readEvaluation(workOrderId, options)
+    const existing = await readEvaluation(workOrderId, options, { v2Only: true })
     if (!existing) return failure('company_evaluation_already_claimed', { status: 'duplicate', workOrderId })
-    if (!sameHash(existing.evaluationHash, evaluationHash)) {
+    if (!validV2Evaluation(existing) || !sameHash(existing.evaluationHash, evaluationHash)) {
       return failure('company_evaluation_conflict', { status: 'conflict', workOrderId })
     }
     return { ok: true, mode: 'work_order_evaluate', replayed: true, evaluation: publicEvaluation(existing) }
@@ -504,14 +551,13 @@ export async function evaluateCompanyWorkOrder(input, options = {}) {
   }
 
   const record = {
-    version: 1,
     evaluationId,
     ...evaluationPayload,
     evaluationHash,
     evaluatedAt: String(options.now?.() || new Date().toISOString()),
   }
   let stored = false
-  try { stored = Boolean(await save(evaluationKey(workOrderId), record)) }
+  try { stored = Boolean(await save(evaluationV2Key(workOrderId), record)) }
   catch { stored = false }
   if (!stored) {
     try { await release(evaluationId) } catch { /* allow an explicit retry */ }
@@ -1263,7 +1309,17 @@ function evaluateOrder(order, evaluation, nowMs) {
   const queueMinutes = minutesBetween(order.createdAt, order.startedAt)
   const executionMinutes = minutesBetween(order.startedAt, order.completedAt)
   const ageMinutes = createdTime === null ? null : Math.max(0, Math.round(((nowMs - createdTime) / 60000) * 10) / 10)
-  const evaluationPublic = evaluation ? publicEvaluation(evaluation) : null
+  const evaluationPublic = isRecord(evaluation)
+    && evaluation.clientId === order.clientId
+    && evaluation.workOrderId === order.workOrderId
+    && (evaluation.version === 1 || validV2Evaluation(evaluation))
+    ? publicEvaluation(evaluation)
+    : null
+  const evaluationCurrent = Boolean(terminal
+    && result
+    && evaluationPublic?.binding === 'exact_terminal_result'
+    && sameHash(evaluation.planHash, order.planHash)
+    && sameHash(evaluation.resultHash, sha256(stableStringify(result))))
   const resultByAgent = new Map(results.map((item) => [item?.agentId, item]))
   const agents = assignments.map((assignment) => {
     const specialist = resultByAgent.get(assignment.agentId)
@@ -1307,6 +1363,7 @@ function evaluateOrder(order, evaluation, nowMs) {
       && boundaryCompliant,
     ) : null,
     evaluation: evaluationPublic,
+    evaluationCurrent,
     agents,
     usage,
   }
@@ -1401,7 +1458,7 @@ function buildWorkforce(orders) {
 
 function buildTargets(orders) {
   const terminal = orders.filter((order) => TERMINAL_STATUSES.has(order.status))
-  const evaluated = terminal.filter((order) => order.evaluation)
+  const evaluated = terminal.filter((order) => order.evaluationCurrent)
   const queueValues = orders.map((order) => order.queueMinutes).filter(Number.isFinite)
   const executionValues = terminal.map((order) => order.executionMinutes).filter(Number.isFinite)
   const queueP90 = percentile(queueValues, 0.9)
@@ -2065,7 +2122,7 @@ export async function buildCompanyOperationsReport(input, options = {}) {
   }
 
   const terminal = orders.filter((order) => TERMINAL_STATUSES.has(order.status))
-  const evaluated = terminal.filter((order) => order.evaluation)
+  const evaluated = terminal.filter((order) => order.evaluationCurrent)
   const { measures, targets } = buildTargets(orders)
   const workforce = buildWorkforce(orders)
   const usage = await buildUsageEconomics(clientId, orders, options)

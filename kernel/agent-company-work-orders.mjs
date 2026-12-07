@@ -753,13 +753,16 @@ export async function reviewCompanyWorkOrder(input, options = {}) {
       && Object.keys(checks).length === ACCEPTANCE_EVALUATION_CHECKS.length
       && ACCEPTANCE_EVALUATION_CHECKS.every((field) => checks[field] === true)
     const evaluationHash = validChecks
-      ? sha256(stableStringify({ clientId, workOrderId, planHash: record.planHash, verdict: 'accepted', checks }))
+      ? sha256(stableStringify({ version: 2, clientId, workOrderId, planHash: record.planHash, resultHash: exactResultHash, verdict: 'accepted', checks }))
       : ''
     if (!evaluationResult?.ok
       || !isRecord(evaluation)
       || evaluation.clientId !== clientId
       || evaluation.workOrderId !== workOrderId
+      || evaluation.version !== 2
+      || evaluation.binding !== 'exact_terminal_result'
       || !sameHash(evaluation.planHash, record.planHash)
+      || !sameHash(evaluation.resultHash, exactResultHash)
       || evaluation.verdict !== 'accepted'
       || !validChecks
       || !sameHash(evaluation.evaluationHash, evaluationHash)) {
