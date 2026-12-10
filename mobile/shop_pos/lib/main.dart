@@ -4481,128 +4481,179 @@ class _ShopHomeState extends State<ShopHome> {
         return;
       }
       var cashGiven = '';
-      final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (dialogContext) => StatefulBuilder(
-          builder: (context, setDialogState) {
-            final entered = cashGiven.trim();
-            final tenderedMmk = entered.isEmpty
-                ? null
-                : parseShopMmkInput(entered);
-            final isShort = tenderedMmk != null && tenderedMmk < totalMmk;
-            final invalid = entered.isNotEmpty && tenderedMmk == null;
-            return AlertDialog(
-              scrollable: true,
-              insetPadding: const EdgeInsets.symmetric(
-                horizontal: 16,
-                vertical: 24,
-              ),
-              titlePadding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
-              contentPadding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
-              actionsPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-              actionsOverflowDirection: VerticalDirection.down,
-              title: Text(
-                shopCopy(widget.myanmar, 'Cash received?', 'ငွေသားရပြီလား။'),
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    shopCopy(
-                      widget.myanmar,
-                      'Amount to receive',
-                      'လက်ခံရမည့်ငွေ',
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    _mmk(totalMmk),
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    key: const ValueKey('shop-cash-given'),
-                    autofocus: true,
-                    keyboardType: TextInputType.number,
-                    textInputAction: TextInputAction.done,
-                    onChanged: (value) =>
-                        setDialogState(() => cashGiven = value),
-                    onSubmitted: (_) {
-                      if (!isShort && !invalid) {
-                        Navigator.of(dialogContext).pop(true);
-                      }
-                    },
-                    decoration: InputDecoration(
-                      labelText: shopCopy(
-                        widget.myanmar,
-                        'Cash given (optional)',
-                        'ပေးငွေ',
-                      ),
-                      helperText: widget.myanmar ? 'မထည့်လည်းရ' : null,
-                    ),
-                  ).withInstalledQaIdentifier('shop.checkout.cash.given'),
-                  if (tenderedMmk != null && !isShort) ...[
-                    const SizedBox(height: 12),
-                    Text(shopCopy(widget.myanmar, 'Change', 'ပြန်အမ်းငွေ')),
-                    Semantics(
-                      liveRegion: true,
-                      excludeSemantics: true,
-                      label: shopCopy(
-                        widget.myanmar,
-                        'Change ${_mmk(tenderedMmk - totalMmk)}',
-                        'ပြန်အမ်းငွေ ${_mmk(tenderedMmk - totalMmk)}',
-                      ),
-                      child: Text(
-                        _mmk(tenderedMmk - totalMmk),
-                        key: const ValueKey('shop-cash-change'),
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
-                    ),
-                  ],
-                  if (isShort || invalid) ...[
-                    const SizedBox(height: 8),
-                    Semantics(
-                      liveRegion: true,
-                      child: Text(
-                        shopCopy(
-                          widget.myanmar,
-                          isShort
-                              ? 'Cash given is less than the amount due.'
-                              : 'Enter a valid amount.',
-                          isShort
-                              ? 'ပေးထားသော ငွေသားမှာ ကျသင့်ငွေထက် နည်းပါသည်။'
-                              : 'မှန်ကန်သော ငွေပမာဏကို ထည့်ပါ။',
-                        ),
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.error,
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.of(dialogContext).pop(false),
-                  child: Text(shopCopy(widget.myanmar, 'Back', 'ပြန်သွားရန်')),
+      final cashDialogScrollController = ScrollController();
+      var cashDialogClosed = false;
+      bool? confirmed;
+      try {
+        confirmed = await showDialog<bool>(
+          context: context,
+          builder: (dialogContext) => StatefulBuilder(
+            builder: (context, setDialogState) {
+              final entered = cashGiven.trim();
+              final tenderedMmk = entered.isEmpty
+                  ? null
+                  : parseShopMmkInput(entered);
+              final isShort = tenderedMmk != null && tenderedMmk < totalMmk;
+              final invalid = entered.isNotEmpty && tenderedMmk == null;
+              final dialogTitle = shopCopy(
+                widget.myanmar,
+                'Cash received?',
+                'ငွေသားရပြီလား။',
+              );
+              final viewInsetsBottom = MediaQuery.viewInsetsOf(context).bottom;
+              if (entered.isNotEmpty && viewInsetsBottom > 0) {
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (cashDialogClosed ||
+                      !cashDialogScrollController.hasClients) {
+                    return;
+                  }
+                  final position = cashDialogScrollController.position;
+                  if (position.pixels < position.maxScrollExtent) {
+                    cashDialogScrollController.jumpTo(position.maxScrollExtent);
+                  }
+                });
+              }
+              return AlertDialog(
+                insetPadding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 24,
                 ),
-                FilledButton(
-                  onPressed: isShort || invalid
-                      ? null
-                      : () => Navigator.of(dialogContext).pop(true),
-                  child: Text(
-                    shopCopy(widget.myanmar, 'Complete sale', 'အတည်ပြုရန်'),
+                semanticLabel: dialogTitle,
+                contentPadding: EdgeInsets.zero,
+                content: SingleChildScrollView(
+                  controller: cashDialogScrollController,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          dialogTitle,
+                          style: Theme.of(context).textTheme.titleLarge,
+                        ),
+                        const SizedBox(height: 12),
+                        Text(
+                          shopCopy(
+                            widget.myanmar,
+                            'Amount to receive',
+                            'လက်ခံရမည့်ငွေ',
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          _mmk(totalMmk),
+                          style: Theme.of(context).textTheme.titleLarge
+                              ?.copyWith(
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                        ),
+                        const SizedBox(height: 12),
+                        TextField(
+                          key: const ValueKey('shop-cash-given'),
+                          autofocus: true,
+                          keyboardType: TextInputType.number,
+                          textInputAction: TextInputAction.done,
+                          onChanged: (value) =>
+                              setDialogState(() => cashGiven = value),
+                          onSubmitted: (_) {
+                            if (!isShort && !invalid) {
+                              Navigator.of(dialogContext).pop(true);
+                            }
+                          },
+                          decoration: InputDecoration(
+                            labelText: shopCopy(
+                              widget.myanmar,
+                              'Cash given (optional)',
+                              'ပေးငွေ',
+                            ),
+                            helperText: widget.myanmar ? 'မထည့်လည်းရ' : null,
+                          ),
+                        ).withInstalledQaIdentifier('shop.checkout.cash.given'),
+                        if (tenderedMmk != null && !isShort) ...[
+                          const SizedBox(height: 12),
+                          Text(
+                            shopCopy(widget.myanmar, 'Change', 'ပြန်အမ်းငွေ'),
+                          ),
+                          Semantics(
+                            liveRegion: true,
+                            excludeSemantics: true,
+                            label: shopCopy(
+                              widget.myanmar,
+                              'Change ${_mmk(tenderedMmk - totalMmk)}',
+                              'ပြန်အမ်းငွေ ${_mmk(tenderedMmk - totalMmk)}',
+                            ),
+                            child: Text(
+                              _mmk(tenderedMmk - totalMmk),
+                              key: const ValueKey('shop-cash-change'),
+                              style: Theme.of(context).textTheme.titleLarge,
+                            ),
+                          ),
+                        ],
+                        if (isShort || invalid) ...[
+                          const SizedBox(height: 8),
+                          Semantics(
+                            liveRegion: true,
+                            child: Text(
+                              shopCopy(
+                                widget.myanmar,
+                                isShort
+                                    ? 'Cash given is less than the amount due.'
+                                    : 'Enter a valid amount.',
+                                isShort
+                                    ? 'ပေးထားသော ငွေသားမှာ ကျသင့်ငွေထက် နည်းပါသည်။'
+                                    : 'မှန်ကန်သော ငွေပမာဏကို ထည့်ပါ။',
+                              ),
+                              style: TextStyle(
+                                color: Theme.of(context).colorScheme.error,
+                              ),
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 12),
+                        OverflowBar(
+                          alignment: MainAxisAlignment.end,
+                          spacing: 8,
+                          overflowAlignment: OverflowBarAlignment.end,
+                          overflowDirection: VerticalDirection.down,
+                          children: [
+                            TextButton(
+                              onPressed: () =>
+                                  Navigator.of(dialogContext).pop(false),
+                              child: Text(
+                                shopCopy(widget.myanmar, 'Back', 'ပြန်သွားရန်'),
+                              ),
+                            ),
+                            FilledButton(
+                              onPressed: isShort || invalid
+                                  ? null
+                                  : () => Navigator.of(dialogContext).pop(true),
+                              child: Text(
+                                shopCopy(
+                                  widget.myanmar,
+                                  'Complete sale',
+                                  'အတည်ပြုရန်',
+                                ),
+                              ),
+                            ).withInstalledQaIdentifier(
+                              'shop.checkout.cash.confirm',
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
-                ).withInstalledQaIdentifier('shop.checkout.cash.confirm'),
-              ],
-            );
-          },
-        ),
-      );
+                ),
+              );
+            },
+          ),
+        );
+      } finally {
+        cashDialogClosed = true;
+        cashDialogScrollController.dispose();
+      }
       await _draftWrites;
       if (confirmed != true ||
           !mounted ||

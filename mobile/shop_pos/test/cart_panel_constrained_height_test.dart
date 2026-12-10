@@ -124,8 +124,28 @@ void main() {
       expect(find.text('ငွေသားရပြီလား။'), findsOneWidget);
       expect(tester.takeException(), isNull);
 
+      final cashInput = find.byKey(const ValueKey('shop-cash-given'));
+      await tester.enterText(cashInput, '2500');
+      await settle();
+      expect(find.byKey(const ValueKey('shop-cash-change')), findsOneWidget);
+
       final reported = await _captureFlutterErrors(() async {
-        // TestFlutterView uses physical pixels: 840 / DPR 2 = 420dp.
+        // TestFlutterView uses physical pixels. Reproduce the brief 18dp
+        // dialog constraint observed while the Android IME resized the
+        // 800dp landscape viewport, then settle at the measured 420dp inset.
+        tester.view.viewInsets = const FakeViewPadding(bottom: 1468);
+        await tester.pump(const Duration(milliseconds: 100));
+        final appScaffold = find.ancestor(
+          of: find.byKey(const ValueKey('shop-split-catalog')),
+          matching: find.byType(Scaffold),
+        );
+        expect(appScaffold, findsOneWidget);
+        final mediaQuery = MediaQuery.of(tester.element(appScaffold));
+        expect(mediaQuery.viewInsets.bottom, closeTo(734, 0.01));
+        expect(
+          mediaQuery.size.height - mediaQuery.viewInsets.bottom - 48,
+          closeTo(18, 0.01),
+        );
         tester.view.viewInsets = const FakeViewPadding(bottom: 840);
         await settle();
       });
