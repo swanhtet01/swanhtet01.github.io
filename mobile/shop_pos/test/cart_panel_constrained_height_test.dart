@@ -124,7 +124,32 @@ void main() {
       expect(find.text('ငွေသားရပြီလား။'), findsOneWidget);
       expect(tester.takeException(), isNull);
 
+      tester.view.viewInsets = const FakeViewPadding(bottom: 840);
+      await settle();
       final cashInput = find.byKey(const ValueKey('shop-cash-given'));
+      EditableText cashEditable() => tester.widget<EditableText>(
+        find.descendant(of: cashInput, matching: find.byType(EditableText)),
+      );
+      await tester.enterText(cashInput, '2000');
+      await settle();
+      expect(cashEditable().focusNode.hasFocus, isTrue);
+      expect(
+        find.text('ပေးထားသော ငွေသားမှာ ကျသင့်ငွေထက် နည်းပါသည်။'),
+        findsOneWidget,
+      );
+      final cashField = tester.widget<TextField>(cashInput);
+      cashField.onChanged!('2500');
+      cashField.onChanged!('2000');
+      await settle();
+      expect(cashEditable().focusNode.hasFocus, isTrue);
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.widgetWithText(FilledButton, 'အတည်ပြုရန်'),
+            )
+            .onPressed,
+        isNull,
+      );
       await tester.enterText(cashInput, '2500');
       await settle();
       expect(find.byKey(const ValueKey('shop-cash-change')), findsOneWidget);
@@ -157,6 +182,7 @@ void main() {
         isEmpty,
       );
       expect(tester.takeException(), isNull);
+      expect(cashEditable().focusNode.hasFocus, isFalse);
 
       final shortScroll = find.descendant(
         of: basket,

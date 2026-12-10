@@ -4556,8 +4556,38 @@ class _ShopHomeState extends State<ShopHome> {
                           autofocus: true,
                           keyboardType: TextInputType.number,
                           textInputAction: TextInputAction.done,
-                          onChanged: (value) =>
-                              setDialogState(() => cashGiven = value),
+                          onChanged: (value) {
+                            setDialogState(() => cashGiven = value);
+                            final nextText = value.trim();
+                            final nextTenderedMmk = nextText.isEmpty
+                                ? null
+                                : parseShopMmkInput(nextText);
+                            if (MediaQuery.viewInsetsOf(context).bottom > 0 &&
+                                nextTenderedMmk != null &&
+                                nextTenderedMmk >= totalMmk) {
+                              final cashInputFocus =
+                                  FocusManager.instance.primaryFocus;
+                              WidgetsBinding.instance.addPostFrameCallback((_) {
+                                if (cashDialogClosed ||
+                                    cashInputFocus == null ||
+                                    !cashInputFocus.hasFocus ||
+                                    !identical(
+                                      FocusManager.instance.primaryFocus,
+                                      cashInputFocus,
+                                    )) {
+                                  return;
+                                }
+                                final currentText = cashGiven.trim();
+                                final currentTenderedMmk = currentText.isEmpty
+                                    ? null
+                                    : parseShopMmkInput(currentText);
+                                if (currentTenderedMmk != null &&
+                                    currentTenderedMmk >= totalMmk) {
+                                  cashInputFocus.unfocus();
+                                }
+                              });
+                            }
+                          },
                           onSubmitted: (_) {
                             if (!isShort && !invalid) {
                               Navigator.of(dialogContext).pop(true);
