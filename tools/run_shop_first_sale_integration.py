@@ -5,8 +5,8 @@ import errno
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
-BASE="f9f82385e1dbfa940eca7654b6813f665b526530"
-BASE_TREE="db3549b1f8b0820da8e96c52dc67a49e10efd966"
+BASE="14c0b1c17d03a7667798476d622ce4f24fe62a7e"
+BASE_TREE="717e247dcb1cb01c790631fe3ccd38324f5b9818"
 BASE_NATIVE_TREE="06cc5cea38c22c8f62e7527a6819ed5232db9fb5"
 BASE_REF="codex/shop-main-integration-20261022"
 BASE_SHA="4977d4caafa6921e83c97c950a154d3bd8aaf584"
@@ -34,7 +34,7 @@ RECENT_SALES_SHA="263cd7fc9af6b3001cfa8c8705d22c03fda5c42f850895763c56b5708847d0
 SHOP_DATABASE=APP/"lib/shop_database.dart"
 SHOP_DATABASE_SHA="4ea7fde0e31dd72cfd16861202a5a969b8b4d4d6923a2492f24b2654c5f5d81b"
 WORKFLOW=Path(".github/workflows/shop-first-sale-integration.yml")
-WORKFLOW_SHA="d772082750980877fdf29a798cfdca0920d7da71052928eabd84a31874f1370b"
+WORKFLOW_SHA="ff6f8b6fee5cb2bf643c161c11cb6a487cbf7f32511c226dd7fa1ca324c8ae29"
 CURRENT_STATUS=Path("CURRENT.md")
 CURRENT_STATUS_SHA="158307549fccd4fb0d6849ac9616baa17b243e59d0f81260a0a5616f34c5049c"
 IMAGE="system-images;android-35;default;x86_64"
@@ -92,8 +92,11 @@ REPORT_KEYS={
  "tabletEvidence"
 }
 ALLOWED_CHANGED={
+  ".github/workflows/shop-first-sale-integration.yml",
   "tools/run_shop_first_sale_integration.py",
 }
+ACCEPTANCE_LOCALE_ORDER=("en","my")
+DIAGNOSTIC_LOCALE_ORDER=("my","en")
 FIRST_SALE_STAGES=(
     "portrait_ready", "setup_start_tapped", "setup_confirm_tapped",
     "sell_tapped", "product_add_tapped", "product_save_tapped",
@@ -1605,6 +1608,68 @@ def libpulse_query_state(raw):
 def output(status, **facts):
     print(json.dumps({"schema":"supermega.first_sale_instrumented_qa.v2",
       "status":status, **FALSE, **facts}, sort_keys=True, separators=(",",":")))
+
+def locale_progress_classification(progress,locale_order):
+    expected=list(locale_order)
+    if (tuple(locale_order) not in (ACCEPTANCE_LOCALE_ORDER,DIAGNOSTIC_LOCALE_ORDER)
+        or type(progress) is not dict):
+        return "progress_invalid"
+    completed=progress.get("completedLocales")
+    attempted=progress.get("attemptedLocales")
+    current=progress.get("currentLocale")
+    phase=progress.get("phase")
+    if (type(completed) is not list or type(attempted) is not list
+        or any(type(value) is not str for value in (*completed,*attempted))
+        or completed!=expected[:len(completed)]
+        or attempted!=expected[:len(attempted)]
+        or len(completed)>len(attempted)
+        or attempted[:len(completed)]!=completed
+        or phase not in INTERNAL_FAILURE_PHASES):
+        return "progress_invalid"
+    if current is None:
+        if completed==[] and attempted==[]:
+            classification="setup_failed"
+        elif completed==expected[:1] and attempted==expected[:1]:
+            classification="between_locales_failed"
+        elif (completed==expected and attempted==expected
+              and phase=="locale_complete"):
+            classification="both_locales_completed"
+        else:
+            return "progress_invalid"
+    else:
+        if (len(completed)>=len(expected) or current!=expected[len(completed)]
+            or attempted not in (completed,completed+[current])):
+            return "progress_invalid"
+        classification=("first_locale_failed" if not completed
+                        else "second_locale_failed")
+    if progress.get("cleanupProven") is not True:
+        return "cleanup_unproven"
+    return classification
+
+def progress_execution_state(progress,locale_order):
+    attempted=progress.get("attemptedLocales",[])
+    completed=progress.get("completedLocales",[])
+    if not attempted: return "not_started"
+    if completed==list(locale_order): return "completed"
+    if progress.get("phase")=="test_running": return "possible"
+    return "partial"
+
+def diagnostic_record(status, **facts):
+    progress=facts.get("runProgress")
+    classification=locale_progress_classification(
+        progress,DIAGNOSTIC_LOCALE_ORDER)
+    return {
+      "schema":"supermega.first_sale_locale_order_diagnostic.v1",
+      "status":status,**facts,**FALSE,
+      "diagnosticOnly":True,"acceptanceEvaluated":False,
+      "firstSaleAccepted":False,
+      "localeOrder":list(DIAGNOSTIC_LOCALE_ORDER),
+      "classification":classification,
+    }
+
+def diagnostic_output(status, **facts):
+    print(json.dumps(diagnostic_record(status,**facts),sort_keys=True,
+                     separators=(",",":")))
 def file_sha(path):
     h=hashlib.sha256()
     with open(path,"rb") as f:
@@ -3082,8 +3147,8 @@ def run_owned_task_directory_removal_tests():
                  "deadline,time.monotonic()+TASK_DIRECTORY_CLEANUP_SECONDS" in
                     execute_source and
                  'result["runProgress"]=dict(RUN_PROGRESS)' in execute_source and
-                 BASE=="f9f82385e1dbfa940eca7654b6813f665b526530" and
-                 BASE_TREE=="db3549b1f8b0820da8e96c52dc67a49e10efd966",
+                 BASE=="14c0b1c17d03a7667798476d622ce4f24fe62a7e" and
+                 BASE_TREE=="717e247dcb1cb01c790631fe3ccd38324f5b9818",
                  "offline_task_remove_finalizer_order_invalid")
             cases+=1
         return cases
@@ -3996,6 +4061,65 @@ def run_self_tests():
     encoded=json.dumps(valid,separators=(",",":")).encode()
     parse_report(REPORT_PREFIX.encode()+encoded+b"\n",b"","en")
     cases=2
+    progress_cases=(
+      ({"completedLocales":[],"attemptedLocales":[],"currentLocale":None,
+        "phase":"host_preflight","cleanupProven":True},"setup_failed"),
+      ({"completedLocales":[],"attemptedLocales":[],"currentLocale":"my",
+        "phase":"avd_prepare","cleanupProven":True},"first_locale_failed"),
+      ({"completedLocales":[],"attemptedLocales":["my"],"currentLocale":"my",
+        "phase":"test_running","cleanupProven":True},"first_locale_failed"),
+      ({"completedLocales":["my"],"attemptedLocales":["my"],"currentLocale":None,
+        "phase":"locale_complete","cleanupProven":True},"between_locales_failed"),
+      ({"completedLocales":["my"],"attemptedLocales":["my"],"currentLocale":"en",
+        "phase":"avd_prepare","cleanupProven":True},"second_locale_failed"),
+      ({"completedLocales":["my","en"],"attemptedLocales":["my","en"],
+        "currentLocale":None,"phase":"locale_complete","cleanupProven":True},
+       "both_locales_completed"),
+      ({"completedLocales":[],"attemptedLocales":[],"currentLocale":"my",
+        "phase":"avd_prepare","cleanupProven":False},"cleanup_unproven"),
+      ({"completedLocales":["en"],"attemptedLocales":["en"],"currentLocale":"my",
+        "phase":"avd_prepare","cleanupProven":True},"progress_invalid"),
+    )
+    for progress,classification in progress_cases:
+        need(locale_progress_classification(progress,DIAGNOSTIC_LOCALE_ORDER)==
+             classification,"offline_locale_order_classification_invalid")
+        cases+=1
+    need(progress_execution_state(progress_cases[1][0],DIAGNOSTIC_LOCALE_ORDER)==
+         "not_started" and
+         progress_execution_state(progress_cases[2][0],DIAGNOSTIC_LOCALE_ORDER)==
+         "possible" and
+         progress_execution_state(progress_cases[5][0],DIAGNOSTIC_LOCALE_ORDER)==
+         "completed","offline_locale_order_execution_state_invalid")
+    cases+=1
+    diagnostic=diagnostic_record("diagnostic_completed",
+      runProgress=progress_cases[5][0],authority=True,promotionEligible=True,
+      installedQa=True,merchantAcceptance=True,diagnosticOnly=False,
+      acceptanceEvaluated=True,firstSaleAccepted=True)
+    need(diagnostic["schema"]=="supermega.first_sale_locale_order_diagnostic.v1"
+         and diagnostic["classification"]=="both_locales_completed"
+         and diagnostic["localeOrder"]==["my","en"]
+         and diagnostic["diagnosticOnly"] is True
+         and diagnostic["acceptanceEvaluated"] is False
+         and diagnostic["firstSaleAccepted"] is False
+         and all(diagnostic[key] is False for key in FALSE),
+         "offline_locale_order_diagnostic_authority_invalid")
+    cases+=1
+    root=Path(__file__).resolve().parents[1]
+    workflow=(root/WORKFLOW).read_text("utf-8")
+    source=Path(__file__).read_text("utf-8")
+    execute_source=source[source.rindex("def execute("):
+                          source.rindex("def install_cancel_handlers(")]
+    need(workflow.count("python3 tools/run_shop_first_sale_integration.py --run")==1
+         and workflow.count("--diagnose-locale-order")==1
+         and "github.event.before == '14c0b1c17d03a7667798476d622ce4f24fe62a7e'"
+             in workflow
+         and "QA_DIAGNOSTIC_BEFORE_SHA: ${{ github.event.before }}" in workflow
+         and "actions/upload-artifact" not in workflow
+         and "for locale in locale_order:" in execute_source
+         and "execute(root,head,lock,ACCEPTANCE_LOCALE_ORDER)" in source
+         and "execute(root,head,lock,DIAGNOSTIC_LOCALE_ORDER)" in source,
+         "offline_locale_order_workflow_contract_invalid")
+    cases+=1
     saved_git=git
     fixture_head="1"*40
     fixture_tree="2"*40
@@ -5626,8 +5750,11 @@ def restore_tracked_identity(identity,preimage,generated_identity,generated_dige
         stream.flush(); os.fsync(stream.fileno())
     need(identity.read_bytes()==preimage["bytes"],"identity_restore_mismatch")
 
-def execute(root,head,lock):
+def execute(root,head,lock,locale_order=ACCEPTANCE_LOCALE_ORDER):
     need(not SOURCE_WIDGET_ONLY,"instrumented_trial_not_admitted_source_widget_profile")
+    locale_order=tuple(locale_order)
+    need(locale_order in (ACCEPTANCE_LOCALE_ORDER,DIAGNOSTIC_LOCALE_ORDER),
+         "locale_order_invalid")
     global RUN_PROGRESS
     RUN_PROGRESS={"currentLocale":None,"phase":"not_started","attemptedLocales":[],"completedLocales":[],"cleanupProven":True,"cleanupFailureStages":[]}
     set_phase("host_preflight")
@@ -5771,7 +5898,7 @@ def execute(root,head,lock):
         acl=ScopedKvm(root,task,e); acl.open()
         set_phase("acceleration_check")
         run([str(emu),"-accel-check"],root,e,bounded_time(deadline,15))
-        for locale in ("en","my"):
+        for locale in locale_order:
             need(time.monotonic()<deadline,"job_budget")
             need(shutil.disk_usage(temp).free>=4*1024**3,"capacity_before_avd")
             results.append(run_locale(root,task,sdk,emu,adb,locale,deadline))
@@ -5797,7 +5924,8 @@ def execute(root,head,lock):
           "runnerImageVersion":os.environ.get("ImageVersion","unknown"),
           "freeBytesBefore":free,"sdkFreeBytesBefore":sdkfree,"kvmAccessVerified":True,
           "accelerationCheckPassed":True,"locales":results,"runProgress":dict(RUN_PROGRESS),
-          "instrumentedTestOnly":True}
+          "instrumentedTestOnly":True,"localeOrder":list(locale_order),
+          "diagnosticOnly":locale_order==DIAGNOSTIC_LOCALE_ORDER}
     finally:
         primary_error=sys.exc_info()[1]
         try:
@@ -5888,7 +6016,9 @@ def main():
     group.add_argument("--self-test",action="store_true")
     group.add_argument("--preflight-only",action="store_true")
     group.add_argument("--run",action="store_true")
+    group.add_argument("--diagnose-locale-order",action="store_true")
     args=parser.parse_args()
+    diagnostic=args.diagnose_locale_order
     if args.self_test:
         try: run_self_tests(); return 0
         except Exception:
@@ -5899,6 +6029,9 @@ def main():
     try:
         root=Path(__file__).resolve().parents[1]
         head=check_context(root); lock=check_source(root)
+        if diagnostic:
+            need(os.environ.get("QA_DIAGNOSTIC_BEFORE_SHA")==BASE,
+                 "diagnostic_predecessor_invalid")
         facts={**source_identity_facts(root,head),
                "testSha256":TEST_SHA,"widgetTestSha256":WIDGET_TEST_SHA,
                "cartHeightTestSha256":CART_HEIGHT_TEST_SHA,
@@ -5917,8 +6050,12 @@ def main():
             facts["executionProfile"]="source_widget_only_v1"
         if args.preflight_only:
             output("preflight_passed",**facts)
+        elif diagnostic:
+            diagnostic_output("diagnostic_completed",
+                **execute(root,head,lock,DIAGNOSTIC_LOCALE_ORDER))
         else:
-            output("instrumented_test_passed",**execute(root,head,lock))
+            output("instrumented_test_passed",
+                   **execute(root,head,lock,ACCEPTANCE_LOCALE_ORDER))
         return 0
     except Refuse as error:
         progress=dict(RUN_PROGRESS)
@@ -5931,16 +6068,28 @@ def main():
             facts["childFailure"]=error.child_failure
         if error.child_diagnostics is not None:
             facts["childDiagnostics"]=error.child_diagnostics
-        progress["executionState"]=("not_started" if not progress["attemptedLocales"] else
-          "completed" if progress["completedLocales"]==["en","my"] else
-          "possible" if progress["phase"]=="test_running" else "partial")
-        output("blocked_or_failed",reason=str(error),runProgress=progress,**facts); return 3
+        locale_order=(DIAGNOSTIC_LOCALE_ORDER if diagnostic
+                      else ACCEPTANCE_LOCALE_ORDER)
+        progress["executionState"]=progress_execution_state(progress,locale_order)
+        if diagnostic:
+            diagnostic_output("diagnostic_blocked_or_failed",reason=str(error),
+                              runProgress=progress,**facts)
+        else:
+            output("blocked_or_failed",reason=str(error),
+                   runProgress=progress,**facts)
+        return 3
     except Exception as error:
         progress=dict(RUN_PROGRESS)
         facts["cleanupProven"]=progress.get("cleanupProven",False)
         facts["internalFailure"]=internal_failure_evidence(error)
-        progress["executionState"]=("not_started" if not progress["attemptedLocales"] else
-          "completed" if progress["completedLocales"]==["en","my"] else
-          "possible" if progress["phase"]=="test_running" else "partial")
-        output("blocked_or_failed",reason="internal_failure",runProgress=progress,**facts); return 3
+        locale_order=(DIAGNOSTIC_LOCALE_ORDER if diagnostic
+                      else ACCEPTANCE_LOCALE_ORDER)
+        progress["executionState"]=progress_execution_state(progress,locale_order)
+        if diagnostic:
+            diagnostic_output("diagnostic_blocked_or_failed",
+                              reason="internal_failure",runProgress=progress,**facts)
+        else:
+            output("blocked_or_failed",reason="internal_failure",
+                   runProgress=progress,**facts)
+        return 3
 if __name__=="__main__": sys.exit(main())
