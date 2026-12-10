@@ -4049,6 +4049,31 @@ void registerWidgetTests(WidgetTestPartition partition) {
             find.text('Reversed: ${fullTimestamp(reversedAt)}'),
             findsOneWidget,
           );
+
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pump(const Duration(milliseconds: 1));
+          await tester.pumpWidget(
+            MaterialApp(
+              home: RecentSalesScreen(
+                testOnlyAllowMissingRuntimeScope: true,
+                database: database,
+                myanmar: true,
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(find.text(shopMmk(2500, myanmar: true)));
+          await tester.pumpAndSettle();
+          Finder myanmarTextStartingWith(String prefix) =>
+              find.byWidgetPredicate(
+                (widget) =>
+                    widget is Text &&
+                    (widget.data?.startsWith(prefix) ?? false),
+                description: 'Myanmar text starting with "$prefix"',
+              );
+          expect(myanmarTextStartingWith('မူလရောင်းချိန်: '), findsOneWidget);
+          expect(myanmarTextStartingWith('ရောင်းချိန်: '), findsNothing);
+          expect(myanmarTextStartingWith('ပြန်လှန်ချိန်: '), findsOneWidget);
           expect(tester.takeException(), isNull);
         } finally {
           await tester.pumpWidget(const SizedBox.shrink());
@@ -6867,11 +6892,20 @@ void registerWidgetTests(WidgetTestPartition partition) {
       }
     });
 
-    for (final myanmar in const [false, true]) {
+    for (final configuration in const [
+      (myanmar: false, textScale: 1.0),
+      (myanmar: false, textScale: 1.5),
+      (myanmar: true, textScale: 1.0),
+      (myanmar: true, textScale: 1.5),
+    ]) {
+      final myanmar = configuration.myanmar;
+      final textScale = configuration.textScale;
       testWidgets(
-        'saved digital receipt survives a database reopen in ${myanmar ? 'MY' : 'EN'} without financial duplication',
+        'saved digital receipt survives a database reopen in ${myanmar ? 'MY' : 'EN'} at ${textScale}x without financial duplication',
         (tester) async {
           _usePhoneViewport(tester);
+          addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+          tester.platformDispatcher.textScaleFactorTestValue = textScale;
           SharedPreferences.setMockInitialValues({});
           final setup = await tester.runAsync(() async {
             final directory = await Directory.systemTemp.createTemp(
@@ -6887,17 +6921,17 @@ void registerWidgetTests(WidgetTestPartition partition) {
                 id: 'tea-saved-digital-$myanmar',
                 name: 'Tea',
                 priceMmk: 2950,
-                openingStock: 6,
+                openingStock: 7,
               );
               receipt = await firstOpen.recordCashSale(
                 operationId: 'sale-saved-digital-$myanmar',
                 lines: [
                   ShopSaleLineInput(
                     productId: 'tea-saved-digital-$myanmar',
-                    quantity: 1,
+                    quantity: 2,
                   ),
                 ],
-                cashTenderedMmk: 3000,
+                cashTenderedMmk: 6000,
               );
             } finally {
               await firstOpen.close();
@@ -6970,24 +7004,72 @@ void registerWidgetTests(WidgetTestPartition partition) {
               findsOneWidget,
             );
             expect(
-              find.text(
-                myanmar
-                    ? 'ဤစက်တွင် သိမ်းထားသည်။ ပရင်တာမလိုဘဲ ဤပြေစာကို ကြည့်နိုင်သည်။'
-                    : 'Saved on this device. You can view this receipt without a printer.',
-              ),
+              find.byKey(const ValueKey('shop-saved-digital-receipt-copy')),
+              findsNothing,
+            );
+            Finder textStartingWith(String prefix) => find.byWidgetPredicate(
+              (widget) =>
+                  widget is Text && (widget.data?.startsWith(prefix) ?? false),
+              description: 'text starting with "$prefix"',
+            );
+            expect(
+              textStartingWith(myanmar ? 'ရောင်းချိန်: ' : 'Sold: '),
               findsOneWidget,
+            );
+            expect(
+              textStartingWith(
+                myanmar ? 'မူလရောင်းချိန်: ' : 'Original sale: ',
+              ),
+              findsNothing,
             );
             expect(find.text(receipt.id), findsOneWidget);
             expect(
-              find.text('Tea × ${shopNumber(1, myanmar: myanmar)}'),
+              find.text('Tea × ${shopNumber(2, myanmar: myanmar)}'),
               findsOneWidget,
             );
+            final unitPrice = find.text(
+              '${myanmar ? 'တစ်ခုဈေး' : 'Unit price'}: '
+              '${shopMmk(2950, myanmar: myanmar)}',
+            );
+            final lineTotal = find.text(
+              '${myanmar ? 'ပစ္စည်းစုစုပေါင်း' : 'Line total'}: '
+              '${shopMmk(5900, myanmar: myanmar)}',
+            );
+            expect(unitPrice, findsOneWidget);
+            expect(lineTotal, findsOneWidget);
+            final dialogBounds = tester.getRect(find.byType(AlertDialog));
+            final receiptScrollView = find.descendant(
+              of: find.byType(AlertDialog),
+              matching: find.byType(SingleChildScrollView),
+            );
+            final receiptScrollable = find
+                .descendant(
+                  of: find.byType(AlertDialog),
+                  matching: find.byType(Scrollable),
+                )
+                .first;
+            for (final fact in [unitPrice, lineTotal]) {
+              await tester.scrollUntilVisible(
+                fact,
+                80,
+                scrollable: receiptScrollable,
+              );
+              await tester.pump();
+              final bounds = tester.getRect(fact);
+              final receiptViewport = tester.getRect(receiptScrollView);
+              expect(bounds.width, greaterThan(0));
+              expect(bounds.height, greaterThan(0));
+              expect(bounds.left, greaterThanOrEqualTo(dialogBounds.left));
+              expect(bounds.right, lessThanOrEqualTo(dialogBounds.right));
+              expect(bounds.top, greaterThanOrEqualTo(receiptViewport.top));
+              expect(bounds.bottom, lessThanOrEqualTo(receiptViewport.bottom));
+            }
             expect(
               find.descendant(
                 of: find.byType(AlertDialog),
-                matching: find.text(shopMmk(2950, myanmar: myanmar)),
+                matching: find.text(shopMmk(5900, myanmar: myanmar)),
               ),
-              findsNWidgets(2),
+              findsOneWidget,
             );
             expect(
               find.text(
@@ -6999,14 +7081,14 @@ void registerWidgetTests(WidgetTestPartition partition) {
             expect(
               find.text(
                 '${myanmar ? 'ပေးငွေ' : 'Cash received'}: '
-                '${shopMmk(3000, myanmar: myanmar)}',
+                '${shopMmk(6000, myanmar: myanmar)}',
               ),
               findsOneWidget,
             );
             expect(
               find.text(
                 '${myanmar ? 'ပြန်အမ်းငွေ' : 'Change'}: '
-                '${shopMmk(50, myanmar: myanmar)}',
+                '${shopMmk(100, myanmar: myanmar)}',
               ),
               findsOneWidget,
             );
@@ -7040,12 +7122,12 @@ void registerWidgetTests(WidgetTestPartition partition) {
             expect(afterFailure.stock, baseline.stock);
             expect(afterFailure.persisted?.id, receipt.id);
             expect(afterFailure.persisted?.lines.single.productName, 'Tea');
-            expect(afterFailure.persisted?.lines.single.quantity, 1);
+            expect(afterFailure.persisted?.lines.single.quantity, 2);
             expect(afterFailure.persisted?.lines.single.unitPriceMmk, 2950);
-            expect(afterFailure.persisted?.lines.single.lineTotalMmk, 2950);
-            expect(afterFailure.persisted?.totalMmk, 2950);
-            expect(afterFailure.persisted?.cashTenderedMmk, 3000);
-            expect(afterFailure.persisted?.cashChangeMmk, 50);
+            expect(afterFailure.persisted?.lines.single.lineTotalMmk, 5900);
+            expect(afterFailure.persisted?.totalMmk, 5900);
+            expect(afterFailure.persisted?.cashTenderedMmk, 6000);
+            expect(afterFailure.persisted?.cashChangeMmk, 100);
             expect(tester.takeException(), isNull);
           } finally {
             await tester.pumpWidget(const SizedBox.shrink());

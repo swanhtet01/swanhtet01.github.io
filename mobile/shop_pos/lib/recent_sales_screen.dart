@@ -648,11 +648,9 @@ class _RecentSalesScreenState extends State<RecentSalesScreen> {
         ? await _correctionBinding()
         : null;
     if (!mounted || (stillRequested != null && !stillRequested())) return;
-    final soldTimeLabel = shopCopy(
-      widget.myanmar,
-      sale.reversal == null ? 'Sold' : 'Original sale',
-      'မူလရောင်းချိန်',
-    );
+    final soldTimeLabel = sale.reversal == null
+        ? shopCopy(widget.myanmar, 'Sold', 'ရောင်းချိန်')
+        : shopCopy(widget.myanmar, 'Original sale', 'မူလရောင်းချိန်');
     final action = await showDialog<_SaleDetailsAction>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -674,18 +672,6 @@ class _RecentSalesScreenState extends State<RecentSalesScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  shopCopy(
-                    widget.myanmar,
-                    'Saved on this device. You can view this receipt without a printer.',
-                    'ဤစက်တွင် သိမ်းထားသည်။ ပရင်တာမလိုဘဲ ဤပြေစာကို ကြည့်နိုင်သည်။',
-                  ),
-                  key: const ValueKey('shop-saved-digital-receipt-copy'),
-                  style: Theme.of(dialogContext).textTheme.bodyMedium?.copyWith(
-                    color: Theme.of(dialogContext).colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Text(
                   '$soldTimeLabel: ${_when(dialogContext, sale.createdAtMillis)}',
                 ),
                 const SizedBox(height: 4),
@@ -694,19 +680,32 @@ class _RecentSalesScreenState extends State<RecentSalesScreen> {
                 for (final line in sale.lines)
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 8),
-                    child: Row(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Expanded(
-                          child: Text(
-                            '${line.productName} × ${shopNumber(line.quantity, myanmar: widget.myanmar)}',
-                          ),
+                        Text(
+                          '${line.productName} × ${shopNumber(line.quantity, myanmar: widget.myanmar)}',
                         ),
-                        const SizedBox(width: 12),
-                        Flexible(
-                          child: Text(
-                            shopMmk(line.lineTotalMmk, myanmar: widget.myanmar),
-                            textAlign: TextAlign.end,
-                          ),
+                        const SizedBox(height: 4),
+                        Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 12,
+                          runSpacing: 4,
+                          children: [
+                            Text(
+                              '${shopCopy(widget.myanmar, 'Unit price', 'တစ်ခုဈေး')}: '
+                              '${shopMmk(line.unitPriceMmk, myanmar: widget.myanmar)}',
+                            ),
+                            Text(
+                              '${shopCopy(widget.myanmar, 'Line total', 'ပစ္စည်းစုစုပေါင်း')}: '
+                              '${shopMmk(line.lineTotalMmk, myanmar: widget.myanmar)}',
+                              style: Theme.of(dialogContext)
+                                  .textTheme
+                                  .bodyMedium
+                                  ?.copyWith(fontWeight: FontWeight.w600),
+                            ),
+                          ],
                         ),
                       ],
                     ),
