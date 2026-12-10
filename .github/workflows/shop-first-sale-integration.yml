@@ -104,7 +104,7 @@ jobs:
     if: >-
       github.event_name == 'pull_request' &&
       github.event.action == 'synchronize' &&
-      github.event.before == 'ad344546db99d50c95c9f15ed555978eafb390bf' &&
+      github.event.before == '5d6c9c35fb58b3f39838da04b2f463f839885612' &&
       github.repository == 'swanhtet01/swanhtet01.github.io' &&
       github.repository_id == '1034056731' &&
       github.event.pull_request.number == 752 &&
