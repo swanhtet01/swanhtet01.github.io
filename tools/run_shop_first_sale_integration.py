@@ -5,8 +5,8 @@ import errno
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
-BASE="34b3dcbcc1b385366d06619932a5411158317677"
-BASE_TREE="366e241bff5d099cb8b2bf2adf4fbd7407b5b490"
+BASE="66229b44ad8723063eb4b854b4b508f07571e9f4"
+BASE_TREE="182e6e4579eaf7dacb9a2047440590a424c39419"
 BASE_NATIVE_TREE="06cc5cea38c22c8f62e7527a6819ed5232db9fb5"
 BASE_REF="codex/shop-main-integration-20261022"
 BASE_SHA="4977d4caafa6921e83c97c950a154d3bd8aaf584"
@@ -139,7 +139,8 @@ OWNED_CLEANUP_STAGES=frozenset((
     "emulator_fixed_port_check",
     "emulator_stderr_collector_stop",
     "kvm_acl_close","build_identity_restore","task_directory_retained",
-    "task_directory_handle_close","checkout_clean_check","unknown_cleanup",
+    "task_directory_handle_close","task_parent_handle_close",
+    "checkout_clean_check","unknown_cleanup",
 ))
 PRIMARY_FAILURE_CODES=frozenset((
     "child_failed","child_timeout","child_output_limit","runner_cancelled",
@@ -679,6 +680,15 @@ class Refuse(Exception):
 def is_runner_cancellation(error):
     return isinstance(error,Refuse) and str(error)=="runner_cancelled"
 
+def preserve_cleanup_cancellation(primary_error,cleanup_error):
+    if primary_error is None and is_runner_cancellation(cleanup_error):
+        return cleanup_error
+    return primary_error
+
+def record_cleanup_exception(primary_error,cleanup_error,stage):
+    record_cleanup_failure(stage)
+    return preserve_cleanup_cancellation(primary_error,cleanup_error)
+
 def primary_failure_facts(error, *, operation=None, child_exit_code=None):
     if isinstance(error,Refuse) and error.primary_failure is not None:
         return dict(error.primary_failure)
@@ -732,6 +742,10 @@ def cleanup_failure_refusal(error=None, *, operation=None, child_exit_code=None,
 TASK_DIRECTORY_STATES=frozenset((
     "absent","same_owned_directory","identity_changed","uninspectable",
 ))
+TASK_DIRECTORY_CLEANUP_MAX_DEPTH=64
+TASK_DIRECTORY_CLEANUP_MAX_ENTRIES=200000
+TASK_DIRECTORY_CLEANUP_MAX_LOGICAL_BYTES=64*1024**3
+TASK_DIRECTORY_CLEANUP_SECONDS=120
 def task_directory_state(task,parent,task_identity,parent_identity):
     if not (isinstance(task,Path) and isinstance(parent,Path) and
             task.is_absolute() and parent.is_absolute() and task.parent==parent and
@@ -777,6 +791,184 @@ def task_directory_retention_evidence(residual_state):
          "task_directory_retention_state_invalid")
     return {"status":"retained_for_ephemeral_runner_teardown",
             "residualState":residual_state,"rawDetailIncluded":False}
+
+def task_directory_removed_evidence():
+    return {"status":"removed","residualState":"absent",
+            "rawDetailIncluded":False}
+
+def _task_directory_cleanup_absent(directory_fd,name):
+    try:
+        os.stat(name,dir_fd=directory_fd,follow_symlinks=False)
+    except FileNotFoundError:
+        return
+    except OSError:
+        raise Refuse("task_directory_cleanup_readback_unproven") from None
+    raise Refuse("task_directory_cleanup_entry_remains")
+
+def directory_mount_id(directory_fd):
+    need(type(directory_fd) is int and directory_fd>=0,
+         "task_directory_cleanup_mount_identity_invalid")
+    try:
+        with open(f"/proc/self/fdinfo/{directory_fd}","rb") as stream:
+            data=stream.read(4097)
+    except OSError:
+        raise Refuse("task_directory_cleanup_mount_identity_unavailable") from None
+    need(0<len(data)<=4096,
+         "task_directory_cleanup_mount_identity_unavailable")
+    matches=re.findall(rb"(?m)^mnt_id:\s*([1-9][0-9]{0,19})\s*$",data)
+    need(len(matches)==1,
+         "task_directory_cleanup_mount_identity_unavailable")
+    value=int(matches[0])
+    need(0<value<=2**63-1,
+         "task_directory_cleanup_mount_identity_invalid")
+    return value
+
+def _remove_owned_directory_entries(directory_fd,root_device,root_mount_id,
+                                    deadline,counter,depth):
+    need(type(directory_fd) is int and directory_fd>=0 and
+         type(root_device) is int and type(root_mount_id) is int and
+         0<root_mount_id<=2**63-1 and type(deadline) in (int,float) and
+         type(counter) is list and len(counter)==2 and
+         all(type(value) is int and value>=0 for value in counter) and
+         type(depth) is int and 0<=depth<=TASK_DIRECTORY_CLEANUP_MAX_DEPTH,
+         "task_directory_cleanup_arguments_invalid")
+    need(time.monotonic()<deadline,"task_directory_cleanup_deadline")
+    directory_info=os.fstat(directory_fd)
+    need(stat.S_ISDIR(directory_info.st_mode) and
+         directory_info.st_dev==root_device and directory_info.st_nlink>0 and
+         directory_mount_id(directory_fd)==root_mount_id,
+         "task_directory_cleanup_directory_identity_invalid")
+    with os.scandir(directory_fd) as iterator:
+        entries=[]
+        for entry in iterator:
+            need(time.monotonic()<deadline,"task_directory_cleanup_deadline")
+            counter[0]+=1
+            need(counter[0]<=TASK_DIRECTORY_CLEANUP_MAX_ENTRIES,
+                 "task_directory_cleanup_entry_limit")
+            need(type(entry.name) is str and entry.name not in ("",".","..") and
+                 "/" not in entry.name and "\x00" not in entry.name,
+                 "task_directory_cleanup_name_invalid")
+            entry_info=os.stat(
+                entry.name,dir_fd=directory_fd,follow_symlinks=False)
+            counter[1]+=max(0,entry_info.st_size)
+            need(counter[1]<=TASK_DIRECTORY_CLEANUP_MAX_LOGICAL_BYTES,
+                 "task_directory_cleanup_size_limit")
+            entries.append((entry.name,(entry_info.st_dev,entry_info.st_ino),
+                            entry_info.st_mode))
+    for name,entry_identity,entry_mode in entries:
+        need(time.monotonic()<deadline,"task_directory_cleanup_deadline")
+        named_info=os.stat(name,dir_fd=directory_fd,follow_symlinks=False)
+        need((named_info.st_dev,named_info.st_ino)==entry_identity and
+             named_info.st_mode==entry_mode,
+             "task_directory_cleanup_entry_changed")
+        if stat.S_ISDIR(named_info.st_mode):
+            need(depth<TASK_DIRECTORY_CLEANUP_MAX_DEPTH and
+                 named_info.st_dev==root_device,
+                 "task_directory_cleanup_directory_boundary_invalid")
+            child_fd=os.open(
+                name,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW|os.O_CLOEXEC,
+                dir_fd=directory_fd)
+            try:
+                child_info=os.fstat(child_fd)
+                need(stat.S_ISDIR(child_info.st_mode) and
+                     (child_info.st_dev,child_info.st_ino)==entry_identity and
+                     child_info.st_dev==root_device and child_info.st_nlink>0 and
+                     directory_mount_id(child_fd)==root_mount_id,
+                     "task_directory_cleanup_child_identity_invalid")
+                _remove_owned_directory_entries(
+                    child_fd,root_device,root_mount_id,deadline,counter,depth+1)
+                need(time.monotonic()<deadline,
+                     "task_directory_cleanup_deadline")
+                named_after=os.stat(
+                    name,dir_fd=directory_fd,follow_symlinks=False)
+                need(stat.S_ISDIR(named_after.st_mode) and
+                     (named_after.st_dev,named_after.st_ino)==entry_identity,
+                     "task_directory_cleanup_child_changed")
+                need(time.monotonic()<deadline,
+                     "task_directory_cleanup_deadline")
+                os.rmdir(name,dir_fd=directory_fd)
+                _task_directory_cleanup_absent(directory_fd,name)
+                removed_info=os.fstat(child_fd)
+                need(stat.S_ISDIR(removed_info.st_mode) and
+                     (removed_info.st_dev,removed_info.st_ino)==entry_identity and
+                     removed_info.st_nlink==0,
+                     "task_directory_cleanup_child_unlink_unproven")
+            finally:
+                os.close(child_fd)
+        else:
+            need(time.monotonic()<deadline,
+                 "task_directory_cleanup_deadline")
+            os.unlink(name,dir_fd=directory_fd)
+            _task_directory_cleanup_absent(directory_fd,name)
+    need(time.monotonic()<deadline,"task_directory_cleanup_deadline")
+    with os.scandir(directory_fd) as iterator:
+        need(next(iterator,None) is None,"task_directory_cleanup_not_empty")
+
+def remove_owned_task_directory(task,parent,task_handle,parent_handle,
+                                task_identity,parent_identity,deadline):
+    need(not RUN_PROGRESS.get("ownedChildCleanupUncertain") and
+         not RUN_PROGRESS.get("cleanupFailureStages"),
+         "task_directory_cleanup_precondition")
+    need(isinstance(task,Path) and isinstance(parent,Path) and
+         task.is_absolute() and parent.is_absolute() and task.parent==parent and
+         type(task.name) is str and task.name not in ("",".","..") and
+         "/" not in task.name and "\x00" not in task.name and
+         type(task_handle) is int and task_handle>=0 and
+         type(parent_handle) is int and parent_handle>=0 and
+         type(task_identity) is tuple and len(task_identity)==2 and
+         type(parent_identity) is tuple and len(parent_identity)==2 and
+         all(type(value) is int for value in (*task_identity,*parent_identity)) and
+         type(deadline) in (int,float) and math.isfinite(deadline),
+         "task_directory_cleanup_arguments_invalid")
+    parent_info=os.fstat(parent_handle)
+    parent_path_info=os.stat(parent,follow_symlinks=False)
+    task_info=os.fstat(task_handle)
+    named_task_info=os.stat(
+        task.name,dir_fd=parent_handle,follow_symlinks=False)
+    need(stat.S_ISDIR(parent_info.st_mode) and
+         stat.S_ISDIR(parent_path_info.st_mode) and
+         (parent_info.st_dev,parent_info.st_ino)==parent_identity==
+             (parent_path_info.st_dev,parent_path_info.st_ino) and
+         parent_info.st_nlink>0,
+         "task_directory_cleanup_parent_identity_invalid")
+    need(stat.S_ISDIR(task_info.st_mode) and
+         stat.S_ISDIR(named_task_info.st_mode) and
+         (task_info.st_dev,task_info.st_ino)==task_identity==
+             (named_task_info.st_dev,named_task_info.st_ino) and
+         task_info.st_dev==parent_info.st_dev and task_info.st_nlink>0,
+         "task_directory_cleanup_task_identity_invalid")
+    root_mount_id=directory_mount_id(task_handle)
+    need(directory_mount_id(parent_handle)==root_mount_id,
+         "task_directory_cleanup_parent_mount_invalid")
+    _remove_owned_directory_entries(
+        task_handle,task_info.st_dev,root_mount_id,deadline,[0,0],0)
+    need(time.monotonic()<deadline,"task_directory_cleanup_deadline")
+    parent_after=os.fstat(parent_handle)
+    parent_path_after=os.stat(parent,follow_symlinks=False)
+    named_task_after=os.stat(
+        task.name,dir_fd=parent_handle,follow_symlinks=False)
+    task_after=os.fstat(task_handle)
+    need((parent_after.st_dev,parent_after.st_ino)==parent_identity==
+             (parent_path_after.st_dev,parent_path_after.st_ino) and
+         stat.S_ISDIR(named_task_after.st_mode) and
+         (named_task_after.st_dev,named_task_after.st_ino)==task_identity and
+         (task_after.st_dev,task_after.st_ino)==task_identity and
+         task_after.st_nlink>0,
+         "task_directory_cleanup_final_identity_invalid")
+    need(time.monotonic()<deadline,"task_directory_cleanup_deadline")
+    os.rmdir(task.name,dir_fd=parent_handle)
+    _task_directory_cleanup_absent(parent_handle,task.name)
+    task_removed=os.fstat(task_handle)
+    parent_final=os.fstat(parent_handle)
+    parent_path_final=os.stat(parent,follow_symlinks=False)
+    need(stat.S_ISDIR(task_removed.st_mode) and
+         (task_removed.st_dev,task_removed.st_ino)==task_identity and
+         task_removed.st_nlink==0 and
+         (parent_final.st_dev,parent_final.st_ino)==parent_identity==
+             (parent_path_final.st_dev,parent_path_final.st_ino),
+         "task_directory_cleanup_absence_unproven")
+    need(time.monotonic()<deadline,"task_directory_cleanup_deadline")
+    return task_directory_removed_evidence()
 
 def need(ok, reason):
     if not ok: raise Refuse(reason)
@@ -2428,6 +2620,484 @@ def run_cleanup_failure_tests():
         RUN_PROGRESS.clear()
         RUN_PROGRESS.update(saved_progress)
 
+def run_owned_task_directory_removal_tests():
+    # Real disposable filesystem fixtures only: no child, emulator, ADB, SDK, or app.
+    saved_progress=json.loads(json.dumps(RUN_PROGRESS))
+    saved_unlink=os.unlink
+    saved_rmdir=os.rmdir
+    saved_stat=os.stat
+    saved_monotonic=time.monotonic
+    saved_mount_identity=directory_mount_id
+    saved_depth=TASK_DIRECTORY_CLEANUP_MAX_DEPTH
+    saved_entries=TASK_DIRECTORY_CLEANUP_MAX_ENTRIES
+    saved_bytes=TASK_DIRECTORY_CLEANUP_MAX_LOGICAL_BYTES
+    cases=0
+    def reset_progress():
+        RUN_PROGRESS.clear()
+        RUN_PROGRESS.update({"cleanupProven":False,"cleanupFailureStages":[]})
+    def open_owned(parent,name):
+        parent_info=os.stat(parent,follow_symlinks=False)
+        parent_identity=(parent_info.st_dev,parent_info.st_ino)
+        parent_handle=os.open(
+            parent,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW|os.O_CLOEXEC)
+        task=parent/name; task.mkdir()
+        task_info=os.stat(task,follow_symlinks=False)
+        task_identity=(task_info.st_dev,task_info.st_ino)
+        task_handle=os.open(
+            name,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW|os.O_CLOEXEC,
+            dir_fd=parent_handle)
+        return task,parent_handle,task_handle,task_identity,parent_identity
+    def remove(task,parent,parent_handle,task_handle,task_identity,parent_identity,
+               deadline=None):
+        if deadline is None: deadline=time.monotonic()+10
+        return remove_owned_task_directory(
+            task,parent,task_handle,parent_handle,task_identity,parent_identity,
+            deadline)
+    def expect_refusal(action,reason,label):
+        try: action()
+        except Refuse as error: need(str(error)==reason,label)
+        else: raise Refuse(label+"_expected_refusal")
+    try:
+        with tempfile.TemporaryDirectory(prefix="shop-owned-task-remove-") as temporary:
+            base=Path(temporary)
+
+            reset_progress(); parent=base/"success"; parent.mkdir()
+            task,parent_handle,task_handle,task_identity,parent_identity=open_owned(
+                parent,"owned")
+            external_file=base/"external.txt"
+            external_file.write_text("keep",encoding="utf-8")
+            external_directory=base/"external-directory"; external_directory.mkdir()
+            (external_directory/"sentinel.txt").write_text("keep",encoding="utf-8")
+            nested=task/"nested"; nested.mkdir(); (nested/"item.txt").write_text(
+                "delete",encoding="utf-8")
+            (task/"external-file-link").symlink_to(external_file)
+            (task/"external-directory-link").symlink_to(
+                external_directory,target_is_directory=True)
+            try:
+                evidence=remove(
+                    task,parent,parent_handle,task_handle,task_identity,parent_identity)
+                need(evidence=={"status":"removed","residualState":"absent",
+                                "rawDetailIncluded":False} and
+                     not task.exists() and external_file.read_text("utf-8")=="keep" and
+                     (external_directory/"sentinel.txt").read_text("utf-8")=="keep" and
+                     os.fstat(task_handle).st_nlink==0,
+                     "offline_task_remove_nested_success_invalid")
+            finally:
+                os.close(task_handle); os.close(parent_handle)
+            cases+=1
+
+            reset_progress(); parent=base/"replacement"; parent.mkdir()
+            task,parent_handle,task_handle,task_identity,parent_identity=open_owned(
+                parent,"owned")
+            moved=parent/"moved-owned"; task.rename(moved); task.mkdir()
+            try:
+                expect_refusal(
+                    lambda:remove(task,parent,parent_handle,task_handle,
+                                  task_identity,parent_identity),
+                    "task_directory_cleanup_task_identity_invalid",
+                    "offline_task_remove_replacement_invalid")
+                need(task.is_dir() and moved.is_dir(),
+                     "offline_task_remove_replacement_not_retained")
+            finally:
+                os.close(task_handle); os.close(parent_handle)
+            cases+=1
+
+            reset_progress(); parent=base/"symlink-replacement"; parent.mkdir()
+            task,parent_handle,task_handle,task_identity,parent_identity=open_owned(
+                parent,"owned")
+            moved=parent/"moved-owned"; task.rename(moved)
+            outside=base/"outside-directory"; outside.mkdir(); task.symlink_to(
+                outside,target_is_directory=True)
+            try:
+                expect_refusal(
+                    lambda:remove(task,parent,parent_handle,task_handle,
+                                  task_identity,parent_identity),
+                    "task_directory_cleanup_task_identity_invalid",
+                    "offline_task_remove_symlink_replacement_invalid")
+                need(task.is_symlink() and outside.is_dir() and moved.is_dir(),
+                     "offline_task_remove_symlink_target_changed")
+            finally:
+                os.close(task_handle); os.close(parent_handle)
+            cases+=1
+
+            reset_progress(); parent=base/"parent-drift"; parent.mkdir()
+            task,parent_handle,task_handle,task_identity,parent_identity=open_owned(
+                parent,"owned")
+            moved_parent=base/"moved-parent"; parent.rename(moved_parent); parent.mkdir()
+            try:
+                expect_refusal(
+                    lambda:remove(task,parent,parent_handle,task_handle,
+                                  task_identity,parent_identity),
+                    "task_directory_cleanup_parent_identity_invalid",
+                    "offline_task_remove_parent_drift_invalid")
+                need((moved_parent/"owned").is_dir() and parent.is_dir(),
+                     "offline_task_remove_parent_drift_not_retained")
+            finally:
+                os.close(task_handle); os.close(parent_handle)
+            cases+=1
+
+            reset_progress(); parent=base/"precondition"; parent.mkdir()
+            task,parent_handle,task_handle,task_identity,parent_identity=open_owned(
+                parent,"owned")
+            try:
+                RUN_PROGRESS["ownedChildCleanupUncertain"]=True
+                expect_refusal(
+                    lambda:remove(task,parent,parent_handle,task_handle,
+                                  task_identity,parent_identity),
+                    "task_directory_cleanup_precondition",
+                    "offline_task_remove_uncertain_child_invalid")
+                need(task.is_dir(),"offline_task_remove_uncertain_child_removed")
+                cases+=1
+                RUN_PROGRESS["ownedChildCleanupUncertain"]=False
+                RUN_PROGRESS["cleanupFailureStages"]=["emulator_fixed_port_check"]
+                expect_refusal(
+                    lambda:remove(task,parent,parent_handle,task_handle,
+                                  task_identity,parent_identity),
+                    "task_directory_cleanup_precondition",
+                    "offline_task_remove_prior_cleanup_invalid")
+                need(task.is_dir(),"offline_task_remove_prior_cleanup_removed")
+                cases+=1
+            finally:
+                os.close(task_handle); os.close(parent_handle)
+
+            reset_progress(); parent=base/"deadline"; parent.mkdir()
+            task,parent_handle,task_handle,task_identity,parent_identity=open_owned(
+                parent,"owned")
+            (task/"retained.txt").write_text("retain",encoding="utf-8")
+            try:
+                expect_refusal(
+                    lambda:remove(task,parent,parent_handle,task_handle,
+                                  task_identity,parent_identity,time.monotonic()-1),
+                    "task_directory_cleanup_deadline",
+                    "offline_task_remove_deadline_invalid")
+                need((task/"retained.txt").is_file(),
+                     "offline_task_remove_deadline_deleted")
+            finally:
+                os.close(task_handle); os.close(parent_handle)
+            cases+=1
+
+            reset_progress(); parent=base/"scan-deadline"; parent.mkdir()
+            task,parent_handle,task_handle,task_identity,parent_identity=open_owned(
+                parent,"owned")
+            (task/"one").write_text("1",encoding="utf-8")
+            (task/"two").write_text("2",encoding="utf-8")
+            ticks=iter((0.0,0.0,11.0))
+            time.monotonic=lambda:next(ticks,11.0)
+            try:
+                expect_refusal(
+                    lambda:remove(task,parent,parent_handle,task_handle,
+                                  task_identity,parent_identity,10.0),
+                    "task_directory_cleanup_deadline",
+                    "offline_task_remove_scan_deadline_invalid")
+            finally:
+                time.monotonic=saved_monotonic
+                need((task/"one").is_file() and (task/"two").is_file(),
+                     "offline_task_remove_scan_deadline_deleted")
+                os.close(task_handle); os.close(parent_handle)
+            cases+=1
+
+            reset_progress(); parent=base/"root-deadline"; parent.mkdir()
+            task,parent_handle,task_handle,task_identity,parent_identity=open_owned(
+                parent,"owned")
+            ticks=iter((0.0,0.0,0.0,11.0))
+            time.monotonic=lambda:next(ticks,11.0)
+            try:
+                expect_refusal(
+                    lambda:remove(task,parent,parent_handle,task_handle,
+                                  task_identity,parent_identity,10.0),
+                    "task_directory_cleanup_deadline",
+                    "offline_task_remove_root_deadline_invalid")
+            finally:
+                time.monotonic=saved_monotonic
+                need(task.is_dir(),"offline_task_remove_root_deadline_deleted")
+                os.close(task_handle); os.close(parent_handle)
+            cases+=1
+
+            reset_progress(); parent=base/"entry-bound"; parent.mkdir()
+            task,parent_handle,task_handle,task_identity,parent_identity=open_owned(
+                parent,"owned")
+            (task/"one").write_text("1",encoding="utf-8")
+            (task/"two").write_text("2",encoding="utf-8")
+            globals()["TASK_DIRECTORY_CLEANUP_MAX_ENTRIES"]=1
+            try:
+                expect_refusal(
+                    lambda:remove(task,parent,parent_handle,task_handle,
+                                  task_identity,parent_identity),
+                    "task_directory_cleanup_entry_limit",
+                    "offline_task_remove_entry_bound_invalid")
+                need((task/"one").is_file() and (task/"two").is_file(),
+                     "offline_task_remove_entry_bound_deleted")
+            finally:
+                globals()["TASK_DIRECTORY_CLEANUP_MAX_ENTRIES"]=saved_entries
+                os.close(task_handle); os.close(parent_handle)
+            cases+=1
+
+            reset_progress(); parent=base/"byte-bound"; parent.mkdir()
+            task,parent_handle,task_handle,task_identity,parent_identity=open_owned(
+                parent,"owned")
+            (task/"too-large").write_bytes(b"12")
+            globals()["TASK_DIRECTORY_CLEANUP_MAX_LOGICAL_BYTES"]=1
+            try:
+                expect_refusal(
+                    lambda:remove(task,parent,parent_handle,task_handle,
+                                  task_identity,parent_identity),
+                    "task_directory_cleanup_size_limit",
+                    "offline_task_remove_byte_bound_invalid")
+                need((task/"too-large").is_file(),
+                     "offline_task_remove_byte_bound_deleted")
+            finally:
+                globals()["TASK_DIRECTORY_CLEANUP_MAX_LOGICAL_BYTES"]=saved_bytes
+                os.close(task_handle); os.close(parent_handle)
+            cases+=1
+
+            reset_progress(); parent=base/"depth-bound"; parent.mkdir()
+            task,parent_handle,task_handle,task_identity,parent_identity=open_owned(
+                parent,"owned")
+            (task/"nested").mkdir()
+            globals()["TASK_DIRECTORY_CLEANUP_MAX_DEPTH"]=0
+            try:
+                expect_refusal(
+                    lambda:remove(task,parent,parent_handle,task_handle,
+                                  task_identity,parent_identity),
+                    "task_directory_cleanup_directory_boundary_invalid",
+                    "offline_task_remove_depth_bound_invalid")
+                need((task/"nested").is_dir(),
+                     "offline_task_remove_depth_bound_deleted")
+            finally:
+                globals()["TASK_DIRECTORY_CLEANUP_MAX_DEPTH"]=saved_depth
+                os.close(task_handle); os.close(parent_handle)
+            cases+=1
+
+            reset_progress(); parent=base/"file-drift"; parent.mkdir()
+            task,parent_handle,task_handle,task_identity,parent_identity=open_owned(
+                parent,"owned")
+            (task/"item.txt").write_text("original",encoding="utf-8")
+            stat_calls=0
+            def drifting_file_stat(path,*args,**kwargs):
+                nonlocal stat_calls
+                if (path=="item.txt" and kwargs.get("dir_fd")==task_handle and
+                    kwargs.get("follow_symlinks") is False):
+                    stat_calls+=1
+                    if stat_calls==2:
+                        os.rename("item.txt","moved.txt",src_dir_fd=task_handle,
+                                  dst_dir_fd=task_handle)
+                        replacement_fd=os.open(
+                            "item.txt",os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_CLOEXEC,
+                            0o600,dir_fd=task_handle)
+                        os.close(replacement_fd)
+                return saved_stat(path,*args,**kwargs)
+            os.stat=drifting_file_stat
+            try:
+                expect_refusal(
+                    lambda:remove(task,parent,parent_handle,task_handle,
+                                  task_identity,parent_identity),
+                    "task_directory_cleanup_entry_changed",
+                    "offline_task_remove_file_drift_invalid")
+            finally:
+                os.stat=saved_stat
+                need((task/"item.txt").is_file() and (task/"moved.txt").is_file(),
+                     "offline_task_remove_file_drift_deleted")
+                os.close(task_handle); os.close(parent_handle)
+            cases+=1
+
+            reset_progress(); parent=base/"child-drift"; parent.mkdir()
+            task,parent_handle,task_handle,task_identity,parent_identity=open_owned(
+                parent,"owned")
+            (task/"nested").mkdir()
+            stat_calls=0
+            def drifting_child_stat(path,*args,**kwargs):
+                nonlocal stat_calls
+                if (path=="nested" and kwargs.get("dir_fd")==task_handle and
+                    kwargs.get("follow_symlinks") is False):
+                    stat_calls+=1
+                    if stat_calls==3:
+                        os.rename("nested","moved-nested",src_dir_fd=task_handle,
+                                  dst_dir_fd=task_handle)
+                        os.mkdir("nested",0o700,dir_fd=task_handle)
+                return saved_stat(path,*args,**kwargs)
+            os.stat=drifting_child_stat
+            try:
+                expect_refusal(
+                    lambda:remove(task,parent,parent_handle,task_handle,
+                                  task_identity,parent_identity),
+                    "task_directory_cleanup_child_changed",
+                    "offline_task_remove_child_drift_invalid")
+            finally:
+                os.stat=saved_stat
+                need((task/"nested").is_dir() and (task/"moved-nested").is_dir(),
+                     "offline_task_remove_child_drift_deleted")
+                os.close(task_handle); os.close(parent_handle)
+            cases+=1
+
+            reset_progress(); parent=base/"mount-drift"; parent.mkdir()
+            task,parent_handle,task_handle,task_identity,parent_identity=open_owned(
+                parent,"owned")
+            nested=task/"nested"; nested.mkdir()
+            nested_info=os.stat(nested,follow_symlinks=False)
+            root_mount=saved_mount_identity(task_handle)
+            def drifting_mount_identity(directory_fd):
+                info=os.fstat(directory_fd)
+                if (info.st_dev,info.st_ino)==(nested_info.st_dev,nested_info.st_ino):
+                    return root_mount+1
+                return saved_mount_identity(directory_fd)
+            globals()["directory_mount_id"]=drifting_mount_identity
+            try:
+                expect_refusal(
+                    lambda:remove(task,parent,parent_handle,task_handle,
+                                  task_identity,parent_identity),
+                    "task_directory_cleanup_child_identity_invalid",
+                    "offline_task_remove_mount_drift_invalid")
+                need(nested.is_dir(),"offline_task_remove_mount_drift_deleted")
+            finally:
+                globals()["directory_mount_id"]=saved_mount_identity
+                os.close(task_handle); os.close(parent_handle)
+            cases+=1
+
+            reset_progress(); parent=base/"unlink-failure"; parent.mkdir()
+            task,parent_handle,task_handle,task_identity,parent_identity=open_owned(
+                parent,"owned")
+            blocked=task/"blocked.txt"; blocked.write_text("retain",encoding="utf-8")
+            def failing_unlink(name,*args,**kwargs):
+                if name=="blocked.txt" and kwargs.get("dir_fd")==task_handle:
+                    raise OSError(errno.EIO,"PRIVATE_UNLINK_DETAIL")
+                return saved_unlink(name,*args,**kwargs)
+            os.unlink=failing_unlink
+            try:
+                try: remove(task,parent,parent_handle,task_handle,
+                            task_identity,parent_identity)
+                except OSError as error:
+                    need(error.errno==errno.EIO and blocked.is_file(),
+                         "offline_task_remove_unlink_failure_invalid")
+                else: raise Refuse("offline_task_remove_unlink_failure_expected")
+            finally:
+                os.unlink=saved_unlink
+                os.close(task_handle); os.close(parent_handle)
+            cases+=1
+
+            reset_progress(); parent=base/"rmdir-failure"; parent.mkdir()
+            task,parent_handle,task_handle,task_identity,parent_identity=open_owned(
+                parent,"owned")
+            def failing_rmdir(name,*args,**kwargs):
+                if name==task.name and kwargs.get("dir_fd")==parent_handle:
+                    raise OSError(errno.EIO,"PRIVATE_RMDIR_DETAIL")
+                return saved_rmdir(name,*args,**kwargs)
+            os.rmdir=failing_rmdir
+            try:
+                try: remove(task,parent,parent_handle,task_handle,
+                            task_identity,parent_identity)
+                except OSError as error:
+                    need(error.errno==errno.EIO and task.is_dir(),
+                         "offline_task_remove_rmdir_failure_invalid")
+                else: raise Refuse("offline_task_remove_rmdir_failure_expected")
+            finally:
+                os.rmdir=saved_rmdir
+                os.close(task_handle); os.close(parent_handle)
+            cases+=1
+
+            reset_progress(); parent=base/"readback-failure"; parent.mkdir()
+            task,parent_handle,task_handle,task_identity,parent_identity=open_owned(
+                parent,"owned")
+            (task/"item.txt").write_text("remove",encoding="utf-8")
+            stat_calls=0
+            def failing_readback_stat(path,*args,**kwargs):
+                nonlocal stat_calls
+                if (path=="item.txt" and kwargs.get("dir_fd")==task_handle and
+                    kwargs.get("follow_symlinks") is False):
+                    stat_calls+=1
+                    if stat_calls==3: raise OSError(errno.EIO,"PRIVATE_READBACK_DETAIL")
+                return saved_stat(path,*args,**kwargs)
+            os.stat=failing_readback_stat
+            try:
+                expect_refusal(
+                    lambda:remove(task,parent,parent_handle,task_handle,
+                                  task_identity,parent_identity),
+                    "task_directory_cleanup_readback_unproven",
+                    "offline_task_remove_readback_failure_invalid")
+            finally:
+                os.stat=saved_stat
+                need(task.is_dir() and not (task/"item.txt").exists(),
+                     "offline_task_remove_readback_state_invalid")
+                os.close(task_handle); os.close(parent_handle)
+            cases+=1
+
+            reset_progress()
+            primary=emulator_process_refusal(1)
+            primary=record_cleanup_exception(
+                primary,OSError(errno.EIO,"PRIVATE_CLEANUP_DETAIL"),
+                "task_directory_retained")
+            RUN_PROGRESS["taskDirectoryCleanup"]=task_directory_retention_evidence(
+                "same_owned_directory")
+            wrapped=cleanup_failure_refusal(primary)
+            safe_result=json.dumps({
+                "primaryFailure":wrapped.primary_failure,
+                "childFailure":wrapped.child_failure,
+                "cleanupFailureStages":wrapped.cleanup_failure_stages,
+                "taskDirectoryCleanup":RUN_PROGRESS["taskDirectoryCleanup"],
+            },sort_keys=True)
+            need(str(wrapped)=="owned_cleanup_unproven" and
+                 wrapped.primary_failure=={"kind":"child_exit",
+                    "operation":"emulator_process","exitCode":1} and
+                 wrapped.child_failure=={"operation":"emulator_process","exitCode":1} and
+                 wrapped.cleanup_failure_stages==("task_directory_retained",) and
+                 RUN_PROGRESS["taskDirectoryCleanup"]=={
+                    "status":"retained_for_ephemeral_runner_teardown",
+                    "residualState":"same_owned_directory",
+                    "rawDetailIncluded":False} and
+                 "PRIVATE_CLEANUP_DETAIL" not in safe_result,
+                 "offline_task_remove_primary_emulator_exit_invalid")
+            cases+=1
+
+            reset_progress()
+            primary=record_cleanup_exception(
+                None,Refuse("runner_cancelled"),"task_directory_handle_close")
+            first=cleanup_failure_refusal(primary)
+            primary=record_cleanup_exception(
+                first,OSError(errno.EIO,"PRIVATE_REPEAT_DETAIL"),
+                "task_parent_handle_close")
+            second=cleanup_failure_refusal(primary)
+            safe_result=json.dumps({
+                "primaryFailure":second.primary_failure,
+                "cleanupFailureStages":second.cleanup_failure_stages,
+            },sort_keys=True)
+            need(primary is first and
+                 first.primary_failure==second.primary_failure=={
+                    "kind":"runner_refusal","reasonCode":"runner_cancelled"} and
+                 second.cleanup_failure_stages==(
+                    "task_directory_handle_close","task_parent_handle_close") and
+                 "PRIVATE_REPEAT_DETAIL" not in safe_result,
+                 "offline_task_remove_cancellation_preservation_invalid")
+            cases+=1
+
+            reset_progress()
+            source=Path(__file__).read_text("utf-8")
+            execute_source=source[source.rindex("\ndef execute(")+1:
+                                  source.rindex("\ndef install_cancel_handlers(")]
+            need(execute_source.count(
+                    "primary_error=record_cleanup_exception(")==6 and
+                 execute_source.index("restore_tracked_identity")<
+                 execute_source.index("remove_owned_task_directory")<
+                 execute_source.index("os.close(task_handle)")<
+                 execute_source.index("os.close(task_parent_handle)") and
+                 "cleanup_deadline=min(" in execute_source and
+                 "deadline,time.monotonic()+TASK_DIRECTORY_CLEANUP_SECONDS" in
+                    execute_source and
+                 'result["runProgress"]=dict(RUN_PROGRESS)' in execute_source and
+                 BASE=="66229b44ad8723063eb4b854b4b508f07571e9f4" and
+                 BASE_TREE=="182e6e4579eaf7dacb9a2047440590a424c39419",
+                 "offline_task_remove_finalizer_order_invalid")
+            cases+=1
+        return cases
+    finally:
+        os.unlink=saved_unlink
+        os.rmdir=saved_rmdir
+        os.stat=saved_stat
+        time.monotonic=saved_monotonic
+        globals()["TASK_DIRECTORY_CLEANUP_MAX_DEPTH"]=saved_depth
+        globals()["TASK_DIRECTORY_CLEANUP_MAX_ENTRIES"]=saved_entries
+        globals()["TASK_DIRECTORY_CLEANUP_MAX_LOGICAL_BYTES"]=saved_bytes
+        globals()["directory_mount_id"]=saved_mount_identity
+        RUN_PROGRESS.clear(); RUN_PROGRESS.update(saved_progress)
+
 def run_emulator_stderr_diagnostic_tests():
     # Pipe/thread fixtures only: no emulator, ADB, SDK, app, or network.
     cases=0
@@ -4065,6 +4735,9 @@ def run_self_tests():
     cleanup_cases=run_cleanup_failure_tests()
     need(cleanup_cases==12,"offline_cleanup_failure_case_count")
     cases+=cleanup_cases
+    task_remove_cases=run_owned_task_directory_removal_tests()
+    need(task_remove_cases==21,"offline_owned_task_remove_case_count")
+    cases+=task_remove_cases
     port_cases=run_adb_server_port_check_tests()
     need(port_cases==7,"offline_adb_server_port_case_count")
     cases+=port_cases
@@ -4974,19 +5647,27 @@ def execute(root,head,lock):
     free=shutil.disk_usage(temp).free; sdkfree=shutil.disk_usage(sdk).free
     need(free>=16*1024**3 and sdkfree>=16*1024**3,"capacity_insufficient")
     need(temp.stat().st_dev==Path(sdk).stat().st_dev,"sdk_device_mismatch")
-    task=None; task_identity=None; task_handle=None
+    task=None; task_identity=None; task_handle=None; task_parent_handle=None
     deadline=time.monotonic()+18*60; results=[]; acl=None; clean=True; result=None
     identity=root/APP/"lib/shop_build_identity.g.dart"
     identity_preimage=None; identity_identity=None; identity_digest=None
     try:
         set_phase("task_create")
+        task_parent_handle=os.open(
+            temp,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW|os.O_CLOEXEC)
+        task_parent_handle_info=os.fstat(task_parent_handle)
+        need(stat.S_ISDIR(task_parent_handle_info.st_mode) and
+             (task_parent_handle_info.st_dev,task_parent_handle_info.st_ino)==
+                 task_parent_identity and task_parent_handle_info.st_nlink>0,
+             "task_parent_identity_invalid")
         task=Path(tempfile.mkdtemp(prefix="shop-first-sale-",dir=temp)); os.chmod(task,0o700)
         task_info=os.stat(task,follow_symlinks=False)
         need(stat.S_ISDIR(task_info.st_mode) and task_info.st_dev==temp_info.st_dev,
              "task_identity_invalid")
         task_identity=(task_info.st_dev,task_info.st_ino)
         task_handle=os.open(
-            task,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW|os.O_CLOEXEC)
+            task.name,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW|os.O_CLOEXEC,
+            dir_fd=task_parent_handle)
         task_handle_info=os.fstat(task_handle)
         need(stat.S_ISDIR(task_handle_info.st_mode) and
              (task_handle_info.st_dev,task_handle_info.st_ino)==task_identity,
@@ -5121,36 +5802,64 @@ def execute(root,head,lock):
         primary_error=sys.exc_info()[1]
         try:
             if acl is not None: acl.close()
-        except BaseException:
-            record_cleanup_failure("kvm_acl_close")
+        except BaseException as cleanup_error:
+            primary_error=record_cleanup_exception(
+                primary_error,cleanup_error,"kvm_acl_close")
             clean=False
         uncertain_child=RUN_PROGRESS.get("ownedChildCleanupUncertain") is True
         if uncertain_child: clean=False
         if identity_preimage is not None and not uncertain_child:
             try:
                 restore_tracked_identity(identity,identity_preimage,identity_identity,identity_digest)
-            except BaseException:
-                record_cleanup_failure("build_identity_restore")
+            except BaseException as cleanup_error:
+                primary_error=record_cleanup_exception(
+                    primary_error,cleanup_error,"build_identity_restore")
                 clean=False
         if task is not None:
-            residual=task_directory_owned_state(
-                task,temp,task_handle,task_identity,task_parent_identity)
-            RUN_PROGRESS["taskDirectoryCleanup"]=task_directory_retention_evidence(
-                residual)
-            record_cleanup_failure("task_directory_retained")
-            clean=False
+            if clean and not RUN_PROGRESS.get("cleanupFailureStages"):
+                try:
+                    cleanup_deadline=min(
+                        deadline,time.monotonic()+TASK_DIRECTORY_CLEANUP_SECONDS)
+                    RUN_PROGRESS["taskDirectoryCleanup"]=remove_owned_task_directory(
+                        task,temp,task_handle,task_parent_handle,task_identity,
+                        task_parent_identity,cleanup_deadline)
+                except BaseException as cleanup_error:
+                    primary_error=record_cleanup_exception(
+                        primary_error,cleanup_error,"task_directory_retained")
+                    residual=task_directory_owned_state(
+                        task,temp,task_handle,task_identity,task_parent_identity)
+                    RUN_PROGRESS["taskDirectoryCleanup"]=task_directory_retention_evidence(
+                        residual)
+                    clean=False
+            else:
+                residual=task_directory_owned_state(
+                    task,temp,task_handle,task_identity,task_parent_identity)
+                RUN_PROGRESS["taskDirectoryCleanup"]=task_directory_retention_evidence(
+                    residual)
+                record_cleanup_failure("task_directory_retained")
+                clean=False
         if task_handle is not None:
             try:
                 os.close(task_handle)
                 task_handle=None
-            except BaseException:
-                record_cleanup_failure("task_directory_handle_close")
+            except BaseException as cleanup_error:
+                primary_error=record_cleanup_exception(
+                    primary_error,cleanup_error,"task_directory_handle_close")
+                clean=False
+        if task_parent_handle is not None:
+            try:
+                os.close(task_parent_handle)
+                task_parent_handle=None
+            except BaseException as cleanup_error:
+                primary_error=record_cleanup_exception(
+                    primary_error,cleanup_error,"task_parent_handle_close")
                 clean=False
         if clean:
             try: need(git(root,"status","--porcelain","--untracked-files=all")=="",
                       "checkout_cleanup_unproven")
-            except BaseException:
-                record_cleanup_failure("checkout_clean_check")
+            except BaseException as cleanup_error:
+                primary_error=record_cleanup_exception(
+                    primary_error,cleanup_error,"checkout_clean_check")
                 clean=False
         if not clean:
             if not RUN_PROGRESS.get("cleanupFailureStages"):
@@ -5159,6 +5868,7 @@ def execute(root,head,lock):
             raise cleanup_failure_refusal(primary_error) from None
         if not mark_cleanup_proven():
             raise cleanup_failure_refusal(primary_error) from None
+    result["runProgress"]=dict(RUN_PROGRESS)
     result["cleanupProven"]=RUN_PROGRESS["cleanupProven"]
     result["testExecutionState"]="completed"
     return result
