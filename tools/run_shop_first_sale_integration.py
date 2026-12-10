@@ -5,8 +5,8 @@ import errno
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
-BASE="66229b44ad8723063eb4b854b4b508f07571e9f4"
-BASE_TREE="182e6e4579eaf7dacb9a2047440590a424c39419"
+BASE="f9f82385e1dbfa940eca7654b6813f665b526530"
+BASE_TREE="db3549b1f8b0820da8e96c52dc67a49e10efd966"
 BASE_NATIVE_TREE="06cc5cea38c22c8f62e7527a6819ed5232db9fb5"
 BASE_REF="codex/shop-main-integration-20261022"
 BASE_SHA="4977d4caafa6921e83c97c950a154d3bd8aaf584"
@@ -3082,8 +3082,8 @@ def run_owned_task_directory_removal_tests():
                  "deadline,time.monotonic()+TASK_DIRECTORY_CLEANUP_SECONDS" in
                     execute_source and
                  'result["runProgress"]=dict(RUN_PROGRESS)' in execute_source and
-                 BASE=="66229b44ad8723063eb4b854b4b508f07571e9f4" and
-                 BASE_TREE=="182e6e4579eaf7dacb9a2047440590a424c39419",
+                 BASE=="f9f82385e1dbfa940eca7654b6813f665b526530" and
+                 BASE_TREE=="db3549b1f8b0820da8e96c52dc67a49e10efd966",
                  "offline_task_remove_finalizer_order_invalid")
             cases+=1
         return cases
