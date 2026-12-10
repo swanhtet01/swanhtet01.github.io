@@ -659,7 +659,11 @@ class _RecentSalesScreenState extends State<RecentSalesScreen> {
         title: Semantics(
           identifier: 'shop.saved-receipt',
           child: Text(
-            shopCopy(widget.myanmar, 'Sale details', 'အရောင်းအသေးစိတ်'),
+            shopCopy(
+              widget.myanmar,
+              'Saved digital receipt',
+              'သိမ်းထားသော ဒစ်ဂျစ်တယ်ပြေစာ',
+            ),
           ),
         ),
         content: SizedBox(
@@ -669,6 +673,18 @@ class _RecentSalesScreenState extends State<RecentSalesScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                Text(
+                  shopCopy(
+                    widget.myanmar,
+                    'Saved on this device. You can view this receipt without a printer.',
+                    'ဤစက်တွင် သိမ်းထားသည်။ ပရင်တာမလိုဘဲ ဤပြေစာကို ကြည့်နိုင်သည်။',
+                  ),
+                  key: const ValueKey('shop-saved-digital-receipt-copy'),
+                  style: Theme.of(dialogContext).textTheme.bodyMedium?.copyWith(
+                    color: Theme.of(dialogContext).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 12),
                 Text(
                   '$soldTimeLabel: ${_when(dialogContext, sale.createdAtMillis)}',
                 ),

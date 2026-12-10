@@ -6784,7 +6784,7 @@ void registerWidgetTests(WidgetTestPartition partition) {
       );
       await tester.pumpAndSettle();
       expect(find.text('Recent sales'), findsOneWidget);
-      expect(find.text('Sale details'), findsOneWidget);
+      expect(find.text('Saved digital receipt'), findsOneWidget);
       expect(find.bySemanticsIdentifier('shop.saved-receipt'), findsOneWidget);
       expect(find.text(savedReceipt.id), findsOneWidget);
       expect(find.text(newerReceipt.id), findsNothing);
@@ -6843,7 +6843,7 @@ void registerWidgetTests(WidgetTestPartition partition) {
           find.byKey(const ValueKey('shop-sale-completion-view')),
         );
         await tester.pumpAndSettle();
-        expect(find.text('Sale details'), findsOneWidget);
+        expect(find.text('Saved digital receipt'), findsOneWidget);
         expect(find.text(savedReceipt.id), findsOneWidget);
         expect(find.text(newerReceipt.id), findsNothing);
 
@@ -6855,7 +6855,7 @@ void registerWidgetTests(WidgetTestPartition partition) {
           find.byKey(const ValueKey('shop-sale-completion-view')),
         );
         await tester.pumpAndSettle();
-        expect(find.text('Sale details'), findsOneWidget);
+        expect(find.text('Saved digital receipt'), findsOneWidget);
         expect(find.text(savedReceipt.id), findsOneWidget);
         expect(await database.countSales(), 2);
         expect((await database.readActiveProducts()).single.onHand, 1);
@@ -6866,6 +6866,198 @@ void registerWidgetTests(WidgetTestPartition partition) {
         await database.close();
       }
     });
+
+    for (final myanmar in const [false, true]) {
+      testWidgets(
+        'saved digital receipt survives a database reopen in ${myanmar ? 'MY' : 'EN'} without financial duplication',
+        (tester) async {
+          _usePhoneViewport(tester);
+          SharedPreferences.setMockInitialValues({});
+          final setup = await tester.runAsync(() async {
+            final directory = await Directory.systemTemp.createTemp(
+              'shop-saved-digital-receipt-',
+            );
+            final databaseFile = File(
+              '${directory.path}${Platform.pathSeparator}shop.sqlite',
+            );
+            final firstOpen = ShopDatabase(NativeDatabase(databaseFile));
+            late ShopSaleReceipt receipt;
+            try {
+              await firstOpen.addProduct(
+                id: 'tea-saved-digital-$myanmar',
+                name: 'Tea',
+                priceMmk: 2950,
+                openingStock: 6,
+              );
+              receipt = await firstOpen.recordCashSale(
+                operationId: 'sale-saved-digital-$myanmar',
+                lines: [
+                  ShopSaleLineInput(
+                    productId: 'tea-saved-digital-$myanmar',
+                    quantity: 1,
+                  ),
+                ],
+                cashTenderedMmk: 3000,
+              );
+            } finally {
+              await firstOpen.close();
+            }
+            return (
+              directory: directory,
+              database: ShopDatabase(NativeDatabase(databaseFile)),
+              receipt: receipt,
+            );
+          });
+          expect(setup, isNotNull);
+          final directory = setup!.directory;
+          final database = setup.database;
+          final receipt = setup.receipt;
+          try {
+            const range = (ip: '192.168.20.10', mask: '255.255.255.248');
+            final settings = ReceiptPrinterSettings(
+              testOnlyAllowMissingRuntimeScope: true,
+              rangeProvider: () async => range,
+              session: VerifiedPrinterSession(),
+            );
+            final candidate = (await PrinterDiscoveryService(
+              rangeProvider: () async => range,
+              probe: (host, port) async => host == '192.168.20.9',
+              testOnlyAllowMissingRuntimeScope: true,
+            ).scan()).printers.single;
+            final sentReceiptIds = <String>[];
+            final reprintService = ReceiptReprintService(
+              settings: settings,
+              send: (host, persisted, useMyanmar) async {
+                sentReceiptIds.add(persisted.id);
+                throw const SocketException(
+                  'connection closed after an ambiguous write',
+                );
+              },
+              testOnlyAllowMissingRuntimeScope: true,
+            );
+            final baseline = await tester.runAsync(() async {
+              return (
+                sales: await database.countSales(),
+                movements: await database.countStockMovements(),
+                outbox: await database.countOutboxOperations(),
+                stock: (await database.readActiveProducts()).single.onHand,
+              );
+            });
+            expect(baseline, isNotNull);
+            expect(baseline!.sales, 1);
+            expect(baseline.stock, 5);
+
+            await tester.pumpWidget(
+              MaterialApp(
+                home: RecentSalesScreen(
+                  testOnlyAllowMissingRuntimeScope: true,
+                  database: database,
+                  myanmar: myanmar,
+                  reprintService: reprintService,
+                  savedReceiptToOpen: receipt,
+                  savedReceiptRequest: 1,
+                ),
+              ),
+            );
+            await tester.pumpAndSettle();
+
+            expect(
+              find.text(
+                myanmar
+                    ? 'သိမ်းထားသော ဒစ်ဂျစ်တယ်ပြေစာ'
+                    : 'Saved digital receipt',
+              ),
+              findsOneWidget,
+            );
+            expect(
+              find.text(
+                myanmar
+                    ? 'ဤစက်တွင် သိမ်းထားသည်။ ပရင်တာမလိုဘဲ ဤပြေစာကို ကြည့်နိုင်သည်။'
+                    : 'Saved on this device. You can view this receipt without a printer.',
+              ),
+              findsOneWidget,
+            );
+            expect(find.text(receipt.id), findsOneWidget);
+            expect(
+              find.text('Tea × ${shopNumber(1, myanmar: myanmar)}'),
+              findsOneWidget,
+            );
+            expect(
+              find.descendant(
+                of: find.byType(AlertDialog),
+                matching: find.text(shopMmk(2950, myanmar: myanmar)),
+              ),
+              findsNWidgets(2),
+            );
+            expect(
+              find.text(
+                '${myanmar ? 'ငွေပေးချေမှု' : 'Payment'}: '
+                '${myanmar ? 'ငွေသား' : 'Cash'}',
+              ),
+              findsOneWidget,
+            );
+            expect(
+              find.text(
+                '${myanmar ? 'ပေးငွေ' : 'Cash received'}: '
+                '${shopMmk(3000, myanmar: myanmar)}',
+              ),
+              findsOneWidget,
+            );
+            expect(
+              find.text(
+                '${myanmar ? 'ပြန်အမ်းငွေ' : 'Change'}: '
+                '${shopMmk(50, myanmar: myanmar)}',
+              ),
+              findsOneWidget,
+            );
+            expect(sentReceiptIds, isEmpty);
+            expect(await settings.readTrustedPrinter(), isNull);
+
+            await settings.saveAfterTest(candidate);
+
+            await tester.tap(
+              find.text(myanmar ? 'ပြေစာပြန်ပုံနှိပ်ရန်' : 'Reprint receipt'),
+            );
+            await tester.pumpAndSettle();
+            await tester.tap(
+              find.byKey(const ValueKey('shop-saved-receipt-reprint-confirm')),
+            );
+            await tester.pumpAndSettle();
+            expect(sentReceiptIds, [receipt.id]);
+            final afterFailure = await tester.runAsync(() async {
+              return (
+                sales: await database.countSales(),
+                movements: await database.countStockMovements(),
+                outbox: await database.countOutboxOperations(),
+                stock: (await database.readActiveProducts()).single.onHand,
+                persisted: await database.readSavedSaleReceipt(receipt.id),
+              );
+            });
+            expect(afterFailure, isNotNull);
+            expect(afterFailure!.sales, baseline.sales);
+            expect(afterFailure.movements, baseline.movements);
+            expect(afterFailure.outbox, baseline.outbox);
+            expect(afterFailure.stock, baseline.stock);
+            expect(afterFailure.persisted?.id, receipt.id);
+            expect(afterFailure.persisted?.lines.single.productName, 'Tea');
+            expect(afterFailure.persisted?.lines.single.quantity, 1);
+            expect(afterFailure.persisted?.lines.single.unitPriceMmk, 2950);
+            expect(afterFailure.persisted?.lines.single.lineTotalMmk, 2950);
+            expect(afterFailure.persisted?.totalMmk, 2950);
+            expect(afterFailure.persisted?.cashTenderedMmk, 3000);
+            expect(afterFailure.persisted?.cashChangeMmk, 50);
+            expect(tester.takeException(), isNull);
+          } finally {
+            await tester.pumpWidget(const SizedBox.shrink());
+            await tester.pump(const Duration(milliseconds: 1));
+            await tester.runAsync(() async {
+              await database.close();
+              await directory.delete(recursive: true);
+            });
+          }
+        },
+      );
+    }
 
     testWidgets('desktop first use shows one focused setup workspace', (
       tester,
