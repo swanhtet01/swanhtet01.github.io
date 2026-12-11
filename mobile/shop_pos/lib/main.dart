@@ -410,30 +410,50 @@ class _ShopAppState extends State<ShopApp> {
       builder: (context, child) {
         final content = child ?? const SizedBox.shrink();
         if (!widget.runtimeCapabilities.syntheticEvidence) return content;
+        final bannerText = shopCopy(
+          _myanmar,
+          'Synthetic QA data · not a customer store',
+          'စမ်းသပ်ဒေတာသာ · ဖောက်သည်ဆိုင် မဟုတ်ပါ',
+        );
+        final bannerSemantics = shopCopy(
+          _myanmar,
+          'Synthetic QA data. Not a customer store.',
+          'စမ်းသပ်ဒေတာသာ ဖြစ်သည်။ ဖောက်သည်ဆိုင် မဟုတ်ပါ။',
+        );
+        final bannerTheme = Theme.of(context);
+        final bannerStyle = bannerTheme.textTheme.labelMedium?.copyWith(
+          color: bannerTheme.colorScheme.onSurface,
+          fontFamily: fontFamily,
+          fontFamilyFallback: fontFallback,
+          fontSize: _myanmar ? 13 : 12,
+          fontWeight: FontWeight.w700,
+          height: _myanmar ? 1.35 : 1.25,
+          letterSpacing: 0,
+          decoration: TextDecoration.none,
+        );
         return Column(
           children: [
+            Expanded(child: content),
             Semantics(
+              key: const ValueKey('shop-synthetic-qa-banner'),
               container: true,
-              label: 'Synthetic QA data. Not a customer store.',
+              excludeSemantics: true,
+              label: bannerSemantics,
+              textDirection: TextDirection.ltr,
               child: Container(
                 width: double.infinity,
                 color: const Color(0xfffff3cd),
                 padding: const EdgeInsets.symmetric(
                   horizontal: 12,
-                  vertical: 8,
+                  vertical: 6,
                 ),
                 child: Text(
-                  shopCopy(
-                    _myanmar,
-                    'Synthetic QA data · not a customer store',
-                    'စမ်းသပ်ဒေတာသာ · ဖောက်သည်ဆိုင် မဟုတ်ပါ',
-                  ),
+                  bannerText,
                   textAlign: TextAlign.center,
-                  style: const TextStyle(fontWeight: FontWeight.w700),
+                  style: bannerStyle,
                 ),
               ),
             ),
-            Expanded(child: content),
           ],
         );
       },

@@ -4254,6 +4254,114 @@ void registerWidgetTests(WidgetTestPartition partition) {
       }
     });
 
+    for (final configuration in const [
+      (width: 820.0, height: 1000.0, viewport: 'tablet'),
+      (width: 1269.0, height: 716.0, viewport: 'Windows'),
+    ]) {
+      for (final myanmar in <bool>[false, true]) {
+        testWidgets('synthetic QA banner stays compact at the bottom on '
+            '${configuration.viewport} (${myanmar ? 'MY' : 'EN'}, enlarged)', (
+          tester,
+        ) async {
+          tester.view.physicalSize = Size(
+            configuration.width,
+            configuration.height,
+          );
+          tester.view.devicePixelRatio = 1;
+          tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+          addTearDown(tester.view.resetPhysicalSize);
+          addTearDown(tester.view.resetDevicePixelRatio);
+          addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+          final semantics = tester.ensureSemantics();
+          final database = ShopDatabase(NativeDatabase.memory());
+          final visibleText = myanmar
+              ? 'စမ်းသပ်ဒေတာသာ · ဖောက်သည်ဆိုင် မဟုတ်ပါ'
+              : 'Synthetic QA data · not a customer store';
+          final semanticsLabel = myanmar
+              ? 'စမ်းသပ်ဒေတာသာ ဖြစ်သည်။ ဖောက်သည်ဆိုင် မဟုတ်ပါ။'
+              : 'Synthetic QA data. Not a customer store.';
+          try {
+            await tester.pumpWidget(
+              ShopApp(
+                testOnlyAllowMissingRuntimeScope: true,
+                database: database,
+                authClient: null,
+                apiBaseUrl: '',
+                initialMyanmar: myanmar,
+                runtimeCapabilities: ShopRuntimeCapabilities.syntheticQa,
+              ),
+            );
+            await tester.pumpAndSettle();
+
+            final banner = find.byKey(
+              const ValueKey('shop-synthetic-qa-banner'),
+            );
+            expect(banner, findsOneWidget);
+            expect(find.text(visibleText), findsOneWidget);
+            expect(find.bySemanticsLabel(semanticsLabel), findsOneWidget);
+            final bannerRect = tester.getRect(banner);
+            final textRect = tester.getRect(find.text(visibleText));
+            final contentRect = tester.getRect(find.byType(Navigator).first);
+            expect(bannerRect.width, closeTo(configuration.width, 0.01));
+            expect(bannerRect.height, inInclusiveRange(24, 48));
+            expect(bannerRect.bottom, closeTo(configuration.height, 0.01));
+            expect(contentRect.bottom, lessThanOrEqualTo(bannerRect.top));
+            expect(textRect.left, greaterThanOrEqualTo(bannerRect.left));
+            expect(textRect.top, greaterThanOrEqualTo(bannerRect.top));
+            expect(textRect.right, lessThanOrEqualTo(bannerRect.right));
+            expect(textRect.bottom, lessThanOrEqualTo(bannerRect.bottom));
+            expect(
+              MediaQuery.textScalerOf(tester.element(find.text(visibleText)))
+                  .scale(14),
+              closeTo(21, 0.01),
+            );
+            final bannerText = tester.widget<Text>(find.text(visibleText));
+            expect(
+              bannerText.style?.fontFamily,
+              myanmar ? 'NotoSansMyanmarUI' : 'Inter',
+            );
+            expect(
+              bannerText.style?.fontFamilyFallback,
+              myanmar
+                  ? const ['NotoSansMyanmar', 'Inter']
+                  : const ['NotoSansMyanmarUI', 'NotoSansMyanmar'],
+            );
+            expect(bannerText.style?.fontSize, myanmar ? 13 : 12);
+            expect(bannerText.style?.height, myanmar ? 1.35 : 1.25);
+            expect(bannerText.style?.fontWeight, FontWeight.w700);
+            expect(bannerText.style?.decoration, TextDecoration.none);
+            expect(
+              bannerText.style?.color,
+              Theme.of(tester.element(banner)).colorScheme.onSurface,
+            );
+            expect(tester.takeException(), isNull);
+
+            await tester.pumpWidget(const SizedBox.shrink());
+            await tester.pumpAndSettle();
+            await tester.pumpWidget(
+              ShopApp(
+                testOnlyAllowMissingRuntimeScope: true,
+                database: database,
+                authClient: null,
+                apiBaseUrl: 'https://example.invalid',
+                initialMyanmar: myanmar,
+                runtimeCapabilities: ShopRuntimeCapabilities.production,
+              ),
+            );
+            await tester.pumpAndSettle();
+            expect(banner, findsNothing);
+            expect(find.text(visibleText), findsNothing);
+            expect(tester.takeException(), isNull);
+          } finally {
+            await tester.pumpWidget(const SizedBox.shrink());
+            await tester.pump(const Duration(milliseconds: 1));
+            semantics.dispose();
+            await database.close();
+          }
+        });
+      }
+    }
+
     for (final width in <double>[390, 1200]) {
       for (final myanmar in <bool>[false, true]) {
         for (final reversed in <bool>[false, true]) {
