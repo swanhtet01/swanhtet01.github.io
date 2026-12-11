@@ -5,10 +5,10 @@ import errno
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
-BASE="1412d1f0e56a85e76b4aa123ce1ed881443c89d3"
-BASE_TREE="51f2e3180ec87d8863aeab1d7bd757a8f640d92b"
-BASE_NATIVE_TREE="d414a3584175dd80d3d175e104ec1aff3b028465"
-EXPECTED_NATIVE_TREE="76c38f6e1c34890a2cdaf82e14f77a43949c3fa1"
+BASE="078b3a0a2a94486754f658a212b836bb159d09e0"
+BASE_TREE="0c3e7ad60fd8884f9762d1b0ae01f32b7e7f7f88"
+BASE_NATIVE_TREE="76c38f6e1c34890a2cdaf82e14f77a43949c3fa1"
+EXPECTED_NATIVE_TREE="67440efba81955edf3c395278aeaa55a2da81450"
 BASE_REF="codex/shop-main-integration-20261022"
 BASE_SHA="4977d4caafa6921e83c97c950a154d3bd8aaf584"
 APP=Path("mobile/shop_pos")
@@ -21,7 +21,7 @@ LOCK_SHA="772540b8f7fee17c0e7a9f0185c0366775ce5d61f7c94a5ab894beeb69605ccb"
 # The guarded runner executes the passing source widget regression before AVD setup.
 SOURCE_WIDGET_ONLY=False
 WIDGET_TEST=APP/"test/widget_test_support.dart"
-WIDGET_TEST_SHA="70e9be2beafba451014d0e758b8879e0fcd641be7c9ac08d638cd148bf71976b"
+WIDGET_TEST_SHA="dda5789a15fdd4cade45b04dc740bcc9dd39685e91938fd8d4cdf9b6ab84188e"
 ENROLLMENT_STORE_TEST=APP/"test/shop_connected_site_enrollment_store_test.dart"
 ENROLLMENT_STORE_TEST_SHA="c2e6e8070dabb4702f68e078b26a17838013f7c66a94badbc98e6a3f84f2eaf6"
 CART_HEIGHT_TEST=APP/"test/cart_panel_constrained_height_test.dart"
@@ -37,7 +37,7 @@ RECENT_SALES_SHA="81a90ac5155e3dafd2d3c3b0282da95627767bc779defd665ad4d0a406fe75
 SHOP_DATABASE=APP/"lib/shop_database.dart"
 SHOP_DATABASE_SHA="4ea7fde0e31dd72cfd16861202a5a969b8b4d4d6923a2492f24b2654c5f5d81b"
 WORKFLOW=Path(".github/workflows/shop-first-sale-integration.yml")
-WORKFLOW_SHA="594867fb44e9771ee7440c5ab978bb7f08f98dcba752c97911398f49e4a63822"
+WORKFLOW_SHA="33acc8c0a4ab0a749aeb19f9f998203b9e304f012699b9f68af0da5916f8c70b"
 CURRENT_STATUS=Path("CURRENT.md")
 CURRENT_STATUS_SHA="158307549fccd4fb0d6849ac9616baa17b243e59d0f81260a0a5616f34c5049c"
 IMAGE="system-images;android-35;default;x86_64"
@@ -97,8 +97,6 @@ REPORT_KEYS={
 ALLOWED_CHANGED={
   ".github/workflows/shop-first-sale-integration.yml",
   "tools/run_shop_first_sale_integration.py",
-  "mobile/shop_pos/lib/main.dart",
-  "mobile/shop_pos/test/shop_connected_site_enrollment_store_test.dart",
   "mobile/shop_pos/test/widget_test_support.dart",
 }
 ACCEPTANCE_LOCALE_ORDER=("en","my")
@@ -3865,8 +3863,8 @@ def run_owned_task_directory_removal_tests():
                  "deadline,time.monotonic()+TASK_DIRECTORY_CLEANUP_SECONDS" in
                     execute_source and
                  'result["runProgress"]=dict(RUN_PROGRESS)' in execute_source and
-                 BASE=="1412d1f0e56a85e76b4aa123ce1ed881443c89d3" and
-                 BASE_TREE=="51f2e3180ec87d8863aeab1d7bd757a8f640d92b",
+                 BASE=="078b3a0a2a94486754f658a212b836bb159d09e0" and
+                 BASE_TREE=="0c3e7ad60fd8884f9762d1b0ae01f32b7e7f7f88",
                  "offline_task_remove_finalizer_order_invalid")
             cases+=1
         return cases
@@ -4882,7 +4880,7 @@ def run_self_tests():
          and "needs.first-sale.result == 'skipped'" not in workflow
          and "continue-on-error" not in workflow
          and workflow.count(
-             "github.event.before == '1412d1f0e56a85e76b4aa123ce1ed881443c89d3'")==1
+             "github.event.before == '078b3a0a2a94486754f658a212b836bb159d09e0'")==1
          and "55bfab53a8a36287f216e0ab865bb2d0fd695ec5" not in workflow
          and workflow.count(
              "github.event.after == github.event.pull_request.head.sha")==1
@@ -5695,6 +5693,9 @@ def run_self_tests():
     acceleration_cases=run_locale_acceleration_admission_tests()
     need(acceleration_cases==9,"offline_locale_acceleration_case_count")
     cases+=acceleration_cases
+    kvm_scope_cases=run_scoped_kvm_lifecycle_tests()
+    need(kvm_scope_cases==7,"offline_kvm_scope_case_count")
+    cases+=kvm_scope_cases
     port_mapping_cases=run_adb_server_port_mapping_tests()
     need(port_mapping_cases==5,"offline_adb_server_port_mapping_case_count")
     cases+=port_mapping_cases
@@ -6268,22 +6269,66 @@ def verify_installed_image(image,deadline):
             "systemImageBytes":IMAGE_FILES["x86_64/system.img"][0],
             "systemImageSha256":IMAGE_SHA256}
 
+def kvm_device_identity():
+    info=os.stat("/dev/kvm",follow_symlinks=False)
+    need(stat.S_ISCHR(info.st_mode),"kvm_device_invalid")
+    return (info.st_dev,info.st_ino,info.st_rdev)
+
+def kvm_device_access_ready():
+    return os.access("/dev/kvm",os.R_OK|os.W_OK)
+
 class ScopedKvm:
-    def __init__(self,root,task,e): self.root=root; self.task=task; self.e=e; self.changed=False
-    def open(self):
-        need(stat.S_ISCHR(os.stat("/dev/kvm",follow_symlinks=False).st_mode),"kvm_device_invalid")
-        self.before=run(["getfacl","-p","--","/dev/kvm"],self.root,self.e,10,True)
-        need(b"# file: /dev/kvm" in self.before,"kvm_acl_unknown")
-        self.backup=self.task/"kvm.acl"; self.backup.write_bytes(self.before); os.chmod(self.backup,0o600)
-        self.changed=True
+    def __init__(self,root,task,e):
+        self.root=root; self.task=task; self.e=e; self.changed=False
+        self.identity=None; self.before=None; self.granted=None; self.backup=None
+    def _read_acl(self):
+        value=run(["getfacl","-p","--","/dev/kvm"],self.root,self.e,10,True)
+        need(b"# file: /dev/kvm" in value,"kvm_acl_unknown")
+        return value
+    def _require_identity(self):
+        need(self.identity is not None and kvm_device_identity()==self.identity,
+             "kvm_device_changed")
+    def _apply_grant(self):
+        self._require_identity()
         run(["sudo","-n","setfacl","-m","u:"+str(os.getuid())+":rw","--","/dev/kvm"],
             self.root,self.e,10)
-        need(os.access("/dev/kvm",os.R_OK|os.W_OK),"kvm_acl_denied")
+        self._require_identity()
+        after=self._read_acl()
+        if self.granted is None: self.granted=after
+        else: need(after==self.granted,"kvm_acl_grant_changed")
+        need(kvm_device_access_ready(),"kvm_acl_denied")
+    def open(self):
+        need(not self.changed,"kvm_acl_scope_reopened")
+        self.identity=kvm_device_identity()
+        self.before=self._read_acl()
+        self._require_identity()
+        self.backup=self.task/"kvm.acl"
+        self.backup.write_bytes(self.before); os.chmod(self.backup,0o600)
+        self.changed=True
+        self._apply_grant()
+    def ensure_granted(self):
+        need(self.changed and self.before is not None and self.granted is not None,
+             "kvm_acl_scope_inactive")
+        self._require_identity()
+        current=self._read_acl()
+        if current==self.granted:
+            need(kvm_device_access_ready(),"kvm_acl_denied")
+            return False
+        need(current==self.before,"kvm_acl_drift")
+        self._apply_grant()
+        return True
     def close(self):
-        if self.changed:
+        if not self.changed: return
+        self._require_identity()
+        current=self._read_acl()
+        need(current in (self.before,self.granted),"kvm_acl_drift")
+        if current!=self.before:
+            self._require_identity()
             run(["sudo","-n","setfacl","--restore="+str(self.backup)],self.root,self.e,10)
-            after=run(["getfacl","-p","--","/dev/kvm"],self.root,self.e,10,True)
-            need(after==self.before,"kvm_acl_restore_unproven"); self.changed=False
+            self._require_identity()
+            after=self._read_acl()
+            need(after==self.before,"kvm_acl_restore_unproven")
+        self.changed=False
 
 def kvm_device_admission_state():
     try: info=os.stat("/dev/kvm",follow_symlinks=False)
@@ -6413,7 +6458,8 @@ def run_locale_acceleration_admission_tests():
         source=Path(__file__).read_text("utf-8")
         locale_source=source[source.rindex("def run_locale("):
                              source.rindex("def bounded_time(")]
-        need(locale_source.index("check_locale_acceleration_admission(")<
+        need(locale_source.index("kvm.ensure_granted()")<
+             locale_source.index("check_locale_acceleration_admission(")<
              locale_source.index("proc=subprocess.Popen"),
              "offline_locale_acceleration_lifecycle_invalid")
         cases+=1
@@ -6422,6 +6468,112 @@ def run_locale_acceleration_admission_tests():
         globals()["kvm_device_admission_state"]=saved_state
         globals()["run"]=saved_run
         RUN_PROGRESS.clear(); RUN_PROGRESS.update(saved_progress)
+
+def run_scoped_kvm_lifecycle_tests():
+    saved_run=globals()["run"]
+    saved_identity=globals()["kvm_device_identity"]
+    saved_access=globals()["kvm_device_access_ready"]
+    original=(17,23,10); before=b"# file: /dev/kvm\nuser::rw-\nuser:1001:---\n"
+    granted=b"# file: /dev/kvm\nuser::rw-\nuser:1001:rw-\n"
+    cases=0
+    with tempfile.TemporaryDirectory(prefix="shop-kvm-scope-fixture-") as temporary:
+        task=Path(temporary)
+        state={}
+        commands=[]
+        def reset():
+            state.update({"identity":original,"acl":before,"access":False,
+                          "grant":"ok","restore":"ok"})
+            commands.clear()
+        def fake_run(args,cwd,env,timeout=60,capture=False,*_args,**_kwargs):
+            need(cwd==Path("/source") and env=={"SAFE":"1"} and timeout==10,
+                 "offline_kvm_command_context_invalid")
+            if args==["getfacl","-p","--","/dev/kvm"]:
+                need(capture is True,"offline_kvm_getfacl_capture_invalid")
+                commands.append("read")
+                return state["acl"]
+            if args==["sudo","-n","setfacl","-m",
+                     "u:"+str(os.getuid())+":rw","--","/dev/kvm"]:
+                need(capture is False,"offline_kvm_grant_capture_invalid")
+                commands.append("grant")
+                if state["grant"] in ("ok","no_access"):
+                    state["acl"]=granted
+                    state["access"]=state["grant"]=="ok"
+                return b""
+            need(args==["sudo","-n","setfacl","--restore="+str(task/"kvm.acl")]
+                 and capture is False,"offline_kvm_command_invalid")
+            commands.append("restore")
+            if state["restore"]=="ok":
+                state["acl"]=before; state["access"]=False
+            return b""
+        try:
+            globals()["run"]=fake_run
+            globals()["kvm_device_identity"]=lambda:state["identity"]
+            globals()["kvm_device_access_ready"]=lambda:state["access"]
+            for order in (ACCEPTANCE_LOCALE_ORDER,DIAGNOSTIC_LOCALE_ORDER):
+                reset(); scope=ScopedKvm(Path("/source"),task,{"SAFE":"1"})
+                scope.open()
+                for index,_locale in enumerate(order):
+                    if index==1:
+                        state["acl"]=before; state["access"]=False
+                    reapplied=scope.ensure_granted()
+                    need(reapplied==(index==1),"offline_kvm_regrant_result_invalid")
+                scope.close()
+                need(state["acl"]==before and not state["access"] and
+                     commands.count("grant")==2 and commands.count("restore")==1,
+                     "offline_kvm_locale_lifecycle_invalid")
+                cases+=1
+
+            reset(); scope=ScopedKvm(Path("/source"),task,{"SAFE":"1"}); scope.open()
+            state["acl"]=b"# file: /dev/kvm\nuser::rw-\nuser:1001:r--\n"
+            try: scope.ensure_granted()
+            except Refuse as error:
+                need(str(error)=="kvm_acl_drift","offline_kvm_drift_wrong_reason")
+            else: raise Refuse("offline_kvm_drift_expected_refusal")
+            state["acl"]=granted; state["access"]=True; scope.close(); cases+=1
+
+            reset(); scope=ScopedKvm(Path("/source"),task,{"SAFE":"1"}); scope.open()
+            state["identity"]=(17,24,10)
+            try: scope.ensure_granted()
+            except Refuse as error:
+                need(str(error)=="kvm_device_changed",
+                     "offline_kvm_identity_wrong_reason")
+            else: raise Refuse("offline_kvm_identity_expected_refusal")
+            state["identity"]=original; scope.close(); cases+=1
+
+            reset(); scope=ScopedKvm(Path("/source"),task,{"SAFE":"1"}); scope.open()
+            state["acl"]=before; state["access"]=False; state["grant"]="unchanged"
+            try: scope.ensure_granted()
+            except Refuse as error:
+                need(str(error)=="kvm_acl_grant_changed",
+                     "offline_kvm_regrant_wrong_reason")
+            else: raise Refuse("offline_kvm_regrant_expected_refusal")
+            state["acl"]=granted; state["access"]=True; state["grant"]="ok"
+            scope.close(); cases+=1
+
+            reset(); scope=ScopedKvm(Path("/source"),task,{"SAFE":"1"}); scope.open()
+            state["restore"]="unchanged"
+            try: scope.close()
+            except Refuse as error:
+                need(str(error)=="kvm_acl_restore_unproven",
+                     "offline_kvm_restore_wrong_reason")
+            else: raise Refuse("offline_kvm_restore_expected_refusal")
+            state["restore"]="ok"; scope.close(); cases+=1
+
+            reset(); scope=ScopedKvm(Path("/source"),task,{"SAFE":"1"}); scope.open()
+            state["acl"]=before; state["access"]=False
+            state["grant"]="no_access"
+            try: scope.ensure_granted()
+            except Refuse as error:
+                need(str(error)=="kvm_acl_denied",
+                     "offline_kvm_denied_wrong_reason")
+            else: raise Refuse("offline_kvm_denied_expected_refusal")
+            state["acl"]=granted; state["access"]=True; state["grant"]="ok"
+            scope.close(); cases+=1
+            return cases
+        finally:
+            globals()["run"]=saved_run
+            globals()["kvm_device_identity"]=saved_identity
+            globals()["kvm_device_access_ready"]=saved_access
 
 def parse_tablet_profile_listing(raw):
     need(type(raw) is bytes and 0<len(raw)<=1024*1024,"tablet_profile_listing_invalid")
@@ -6560,7 +6712,7 @@ def begin_locale_progress(locale):
     RUN_PROGRESS.pop("flutterDriveDeadlinePhase",None)
     set_phase("avd_prepare")
 
-def run_locale(root,task,sdk,emulator,adb,locale,deadline,locale_order):
+def run_locale(root,task,sdk,emulator,adb,locale,deadline,locale_order,kvm):
     emulator_fixed_port_observation_sequence(locale_order)
     need(locale in locale_order,"locale_order_invalid")
     begin_locale_progress(locale)
@@ -6594,6 +6746,7 @@ def run_locale(root,task,sdk,emulator,adb,locale,deadline,locale_order):
             operation="adb_start_server")
         check_emulator_fixed_ports(locale,"before_launch",locale_order)
         set_phase("acceleration_check")
+        kvm.ensure_granted()
         check_locale_acceleration_admission(
             emulator,root,e,deadline,locale,locale_order)
         set_phase("avd_prepare")
@@ -6881,7 +7034,7 @@ def execute(root,head,lock,locale_order=ACCEPTANCE_LOCALE_ORDER):
             need(time.monotonic()<deadline,"job_budget")
             need(shutil.disk_usage(temp).free>=4*1024**3,"capacity_before_avd")
             results.append(run_locale(
-                root,task,sdk,emu,adb,locale,deadline,locale_order))
+                root,task,sdk,emu,adb,locale,deadline,locale_order,acl))
         need(file_sha(root/LOCK)==lock,"lock_changed")
         result={**source_identity_facts(root,head),"testSha256":TEST_SHA,"pubspecSha256":PUB_SHA,
           "lockSha256":lock,"flutterVersion":"3.47.8","dartVersion":fv.get("dartSdkVersion"),

@@ -107,7 +107,7 @@ jobs:
       (needs.first-sale.result == 'success' || needs.first-sale.result == 'failure') &&
       github.event_name == 'pull_request' &&
       github.event.action == 'synchronize' &&
-      github.event.before == '1412d1f0e56a85e76b4aa123ce1ed881443c89d3' &&
+      github.event.before == '078b3a0a2a94486754f658a212b836bb159d09e0' &&
       github.event.after == github.event.pull_request.head.sha &&
       github.repository == 'swanhtet01/swanhtet01.github.io' &&
       github.repository_id == '1034056731' &&

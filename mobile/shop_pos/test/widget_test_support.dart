@@ -5227,9 +5227,22 @@ void registerWidgetTests(WidgetTestPartition partition) {
 
           harnessKey.currentState!.showCounter();
           await tester.pumpAndSettle();
-          await tester.tap(
-            find.byKey(const ValueKey('shop-sale-completion-reprint')),
+          final reprint = find.byKey(
+            const ValueKey('shop-sale-completion-reprint'),
           );
+          final completionScrollable = find.descendant(
+            of: find.byKey(const ValueKey('shop-sale-completion-scroll')),
+            matching: find.byType(Scrollable),
+          );
+          expect(completionScrollable, findsOneWidget);
+          await tester.scrollUntilVisible(
+            reprint,
+            80,
+            scrollable: completionScrollable,
+          );
+          await tester.pumpAndSettle();
+          expect(reprint.hitTestable(), findsOneWidget);
+          await tester.tap(reprint);
           await tester.pumpAndSettle();
           await tester.tap(
             find.byKey(const ValueKey('shop-reprint-paper-checked-confirm')),
