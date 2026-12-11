@@ -1931,11 +1931,27 @@ class _ShopHomeState extends State<ShopHome> {
               const SizedBox(height: 8),
               Wrap(
                 spacing: 8,
-                runSpacing: 4,
+                runSpacing: 8,
                 children: [
                   Semantics(
+                    identifier: 'shop.sale-completion.new-sale',
+                    child: FilledButton.icon(
+                      key: const ValueKey('shop-sale-completion-new-sale'),
+                      onPressed: () {
+                        setState(() => _saleCompletion = null);
+                        WidgetsBinding.instance.addPostFrameCallback((_) {
+                          _focusScannerIfReady();
+                        });
+                      },
+                      icon: const Icon(Icons.add_shopping_cart_outlined),
+                      label: Text(
+                        shopCopy(widget.myanmar, 'New sale', 'အရောင်းအသစ်'),
+                      ),
+                    ),
+                  ),
+                  Semantics(
                     identifier: 'shop.sale-completion.view-receipt',
-                    child: TextButton.icon(
+                    child: FilledButton.tonalIcon(
                       key: const ValueKey('shop-sale-completion-view'),
                       onPressed: () => _openSavedReceipt(receipt),
                       icon: const Icon(Icons.receipt_long_outlined),

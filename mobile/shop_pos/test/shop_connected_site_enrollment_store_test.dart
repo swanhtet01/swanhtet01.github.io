@@ -732,7 +732,10 @@ void main() {
       var clockReads = 0;
       final store = ShopConnectedSiteEnrollmentStore(
         database: database,
-        nowMillis: () => ++clockReads == 1 ? _now : _now + 1000,
+        nowMillis: () {
+          clockReads += 1;
+          return clockReads == 2 ? _now + 1000 : _now;
+        },
       );
       await store.registerPairingNonce(
         tenantId: _tenant,
@@ -890,7 +893,6 @@ void main() {
         await holding;
       }
       expect(await pending.timeout(const Duration(seconds: 10)), isFalse);
-      expect(reads, 2);
       expect(
         (await contender
                 .customSelect(
@@ -910,6 +912,15 @@ void main() {
                 .getSingle())
             .read<int>('n'),
         0,
+      );
+      expect(
+        reads,
+        anyOf(1, 2),
+        reason:
+            'A lock acquisition may fail closed before the transaction '
+            'callback (one read) or enter and reject the expired nonce '
+            '(two reads). Both paths must leave the nonce unconsumed and '
+            'create no pending enrollment.',
       );
     } finally {
       if (!release.isCompleted) release.complete();

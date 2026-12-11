@@ -6816,6 +6816,170 @@ void registerWidgetTests(WidgetTestPartition partition) {
       );
     }
 
+    for (final myanmar in [false, true]) {
+      testWidgets(
+        'sale completion makes the next sale explicit in ${myanmar ? 'MY' : 'EN'} at enlarged tablet text',
+        (tester) async {
+          tester.view.physicalSize = const Size(820, 1000);
+          tester.view.devicePixelRatio = 1;
+          tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+          addTearDown(tester.view.resetPhysicalSize);
+          addTearDown(tester.view.resetDevicePixelRatio);
+          addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+          SharedPreferences.setMockInitialValues({});
+          final database = ShopDatabase(NativeDatabase.memory());
+          addTearDown(database.close);
+          await database.addProduct(
+            id: 'tea-next-sale-$myanmar',
+            name: 'Tea',
+            priceMmk: 2500,
+            openingStock: 3,
+          );
+          final movementsBefore = await database.countStockMovements();
+          final outboxBefore = await database.countOutboxOperations();
+
+          await tester.pumpWidget(
+            ShopApp(
+              testOnlyAllowMissingRuntimeScope: true,
+              initialCounter: true,
+              database: database,
+              authClient: null,
+              apiBaseUrl: 'https://app.supermega.dev',
+              initialMyanmar: myanmar,
+            ),
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(
+            find.byKey(ValueKey('shop-catalog-row:tea-next-sale-$myanmar')),
+          );
+          await tester.pumpAndSettle();
+          final reviewSale = find.textContaining(
+            myanmar ? 'အရောင်းစစ်ရန်' : 'Review sale',
+          );
+          if (reviewSale.evaluate().isNotEmpty) {
+            await tester.tap(reviewSale);
+            await tester.pumpAndSettle();
+          }
+          await tester.tap(find.text(myanmar ? 'ငွေသား' : 'Cash sale'));
+          await tester.pumpAndSettle();
+          if (find
+              .text(myanmar ? 'ငွေသားရပြီလား။' : 'Cash received?')
+              .evaluate()
+              .isEmpty) {
+            await tester.tap(find.text(myanmar ? 'ငွေသား' : 'Cash sale'));
+            await tester.pumpAndSettle();
+          }
+          await tester.tap(find.text(myanmar ? 'အတည်ပြုရန်' : 'Complete sale'));
+          await tester.pumpAndSettle();
+
+          final receipt = (await database.readRecentSales()).single;
+          expect(receipt.totalMmk, 2500);
+          expect(await database.countSales(), 1);
+          expect((await database.readActiveProducts()).single.onHand, 2);
+          expect(await database.countStockMovements(), movementsBefore + 1);
+          expect(await database.countOutboxOperations(), outboxBefore + 1);
+
+          final completion = find.byKey(
+            ValueKey('shop-sale-completion:${receipt.id}'),
+          );
+          final receiptAction = find.byKey(
+            const ValueKey('shop-sale-completion-view'),
+          );
+          final newSaleAction = find.byKey(
+            const ValueKey('shop-sale-completion-new-sale'),
+          );
+          final saleStatus = find.byKey(
+            const ValueKey('shop-sale-completion-sale-status'),
+          );
+          final printStatus = find.byKey(
+            const ValueKey('shop-sale-completion-print-status'),
+          );
+          expect(completion, findsOneWidget);
+          expect(receiptAction, findsOneWidget);
+          expect(newSaleAction, findsOneWidget);
+          expect(receiptAction.hitTestable(), findsOneWidget);
+          expect(newSaleAction.hitTestable(), findsOneWidget);
+          expect(saleStatus.hitTestable(), findsOneWidget);
+          expect(printStatus, findsOneWidget);
+          expect(
+            tester.getSize(receiptAction).shortestSide,
+            greaterThanOrEqualTo(48),
+          );
+          expect(
+            tester.getSize(newSaleAction).shortestSide,
+            greaterThanOrEqualTo(48),
+          );
+          expect(
+            tester.getRect(newSaleAction).bottom,
+            lessThanOrEqualTo(tester.getRect(saleStatus).top),
+          );
+          final completionViewport = tester.getRect(
+            find.byKey(const ValueKey('shop-sale-completion-scroll')),
+          );
+          for (final action in [receiptAction, newSaleAction]) {
+            final actionBounds = tester.getRect(action);
+            expect(
+              actionBounds.left,
+              greaterThanOrEqualTo(completionViewport.left),
+            );
+            expect(
+              actionBounds.right,
+              lessThanOrEqualTo(completionViewport.right),
+            );
+            expect(
+              actionBounds.bottom,
+              lessThanOrEqualTo(completionViewport.bottom),
+            );
+          }
+
+          await tester.tap(receiptAction);
+          await tester.pumpAndSettle();
+          expect(
+            find.bySemanticsIdentifier('shop.saved-receipt'),
+            findsOneWidget,
+          );
+          expect(find.text(receipt.id), findsOneWidget);
+          expect(find.text('Tea × ${myanmar ? '၁' : '1'}'), findsOneWidget);
+          expect(find.text(myanmar ? '၂,၅၀၀ ကျပ်' : '2,500 MMK'), findsWidgets);
+          await tester.tap(find.text(myanmar ? 'ပိတ်ရန်' : 'Close'));
+          await tester.pumpAndSettle();
+          expect(await tester.binding.handlePopRoute(), isTrue);
+          await tester.pumpAndSettle();
+          expect(completion, findsOneWidget);
+
+          final completionScrollable = find.descendant(
+            of: find.byKey(const ValueKey('shop-sale-completion-scroll')),
+            matching: find.byType(Scrollable),
+          );
+          expect(completionScrollable, findsOneWidget);
+          await tester.scrollUntilVisible(
+            printStatus,
+            80,
+            scrollable: completionScrollable,
+          );
+          await tester.pumpAndSettle();
+          expect(printStatus.hitTestable(), findsOneWidget);
+          await tester.ensureVisible(newSaleAction);
+          await tester.pumpAndSettle();
+          expect(newSaleAction.hitTestable(), findsOneWidget);
+          await tester.tap(newSaleAction);
+          await tester.tap(newSaleAction, warnIfMissed: false);
+          await tester.pumpAndSettle();
+          expect(completion, findsNothing);
+          final search = find.byKey(const ValueKey('shop-sale-search-field'));
+          expect(search, findsOneWidget);
+          expect(tester.widget<TextField>(search).focusNode!.hasFocus, isTrue);
+          expect(await database.countSales(), 1);
+          expect((await database.readActiveProducts()).single.onHand, 2);
+          expect(await database.countStockMovements(), movementsBefore + 1);
+          expect(await database.countOutboxOperations(), outboxBefore + 1);
+          expect(tester.takeException(), isNull);
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pump(const Duration(milliseconds: 1));
+        },
+      );
+    }
+
     testWidgets('empty catalog can make a durable cash sale', (tester) async {
       _usePhoneViewport(tester);
       final database = ShopDatabase(NativeDatabase.memory());

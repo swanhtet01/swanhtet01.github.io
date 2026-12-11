@@ -5,10 +5,10 @@ import errno
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
-BASE="7ba1cce112b240df164694cdf43b14f8500f0249"
-BASE_TREE="93e0620e613ecf672ec992e4dff0f3d188c5c409"
-BASE_NATIVE_TREE="40394b3923cf8c900b7ed63a999d5e58ea4be07a"
-EXPECTED_NATIVE_TREE="40394b3923cf8c900b7ed63a999d5e58ea4be07a"
+BASE="1412d1f0e56a85e76b4aa123ce1ed881443c89d3"
+BASE_TREE="51f2e3180ec87d8863aeab1d7bd757a8f640d92b"
+BASE_NATIVE_TREE="d414a3584175dd80d3d175e104ec1aff3b028465"
+EXPECTED_NATIVE_TREE="76c38f6e1c34890a2cdaf82e14f77a43949c3fa1"
 BASE_REF="codex/shop-main-integration-20261022"
 BASE_SHA="4977d4caafa6921e83c97c950a154d3bd8aaf584"
 APP=Path("mobile/shop_pos")
@@ -21,13 +21,15 @@ LOCK_SHA="772540b8f7fee17c0e7a9f0185c0366775ce5d61f7c94a5ab894beeb69605ccb"
 # The guarded runner executes the passing source widget regression before AVD setup.
 SOURCE_WIDGET_ONLY=False
 WIDGET_TEST=APP/"test/widget_test_support.dart"
-WIDGET_TEST_SHA="5afbb9227009695eeb6413c72b0b5600e83bec495aec87b325326effffcad916"
+WIDGET_TEST_SHA="70e9be2beafba451014d0e758b8879e0fcd641be7c9ac08d638cd148bf71976b"
+ENROLLMENT_STORE_TEST=APP/"test/shop_connected_site_enrollment_store_test.dart"
+ENROLLMENT_STORE_TEST_SHA="c2e6e8070dabb4702f68e078b26a17838013f7c66a94badbc98e6a3f84f2eaf6"
 CART_HEIGHT_TEST=APP/"test/cart_panel_constrained_height_test.dart"
 CART_HEIGHT_TEST_SHA="2fc3614723298cc4ea407500a7a4e48826c321a90c0c8c19ee9c2111b71ccd1c"
 SHOP_TODAY=APP/"lib/shop_today_screen.dart"
 SHOP_TODAY_SHA="a2f6ce47898bf239ed723aecf817708b97669de27b355be159db30b13dc010cc"
 MAIN=APP/"lib/main.dart"
-MAIN_SHA="3fbdf55daf5025d78b2bad38b38e2acdde5d2cdec9e55bd768ca1eaf6654b649"
+MAIN_SHA="8c02cfcd3bb96ce2d22460ca01c65f448fa9c1c4fc0d46ca80629cb662637964"
 PRINTER_SERVICES=APP/"lib/printer_services.dart"
 PRINTER_SERVICES_SHA="9cae2ea67a118ec90b11270375f20fc46d5a166f593038442633232d94f6fbb6"
 RECENT_SALES=APP/"lib/recent_sales_screen.dart"
@@ -35,7 +37,7 @@ RECENT_SALES_SHA="81a90ac5155e3dafd2d3c3b0282da95627767bc779defd665ad4d0a406fe75
 SHOP_DATABASE=APP/"lib/shop_database.dart"
 SHOP_DATABASE_SHA="4ea7fde0e31dd72cfd16861202a5a969b8b4d4d6923a2492f24b2654c5f5d81b"
 WORKFLOW=Path(".github/workflows/shop-first-sale-integration.yml")
-WORKFLOW_SHA="f827f0b73098cc1af77cf7799d8aca8ce9892137a7c1ff9f8c8194ddb6a9de0c"
+WORKFLOW_SHA="594867fb44e9771ee7440c5ab978bb7f08f98dcba752c97911398f49e4a63822"
 CURRENT_STATUS=Path("CURRENT.md")
 CURRENT_STATUS_SHA="158307549fccd4fb0d6849ac9616baa17b243e59d0f81260a0a5616f34c5049c"
 IMAGE="system-images;android-35;default;x86_64"
@@ -95,6 +97,9 @@ REPORT_KEYS={
 ALLOWED_CHANGED={
   ".github/workflows/shop-first-sale-integration.yml",
   "tools/run_shop_first_sale_integration.py",
+  "mobile/shop_pos/lib/main.dart",
+  "mobile/shop_pos/test/shop_connected_site_enrollment_store_test.dart",
+  "mobile/shop_pos/test/widget_test_support.dart",
 }
 ACCEPTANCE_LOCALE_ORDER=("en","my")
 DIAGNOSTIC_LOCALE_ORDER=("my","en")
@@ -3860,8 +3865,8 @@ def run_owned_task_directory_removal_tests():
                  "deadline,time.monotonic()+TASK_DIRECTORY_CLEANUP_SECONDS" in
                     execute_source and
                  'result["runProgress"]=dict(RUN_PROGRESS)' in execute_source and
-                 BASE=="7ba1cce112b240df164694cdf43b14f8500f0249" and
-                 BASE_TREE=="93e0620e613ecf672ec992e4dff0f3d188c5c409",
+                 BASE=="1412d1f0e56a85e76b4aa123ce1ed881443c89d3" and
+                 BASE_TREE=="51f2e3180ec87d8863aeab1d7bd757a8f640d92b",
                  "offline_task_remove_finalizer_order_invalid")
             cases+=1
         return cases
@@ -4517,9 +4522,9 @@ def validate_source_digest(actual,expected):
          "source_digest_mismatch")
 
 def check_source(root):
-    need(all(valid_sha(v) for v in (TEST_SHA,PUB_SHA,LOCK_SHA,WIDGET_TEST_SHA,CART_HEIGHT_TEST_SHA,SHOP_TODAY_SHA,MAIN_SHA,PRINTER_SERVICES_SHA,RECENT_SALES_SHA,SHOP_DATABASE_SHA,WORKFLOW_SHA,CURRENT_STATUS_SHA,IMAGE_SHA256,
+    need(all(valid_sha(v) for v in (TEST_SHA,PUB_SHA,LOCK_SHA,WIDGET_TEST_SHA,ENROLLMENT_STORE_TEST_SHA,CART_HEIGHT_TEST_SHA,SHOP_TODAY_SHA,MAIN_SHA,PRINTER_SERVICES_SHA,RECENT_SALES_SHA,SHOP_DATABASE_SHA,WORKFLOW_SHA,CURRENT_STATUS_SHA,IMAGE_SHA256,
          IMAGE_ARCHIVE_SHA256,IMAGE_MANIFEST_SHA256)),"source_bindings_pending")
-    for path,digest in ((TEST,TEST_SHA),(PUB,PUB_SHA),(LOCK,LOCK_SHA),(WIDGET_TEST,WIDGET_TEST_SHA),(CART_HEIGHT_TEST,CART_HEIGHT_TEST_SHA),(SHOP_TODAY,SHOP_TODAY_SHA),(MAIN,MAIN_SHA),(PRINTER_SERVICES,PRINTER_SERVICES_SHA),(RECENT_SALES,RECENT_SALES_SHA),(SHOP_DATABASE,SHOP_DATABASE_SHA),(WORKFLOW,WORKFLOW_SHA),(CURRENT_STATUS,CURRENT_STATUS_SHA)):
+    for path,digest in ((TEST,TEST_SHA),(PUB,PUB_SHA),(LOCK,LOCK_SHA),(WIDGET_TEST,WIDGET_TEST_SHA),(ENROLLMENT_STORE_TEST,ENROLLMENT_STORE_TEST_SHA),(CART_HEIGHT_TEST,CART_HEIGHT_TEST_SHA),(SHOP_TODAY,SHOP_TODAY_SHA),(MAIN,MAIN_SHA),(PRINTER_SERVICES,PRINTER_SERVICES_SHA),(RECENT_SALES,RECENT_SALES_SHA),(SHOP_DATABASE,SHOP_DATABASE_SHA),(WORKFLOW,WORKFLOW_SHA),(CURRENT_STATUS,CURRENT_STATUS_SHA)):
         full=root/path
         need(full.is_file() and not full.is_symlink(),"source_file_invalid")
         run(["git","ls-files","--error-unmatch",str(path)],root,os.environ,10)
@@ -4877,7 +4882,7 @@ def run_self_tests():
          and "needs.first-sale.result == 'skipped'" not in workflow
          and "continue-on-error" not in workflow
          and workflow.count(
-             "github.event.before == '7ba1cce112b240df164694cdf43b14f8500f0249'")==1
+             "github.event.before == '1412d1f0e56a85e76b4aa123ce1ed881443c89d3'")==1
          and "55bfab53a8a36287f216e0ab865bb2d0fd695ec5" not in workflow
          and workflow.count(
              "github.event.after == github.event.pull_request.head.sha")==1
@@ -6890,7 +6895,9 @@ def execute(root,head,lock,locale_order=ACCEPTANCE_LOCALE_ORDER):
           "systemImageVerifiedVendorFiles":installed["verifiedVendorFiles"],
           "systemImageSha256":installed["systemImageSha256"],
           "generatedIdentitySha256":identity_digest,
-          "widgetTestSha256":WIDGET_TEST_SHA,"mainSha256":MAIN_SHA,
+          "widgetTestSha256":WIDGET_TEST_SHA,
+          "enrollmentStoreTestSha256":ENROLLMENT_STORE_TEST_SHA,
+          "mainSha256":MAIN_SHA,
           "printerServicesSha256":PRINTER_SERVICES_SHA,
           "recentSalesSha256":RECENT_SALES_SHA,
           "shopDatabaseSha256":SHOP_DATABASE_SHA,
@@ -7010,6 +7017,7 @@ def main():
                 os.environ.get("QA_DIAGNOSTIC_AFTER_SHA"),head)
         facts={**source_identity_facts(root,head),
                "testSha256":TEST_SHA,"widgetTestSha256":WIDGET_TEST_SHA,
+               "enrollmentStoreTestSha256":ENROLLMENT_STORE_TEST_SHA,
                "cartHeightTestSha256":CART_HEIGHT_TEST_SHA,
                "shopTodaySha256":SHOP_TODAY_SHA,
                "mainSha256":MAIN_SHA,
