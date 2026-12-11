@@ -4583,7 +4583,11 @@ class _ShopHomeState extends State<ShopHome> {
                                     : parseShopMmkInput(currentText);
                                 if (currentTenderedMmk != null &&
                                     currentTenderedMmk >= totalMmk) {
-                                  cashInputFocus.unfocus();
+                                  unawaited(
+                                    SystemChannels.textInput.invokeMethod<void>(
+                                      'TextInput.hide',
+                                    ),
+                                  );
                                 }
                               });
                             }

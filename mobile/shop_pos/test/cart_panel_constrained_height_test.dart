@@ -133,6 +133,7 @@ void main() {
       await tester.enterText(cashInput, '2000');
       await settle();
       expect(cashEditable().focusNode.hasFocus, isTrue);
+      expect(tester.testTextInput.isVisible, isTrue);
       expect(
         find.text('ပေးထားသော ငွေသားမှာ ကျသင့်ငွေထက် နည်းပါသည်။'),
         findsOneWidget,
@@ -142,6 +143,7 @@ void main() {
       cashField.onChanged!('2000');
       await settle();
       expect(cashEditable().focusNode.hasFocus, isTrue);
+      expect(tester.testTextInput.isVisible, isTrue);
       expect(
         tester
             .widget<FilledButton>(
@@ -182,7 +184,9 @@ void main() {
         isEmpty,
       );
       expect(tester.takeException(), isNull);
-      expect(cashEditable().focusNode.hasFocus, isFalse);
+      expect(find.byType(AlertDialog), findsOneWidget);
+      expect(cashEditable().focusNode.hasFocus, isTrue);
+      expect(tester.testTextInput.isVisible, isFalse);
 
       final shortScroll = find.descendant(
         of: basket,
