@@ -156,6 +156,38 @@ void main() {
       await settle();
       expect(find.byKey(const ValueKey('shop-cash-change')), findsOneWidget);
 
+      final observedBoundaryErrors = await _captureFlutterErrors(() async {
+        // Reproduce the exact 382.5dp outer basket height observed on the
+        // installed MY-first tablet run. The panel's 18dp top and bottom
+        // padding leave only 346.5dp for its content at this boundary.
+        tester.view.viewInsets = const FakeViewPadding(bottom: 643);
+        await settle();
+      });
+      expect(tester.getSize(basket).height, closeTo(382.5, 0.01));
+      expect(
+        observedBoundaryErrors.where(
+          (details) =>
+              details.exception.toString().contains('RenderFlex overflowed'),
+        ),
+        isEmpty,
+      );
+      final observedBoundaryScroll = find.descendant(
+        of: basket,
+        matching: find.byKey(const ValueKey('shop-cart-constrained-scroll')),
+      );
+      expect(observedBoundaryScroll, findsOneWidget);
+      final observedBoundaryConfirm = find.widgetWithText(
+        FilledButton,
+        'အတည်ပြုရန်',
+      );
+      expect(observedBoundaryConfirm.hitTestable(), findsOneWidget);
+      expect(
+        tester.getSize(observedBoundaryConfirm).shortestSide,
+        greaterThanOrEqualTo(48),
+      );
+      expect(await database.countSales(), 0);
+      expect((await database.readActiveProducts()).single.onHand, 2);
+
       final reported = await _captureFlutterErrors(() async {
         // TestFlutterView uses physical pixels. Reproduce the brief 18dp
         // dialog constraint observed while the Android IME resized the

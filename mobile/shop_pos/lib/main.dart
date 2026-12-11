@@ -44,6 +44,9 @@ const _connectedOrdersEnabled = bool.fromEnvironment(
   defaultValue: false,
 );
 
+const _cartPanelPadding = 18.0;
+const _cartPanelMinimumUnscrolledContentHeight = 380.0;
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   late final ShopRuntimeScope acceptedRuntimeScope;
@@ -1632,7 +1635,9 @@ class _ShopHomeState extends State<ShopHome> {
                                         final constrainedPane =
                                             basketConstraints
                                                 .hasBoundedHeight &&
-                                            basketConstraints.maxHeight < 380;
+                                            basketConstraints.maxHeight -
+                                                    (2 * _cartPanelPadding) <
+                                                _cartPanelMinimumUnscrolledContentHeight;
                                         final panel = _cartPanel(
                                           products,
                                           narrowPane:
@@ -3487,7 +3492,7 @@ class _ShopHomeState extends State<ShopHome> {
     );
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(18),
+        padding: const EdgeInsets.all(_cartPanelPadding),
         child: compactCart
             ? SingleChildScrollView(
                 key: const ValueKey('shop-cart-constrained-scroll'),

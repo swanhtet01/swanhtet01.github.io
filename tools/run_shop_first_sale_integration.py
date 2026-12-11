@@ -5,10 +5,10 @@ import errno
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
-BASE="078b3a0a2a94486754f658a212b836bb159d09e0"
-BASE_TREE="0c3e7ad60fd8884f9762d1b0ae01f32b7e7f7f88"
-BASE_NATIVE_TREE="76c38f6e1c34890a2cdaf82e14f77a43949c3fa1"
-EXPECTED_NATIVE_TREE="67440efba81955edf3c395278aeaa55a2da81450"
+BASE="1c4bee330c6a1ef09ccba9ab752211ee8978052b"
+BASE_TREE="b2ef19c930bb0c910c826d4249bebc0a6568b192"
+BASE_NATIVE_TREE="67440efba81955edf3c395278aeaa55a2da81450"
+EXPECTED_NATIVE_TREE="ccb468a726173876de0598663261f88a5abadeb4"
 BASE_REF="codex/shop-main-integration-20261022"
 BASE_SHA="4977d4caafa6921e83c97c950a154d3bd8aaf584"
 APP=Path("mobile/shop_pos")
@@ -25,11 +25,11 @@ WIDGET_TEST_SHA="dda5789a15fdd4cade45b04dc740bcc9dd39685e91938fd8d4cdf9b6ab84188
 ENROLLMENT_STORE_TEST=APP/"test/shop_connected_site_enrollment_store_test.dart"
 ENROLLMENT_STORE_TEST_SHA="c2e6e8070dabb4702f68e078b26a17838013f7c66a94badbc98e6a3f84f2eaf6"
 CART_HEIGHT_TEST=APP/"test/cart_panel_constrained_height_test.dart"
-CART_HEIGHT_TEST_SHA="2fc3614723298cc4ea407500a7a4e48826c321a90c0c8c19ee9c2111b71ccd1c"
+CART_HEIGHT_TEST_SHA="e1de5e39e456b9ed340a8e803e97dbb5039b67991e6cbf1a6a81c204ef5ef7cf"
 SHOP_TODAY=APP/"lib/shop_today_screen.dart"
 SHOP_TODAY_SHA="a2f6ce47898bf239ed723aecf817708b97669de27b355be159db30b13dc010cc"
 MAIN=APP/"lib/main.dart"
-MAIN_SHA="8c02cfcd3bb96ce2d22460ca01c65f448fa9c1c4fc0d46ca80629cb662637964"
+MAIN_SHA="e04b1955b8ca23ac05b4b62a454f19a14bd0cdac28dbbad17f2b46027b5ecd67"
 PRINTER_SERVICES=APP/"lib/printer_services.dart"
 PRINTER_SERVICES_SHA="9cae2ea67a118ec90b11270375f20fc46d5a166f593038442633232d94f6fbb6"
 RECENT_SALES=APP/"lib/recent_sales_screen.dart"
@@ -37,7 +37,7 @@ RECENT_SALES_SHA="81a90ac5155e3dafd2d3c3b0282da95627767bc779defd665ad4d0a406fe75
 SHOP_DATABASE=APP/"lib/shop_database.dart"
 SHOP_DATABASE_SHA="4ea7fde0e31dd72cfd16861202a5a969b8b4d4d6923a2492f24b2654c5f5d81b"
 WORKFLOW=Path(".github/workflows/shop-first-sale-integration.yml")
-WORKFLOW_SHA="33acc8c0a4ab0a749aeb19f9f998203b9e304f012699b9f68af0da5916f8c70b"
+WORKFLOW_SHA="551727580aef29939e8acf2674bae221f84abf1c48c94779fed38b8bdb34b388"
 CURRENT_STATUS=Path("CURRENT.md")
 CURRENT_STATUS_SHA="158307549fccd4fb0d6849ac9616baa17b243e59d0f81260a0a5616f34c5049c"
 IMAGE="system-images;android-35;default;x86_64"
@@ -97,7 +97,8 @@ REPORT_KEYS={
 ALLOWED_CHANGED={
   ".github/workflows/shop-first-sale-integration.yml",
   "tools/run_shop_first_sale_integration.py",
-  "mobile/shop_pos/test/widget_test_support.dart",
+  "mobile/shop_pos/lib/main.dart",
+  "mobile/shop_pos/test/cart_panel_constrained_height_test.dart",
 }
 ACCEPTANCE_LOCALE_ORDER=("en","my")
 DIAGNOSTIC_LOCALE_ORDER=("my","en")
@@ -152,6 +153,12 @@ EMU_SOURCE_PROPERTIES=(
 PULSE="1:16.1+dfsg1-2ubuntu10.1"
 PULSE_QUERY_FORMAT="-f="+"$"+"{db:Status-Abbrev}\t"+"$"+"{Version}"
 RUN_PROGRESS={"currentLocale":None,"phase":"not_started","attemptedLocales":[],"completedLocales":[],"completedLocaleEvidence":[],"cleanupProven":True,"cleanupFailureStages":[]}
+KVM_ACL_CLOSE_STATES=frozenset((
+    "already_original","unexpected_acl","device_changed","acl_read_failed",
+    "pre_restore_identity_changed","restore_command_failed",
+    "restore_identity_changed",
+    "restore_acl_read_failed","restore_mismatch","restored_original",
+))
 CANCEL_PENDING=False
 
 OWNED_CLEANUP_STAGES=frozenset((
@@ -309,6 +316,11 @@ def record_cleanup_failure(stage, *, process_uncertain=False):
     RUN_PROGRESS["cleanupProven"]=False
     if process_uncertain:
         RUN_PROGRESS["ownedChildCleanupUncertain"]=True
+
+def record_kvm_acl_close_state(value):
+    need(type(value) is str and value in KVM_ACL_CLOSE_STATES,
+         "kvm_acl_close_state_invalid")
+    RUN_PROGRESS["kvmAclCloseState"]=value
 
 def adb_server_port(run_id,locale):
     need(type(run_id) is str and
@@ -3863,8 +3875,8 @@ def run_owned_task_directory_removal_tests():
                  "deadline,time.monotonic()+TASK_DIRECTORY_CLEANUP_SECONDS" in
                     execute_source and
                  'result["runProgress"]=dict(RUN_PROGRESS)' in execute_source and
-                 BASE=="078b3a0a2a94486754f658a212b836bb159d09e0" and
-                 BASE_TREE=="0c3e7ad60fd8884f9762d1b0ae01f32b7e7f7f88",
+                 BASE=="1c4bee330c6a1ef09ccba9ab752211ee8978052b" and
+                 BASE_TREE=="b2ef19c930bb0c910c826d4249bebc0a6568b192",
                  "offline_task_remove_finalizer_order_invalid")
             cases+=1
         return cases
@@ -4880,7 +4892,7 @@ def run_self_tests():
          and "needs.first-sale.result == 'skipped'" not in workflow
          and "continue-on-error" not in workflow
          and workflow.count(
-             "github.event.before == '078b3a0a2a94486754f658a212b836bb159d09e0'")==1
+             "github.event.before == '1c4bee330c6a1ef09ccba9ab752211ee8978052b'")==1
          and "55bfab53a8a36287f216e0ab865bb2d0fd695ec5" not in workflow
          and workflow.count(
              "github.event.after == github.event.pull_request.head.sha")==1
@@ -5694,7 +5706,7 @@ def run_self_tests():
     need(acceleration_cases==9,"offline_locale_acceleration_case_count")
     cases+=acceleration_cases
     kvm_scope_cases=run_scoped_kvm_lifecycle_tests()
-    need(kvm_scope_cases==7,"offline_kvm_scope_case_count")
+    need(kvm_scope_cases==15,"offline_kvm_scope_case_count")
     cases+=kvm_scope_cases
     port_mapping_cases=run_adb_server_port_mapping_tests()
     need(port_mapping_cases==5,"offline_adb_server_port_mapping_case_count")
@@ -6319,15 +6331,42 @@ class ScopedKvm:
         return True
     def close(self):
         if not self.changed: return
-        self._require_identity()
-        current=self._read_acl()
-        need(current in (self.before,self.granted),"kvm_acl_drift")
-        if current!=self.before:
-            self._require_identity()
-            run(["sudo","-n","setfacl","--restore="+str(self.backup)],self.root,self.e,10)
-            self._require_identity()
-            after=self._read_acl()
-            need(after==self.before,"kvm_acl_restore_unproven")
+        try: self._require_identity()
+        except BaseException:
+            record_kvm_acl_close_state("device_changed")
+            raise
+        try: current=self._read_acl()
+        except BaseException:
+            record_kvm_acl_close_state("acl_read_failed")
+            raise
+        if current not in (self.before,self.granted):
+            record_kvm_acl_close_state("unexpected_acl")
+            raise Refuse("kvm_acl_drift")
+        if current==self.before:
+            record_kvm_acl_close_state("already_original")
+        else:
+            try: self._require_identity()
+            except BaseException:
+                record_kvm_acl_close_state("pre_restore_identity_changed")
+                raise
+            try:
+                run(["sudo","-n","setfacl","--restore="+str(self.backup)],
+                    self.root,self.e,10)
+            except BaseException:
+                record_kvm_acl_close_state("restore_command_failed")
+                raise
+            try: self._require_identity()
+            except BaseException:
+                record_kvm_acl_close_state("restore_identity_changed")
+                raise
+            try: after=self._read_acl()
+            except BaseException:
+                record_kvm_acl_close_state("restore_acl_read_failed")
+                raise
+            if after!=self.before:
+                record_kvm_acl_close_state("restore_mismatch")
+                raise Refuse("kvm_acl_restore_unproven")
+            record_kvm_acl_close_state("restored_original")
         self.changed=False
 
 def kvm_device_admission_state():
@@ -6473,6 +6512,7 @@ def run_scoped_kvm_lifecycle_tests():
     saved_run=globals()["run"]
     saved_identity=globals()["kvm_device_identity"]
     saved_access=globals()["kvm_device_access_ready"]
+    saved_progress=json.loads(json.dumps(RUN_PROGRESS))
     original=(17,23,10); before=b"# file: /dev/kvm\nuser::rw-\nuser:1001:---\n"
     granted=b"# file: /dev/kvm\nuser::rw-\nuser:1001:rw-\n"
     cases=0
@@ -6482,15 +6522,28 @@ def run_scoped_kvm_lifecycle_tests():
         commands=[]
         def reset():
             state.update({"identity":original,"acl":before,"access":False,
-                          "grant":"ok","restore":"ok"})
+                          "grant":"ok","restore":"ok","read":"ok",
+                          "post_restore_read":"ok","after_restore":False,
+                          "restore_identity":"same",
+                          "change_identity_after_acl_read":False})
             commands.clear()
+            RUN_PROGRESS.pop("kvmAclCloseState",None)
         def fake_run(args,cwd,env,timeout=60,capture=False,*_args,**_kwargs):
             need(cwd==Path("/source") and env=={"SAFE":"1"} and timeout==10,
                  "offline_kvm_command_context_invalid")
             if args==["getfacl","-p","--","/dev/kvm"]:
                 need(capture is True,"offline_kvm_getfacl_capture_invalid")
                 commands.append("read")
-                return state["acl"]
+                if state["read"]=="fail" or (
+                    state["after_restore"] and
+                    state["post_restore_read"]=="fail"
+                ):
+                    raise Refuse("offline_kvm_getfacl_failed")
+                value=state["acl"]
+                if state["change_identity_after_acl_read"]:
+                    state["identity"]=(17,24,10)
+                    state["change_identity_after_acl_read"]=False
+                return value
             if args==["sudo","-n","setfacl","-m",
                      "u:"+str(os.getuid())+":rw","--","/dev/kvm"]:
                 need(capture is False,"offline_kvm_grant_capture_invalid")
@@ -6498,12 +6551,18 @@ def run_scoped_kvm_lifecycle_tests():
                 if state["grant"] in ("ok","no_access"):
                     state["acl"]=granted
                     state["access"]=state["grant"]=="ok"
+                    state["after_restore"]=False
                 return b""
             need(args==["sudo","-n","setfacl","--restore="+str(task/"kvm.acl")]
                  and capture is False,"offline_kvm_command_invalid")
             commands.append("restore")
+            if state["restore"]=="fail":
+                raise Refuse("offline_kvm_restore_failed")
             if state["restore"]=="ok":
                 state["acl"]=before; state["access"]=False
+            if state["restore_identity"]=="changed":
+                state["identity"]=(17,24,10)
+            state["after_restore"]=True
             return b""
         try:
             globals()["run"]=fake_run
@@ -6519,6 +6578,7 @@ def run_scoped_kvm_lifecycle_tests():
                     need(reapplied==(index==1),"offline_kvm_regrant_result_invalid")
                 scope.close()
                 need(state["acl"]==before and not state["access"] and
+                     RUN_PROGRESS.get("kvmAclCloseState")=="restored_original" and
                      commands.count("grant")==2 and commands.count("restore")==1,
                      "offline_kvm_locale_lifecycle_invalid")
                 cases+=1
@@ -6556,6 +6616,8 @@ def run_scoped_kvm_lifecycle_tests():
             except Refuse as error:
                 need(str(error)=="kvm_acl_restore_unproven",
                      "offline_kvm_restore_wrong_reason")
+                need(RUN_PROGRESS.get("kvmAclCloseState")=="restore_mismatch",
+                     "offline_kvm_restore_state_invalid")
             else: raise Refuse("offline_kvm_restore_expected_refusal")
             state["restore"]="ok"; scope.close(); cases+=1
 
@@ -6569,11 +6631,102 @@ def run_scoped_kvm_lifecycle_tests():
             else: raise Refuse("offline_kvm_denied_expected_refusal")
             state["acl"]=granted; state["access"]=True; state["grant"]="ok"
             scope.close(); cases+=1
+
+            reset(); scope=ScopedKvm(Path("/source"),task,{"SAFE":"1"}); scope.open()
+            state["acl"]=before; state["access"]=False
+            scope.close()
+            need(RUN_PROGRESS.get("kvmAclCloseState")=="already_original" and
+                 commands.count("restore")==0,
+                 "offline_kvm_already_original_state_invalid")
+            cases+=1
+
+            reset(); scope=ScopedKvm(Path("/source"),task,{"SAFE":"1"}); scope.open()
+            state["acl"]=b"# file: /dev/kvm\nuser::rw-\nuser:1001:r--\n"
+            try: scope.close()
+            except Refuse as error:
+                need(str(error)=="kvm_acl_drift" and
+                     RUN_PROGRESS.get("kvmAclCloseState")=="unexpected_acl",
+                     "offline_kvm_close_drift_state_invalid")
+            else: raise Refuse("offline_kvm_close_drift_expected_refusal")
+            state["acl"]=granted; state["access"]=True; scope.close(); cases+=1
+
+            reset(); scope=ScopedKvm(Path("/source"),task,{"SAFE":"1"}); scope.open()
+            state["identity"]=(17,24,10)
+            try: scope.close()
+            except Refuse as error:
+                need(str(error)=="kvm_device_changed" and
+                     RUN_PROGRESS.get("kvmAclCloseState")=="device_changed",
+                     "offline_kvm_close_identity_state_invalid")
+            else: raise Refuse("offline_kvm_close_identity_expected_refusal")
+            state["identity"]=original; scope.close(); cases+=1
+
+            reset(); scope=ScopedKvm(Path("/source"),task,{"SAFE":"1"}); scope.open()
+            state["read"]="fail"
+            try: scope.close()
+            except Refuse as error:
+                need(str(error)=="offline_kvm_getfacl_failed" and
+                     RUN_PROGRESS.get("kvmAclCloseState")=="acl_read_failed",
+                     "offline_kvm_close_read_state_invalid")
+            else: raise Refuse("offline_kvm_close_read_expected_refusal")
+            state["read"]="ok"; scope.close(); cases+=1
+
+            reset(); scope=ScopedKvm(Path("/source"),task,{"SAFE":"1"}); scope.open()
+            state["restore"]="fail"
+            try: scope.close()
+            except Refuse as error:
+                need(str(error)=="offline_kvm_restore_failed" and
+                     RUN_PROGRESS.get("kvmAclCloseState")=="restore_command_failed",
+                     "offline_kvm_close_restore_command_state_invalid")
+            else: raise Refuse("offline_kvm_close_restore_command_expected_refusal")
+            state["restore"]="ok"; scope.close(); cases+=1
+
+            reset(); scope=ScopedKvm(Path("/source"),task,{"SAFE":"1"}); scope.open()
+            state["restore_identity"]="changed"
+            try: scope.close()
+            except Refuse as error:
+                need(str(error)=="kvm_device_changed" and
+                     RUN_PROGRESS.get("kvmAclCloseState")==
+                         "restore_identity_changed",
+                     "offline_kvm_close_restore_identity_state_invalid")
+            else: raise Refuse("offline_kvm_close_restore_identity_expected_refusal")
+            state["identity"]=original; state["restore_identity"]="same"
+            scope.close(); cases+=1
+
+            reset(); scope=ScopedKvm(Path("/source"),task,{"SAFE":"1"}); scope.open()
+            state["post_restore_read"]="fail"
+            try: scope.close()
+            except Refuse as error:
+                need(str(error)=="offline_kvm_getfacl_failed" and
+                     RUN_PROGRESS.get("kvmAclCloseState")==
+                         "restore_acl_read_failed",
+                     "offline_kvm_close_restore_read_state_invalid")
+            else: raise Refuse("offline_kvm_close_restore_read_expected_refusal")
+            state["post_restore_read"]="ok"; scope.close(); cases+=1
+
+            reset(); scope=ScopedKvm(Path("/source"),task,{"SAFE":"1"}); scope.open()
+            state["change_identity_after_acl_read"]=True
+            try: scope.close()
+            except Refuse as error:
+                need(str(error)=="kvm_device_changed" and
+                     RUN_PROGRESS.get("kvmAclCloseState")==
+                         "pre_restore_identity_changed" and
+                     commands.count("restore")==0,
+                     "offline_kvm_close_pre_restore_identity_state_invalid")
+            else:
+                raise Refuse(
+                    "offline_kvm_close_pre_restore_identity_expected_refusal")
+            state["identity"]=original; scope.close(); cases+=1
+
+            encoded=json.dumps(RUN_PROGRESS,sort_keys=True,separators=(",",":"))
+            need("# file:" not in encoded and "/dev/kvm" not in encoded and
+                 "user::" not in encoded and "offline_kvm" not in encoded,
+                 "offline_kvm_close_state_raw_detail_leaked")
             return cases
         finally:
             globals()["run"]=saved_run
             globals()["kvm_device_identity"]=saved_identity
             globals()["kvm_device_access_ready"]=saved_access
+            RUN_PROGRESS.clear(); RUN_PROGRESS.update(saved_progress)
 
 def parse_tablet_profile_listing(raw):
     need(type(raw) is bytes and 0<len(raw)<=1024*1024,"tablet_profile_listing_invalid")
