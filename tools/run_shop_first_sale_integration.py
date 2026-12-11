@@ -5,10 +5,11 @@ import errno
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
-BASE="1c4bee330c6a1ef09ccba9ab752211ee8978052b"
-BASE_TREE="b2ef19c930bb0c910c826d4249bebc0a6568b192"
-BASE_NATIVE_TREE="67440efba81955edf3c395278aeaa55a2da81450"
-EXPECTED_NATIVE_TREE="ccb468a726173876de0598663261f88a5abadeb4"
+BASE="11d239aa1adc49846bca3c6fd39fb657a711a80b"
+BASE_TREE="90f5e230c5e6fa480ce106f73a2a69a4bbd62c9c"
+BASE_NATIVE_TREE="eb8ece6c12eb5bb2631975b16beff1e3005a8e76"
+EXPECTED_NATIVE_TREE="eb8ece6c12eb5bb2631975b16beff1e3005a8e76"
+DIAGNOSTIC_PREDECESSOR="1c4bee330c6a1ef09ccba9ab752211ee8978052b"
 BASE_REF="codex/shop-main-integration-20261022"
 BASE_SHA="4977d4caafa6921e83c97c950a154d3bd8aaf584"
 APP=Path("mobile/shop_pos")
@@ -40,6 +41,18 @@ WORKFLOW=Path(".github/workflows/shop-first-sale-integration.yml")
 WORKFLOW_SHA="551727580aef29939e8acf2674bae221f84abf1c48c94779fed38b8bdb34b388"
 CURRENT_STATUS=Path("CURRENT.md")
 CURRENT_STATUS_SHA="158307549fccd4fb0d6849ac9616baa17b243e59d0f81260a0a5616f34c5049c"
+CAFE_SOURCE_BINDINGS={
+    "mobile/shop_pos/lib/shop_cafe_order_screen.dart":
+        "dbf35fb71a71f50bff56cb32c5e537d4ea623dafe3f0fed470b6dbba2161e68a",
+    "mobile/shop_pos/lib/shop_cafe_order_store.dart":
+        "ad93d2122c899e757762f74a292a0bafff29af06a71bfd5a3b3bb36c9718e842",
+    "mobile/shop_pos/test/shop_cafe_order_screen_test.dart":
+        "b1ebe15e556565b6b86c5833f292dd3a6cbcdba75e4698f88a9a467bcd76d54b",
+    "mobile/shop_pos/test/shop_cafe_order_store_test.dart":
+        "109a9b7b14b1bc02300738a3dce613ccb3b436adc59bfa6f532f1260deef250e",
+    "mobile/shop_pos/test/visual_capture_test.dart":
+        "f6879f3c43d29ed4a84cac38a081c2b2aeed7f76dc2c5b7271cf2a7641d7d03f",
+}
 IMAGE="system-images;android-35;default;x86_64"
 TABLET_DEVICE_ID="medium_tablet"
 TABLET_DEVICE_NAME="Medium Tablet"
@@ -95,10 +108,7 @@ REPORT_KEYS={
  "tabletEvidence"
 }
 ALLOWED_CHANGED={
-  ".github/workflows/shop-first-sale-integration.yml",
   "tools/run_shop_first_sale_integration.py",
-  "mobile/shop_pos/lib/main.dart",
-  "mobile/shop_pos/test/cart_panel_constrained_height_test.dart",
 }
 ACCEPTANCE_LOCALE_ORDER=("en","my")
 DIAGNOSTIC_LOCALE_ORDER=("my","en")
@@ -3875,8 +3885,8 @@ def run_owned_task_directory_removal_tests():
                  "deadline,time.monotonic()+TASK_DIRECTORY_CLEANUP_SECONDS" in
                     execute_source and
                  'result["runProgress"]=dict(RUN_PROGRESS)' in execute_source and
-                 BASE=="1c4bee330c6a1ef09ccba9ab752211ee8978052b" and
-                 BASE_TREE=="b2ef19c930bb0c910c826d4249bebc0a6568b192",
+                 BASE=="11d239aa1adc49846bca3c6fd39fb657a711a80b" and
+                 BASE_TREE=="90f5e230c5e6fa480ce106f73a2a69a4bbd62c9c",
                  "offline_task_remove_finalizer_order_invalid")
             cases+=1
         return cases
@@ -4491,8 +4501,12 @@ def validate_source_admission(current_head,current_parents,expected_head,
          and len(names)==len(set(names)) and set(names)==ALLOWED_CHANGED,
          "changed_paths_invalid")
 
+def validate_cafe_source_bindings(observed):
+    need(type(observed) is dict and observed==CAFE_SOURCE_BINDINGS,
+         "cafe_source_bindings_invalid")
+
 def validate_diagnostic_predecessor(value):
-    need(value==BASE,"diagnostic_predecessor_invalid")
+    need(value==DIAGNOSTIC_PREDECESSOR,"diagnostic_predecessor_invalid")
 
 def validate_diagnostic_event_binding(before,after,expected_head):
     validate_diagnostic_predecessor(before)
@@ -4533,12 +4547,20 @@ def validate_source_digest(actual,expected):
 
 def check_source(root):
     need(all(valid_sha(v) for v in (TEST_SHA,PUB_SHA,LOCK_SHA,WIDGET_TEST_SHA,ENROLLMENT_STORE_TEST_SHA,CART_HEIGHT_TEST_SHA,SHOP_TODAY_SHA,MAIN_SHA,PRINTER_SERVICES_SHA,RECENT_SALES_SHA,SHOP_DATABASE_SHA,WORKFLOW_SHA,CURRENT_STATUS_SHA,IMAGE_SHA256,
-         IMAGE_ARCHIVE_SHA256,IMAGE_MANIFEST_SHA256)),"source_bindings_pending")
+         IMAGE_ARCHIVE_SHA256,IMAGE_MANIFEST_SHA256,
+         *CAFE_SOURCE_BINDINGS.values())),"source_bindings_pending")
     for path,digest in ((TEST,TEST_SHA),(PUB,PUB_SHA),(LOCK,LOCK_SHA),(WIDGET_TEST,WIDGET_TEST_SHA),(ENROLLMENT_STORE_TEST,ENROLLMENT_STORE_TEST_SHA),(CART_HEIGHT_TEST,CART_HEIGHT_TEST_SHA),(SHOP_TODAY,SHOP_TODAY_SHA),(MAIN,MAIN_SHA),(PRINTER_SERVICES,PRINTER_SERVICES_SHA),(RECENT_SALES,RECENT_SALES_SHA),(SHOP_DATABASE,SHOP_DATABASE_SHA),(WORKFLOW,WORKFLOW_SHA),(CURRENT_STATUS,CURRENT_STATUS_SHA)):
         full=root/path
         need(full.is_file() and not full.is_symlink(),"source_file_invalid")
         run(["git","ls-files","--error-unmatch",str(path)],root,os.environ,10)
         validate_source_digest(file_sha(full),digest)
+    observed_cafe_sources={}
+    for relative in CAFE_SOURCE_BINDINGS:
+        path=Path(relative); full=root/path
+        need(full.is_file() and not full.is_symlink(),"source_file_invalid")
+        run(["git","ls-files","--error-unmatch",str(path)],root,os.environ,10)
+        observed_cafe_sources[relative]=file_sha(full)
+    validate_cafe_source_bindings(observed_cafe_sources)
     test_text=(root/TEST).read_text("utf-8")
     required=("binding.reportData",*sorted(REPORT_KEYS))
     need(all(token in test_text for token in required)
@@ -4892,7 +4914,7 @@ def run_self_tests():
          and "needs.first-sale.result == 'skipped'" not in workflow
          and "continue-on-error" not in workflow
          and workflow.count(
-             "github.event.before == '1c4bee330c6a1ef09ccba9ab752211ee8978052b'")==1
+             f"github.event.before == '{DIAGNOSTIC_PREDECESSOR}'")==1
          and "55bfab53a8a36287f216e0ab865bb2d0fd695ec5" not in workflow
          and workflow.count(
              "github.event.after == github.event.pull_request.head.sha")==1
@@ -4965,9 +4987,29 @@ def run_self_tests():
         else:
             raise Refuse("offline_source_admission_expected_refusal")
         cases+=1
-    validate_diagnostic_predecessor(BASE)
+    validate_cafe_source_bindings(dict(CAFE_SOURCE_BINDINGS))
+    cases+=1
+    first_cafe_path=next(iter(CAFE_SOURCE_BINDINGS))
+    cafe_binding_failures=[]
+    missing_binding=dict(CAFE_SOURCE_BINDINGS); missing_binding.pop(first_cafe_path)
+    cafe_binding_failures.append(missing_binding)
+    cafe_binding_failures.append({**CAFE_SOURCE_BINDINGS,
+                                  "synthetic/extra":"0"*64})
+    cafe_binding_failures.append({**CAFE_SOURCE_BINDINGS,
+                                  first_cafe_path:"0"*64})
+    for observed in cafe_binding_failures:
+        try:
+            validate_cafe_source_bindings(observed)
+        except Refuse as error:
+            need(str(error)=="cafe_source_bindings_invalid",
+                 "offline_cafe_source_bindings_wrong_reason")
+        else:
+            raise Refuse("offline_cafe_source_bindings_expected_refusal")
+        cases+=1
+    validate_diagnostic_predecessor(DIAGNOSTIC_PREDECESSOR)
     cases+=1
     for predecessor in (
+      BASE,
       "cdce244628b928982cb05aae3bc8a33b7b2e5970",
       "55bfab53a8a36287f216e0ab865bb2d0fd695ec5","7"*40):
         try:
@@ -4978,11 +5020,12 @@ def run_self_tests():
         else:
             raise Refuse("offline_diagnostic_predecessor_expected_refusal")
         cases+=1
-    validate_diagnostic_event_binding(BASE,fixture_head,fixture_head)
+    validate_diagnostic_event_binding(DIAGNOSTIC_PREDECESSOR,
+                                      fixture_head,fixture_head)
     cases+=1
     for before,after,reason in (
-      (BASE,"8"*40,"diagnostic_head_invalid"),
-      (BASE,"invalid","diagnostic_head_invalid"),
+      (DIAGNOSTIC_PREDECESSOR,"8"*40,"diagnostic_head_invalid"),
+      (DIAGNOSTIC_PREDECESSOR,"invalid","diagnostic_head_invalid"),
       ("7"*40,fixture_head,"diagnostic_predecessor_invalid")):
         try:
             validate_diagnostic_event_binding(before,after,fixture_head)
