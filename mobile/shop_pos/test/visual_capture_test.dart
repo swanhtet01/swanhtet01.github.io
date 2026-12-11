@@ -15,6 +15,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supermega_shop/camera_barcode_scanner.dart';
 import 'package:supermega_shop/main.dart';
 import 'package:supermega_shop/printer_services.dart';
+import 'package:supermega_shop/shop_cafe_order_screen.dart';
 import 'package:supermega_shop/shop_cash_shift_screen.dart';
 import 'package:supermega_shop/shop_database.dart';
 import 'package:supermega_shop/shop_runtime_profile.dart';
@@ -449,6 +450,121 @@ void main() {
       });
     },
   );
+
+  for (final (platform, width, height) in [
+    (TargetPlatform.android, 820.0, 1000.0),
+    (TargetPlatform.windows, 1200.0, 900.0),
+  ]) {
+    for (final language in ['en', 'my']) {
+      testWidgets(
+        'capture cafe completion and saved receipt on ${platform.name} $language',
+        skip: !_capture,
+        (tester) async {
+          tester.view.physicalSize = Size(width, height);
+          tester.view.devicePixelRatio = 1;
+          tester.platformDispatcher.textScaleFactorTestValue = 1.4;
+          final previousPlatform = debugDefaultTargetPlatformOverride;
+          debugDefaultTargetPlatformOverride = platform;
+          addTearDown(tester.view.resetPhysicalSize);
+          addTearDown(tester.view.resetDevicePixelRatio);
+          addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+          final database = ShopDatabase(NativeDatabase.memory());
+          try {
+            await database.addProduct(
+              id: 'tea',
+              name: 'Tea',
+              priceMmk: 2500,
+              openingStock: 3,
+            );
+            await tester.pumpWidget(
+              _syntheticCaptureBoundary(
+                myanmar: language == 'my',
+                child: ShopApp(
+                  testOnlyAllowMissingRuntimeScope: true,
+                  initialCounter: true,
+                  database: database,
+                  authClient: null,
+                  apiBaseUrl: 'https://example.invalid',
+                  initialMyanmar: language == 'my',
+                ),
+              ),
+            );
+            await tester.pumpAndSettle();
+            await tester.tap(
+              find.byKey(const ValueKey('shop-product-actions')),
+            );
+            await tester.pumpAndSettle();
+            await tester.tap(
+              find.text(
+                language == 'my' ? 'ကော်ဖီဆိုင် မှာစာများ' : 'Cafe orders',
+              ),
+            );
+            await tester.pumpAndSettle();
+            expect(find.byType(ShopCafeOrderScreen), findsOneWidget);
+            await tester.tap(find.byKey(const ValueKey('cafe-new-order')));
+            await tester.pumpAndSettle();
+            await tester.tap(find.byKey(const ValueKey('cafe-product:tea')));
+            await tester.pumpAndSettle();
+            await tester.tap(
+              find.byKey(const ValueKey('cafe-modifier:no-sugar@1')),
+            );
+            await tester.tap(
+              find.byKey(const ValueKey('cafe-add-line-confirm')),
+            );
+            await tester.pumpAndSettle();
+            final orderId =
+                (await database
+                        .customSelect('SELECT id FROM shop_cafe_orders')
+                        .getSingle())
+                    .read<String>('id');
+            await tester.tap(find.byKey(ValueKey('cafe-complete:$orderId')));
+            await tester.pumpAndSettle();
+            await tester.enterText(
+              find.byKey(const ValueKey('cafe-cash-given')),
+              language == 'my' ? '၃၀၀၀' : '3000',
+            );
+            await tester.pumpAndSettle();
+            await tester.tap(
+              find.byKey(const ValueKey('cafe-complete-cash-confirm')),
+            );
+            await tester.pumpAndSettle();
+            expect(
+              find.byKey(const ValueKey('cafe-sale-completion')),
+              findsOneWidget,
+            );
+            expect(tester.takeException(), isNull);
+            await expectLater(
+              find.byKey(_captureKey),
+              matchesGoldenFile(
+                'goldens/cafe_completion_${platform.name}_$language.png',
+              ),
+            );
+
+            await tester.tap(
+              find.byKey(const ValueKey('cafe-completion-view-receipt')),
+            );
+            await tester.pumpAndSettle();
+            expect(
+              find.byKey(const ValueKey('cafe-saved-receipt')),
+              findsOneWidget,
+            );
+            expect(tester.takeException(), isNull);
+            await expectLater(
+              find.byKey(_captureKey),
+              matchesGoldenFile(
+                'goldens/cafe_saved_receipt_${platform.name}_$language.png',
+              ),
+            );
+          } finally {
+            debugDefaultTargetPlatformOverride = previousPlatform;
+            await tester.pumpWidget(const SizedBox.shrink());
+            await tester.pump(const Duration(milliseconds: 1));
+            await database.close();
+          }
+        },
+      );
+    }
+  }
 
   for (final (width, language) in [
     (390.0, 'en'),

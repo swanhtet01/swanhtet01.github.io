@@ -33,6 +33,48 @@ class StoredCafeOrder {
   final Map<String, String> kitchenStatusByLine;
 }
 
+/// A saved sale line prepared for display without changing its immutable
+/// accounting or printer representation.
+class CafeSavedReceiptLinePresentation {
+  const CafeSavedReceiptLinePresentation({
+    required this.receiptLine,
+    required this.productName,
+  });
+
+  final ShopSaleReceiptLine receiptLine;
+  final String productName;
+}
+
+/// A read-only Café receipt projection.
+///
+/// [verifiedCafeBinding] is true only when every persisted sale line matches
+/// the immutable completed Café ticket. Otherwise the persisted receipt names
+/// remain readable unchanged.
+class CafeSavedReceiptPresentation {
+  const CafeSavedReceiptPresentation({
+    required this.receipt,
+    required this.lines,
+    required this.verifiedCafeBinding,
+  });
+
+  factory CafeSavedReceiptPresentation.persisted(ShopSaleReceipt receipt) =>
+      CafeSavedReceiptPresentation(
+        receipt: receipt,
+        lines: [
+          for (final line in receipt.lines)
+            CafeSavedReceiptLinePresentation(
+              receiptLine: line,
+              productName: line.productName,
+            ),
+        ],
+        verifiedCafeBinding: false,
+      );
+
+  final ShopSaleReceipt receipt;
+  final List<CafeSavedReceiptLinePresentation> lines;
+  final bool verifiedCafeBinding;
+}
+
 class CafeOrderSplitReversalCandidate {
   const CafeOrderSplitReversalCandidate({
     required this.splitEvent,
@@ -135,6 +177,42 @@ class ShopCafeOrderStore {
     if (row == null) return null;
     final order = await _projectCancellation(_fromRow(row));
     return _attachKitchenDispatch(order);
+  }
+
+  /// Re-reads an exact saved receipt and applies locale only at the view edge.
+  ///
+  /// This never parses or rewrites the persisted bilingual receipt name. A
+  /// missing, legacy, or mismatched Café ticket falls back to that immutable
+  /// name instead of asserting a localized binding that was not proven.
+  Future<CafeSavedReceiptPresentation?> readSavedReceiptPresentation(
+    String saleId, {
+    required bool myanmar,
+  }) async {
+    final receipt = await database.readSavedSaleReceipt(saleId);
+    if (receipt == null) return null;
+    final completedRows = await database
+        .customSelect(
+          "SELECT ticket_json, completed_sale_id FROM shop_cafe_orders "
+          "WHERE state = 'completed' AND completed_sale_id = ? LIMIT 2",
+          variables: [Variable<String>(receipt.id)],
+        )
+        .get();
+    if (completedRows.length != 1) {
+      return CafeSavedReceiptPresentation.persisted(receipt);
+    }
+    try {
+      final row = completedRows.single;
+      return _presentCafeSavedReceipt(
+        receipt: receipt,
+        ticket: CafeOrderTicket.fromJson(
+          jsonDecode(row.read<String>('ticket_json')),
+        ),
+        completedSaleId: row.readNullable<String>('completed_sale_id'),
+        myanmar: myanmar,
+      );
+    } on Object {
+      return CafeSavedReceiptPresentation.persisted(receipt);
+    }
   }
 
   Future<List<StoredCafeOrder>> readActive() async {
@@ -2099,4 +2177,80 @@ class ShopCafeOrderStore {
           jsonEncode(split.destinationResultTicket.toJson()) &&
       !source.ticket.lines.any((line) => line.hasPreparationRoute) &&
       !destination.ticket.lines.any((line) => line.hasPreparationRoute);
+}
+
+CafeSavedReceiptPresentation _presentCafeSavedReceipt({
+  required ShopSaleReceipt receipt,
+  required CafeOrderTicket ticket,
+  required String? completedSaleId,
+  required bool myanmar,
+}) {
+  final fallback = CafeSavedReceiptPresentation.persisted(receipt);
+  if (completedSaleId != receipt.id ||
+      receipt.operationId != receipt.id ||
+      receipt.paymentMethod != 'cash' ||
+      receipt.lines.length != ticket.lines.length) {
+    return fallback;
+  }
+  final receiptById = <String, ShopSaleReceiptLine>{};
+  for (final line in receipt.lines) {
+    final id = line.id;
+    if (id == null || receiptById.containsKey(id)) return fallback;
+    receiptById[id] = line;
+  }
+  var ticketTotal = 0;
+  final displayByReceiptLineId = <String, String>{};
+  for (final line in ticket.lines) {
+    final productName = line.productName;
+    final receiptLineId = '${receipt.id}:${line.id}';
+    final receiptLine = receiptById[receiptLineId];
+    final unitPriceMmk =
+        line.baseUnitPriceMmk +
+        line.modifiers.fold<int>(
+          0,
+          (total, modifier) => total + modifier.priceDeltaMmk,
+        );
+    final lineTotalMmk = unitPriceMmk * line.quantity;
+    final persistedDetails = <String>[
+      for (final modifier in line.modifiers)
+        '${modifier.labelEn}/${modifier.labelMy}',
+      if (line.remark.isNotEmpty) line.remark,
+    ];
+    final persistedProductName = productName == null || persistedDetails.isEmpty
+        ? productName
+        : '$productName — ${persistedDetails.join(', ')}';
+    if (productName == null ||
+        receiptLine == null ||
+        receiptLine.productId != line.productId ||
+        receiptLine.productName != persistedProductName ||
+        receiptLine.quantity != line.quantity ||
+        receiptLine.unitPriceMmk != unitPriceMmk ||
+        receiptLine.lineTotalMmk != lineTotalMmk) {
+      return fallback;
+    }
+    ticketTotal += lineTotalMmk;
+    final details = <String>[
+      for (final modifier in line.modifiers)
+        myanmar ? modifier.labelMy : modifier.labelEn,
+      if (line.remark.isNotEmpty) line.remark,
+    ];
+    displayByReceiptLineId[receiptLineId] = details.isEmpty
+        ? productName
+        : '$productName — ${details.join(', ')}';
+  }
+  if (ticketTotal != receipt.totalMmk ||
+      displayByReceiptLineId.length != receipt.lines.length) {
+    return fallback;
+  }
+  return CafeSavedReceiptPresentation(
+    receipt: receipt,
+    lines: List.unmodifiable([
+      for (final line in receipt.lines)
+        CafeSavedReceiptLinePresentation(
+          receiptLine: line,
+          productName: displayByReceiptLineId[line.id]!,
+        ),
+    ]),
+    verifiedCafeBinding: true,
+  );
 }
