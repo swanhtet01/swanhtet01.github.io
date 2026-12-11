@@ -5,8 +5,8 @@ import errno
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
-BASE="b03f99f03b286b689fb91948139d54bb6f5af752"
-BASE_TREE="c9ea5410606d06574260b9981993d136f2fbfe40"
+BASE="55bfab53a8a36287f216e0ab865bb2d0fd695ec5"
+BASE_TREE="32b2fb2dab6a9524b321db2df2b4d492264ffc82"
 BASE_NATIVE_TREE="d4fb324a18eee7e093b2bdd5044e997015b05e39"
 BASE_REF="codex/shop-main-integration-20261022"
 BASE_SHA="4977d4caafa6921e83c97c950a154d3bd8aaf584"
@@ -34,7 +34,7 @@ RECENT_SALES_SHA="81a90ac5155e3dafd2d3c3b0282da95627767bc779defd665ad4d0a406fe75
 SHOP_DATABASE=APP/"lib/shop_database.dart"
 SHOP_DATABASE_SHA="4ea7fde0e31dd72cfd16861202a5a969b8b4d4d6923a2492f24b2654c5f5d81b"
 WORKFLOW=Path(".github/workflows/shop-first-sale-integration.yml")
-WORKFLOW_SHA="de9ee4512e506ca15330386863f85fd8f7608bd7dbb88a54ae742598b519c60b"
+WORKFLOW_SHA="a914520d7b413c91a163b7f85377c1d0e0782e6fb2bd6004a7dcd4f8a8a43286"
 CURRENT_STATUS=Path("CURRENT.md")
 CURRENT_STATUS_SHA="158307549fccd4fb0d6849ac9616baa17b243e59d0f81260a0a5616f34c5049c"
 IMAGE="system-images;android-35;default;x86_64"
@@ -193,7 +193,7 @@ EMULATOR_STDERR_MAX_MARKER=max(
     len(marker) for _label,markers in EMULATOR_STDERR_MARKERS for marker in markers)
 
 class EmulatorStderrCollector:
-    """Continuously drain one owned emulator pipe and retain fixed hints only."""
+    """Drain one owned emulator's merged output and retain fixed hints only."""
     def __init__(self,stream):
         need(callable(getattr(stream,"read",None)) and
              callable(getattr(stream,"close",None)),
@@ -260,7 +260,8 @@ class EmulatorStderrCollector:
                "complete" if self.observed else "empty")
         signals=[label for label in EMULATOR_STDERR_SIGNAL_ORDER if label in self.signals]
         return True,{
-            "schema":"supermega.emulator_exit_diagnostic.v1",
+            "schema":"supermega.emulator_exit_diagnostic.v2",
+            "captureScope":"stdout_stderr",
             "captureState":state,
             "signals":signals or (["empty"] if state=="empty" else ["unclassified"]),
             "rawOutputIncluded":False,
@@ -1747,8 +1748,9 @@ def emulator_process_refusal(exit_code):
 
 def validate_emulator_exit_diagnostic(diagnostic):
     need(type(diagnostic) is dict and set(diagnostic)=={
-           "schema","captureState","signals","rawOutputIncluded"}
-         and diagnostic.get("schema")=="supermega.emulator_exit_diagnostic.v1"
+           "schema","captureScope","captureState","signals","rawOutputIncluded"}
+         and diagnostic.get("schema")=="supermega.emulator_exit_diagnostic.v2"
+         and diagnostic.get("captureScope")=="stdout_stderr"
          and diagnostic.get("captureState") in ("empty","complete","truncated")
          and diagnostic.get("rawOutputIncluded") is False,
          "emulator_exit_diagnostic_invalid")
@@ -3345,8 +3347,8 @@ def run_owned_task_directory_removal_tests():
                  "deadline,time.monotonic()+TASK_DIRECTORY_CLEANUP_SECONDS" in
                     execute_source and
                  'result["runProgress"]=dict(RUN_PROGRESS)' in execute_source and
-                 BASE=="b03f99f03b286b689fb91948139d54bb6f5af752" and
-                 BASE_TREE=="c9ea5410606d06574260b9981993d136f2fbfe40",
+                 BASE=="55bfab53a8a36287f216e0ab865bb2d0fd695ec5" and
+                 BASE_TREE=="32b2fb2dab6a9524b321db2df2b4d492264ffc82",
                  "offline_task_remove_finalizer_order_invalid")
             cases+=1
         return cases
@@ -3387,7 +3389,8 @@ def run_emulator_stderr_diagnostic_tests():
 
     diagnostic=collect(())
     need(diagnostic=={
-          "schema":"supermega.emulator_exit_diagnostic.v1",
+          "schema":"supermega.emulator_exit_diagnostic.v2",
+          "captureScope":"stdout_stderr",
           "captureState":"empty","signals":["empty"],
           "rawOutputIncluded":False},
          "offline_emulator_stderr_empty")
@@ -3443,6 +3446,29 @@ def run_emulator_stderr_diagnostic_tests():
     diagnostic=collect((b"ordinary "+marker[:9],marker[9:]+b" trailing"))
     need(diagnostic["signals"]==["socket_bind_conflict"],
          "offline_emulator_stderr_split_marker")
+    cases+=1
+
+    # Exercise the exact merged-stream Popen shape used by the emulator. The
+    # fixed marker is written only to stdout; no child output is retained.
+    with subprocess.Popen(
+        [sys.executable,"-c",
+         "import sys;sys.stdout.buffer.write(b'cannot bind to port');"
+         "sys.stdout.flush();raise SystemExit(1)"],
+        stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,start_new_session=True,close_fds=True,
+        bufsize=0) as child:
+        need(child.stdout is not None,"offline_emulator_stdout_pipe_missing")
+        collector=EmulatorStderrCollector(child.stdout)
+        need(collector.start(),"offline_emulator_stdout_collector_start")
+        exit_code=child.wait(timeout=5)
+        proven,diagnostic=collector.finish()
+        encoded=json.dumps(diagnostic)
+        need(exit_code==1 and proven and
+             diagnostic["captureScope"]=="stdout_stderr" and
+             diagnostic["signals"]==["socket_bind_conflict"] and
+             collector.close_finished_stream() and
+             "cannot bind to port" not in encoded,
+             "offline_emulator_stdout_marker_unclassified")
     cases+=1
 
     read_fd,write_fd=os.pipe()
@@ -3504,7 +3530,8 @@ def run_emulator_stderr_diagnostic_tests():
         collector.stream.close()
     cases+=1
 
-    complete={"schema":"supermega.emulator_exit_diagnostic.v1",
+    complete={"schema":"supermega.emulator_exit_diagnostic.v2",
+              "captureScope":"stdout_stderr",
               "captureState":"complete","signals":["socket_bind_conflict"],
               "rawOutputIncluded":False}
     original=emulator_process_refusal(1)
@@ -3697,8 +3724,9 @@ def run_emulator_stderr_diagnostic_tests():
     finalize_source=source[finalize_start:
                            source.index("\nTABLET_ROTATION_PREFIX=",finalize_start)]
     need(locale_source.count("proc=subprocess.Popen")==1 and
-         locale_source.index("stderr=subprocess.PIPE")<
-             locale_source.index("stderr_collector=EmulatorStderrCollector")<
+         locale_source.index("stdout=subprocess.PIPE")<
+             locale_source.index("stderr=subprocess.STDOUT")<
+             locale_source.index("stderr_collector=EmulatorStderrCollector(proc.stdout)")<
              locale_source.index("stderr_collector.start()")<
              locale_source.index("wait_for_owned_emulator_device") and
          locale_source.index("finalize_owned_emulator(")<
@@ -4309,7 +4337,7 @@ def run_self_tests():
                           source.rindex("def install_cancel_handlers(")]
     need(workflow.count("python3 tools/run_shop_first_sale_integration.py --run")==1
          and workflow.count("--diagnose-locale-order")==1
-         and "github.event.before == 'b03f99f03b286b689fb91948139d54bb6f5af752'"
+         and "github.event.before == '55bfab53a8a36287f216e0ab865bb2d0fd695ec5'"
              in workflow
          and "QA_DIAGNOSTIC_BEFORE_SHA: ${{ github.event.before }}" in workflow
          and "actions/upload-artifact" not in workflow
@@ -5043,7 +5071,7 @@ def run_self_tests():
     need(deadline_process_cases==7,"offline_drive_deadline_process_case_count")
     cases+=deadline_process_cases
     stderr_cases=run_emulator_stderr_diagnostic_tests()
-    need(stderr_cases==31,"offline_emulator_stderr_case_count")
+    need(stderr_cases==32,"offline_emulator_stderr_case_count")
     cases+=stderr_cases
     readiness_cases=run_emulator_readiness_tests()
     need(readiness_cases==21,"offline_emulator_readiness_case_count")
@@ -5824,10 +5852,10 @@ def run_locale(root,task,sdk,emulator,adb,locale,deadline,locale_order):
         proc=subprocess.Popen([str(emulator),"-avd",name,"-port","5554","-wipe-data",
           "-no-snapshot","-no-window","-no-audio","-no-boot-anim",
           *EMULATOR_GPU_ARGS,"-accel","on"],
-          cwd=str(task),env=e,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,
-          stderr=subprocess.PIPE,start_new_session=True,close_fds=True,bufsize=0)
+          cwd=str(task),env=e,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,
+          stderr=subprocess.STDOUT,start_new_session=True,close_fds=True,bufsize=0)
         try:
-            stderr_collector=EmulatorStderrCollector(proc.stderr)
+            stderr_collector=EmulatorStderrCollector(proc.stdout)
             need(stderr_collector.start(),"emulator_stderr_capture_unproven")
         except BaseException as error:
             record_cleanup_failure("emulator_stderr_collector_stop")
