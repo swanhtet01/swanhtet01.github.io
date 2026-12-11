@@ -104,7 +104,8 @@ jobs:
     if: >-
       github.event_name == 'pull_request' &&
       github.event.action == 'synchronize' &&
-      github.event.before == '55bfab53a8a36287f216e0ab865bb2d0fd695ec5' &&
+      github.event.before == 'cdce244628b928982cb05aae3bc8a33b7b2e5970' &&
+      github.event.after == github.event.pull_request.head.sha &&
       github.repository == 'swanhtet01/swanhtet01.github.io' &&
       github.repository_id == '1034056731' &&
       github.event.pull_request.number == 752 &&
@@ -181,6 +182,7 @@ jobs:
           QA_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           QA_RUN_ID: ${{ github.run_id }}
           QA_DIAGNOSTIC_BEFORE_SHA: ${{ github.event.before }}
+          QA_DIAGNOSTIC_AFTER_SHA: ${{ github.event.after }}
           SUPABASE_URL: ''
           SUPABASE_PUBLISHABLE_KEY: ''
           SHOP_API_BASE_URL: ''

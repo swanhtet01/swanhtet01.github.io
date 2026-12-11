@@ -5,14 +5,15 @@ import errno
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
-BASE="55bfab53a8a36287f216e0ab865bb2d0fd695ec5"
-BASE_TREE="32b2fb2dab6a9524b321db2df2b4d492264ffc82"
+BASE="cdce244628b928982cb05aae3bc8a33b7b2e5970"
+BASE_TREE="6a49a3a3b2a1be13cdad1ddeb06c767748964d54"
 BASE_NATIVE_TREE="d4fb324a18eee7e093b2bdd5044e997015b05e39"
+EXPECTED_NATIVE_TREE="40394b3923cf8c900b7ed63a999d5e58ea4be07a"
 BASE_REF="codex/shop-main-integration-20261022"
 BASE_SHA="4977d4caafa6921e83c97c950a154d3bd8aaf584"
 APP=Path("mobile/shop_pos")
 TEST=APP/"integration_test/first_sale_persistence_test.dart"
-TEST_SHA="6e40c8ca0f8c9857f82fb00e8b1c45e505938418fb6caf542909b7c8655d002f"
+TEST_SHA="145ed598efb4d0793f1b34c12a703f15471985b7cf3964b5680ddedffff2f7ed"
 PUB=APP/"pubspec.yaml"
 PUB_SHA="228f2c2b2d1478d0546a80dbedf4c4393dd8d6700f01ff350b6ebe58a68c1f8a"
 LOCK=APP/"pubspec.lock"
@@ -34,7 +35,7 @@ RECENT_SALES_SHA="81a90ac5155e3dafd2d3c3b0282da95627767bc779defd665ad4d0a406fe75
 SHOP_DATABASE=APP/"lib/shop_database.dart"
 SHOP_DATABASE_SHA="4ea7fde0e31dd72cfd16861202a5a969b8b4d4d6923a2492f24b2654c5f5d81b"
 WORKFLOW=Path(".github/workflows/shop-first-sale-integration.yml")
-WORKFLOW_SHA="a914520d7b413c91a163b7f85377c1d0e0782e6fb2bd6004a7dcd4f8a8a43286"
+WORKFLOW_SHA="c8dd6968637d28dec9c3482a04e4787804034b1a7860a5aadf4f96d14b958cb9"
 CURRENT_STATUS=Path("CURRENT.md")
 CURRENT_STATUS_SHA="158307549fccd4fb0d6849ac9616baa17b243e59d0f81260a0a5616f34c5049c"
 IMAGE="system-images;android-35;default;x86_64"
@@ -93,6 +94,7 @@ REPORT_KEYS={
 }
 ALLOWED_CHANGED={
   ".github/workflows/shop-first-sale-integration.yml",
+  "mobile/shop_pos/integration_test/first_sale_persistence_test.dart",
   "tools/run_shop_first_sale_integration.py",
 }
 ACCEPTANCE_LOCALE_ORDER=("en","my")
@@ -104,6 +106,12 @@ FIRST_SALE_STAGES=(
     "portrait_basket_verified",
 )
 FIRST_SALE_STAGE_PREFIX=b"SUPERMEGA_FIRST_SALE_STAGE_V1:"
+CASH_PATH_OBSERVATION_PREFIX=b"SUPERMEGA_CASH_PATH_OBSERVATION_V1:"
+CASH_PATH_OBSERVATION_ORDER=(
+    "imeBeforeEntry","dialogBeforeEntry","imeAfterEntry","dialogAfterEntry",
+    "settle","imeAfterSettle","dialogAfterSettle","businessEffect",
+)
+CASH_PATH_OBSERVATION_KEYS=frozenset(CASH_PATH_OBSERVATION_ORDER)
 # The generated integrationDriver keeps its own six-minute test timeout. Once
 # the trusted app marker is observed, give that driver time to report plus a
 # bounded cleanup/reporting grace; this does not extend the driver's test budget.
@@ -1290,6 +1298,46 @@ def tablet_exception_diagnostic(raw):
     if not valid: return {"status":"invalid"}
     return {"status":"captured","value":{"stage":data["stage"],"category":data["category"]}}
 
+def cash_path_observation_diagnostic(raw):
+    # Fixed enum state only; never accept tender text, IDs, counts, paths or errors.
+    need(type(raw) is bytes and len(raw)<=OUTPUT_LIMIT+1,
+         "cash_path_observation_input_invalid")
+    count=raw.count(CASH_PATH_OBSERVATION_PREFIX)
+    if count==0: return {"status":"not_observed"}
+    if count!=1: return {"status":"ambiguous"}
+    line=(raw.split(CASH_PATH_OBSERVATION_PREFIX,1)[1]
+          .split(b"\n",1)[0].split(b"\r",1)[0])
+    if not line or len(line)>512: return {"status":"invalid"}
+    try:
+        data=json.loads(line.decode("ascii","strict"),
+                        object_pairs_hook=_unique_json_pairs)
+    except Exception:
+        return {"status":"invalid"}
+    if type(data) is not dict or set(data)!=CASH_PATH_OBSERVATION_KEYS:
+        return {"status":"invalid"}
+    valid=(
+      all(type(data[key]) is str and data[key] in ("observed","expired")
+          for key in ("imeBeforeEntry","imeAfterEntry","imeAfterSettle")) and
+      all(type(data[key]) is str and data[key] in ("present","absent")
+          for key in ("dialogBeforeEntry","dialogAfterEntry","dialogAfterSettle")) and
+      type(data["settle"]) is str and data["settle"] in
+          ("completed","failed","timed_out") and
+      type(data["businessEffect"]) is str and data["businessEffect"] in
+          ("unchanged","changed")
+    )
+    if not valid: return {"status":"invalid"}
+    return {"status":"captured","value":{
+      key:data[key] for key in CASH_PATH_OBSERVATION_ORDER}}
+
+def require_cash_path_observation(stdout,stderr):
+    need(type(stdout) is bytes and type(stderr) is bytes and
+         len(stdout)+len(stderr)<=OUTPUT_LIMIT,
+         "cash_path_observation_input_invalid")
+    observed=cash_path_observation_diagnostic(stdout+b"\n"+stderr)
+    need(observed.get("status")=="captured",
+         "cash_path_observation_missing_or_invalid")
+    return dict(observed["value"])
+
 def run_tablet_exception_diagnostic_tests():
     cases=0;marker=b"SUPERMEGA_TABLET_EXCEPTION_V1:"
     for stage in sorted(TABLET_EXCEPTION_STAGES):
@@ -1340,6 +1388,89 @@ def run_tablet_exception_diagnostic_tests():
         diagnostic=flutter_drive_diagnostics(marker_text,b"")
         need(label in diagnostic["signals"] and diagnostic["rawOutputIncluded"] is False and
              "PRIVATE" not in json.dumps(diagnostic),"offline_tablet_fixed_failure_signals")
+        cases+=1
+    return cases
+
+def run_cash_path_observation_tests():
+    cases=0
+    canonical={
+      "imeBeforeEntry":"observed","dialogBeforeEntry":"present",
+      "imeAfterEntry":"observed","dialogAfterEntry":"present",
+      "settle":"completed","imeAfterSettle":"expired",
+      "dialogAfterSettle":"present","businessEffect":"unchanged",
+    }
+    variants=[canonical]
+    for key in ("imeBeforeEntry","imeAfterEntry","imeAfterSettle"):
+        variants.append({**canonical,key:"expired"})
+    for key in ("dialogBeforeEntry","dialogAfterEntry","dialogAfterSettle"):
+        variants.append({**canonical,key:"absent"})
+    variants.extend(({**canonical,"settle":"failed"},
+                     {**canonical,"settle":"timed_out"},
+                     {**canonical,"businessEffect":"changed"}))
+    for data in variants:
+        raw=(b"PRIVATE_PREFIX\nI/flutter (123): "+CASH_PATH_OBSERVATION_PREFIX+
+             json.dumps(data,separators=(",",":")).encode("ascii")+
+             b"\nPRIVATE_SUFFIX")
+        observed=cash_path_observation_diagnostic(raw)
+        need(observed=={"status":"captured","value":{
+               key:data[key] for key in CASH_PATH_OBSERVATION_ORDER}} and
+             "PRIVATE" not in json.dumps(observed),
+             "offline_cash_path_observation_closed_values")
+        cases+=1
+    encoded=json.dumps(canonical,separators=(",",":")).encode("ascii")
+    need(require_cash_path_observation(
+           CASH_PATH_OBSERVATION_PREFIX+encoded,b"")==canonical,
+         "offline_cash_path_observation_required_positive")
+    cases+=1
+    padded=encoded+b" "*(512-len(encoded))
+    need(cash_path_observation_diagnostic(
+           CASH_PATH_OBSERVATION_PREFIX+padded)==
+           {"status":"captured","value":canonical},
+         "offline_cash_path_observation_exact_record_limit")
+    cases+=1
+    invalids=(
+      b"",b"null",b"[]",b"not-json",b"\xff",
+      json.dumps({key:value for key,value in canonical.items()
+                  if key!="businessEffect"}).encode("ascii"),
+      json.dumps({**canonical,"message":"PRIVATE"}).encode("ascii"),
+      json.dumps({**canonical,"imeAfterEntry":"PRIVATE"}).encode("ascii"),
+      json.dumps({**canonical,"dialogAfterEntry":True}).encode("ascii"),
+      b'{"imeBeforeEntry":"observed","imeBeforeEntry":"expired"}',
+      encoded+b" PRIVATE",
+      padded+b" ",
+    )
+    for raw in invalids:
+        need(cash_path_observation_diagnostic(
+               CASH_PATH_OBSERVATION_PREFIX+raw)=={"status":"invalid"},
+             "offline_cash_path_observation_invalid")
+        cases+=1
+    need(cash_path_observation_diagnostic(b"ordinary PRIVATE")==
+           {"status":"not_observed"},
+         "offline_cash_path_observation_absent")
+    cases+=1
+    need(cash_path_observation_diagnostic(
+           CASH_PATH_OBSERVATION_PREFIX+encoded+b"\n"+
+           CASH_PATH_OBSERVATION_PREFIX+encoded)=={"status":"ambiguous"},
+         "offline_cash_path_observation_ambiguous")
+    cases+=1
+    for raw in (
+      b"ordinary output",
+      CASH_PATH_OBSERVATION_PREFIX+b"{}",
+      CASH_PATH_OBSERVATION_PREFIX+encoded+b"\n"+
+          CASH_PATH_OBSERVATION_PREFIX+encoded,
+    ):
+        try: require_cash_path_observation(raw,b"")
+        except Refuse as error:
+            need(str(error)=="cash_path_observation_missing_or_invalid",
+                 "offline_cash_path_observation_required_wrong_reason")
+        else: raise Refuse("offline_cash_path_observation_required_expected_refusal")
+        cases+=1
+    for invalid in ("PRIVATE",None,b"x"*(OUTPUT_LIMIT+2)):
+        try: cash_path_observation_diagnostic(invalid)
+        except Refuse as error:
+            need(str(error)=="cash_path_observation_input_invalid",
+                 "offline_cash_path_observation_input_reason")
+        else: raise Refuse("offline_cash_path_observation_input_expected_refusal")
         cases+=1
     return cases
 
@@ -1560,7 +1691,7 @@ def flutter_drive_diagnostics(stdout,stderr):
                 locations.append(location)
             if len(locations)==8: break
         if len(locations)==8: break
-    return {"schema":"supermega.flutter_drive_diagnostic.v5",
+    return {"schema":"supermega.flutter_drive_diagnostic.v6",
             "stdoutBytes":len(stdout),"stderrBytes":len(stderr),
             "signals":signals or ["unclassified"],"sourceLocations":locations,
             "firstSaleStage":first_sale_stage_diagnostic(stdout),
@@ -1568,6 +1699,8 @@ def flutter_drive_diagnostics(stdout,stderr):
             "tabletLandscapeViewport":tablet_viewport_diagnostic(stdout+b"\n"+stderr,landscape=True),
             "tabletException":tablet_exception_diagnostic(stdout+b"\n"+stderr),
             "tabletStructuredFlex":tablet_render_flex_diagnostic(stdout+b"\n"+stderr),
+            "cashPathObservation":cash_path_observation_diagnostic(
+                stdout+b"\n"+stderr),
             "rawOutputIncluded":False}
 
 def flutter_widget_diagnostics(stdout,stderr):
@@ -1728,6 +1861,57 @@ def run_cash_handler_preservation_source_test():
          data.index(b"emitCashRenderFlexRecord();")<
              data.index(b"expectNoFlutterException('cash_dialog');"),
          "offline_structured_flex_source_privacy_and_lifecycle")
+    return 1
+
+def run_cash_path_observation_source_test():
+    # Static privacy/lifecycle guard only; Android execution remains separate.
+    data=Path(TEST).read_bytes()
+    runner=Path(__file__).read_bytes()
+    start_marker=b"final imeBeforeEntry = cashImeStatus();"
+    end_marker=b"expect(find.byType(AlertDialog), findsOneWidget);"
+    need(start_marker in data and end_marker in data,
+         "offline_cash_path_observation_source_privacy_and_lifecycle")
+    start=data.index(start_marker)
+    end=data.index(end_marker,start)
+    block=data[start:end]
+    required=(
+      b"final dialogBeforeEntry = cashDialogStatus();",
+      b"await tester.enterText(cashInput, '2500');",
+      b"final imeAfterEntry = cashImeStatus();",
+      b"final dialogAfterEntry = cashDialogStatus();",
+      b"await tester.pumpAndSettle(",
+      b"settleStatus = tester.binding.clock.now().isAfter(settleDeadline)",
+      b"final imeAfterSettle = cashImeStatus();",
+      b"final dialogAfterSettle = cashDialogStatus();",
+      b"final afterCashSettle = await readPreSaleState(",
+      b"'businessEffect': cashBusinessEffect(afterCashSettle, afterRotation),",
+      b"'$_cashPathObservationPrefix${jsonEncode(cashPathObservation)}',",
+      b"Error.throwWithStackTrace(settleError, settleStack!);",
+    )
+    need(data.count(b"const _cashPathObservationPrefix =") == 1 and
+         data.count(b"SUPERMEGA_CASH_PATH_OBSERVATION_V1:") == 1 and
+         data.count(b"String cashImeStatus()") == 1 and
+         data.count(b"String cashDialogStatus()") == 1 and
+         data.count(b"String cashBusinessEffect(") == 1 and
+         all(token in block for token in required) and
+         block.index(required[0])<block.index(required[1])<
+             block.index(required[2])<block.index(required[4])<
+             block.index(required[6])<block.index(required[8])<
+             block.index(required[10])<block.rindex(required[11]) and
+         block.count(b"debugPrint(")==1 and
+         all(token not in block for token in
+             (b".toString(",b"jsonEncode(settleError",b"jsonEncode(settleStack",
+              b"cashTender",b"savedReceiptId",b"customer")),
+         "offline_cash_path_observation_source_privacy_and_lifecycle")
+    locale_start=runner.rindex(b"def run_locale(")
+    locale_end=runner.index(b"\ndef bounded_time(",locale_start)
+    locale=runner[locale_start:locale_end]
+    need(locale.index(b"cash_path_observation=require_cash_path_observation(")<
+             locale.index(b"report=parse_report(")<
+             locale.index(b'RUN_PROGRESS["completedLocales"].append(locale)') and
+         locale.count(b'"cashPathObservation":cash_path_observation')==1 and
+         runner.count(b'"schema":"supermega.flutter_drive_diagnostic.v6"')==3,
+         "offline_cash_path_observation_runner_lifecycle")
     return 1
 
 def child_failed_refusal(operation, exit_code, *, stdout=None, stderr=None):
@@ -3347,8 +3531,8 @@ def run_owned_task_directory_removal_tests():
                  "deadline,time.monotonic()+TASK_DIRECTORY_CLEANUP_SECONDS" in
                     execute_source and
                  'result["runProgress"]=dict(RUN_PROGRESS)' in execute_source and
-                 BASE=="55bfab53a8a36287f216e0ab865bb2d0fd695ec5" and
-                 BASE_TREE=="32b2fb2dab6a9524b321db2df2b4d492264ffc82",
+                 BASE=="cdce244628b928982cb05aae3bc8a33b7b2e5970" and
+                 BASE_TREE=="6a49a3a3b2a1be13cdad1ddeb06c767748964d54",
                  "offline_task_remove_finalizer_order_invalid")
             cases+=1
         return cases
@@ -3953,12 +4137,23 @@ def source_identity_facts(root,head):
             "nativeSourceTree":current_native,"sourceParent":BASE,
             "sourceParentTree":BASE_TREE,"sourceParentNativeTree":BASE_NATIVE_TREE}
 
-def validate_source_admission(current_head,current_parent,expected_head,names):
-    need(current_head==expected_head and current_parent==BASE,
+def validate_source_admission(current_head,current_parents,expected_head,
+                              current_native,names):
+    need(current_head==expected_head and current_parents==[BASE],
          "source_binding_invalid")
+    need(current_native==EXPECTED_NATIVE_TREE,
+         "source_native_tree_binding_invalid")
     need(type(names) is list and all(type(name) is str for name in names)
          and len(names)==len(set(names)) and set(names)==ALLOWED_CHANGED,
          "changed_paths_invalid")
+
+def validate_diagnostic_predecessor(value):
+    need(value==BASE,"diagnostic_predecessor_invalid")
+
+def validate_diagnostic_event_binding(before,after,expected_head):
+    validate_diagnostic_predecessor(before)
+    need(type(after) is str and re.fullmatch(r"[0-9a-f]{40}",after) is not None
+         and after==expected_head,"diagnostic_head_invalid")
 
 def check_context(root):
     fixed={"QA_EVENT":"pull_request","QA_ACTION":"synchronize",
@@ -3972,12 +4167,16 @@ def check_context(root):
     head=os.environ.get("QA_HEAD_SHA","")
     need(re.fullmatch("[0-9a-f]{40}",head) is not None,"head_invalid")
     current_head=git(root,"rev-parse","HEAD")
-    current_parent=git(root,"rev-parse","HEAD^")
+    ancestry=git(root,"rev-list","--parents","-n","1","HEAD").split()
+    need(ancestry and ancestry[0]==current_head,"source_binding_invalid")
+    current_parents=ancestry[1:]
     need(git(root,"rev-parse",BASE+"^{tree}")==BASE_TREE and
          git(root,"rev-parse",BASE+":mobile/shop_pos")==BASE_NATIVE_TREE,
          "source_tree_binding_invalid")
+    current_native=git(root,"rev-parse","HEAD:mobile/shop_pos")
     names=git(root,"diff-tree","--no-commit-id","--name-only","-r","HEAD").splitlines()
-    validate_source_admission(current_head,current_parent,head,names)
+    validate_source_admission(
+        current_head,current_parents,head,current_native,names)
     need(git(root,"status","--porcelain","--untracked-files=all")=="","checkout_dirty")
     return head
 
@@ -4337,9 +4536,13 @@ def run_self_tests():
                           source.rindex("def install_cancel_handlers(")]
     need(workflow.count("python3 tools/run_shop_first_sale_integration.py --run")==1
          and workflow.count("--diagnose-locale-order")==1
-         and "github.event.before == '55bfab53a8a36287f216e0ab865bb2d0fd695ec5'"
-             in workflow
+         and workflow.count(
+             "github.event.before == 'cdce244628b928982cb05aae3bc8a33b7b2e5970'")==1
+         and "55bfab53a8a36287f216e0ab865bb2d0fd695ec5" not in workflow
+         and workflow.count(
+             "github.event.after == github.event.pull_request.head.sha")==1
          and "QA_DIAGNOSTIC_BEFORE_SHA: ${{ github.event.before }}" in workflow
+         and "QA_DIAGNOSTIC_AFTER_SHA: ${{ github.event.after }}" in workflow
          and "actions/upload-artifact" not in workflow
          and "for locale in locale_order:" in execute_source
          and "execute(root,head,lock,ACCEPTANCE_LOCALE_ORDER)" in source
@@ -4375,25 +4578,63 @@ def run_self_tests():
     finally:
         globals()["git"]=saved_git
     exact_paths=sorted(ALLOWED_CHANGED)
-    validate_source_admission(fixture_head,BASE,fixture_head,exact_paths)
+    validate_source_admission(
+        fixture_head,[BASE],fixture_head,EXPECTED_NATIVE_TREE,exact_paths)
     cases+=1
     altered_paths=list(exact_paths)
     altered_paths[0]=altered_paths[0]+".altered"
     admission_failures=(
-      (fixture_head,"4"*40,fixture_head,exact_paths,"source_binding_invalid"),
-      (fixture_head,BASE,fixture_head,exact_paths[:-1],"changed_paths_invalid"),
-      (fixture_head,BASE,fixture_head,exact_paths+["synthetic/extra"],
+      (fixture_head,["55bfab53a8a36287f216e0ab865bb2d0fd695ec5"],
+       fixture_head,EXPECTED_NATIVE_TREE,exact_paths,"source_binding_invalid"),
+      (fixture_head,[BASE,"6"*40],fixture_head,EXPECTED_NATIVE_TREE,exact_paths,
+       "source_binding_invalid"),
+      ("4"*40,[BASE],fixture_head,EXPECTED_NATIVE_TREE,exact_paths,
+       "source_binding_invalid"),
+      (fixture_head,[BASE],fixture_head,"5"*40,exact_paths,
+       "source_native_tree_binding_invalid"),
+      (fixture_head,[BASE],fixture_head,EXPECTED_NATIVE_TREE,exact_paths[:-1],
        "changed_paths_invalid"),
-      (fixture_head,BASE,fixture_head,altered_paths,"changed_paths_invalid"),
+      (fixture_head,[BASE],fixture_head,EXPECTED_NATIVE_TREE,
+       exact_paths+["synthetic/extra"],
+       "changed_paths_invalid"),
+      (fixture_head,[BASE],fixture_head,EXPECTED_NATIVE_TREE,altered_paths,
+       "changed_paths_invalid"),
     )
-    for current_head,current_parent,expected_head,names,reason in admission_failures:
+    for (current_head,current_parents,expected_head,current_native,names,
+         reason) in admission_failures:
         try:
             validate_source_admission(
-              current_head,current_parent,expected_head,names)
+              current_head,current_parents,expected_head,current_native,names)
         except Refuse as error:
             need(str(error)==reason,"offline_source_admission_wrong_reason")
         else:
             raise Refuse("offline_source_admission_expected_refusal")
+        cases+=1
+    validate_diagnostic_predecessor(BASE)
+    cases+=1
+    for predecessor in (
+      "55bfab53a8a36287f216e0ab865bb2d0fd695ec5","7"*40):
+        try:
+            validate_diagnostic_predecessor(predecessor)
+        except Refuse as error:
+            need(str(error)=="diagnostic_predecessor_invalid",
+                 "offline_diagnostic_predecessor_wrong_reason")
+        else:
+            raise Refuse("offline_diagnostic_predecessor_expected_refusal")
+        cases+=1
+    validate_diagnostic_event_binding(BASE,fixture_head,fixture_head)
+    cases+=1
+    for before,after,reason in (
+      (BASE,"8"*40,"diagnostic_head_invalid"),
+      (BASE,"invalid","diagnostic_head_invalid"),
+      ("7"*40,fixture_head,"diagnostic_predecessor_invalid")):
+        try:
+            validate_diagnostic_event_binding(before,after,fixture_head)
+        except Refuse as error:
+            need(str(error)==reason,
+                 "offline_diagnostic_event_binding_wrong_reason")
+        else:
+            raise Refuse("offline_diagnostic_event_binding_expected_refusal")
         cases+=1
     source_digest=hashlib.sha256(b"synthetic source").hexdigest()
     altered_digest=hashlib.sha256(b"synthetic source\n").hexdigest()
@@ -4590,13 +4831,15 @@ def run_self_tests():
     )
     for raw,expected in drive_fixtures:
         diagnostic=flutter_drive_diagnostics(raw,b"")
-        need(diagnostic["signals"]==[expected] and
+        need(diagnostic["schema"]=="supermega.flutter_drive_diagnostic.v6" and
+             diagnostic["signals"]==[expected] and
              diagnostic["stdoutBytes"]==len(raw) and diagnostic["stderrBytes"]==0 and
-             set(diagnostic)=={"schema","stdoutBytes","stderrBytes","signals","sourceLocations","firstSaleStage","tabletViewport","tabletLandscapeViewport","tabletException","tabletStructuredFlex","rawOutputIncluded"} and
+             set(diagnostic)=={"schema","stdoutBytes","stderrBytes","signals","sourceLocations","firstSaleStage","tabletViewport","tabletLandscapeViewport","tabletException","tabletStructuredFlex","cashPathObservation","rawOutputIncluded"} and
              diagnostic["firstSaleStage"]=={"status":"not_observed"} and
              diagnostic["tabletLandscapeViewport"]=={"status":"not_observed"} and
              diagnostic["tabletException"]=={"status":"not_observed"} and
              diagnostic["tabletStructuredFlex"]=={"status":"not_observed"} and
+             diagnostic["cashPathObservation"]=={"status":"not_observed"} and
              not diagnostic["rawOutputIncluded"] and
              all(secret not in json.dumps(diagnostic) for secret in
                  ("private","access_token","integration_test_driver.dart")),
@@ -4795,7 +5038,7 @@ def run_self_tests():
     need(drive_failure.child_failure=={
              "operation":"flutter_drive","exitCode":23,
              "flutterDriveDiagnostics":{
-                 "schema":"supermega.flutter_drive_diagnostic.v5","stdoutBytes":0,
+                 "schema":"supermega.flutter_drive_diagnostic.v6","stdoutBytes":0,
                  "stderrBytes":len(b"Error: access_token=private-value"),
                  "signals":["unclassified"],"sourceLocations":[],
                  "firstSaleStage":{"status":"not_observed"},
@@ -4803,6 +5046,7 @@ def run_self_tests():
                  "tabletLandscapeViewport":{"status":"not_observed"},
                  "tabletException":{"status":"not_observed"},
                  "tabletStructuredFlex":{"status":"not_observed"},
+                 "cashPathObservation":{"status":"not_observed"},
                  "rawOutputIncluded":False}},
          "offline_flutter_drive_child_failure")
     cases+=1
@@ -5058,6 +5302,10 @@ def run_self_tests():
     cases+=run_tablet_exception_diagnostic_tests()
     cases+=run_tablet_structured_render_flex_tests()
     cases+=run_cash_handler_preservation_source_test()
+    cash_path_cases=run_cash_path_observation_tests()
+    need(cash_path_cases==32,"offline_cash_path_observation_case_count")
+    cases+=cash_path_cases
+    cases+=run_cash_path_observation_source_test()
     widget_diagnostic_cases=run_flutter_widget_diagnostic_tests()
     need(widget_diagnostic_cases==9,"offline_widget_diagnostic_case_count")
     cases+=widget_diagnostic_cases
@@ -5897,6 +6145,8 @@ def run_locale(root,task,sdk,emulator,adb,locale,deadline,locale_order):
           root/APP,e,min(6*60,max(1,deadline-time.monotonic())),
           capture=True,capture_pair=True,operation="flutter_drive",tablet_rotation=tablet_rotation,
           flutter_drive_deadline_cap=deadline)
+        cash_path_observation=require_cash_path_observation(
+            stdout_bytes,stderr_bytes)
         report=parse_report(stdout_bytes,stderr_bytes,locale)
         RUN_PROGRESS["completedLocales"].append(locale)
         RUN_PROGRESS["currentLocale"]=None
@@ -5908,6 +6158,7 @@ def run_locale(root,task,sdk,emulator,adb,locale,deadline,locale_order):
                 "tabletEnvironment":{"avdProfile":tablet_profile,
                                      "hostDisplay":tablet_display,
                                      "rotationPolicy":tablet_rotation_policy},
+                "cashPathObservation":cash_path_observation,
                 "reportData":report}
     finally:
         primary_error=sys.exc_info()[1]
@@ -6260,8 +6511,9 @@ def main():
         root=Path(__file__).resolve().parents[1]
         head=check_context(root); lock=check_source(root)
         if diagnostic:
-            need(os.environ.get("QA_DIAGNOSTIC_BEFORE_SHA")==BASE,
-                 "diagnostic_predecessor_invalid")
+            validate_diagnostic_event_binding(
+                os.environ.get("QA_DIAGNOSTIC_BEFORE_SHA"),
+                os.environ.get("QA_DIAGNOSTIC_AFTER_SHA"),head)
         facts={**source_identity_facts(root,head),
                "testSha256":TEST_SHA,"widgetTestSha256":WIDGET_TEST_SHA,
                "cartHeightTestSha256":CART_HEIGHT_TEST_SHA,

@@ -23,6 +23,7 @@ const _locale = String.fromEnvironment(
 );
 
 const _tabletRenderFlexPrefix = 'SUPERMEGA_TABLET_RENDER_FLEX_V1:';
+const _cashPathObservationPrefix = 'SUPERMEGA_CASH_PATH_OBSERVATION_V1:';
 const _tabletRenderFlexNodeLimit = 16;
 const _tabletRenderFlexAncestorLimit = 8;
 const _tabletRenderFlexRecordLimit = 2048;
@@ -407,6 +408,22 @@ void main() {
         }
       }
 
+      String cashImeStatus() =>
+          tester.view.viewInsets.bottom > 0 ? 'observed' : 'expired';
+
+      String cashDialogStatus() =>
+          find.byType(AlertDialog).evaluate().isEmpty ? 'absent' : 'present';
+
+      String cashBusinessEffect(
+        Map<String, int> observed,
+        Map<String, int> baseline,
+      ) =>
+          observed['sales'] == baseline['sales'] &&
+              observed['receipts'] == baseline['receipts'] &&
+              observed['stock'] == baseline['stock']
+          ? 'unchanged'
+          : 'changed';
+
       Future<String> waitForBasketLayout() async {
         final splitBasket = find.byKey(const ValueKey('shop-split-basket'));
         final reviewAction = find.bySemanticsIdentifier('shop.cart.review');
@@ -741,13 +758,60 @@ void main() {
         await tester.pump(const Duration(milliseconds: 100));
         imeViewport = viewportSnapshot(cashInput, rawViewInsets: true);
       }
+      final imeBeforeEntry = cashImeStatus();
+      final dialogBeforeEntry = cashDialogStatus();
       await tester.enterText(cashInput, '2500');
       textEntryCalls += 1;
-      await tester.pumpAndSettle(
-        const Duration(milliseconds: 100),
-        EnginePhase.sendSemanticsUpdate,
+      final imeAfterEntry = cashImeStatus();
+      final dialogAfterEntry = cashDialogStatus();
+      final settleDeadline = tester.binding.clock.fromNowBy(
         const Duration(seconds: 20),
       );
+      var settleStatus = 'completed';
+      Object? settleError;
+      StackTrace? settleStack;
+      try {
+        await tester.pumpAndSettle(
+          const Duration(milliseconds: 100),
+          EnginePhase.sendSemanticsUpdate,
+          const Duration(seconds: 20),
+        );
+      } catch (error, stack) {
+        settleStatus = tester.binding.clock.now().isAfter(settleDeadline)
+            ? 'timed_out'
+            : 'failed';
+        settleError = error;
+        settleStack = stack;
+      }
+      try {
+        final imeAfterSettle = cashImeStatus();
+        final dialogAfterSettle = cashDialogStatus();
+        final afterCashSettle = await readPreSaleState(
+          productId,
+          scope.documentsRoot,
+        );
+        final cashPathObservation = <String, String>{
+          'imeBeforeEntry': imeBeforeEntry,
+          'dialogBeforeEntry': dialogBeforeEntry,
+          'imeAfterEntry': imeAfterEntry,
+          'dialogAfterEntry': dialogAfterEntry,
+          'settle': settleStatus,
+          'imeAfterSettle': imeAfterSettle,
+          'dialogAfterSettle': dialogAfterSettle,
+          'businessEffect': cashBusinessEffect(afterCashSettle, afterRotation),
+        };
+        debugPrint(
+          '$_cashPathObservationPrefix${jsonEncode(cashPathObservation)}',
+        );
+      } catch (_) {
+        if (settleError != null) {
+          Error.throwWithStackTrace(settleError, settleStack!);
+        }
+        rethrow;
+      }
+      if (settleError != null) {
+        Error.throwWithStackTrace(settleError, settleStack!);
+      }
       expect(find.byType(AlertDialog), findsOneWidget);
       expect(
         find.text(shopCopy(myanmar, 'Complete sale', 'အတည်ပြုရန်')),
