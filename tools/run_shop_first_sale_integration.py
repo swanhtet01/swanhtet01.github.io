@@ -5,9 +5,9 @@ import errno
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
-BASE="cdce244628b928982cb05aae3bc8a33b7b2e5970"
-BASE_TREE="6a49a3a3b2a1be13cdad1ddeb06c767748964d54"
-BASE_NATIVE_TREE="d4fb324a18eee7e093b2bdd5044e997015b05e39"
+BASE="7ba1cce112b240df164694cdf43b14f8500f0249"
+BASE_TREE="93e0620e613ecf672ec992e4dff0f3d188c5c409"
+BASE_NATIVE_TREE="40394b3923cf8c900b7ed63a999d5e58ea4be07a"
 EXPECTED_NATIVE_TREE="40394b3923cf8c900b7ed63a999d5e58ea4be07a"
 BASE_REF="codex/shop-main-integration-20261022"
 BASE_SHA="4977d4caafa6921e83c97c950a154d3bd8aaf584"
@@ -35,7 +35,7 @@ RECENT_SALES_SHA="81a90ac5155e3dafd2d3c3b0282da95627767bc779defd665ad4d0a406fe75
 SHOP_DATABASE=APP/"lib/shop_database.dart"
 SHOP_DATABASE_SHA="4ea7fde0e31dd72cfd16861202a5a969b8b4d4d6923a2492f24b2654c5f5d81b"
 WORKFLOW=Path(".github/workflows/shop-first-sale-integration.yml")
-WORKFLOW_SHA="c8dd6968637d28dec9c3482a04e4787804034b1a7860a5aadf4f96d14b958cb9"
+WORKFLOW_SHA="f827f0b73098cc1af77cf7799d8aca8ce9892137a7c1ff9f8c8194ddb6a9de0c"
 CURRENT_STATUS=Path("CURRENT.md")
 CURRENT_STATUS_SHA="158307549fccd4fb0d6849ac9616baa17b243e59d0f81260a0a5616f34c5049c"
 IMAGE="system-images;android-35;default;x86_64"
@@ -94,7 +94,6 @@ REPORT_KEYS={
 }
 ALLOWED_CHANGED={
   ".github/workflows/shop-first-sale-integration.yml",
-  "mobile/shop_pos/integration_test/first_sale_persistence_test.dart",
   "tools/run_shop_first_sale_integration.py",
 }
 ACCEPTANCE_LOCALE_ORDER=("en","my")
@@ -112,6 +111,14 @@ CASH_PATH_OBSERVATION_ORDER=(
     "settle","imeAfterSettle","dialogAfterSettle","businessEffect",
 )
 CASH_PATH_OBSERVATION_KEYS=frozenset(CASH_PATH_OBSERVATION_ORDER)
+BUSINESS_RESULT={
+    "basis":"pinned_integration_assertions",
+    "saleCount":1,"receiptCount":1,"paymentMethod":"cash",
+    "totalMmk":2500,"cashTenderedMmk":2500,"cashChangeMmk":0,
+    "stockBefore":3,"stockAfter":2,"stockMovementCount":1,
+    "stockQuantityDelta":-1,"savedReceiptUiBoundToPersistedSale":True,
+    "newConnectionSameOsProcess":True,"osProcessRestartProven":False,
+}
 # The generated integrationDriver keeps its own six-minute test timeout. Once
 # the trusted app marker is observed, give that driver time to report plus a
 # bounded cleanup/reporting grace; this does not extend the driver's test budget.
@@ -141,7 +148,7 @@ EMU_SOURCE_PROPERTIES=(
 )
 PULSE="1:16.1+dfsg1-2ubuntu10.1"
 PULSE_QUERY_FORMAT="-f="+"$"+"{db:Status-Abbrev}\t"+"$"+"{Version}"
-RUN_PROGRESS={"currentLocale":None,"phase":"not_started","attemptedLocales":[],"completedLocales":[],"cleanupProven":True,"cleanupFailureStages":[]}
+RUN_PROGRESS={"currentLocale":None,"phase":"not_started","attemptedLocales":[],"completedLocales":[],"completedLocaleEvidence":[],"cleanupProven":True,"cleanupFailureStages":[]}
 CANCEL_PENDING=False
 
 OWNED_CLEANUP_STAGES=frozenset((
@@ -162,9 +169,13 @@ ADB_SERVER_PORT_RUN_SLOTS=5000
 # listener started during setup. Burmese gets a distinct post-English port.
 ADB_SERVER_PORT_CONTEXT_OFFSETS={"setup":0,"en":0,"my":1}
 EMULATOR_FIXED_PORTS=(("console",5554),("transport",5555))
-EMULATOR_FIXED_PORT_STATES=frozenset(("available","occupied","uninspectable"))
+EMULATOR_FIXED_PORT_STATES=frozenset((
+    "available","cooldown_without_listener","occupied","uninspectable"))
 EMULATOR_FIXED_PORT_RELEASE_SECONDS=10
 EMULATOR_FIXED_PORT_RELEASE_POLL_SECONDS=.1
+PROC_NET_TCP_LIMIT=1024*1024
+LOCALE_ACCELERATION_STATES=frozenset((
+    "ready","missing","wrong_kind","access_denied","uninspectable"))
 # The pinned emulator is 37.3.10; indirect SwiftShader was deprecated in 36.4.9.
 # Keep this exact software backend fail-closed rather than selecting host/auto.
 EMULATOR_GPU_ARGS=("-gpu","swiftshader")
@@ -417,6 +428,55 @@ def run_adb_server_port_check_tests():
         RUN_PROGRESS.update(saved_progress)
     return cases
 
+def parse_proc_net_tcp_port_states(raw):
+    """Return bounded TCP state codes grouped by local port."""
+    need(type(raw) is bytes and 0<len(raw)<=PROC_NET_TCP_LIMIT,
+         "proc_net_tcp_invalid")
+    try: lines=raw.decode("ascii","strict").splitlines()
+    except UnicodeError: raise Refuse("proc_net_tcp_invalid") from None
+    need(lines and "local_address" in lines[0].split() and
+         "st" in lines[0].split(),"proc_net_tcp_invalid")
+    port_states={}
+    for line in lines[1:]:
+        if not line.strip(): continue
+        fields=line.split()
+        local=fields[1].split(":",1) if len(fields)>=2 else []
+        need(len(fields)>=4 and len(local)==2 and
+             re.fullmatch(r"[0-9]+:",fields[0]) is not None and
+             re.fullmatch(r"(?:[0-9A-Fa-f]{8}|[0-9A-Fa-f]{32})",
+                          local[0]) is not None and
+             re.fullmatch(r"[0-9A-Fa-f]{4}",local[1]) is not None and
+             re.fullmatch(r"[0-9A-Fa-f]{2}",fields[3]) is not None,
+             "proc_net_tcp_invalid")
+        port=int(local[1],16)
+        need(0<=port<=65535,"proc_net_tcp_invalid")
+        port_states.setdefault(port,set()).add(fields[3].upper())
+    return port_states
+
+def fixed_port_state_from_tcp_states(states):
+    need(type(states) is set and
+         all(type(state) is str and re.fullmatch(r"[0-9A-F]{2}",state)
+             is not None for state in states),
+         "proc_net_tcp_state_set_invalid")
+    if states=={"06"}: return "cooldown_without_listener" # TIME_WAIT only.
+    if not states: return "uninspectable"
+    # LISTEN, any active/closing state, an unknown state, or a mixed state set
+    # remains a collision. Do not prove release from absence of LISTEN alone.
+    return "occupied"
+
+def fixed_port_collision_state(port):
+    """Distinguish a live listener from non-listening TCP cooldown state."""
+    if type(port) is not int or not 1<=port<=65535: return "uninspectable"
+    states=set()
+    try:
+        for path in ("/proc/net/tcp","/proc/net/tcp6"):
+            with open(path,"rb") as stream:
+                raw=stream.read(PROC_NET_TCP_LIMIT+1)
+            states.update(parse_proc_net_tcp_port_states(raw).get(port,set()))
+    except (OSError,Refuse):
+        return "uninspectable"
+    return fixed_port_state_from_tcp_states(states)
+
 def emulator_fixed_port_observation():
     states={}; sockets=[]; close_failed=False
     for label,port in EMULATOR_FIXED_PORTS:
@@ -427,7 +487,8 @@ def emulator_fixed_port_observation():
             probe.bind(("127.0.0.1",port))
             state="available"
         except OSError as error:
-            state="occupied" if error.errno==errno.EADDRINUSE else "uninspectable"
+            state=(fixed_port_collision_state(port)
+                   if error.errno==errno.EADDRINUSE else "uninspectable")
         except BaseException:
             state="uninspectable"
         states[label]=state
@@ -447,6 +508,14 @@ def emulator_fixed_ports_available(observation):
                 observation[label] in EMULATOR_FIXED_PORT_STATES
                 for label in expected) and
             all(observation[label]=="available" for label in expected))
+
+def emulator_fixed_ports_released(observation):
+    expected={label for label,_port in EMULATOR_FIXED_PORTS}
+    return (type(observation) is dict and
+            set(observation)==expected|{"rawDetailIncluded"} and
+            observation.get("rawDetailIncluded") is False and
+            all(observation.get(label) in
+                ("available","cooldown_without_listener") for label in expected))
 
 def emulator_fixed_port_observation_sequence(locale_order):
     try: locale_order=tuple(locale_order)
@@ -499,9 +568,9 @@ def check_emulator_fixed_ports(
     available=emulator_fixed_ports_available(observation)
     if phase=="before_launch":
         need(available,"emulator_fixed_ports_unavailable")
-    elif not available:
+    elif not emulator_fixed_ports_released(observation):
         record_cleanup_failure("emulator_fixed_port_check")
-    return available
+    return available if phase=="before_launch" else emulator_fixed_ports_released(observation)
 
 def wait_for_emulator_fixed_ports_release(
         locale,locale_order=ACCEPTANCE_LOCALE_ORDER,
@@ -518,19 +587,20 @@ def wait_for_emulator_fixed_ports_release(
     deadline=time.monotonic()+timeout
     while True:
         observation=emulator_fixed_port_observation()
-        if emulator_fixed_ports_available(observation): break
+        if emulator_fixed_ports_released(observation): break
         remaining=deadline-time.monotonic()
         if remaining<=0: break
         time.sleep(min(EMULATOR_FIXED_PORT_RELEASE_POLL_SECONDS,remaining))
     _record_emulator_fixed_port_observation(
         locale,"after_teardown",observation,locale_order)
-    available=emulator_fixed_ports_available(observation)
+    available=emulator_fixed_ports_released(observation)
     if not available: record_cleanup_failure("emulator_fixed_port_check")
     return available
 
 def run_emulator_fixed_port_tests():
     saved_socket=socket.socket
     saved_observation=emulator_fixed_port_observation
+    saved_collision_state=fixed_port_collision_state
     saved_monotonic=time.monotonic
     saved_sleep=time.sleep
     saved_progress=json.loads(json.dumps(RUN_PROGRESS))
@@ -551,6 +621,10 @@ def run_emulator_fixed_port_tests():
             if self.close_error is not None: raise self.close_error
     def install(configs):
         queue=list(configs); created=[]; events=[]
+        collisions=[config.get("collisionState","occupied") for config in configs
+                    if type(config) is dict and
+                    isinstance(config.get("bindError"),OSError) and
+                    config["bindError"].errno==errno.EADDRINUSE]
         def factory(family,kind):
             need(family==socket.AF_INET and kind==socket.SOCK_STREAM and queue,
                  "offline_emulator_fixed_port_socket_invalid")
@@ -559,11 +633,44 @@ def run_emulator_fixed_port_tests():
             probe=FakeSocket(config,created,events,len(created))
             created.append(probe); return probe
         socket.socket=factory
+        def collision_fixture(port):
+            need(port in (5554,5555) and collisions,
+                 "offline_emulator_fixed_port_collision_fixture_invalid")
+            return collisions.pop(0)
+        globals()["fixed_port_collision_state"]=collision_fixture
         return queue,created,events
     def reset_progress():
         RUN_PROGRESS.clear()
         RUN_PROGRESS.update({"cleanupProven":True,"cleanupFailureStages":[]})
     try:
+        proc_header=(b"  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt\n")
+        listen_row=(b"   0: 0100007F:15B3 00000000:0000 0A 00000000:00000000 00:00000000 00000000\n")
+        wait_row=(b"   1: 0100007F:15B2 0100007F:C001 06 00000000:00000000 03:00000001 00000000\n")
+        need(parse_proc_net_tcp_port_states(proc_header+listen_row+wait_row)=={
+               5555:{"0A"},5554:{"06"}},
+             "offline_proc_net_tcp_state_classification_invalid")
+        cases+=1
+        for raw in (b"",b"PRIVATE",proc_header+b"malformed\n",
+                    b"x"*(PROC_NET_TCP_LIMIT+1)):
+            try: parse_proc_net_tcp_port_states(raw)
+            except Refuse as error:
+                need(str(error)=="proc_net_tcp_invalid",
+                     "offline_proc_net_tcp_wrong_reason")
+            else: raise Refuse("offline_proc_net_tcp_expected_refusal")
+            cases+=1
+        for states,expected in (
+          (set(),"uninspectable"),
+          ({"06"},"cooldown_without_listener"),
+          ({"0A"},"occupied"),
+          ({"01"},"occupied"),
+          ({"08"},"occupied"),
+          ({"06","01"},"occupied"),
+          ({"FF"},"occupied"),
+        ):
+            need(fixed_port_state_from_tcp_states(states)==expected,
+                 "offline_proc_net_tcp_state_refusal_invalid")
+            cases+=1
+
         queue,created,events=install(({},{}))
         observation=emulator_fixed_port_observation()
         need(not queue and len(created)==2 and all(item.closed for item in created) and
@@ -573,6 +680,19 @@ def run_emulator_fixed_port_tests():
                            "rawDetailIncluded":False} and
              emulator_fixed_ports_available(observation),
              "offline_emulator_fixed_port_available_invalid")
+        cases+=1
+
+        queue,_created,_events=install((
+            {"bindError":OSError(errno.EADDRINUSE,"PRIVATE_COOLDOWN_DETAIL"),
+             "collisionState":"cooldown_without_listener"},{}))
+        observation=emulator_fixed_port_observation()
+        need(not queue and observation=={
+               "console":"cooldown_without_listener","transport":"available",
+               "rawDetailIncluded":False} and
+             not emulator_fixed_ports_available(observation) and
+             emulator_fixed_ports_released(observation) and
+             "PRIVATE_COOLDOWN_DETAIL" not in json.dumps(observation),
+             "offline_emulator_fixed_port_cooldown_invalid")
         cases+=1
 
         for index,label in enumerate(("console","transport")):
@@ -821,6 +941,7 @@ def run_emulator_fixed_port_tests():
     finally:
         socket.socket=saved_socket
         globals()["emulator_fixed_port_observation"]=saved_observation
+        globals()["fixed_port_collision_state"]=saved_collision_state
         time.monotonic=saved_monotonic
         time.sleep=saved_sleep
         RUN_PROGRESS.clear(); RUN_PROGRESS.update(saved_progress)
@@ -871,6 +992,7 @@ FLUTTER_WIDGET_OPERATIONS=frozenset((
 CHILD_DIAGNOSTIC_OPERATIONS=frozenset((
     "sdkmanager_install_emulator","avdmanager_list_devices","avd_create","adb_start_server",
     "emulator_process","adb_wait_for_device","adb_boot_probe","adb_devices",
+    "emulator_acceleration_check",
     "adb_set_font_scale","adb_read_display_size","adb_read_display_density",
     "adb_read_font_scale","flutter_drive",
     "adb_read_ignore_orientation","adb_read_fixed_rotation",
@@ -956,6 +1078,9 @@ TASK_DIRECTORY_CLEANUP_MAX_DEPTH=64
 TASK_DIRECTORY_CLEANUP_MAX_ENTRIES=200000
 TASK_DIRECTORY_CLEANUP_MAX_LOGICAL_BYTES=64*1024**3
 TASK_DIRECTORY_CLEANUP_SECONDS=120
+TASK_DIRECTORY_CLEANUP_FAILURE_CLASSES=frozenset((
+    "deadline","entry_limit","size_limit","identity_or_boundary","mount",
+    "readback","prior_cleanup_failure","other"))
 def task_directory_state(task,parent,task_identity,parent_identity):
     if not (isinstance(task,Path) and isinstance(parent,Path) and
             task.is_absolute() and parent.is_absolute() and task.parent==parent and
@@ -996,11 +1121,56 @@ def task_directory_owned_state(task,parent,task_handle,task_identity,parent_iden
         return "identity_changed"
     return "same_owned_directory"
 
-def task_directory_retention_evidence(residual_state):
+def task_directory_cleanup_failure_class(error):
+    reason=str(error) if isinstance(error,Refuse) else ""
+    if reason=="task_directory_cleanup_deadline": return "deadline"
+    if reason=="task_directory_cleanup_entry_limit": return "entry_limit"
+    if reason=="task_directory_cleanup_size_limit": return "size_limit"
+    if reason=="task_directory_cleanup_prior_failure": return "prior_cleanup_failure"
+    if "mount" in reason: return "mount"
+    if any(token in reason for token in (
+        "identity","changed","boundary","arguments","precondition")):
+        return "identity_or_boundary"
+    if any(token in reason for token in (
+        "readback","entry_remains","not_empty","absence_unproven")):
+        return "readback"
+    return "other"
+
+def task_directory_retention_evidence(residual_state,failure=None):
     need(residual_state in TASK_DIRECTORY_STATES,
          "task_directory_retention_state_invalid")
-    return {"status":"retained_for_ephemeral_runner_teardown",
+    result={"status":"retained_for_ephemeral_runner_teardown",
             "residualState":residual_state,"rawDetailIncluded":False}
+    if failure is not None:
+        failure_class=task_directory_cleanup_failure_class(failure)
+        need(failure_class in TASK_DIRECTORY_CLEANUP_FAILURE_CLASSES,
+             "task_directory_cleanup_failure_class_invalid")
+        result["failureClass"]=failure_class
+    return result
+
+def run_task_directory_cleanup_failure_evidence_tests():
+    cases=0
+    fixtures=(
+      (Refuse("task_directory_cleanup_deadline"),"deadline"),
+      (Refuse("task_directory_cleanup_entry_limit"),"entry_limit"),
+      (Refuse("task_directory_cleanup_size_limit"),"size_limit"),
+      (Refuse("task_directory_cleanup_child_identity_invalid"),"identity_or_boundary"),
+      (Refuse("task_directory_cleanup_parent_mount_invalid"),"mount"),
+      (Refuse("task_directory_cleanup_readback_unproven"),"readback"),
+      (Refuse("task_directory_cleanup_prior_failure"),"prior_cleanup_failure"),
+      (OSError(errno.EIO,"PRIVATE_CLEANUP_DETAIL"),"other"),
+    )
+    for error,expected in fixtures:
+        evidence=task_directory_retention_evidence(
+            "same_owned_directory",error)
+        need(evidence=={
+          "status":"retained_for_ephemeral_runner_teardown",
+          "residualState":"same_owned_directory","rawDetailIncluded":False,
+          "failureClass":expected} and
+          "PRIVATE" not in json.dumps(evidence),
+          "offline_task_directory_cleanup_failure_evidence_invalid")
+        cases+=1
+    return cases
 
 def task_directory_removed_evidence():
     return {"status":"removed","residualState":"absent",
@@ -1315,7 +1485,14 @@ def cash_path_observation_diagnostic(raw):
         return {"status":"invalid"}
     if type(data) is not dict or set(data)!=CASH_PATH_OBSERVATION_KEYS:
         return {"status":"invalid"}
-    valid=(
+    valid=validate_cash_path_observation_value(data)
+    if not valid: return {"status":"invalid"}
+    return {"status":"captured","value":{
+      key:data[key] for key in CASH_PATH_OBSERVATION_ORDER}}
+
+def validate_cash_path_observation_value(data):
+    return (
+      type(data) is dict and set(data)==CASH_PATH_OBSERVATION_KEYS and
       all(type(data[key]) is str and data[key] in ("observed","expired")
           for key in ("imeBeforeEntry","imeAfterEntry","imeAfterSettle")) and
       all(type(data[key]) is str and data[key] in ("present","absent")
@@ -1325,9 +1502,6 @@ def cash_path_observation_diagnostic(raw):
       type(data["businessEffect"]) is str and data["businessEffect"] in
           ("unchanged","changed")
     )
-    if not valid: return {"status":"invalid"}
-    return {"status":"captured","value":{
-      key:data[key] for key in CASH_PATH_OBSERVATION_ORDER}}
 
 def require_cash_path_observation(stdout,stderr):
     need(type(stdout) is bytes and type(stderr) is bytes and
@@ -1337,6 +1511,161 @@ def require_cash_path_observation(stdout,stderr):
     need(observed.get("status")=="captured",
          "cash_path_observation_missing_or_invalid")
     return dict(observed["value"])
+
+def fixed_business_result_valid(value):
+    return (type(value) is dict and set(value)==set(BUSINESS_RESULT) and
+            all(type(value[key]) is type(expected) and value[key]==expected
+                for key,expected in BUSINESS_RESULT.items()))
+
+def completed_locale_evidence_valid(record,locale):
+    if (type(record) is not dict or set(record)!={
+          "locale","cashPathObservation","businessResult"} or
+        record.get("locale")!=locale or
+        not validate_cash_path_observation_value(
+          record.get("cashPathObservation"))):
+        return False
+    return fixed_business_result_valid(record.get("businessResult"))
+
+def record_completed_locale_evidence(
+        locale,locale_order,cash_path_observation,report):
+    try: locale_order=tuple(locale_order)
+    except TypeError: raise Refuse("locale_order_invalid") from None
+    completed=RUN_PROGRESS.get("completedLocales")
+    attempted=RUN_PROGRESS.get("attemptedLocales")
+    evidence=RUN_PROGRESS.get("completedLocaleEvidence")
+    need(locale_order in (ACCEPTANCE_LOCALE_ORDER,DIAGNOSTIC_LOCALE_ORDER) and
+         locale in locale_order and type(completed) is list and
+         type(attempted) is list and type(evidence) is list and
+         len(completed)==len(evidence)<len(locale_order) and
+         locale==locale_order[len(completed)] and
+         RUN_PROGRESS.get("currentLocale")==locale and
+         attempted==completed+[locale] and
+         all(completed_locale_evidence_valid(item,completed[index])
+             for index,item in enumerate(evidence)) and
+         validate_cash_path_observation_value(cash_path_observation),
+         "completed_locale_evidence_context_invalid")
+    need(type(report) is dict and set(report)==REPORT_KEYS and
+         report.get("locale")==locale and
+         report.get("scenario")=="first_product_and_cash_sale" and
+         report.get("savedReceiptUiBoundToPersistedSale") is True and
+         report.get("newConnectionSameOsProcess") is True and
+         report.get("osProcessRestartProven") is False and
+         report.get("merchantAcceptance")=="NOT_RUN" and
+         report.get("promotionEligible") is False,
+         "completed_locale_business_result_invalid")
+    record={"locale":locale,
+            "cashPathObservation":{
+              key:cash_path_observation[key] for key in CASH_PATH_OBSERVATION_ORDER},
+            "businessResult":dict(BUSINESS_RESULT)}
+    RUN_PROGRESS.update({
+        "completedLocales":completed+[locale],
+        "completedLocaleEvidence":evidence+[record],
+        "currentLocale":None,"phase":"locale_complete",
+    })
+    return record
+
+def run_completed_locale_evidence_tests(valid_report):
+    saved_progress=json.loads(json.dumps(RUN_PROGRESS)); cases=0
+    cash={
+      "imeBeforeEntry":"observed","dialogBeforeEntry":"present",
+      "imeAfterEntry":"observed","dialogAfterEntry":"present",
+      "settle":"completed","imeAfterSettle":"expired",
+      "dialogAfterSettle":"present","businessEffect":"unchanged",
+    }
+    def reset(locale,completed=(),evidence=()):
+        RUN_PROGRESS.clear()
+        RUN_PROGRESS.update({
+          "currentLocale":locale,"phase":"test_running",
+          "attemptedLocales":[*completed,locale],
+          "completedLocales":list(completed),
+          "completedLocaleEvidence":list(evidence),
+          "cleanupProven":False,"cleanupFailureStages":[],
+        })
+    try:
+        for order in (ACCEPTANCE_LOCALE_ORDER,DIAGNOSTIC_LOCALE_ORDER):
+            first=order[0]; reset(first)
+            report={**valid_report,"locale":first}
+            record=record_completed_locale_evidence(first,order,cash,report)
+            need(completed_locale_evidence_valid(record,first) and
+                 RUN_PROGRESS["completedLocales"]==[first] and
+                 RUN_PROGRESS["completedLocaleEvidence"]==[record] and
+                 RUN_PROGRESS["currentLocale"] is None and
+                 RUN_PROGRESS["phase"]=="locale_complete" and
+                 "PRIVATE" not in json.dumps(RUN_PROGRESS),
+                 "offline_completed_locale_evidence_positive_invalid")
+            # A later locale or cleanup failure must not erase the completed prefix.
+            RUN_PROGRESS.update({"currentLocale":order[1],"phase":"avd_prepare",
+                                 "attemptedLocales":[first,order[1]]})
+            record_cleanup_failure("task_directory_retained")
+            need(RUN_PROGRESS["completedLocaleEvidence"]==[record] and
+                 RUN_PROGRESS["completedLocales"]==[first] and
+                 RUN_PROGRESS["cleanupProven"] is False,
+                 "offline_completed_locale_evidence_not_durable")
+            cases+=1
+
+        reset("en")
+        record=record_completed_locale_evidence(
+            "en",ACCEPTANCE_LOCALE_ORDER,cash,valid_report)
+        RUN_PROGRESS.update({"currentLocale":"my","phase":"test_running",
+                             "attemptedLocales":["en","my"]})
+        second=record_completed_locale_evidence(
+            "my",ACCEPTANCE_LOCALE_ORDER,cash,{**valid_report,"locale":"my"})
+        need(RUN_PROGRESS["completedLocales"]==["en","my"] and
+             RUN_PROGRESS["completedLocaleEvidence"]==[record,second],
+             "offline_completed_locale_evidence_full_order_invalid")
+        cases+=1
+
+        invalid_cases=(
+          ("my",ACCEPTANCE_LOCALE_ORDER,cash,{**valid_report,"locale":"my"}),
+          ("en",ACCEPTANCE_LOCALE_ORDER,{**cash,"private":"PRIVATE"},valid_report),
+          ("en",ACCEPTANCE_LOCALE_ORDER,{**cash,"settle":"PRIVATE"},valid_report),
+          ("en",ACCEPTANCE_LOCALE_ORDER,cash,{**valid_report,"locale":"my"}),
+          ("en",ACCEPTANCE_LOCALE_ORDER,cash,{**valid_report,"extra":"PRIVATE"}),
+        )
+        for locale,order,bad_cash,bad_report in invalid_cases:
+            reset("en")
+            try: record_completed_locale_evidence(
+                locale,order,bad_cash,bad_report)
+            except Refuse as error:
+                need(str(error) in (
+                       "completed_locale_evidence_context_invalid",
+                       "completed_locale_business_result_invalid") and
+                     "PRIVATE" not in str(error),
+                     "offline_completed_locale_evidence_wrong_reason")
+            else: raise Refuse("offline_completed_locale_evidence_expected_refusal")
+            cases+=1
+
+        need(not fixed_business_result_valid(
+               {**BUSINESS_RESULT,"saleCount":True}) and
+             not fixed_business_result_valid(
+               {**BUSINESS_RESULT,"private":"PRIVATE"}),
+             "offline_completed_locale_business_result_type_invalid")
+        cases+=1
+
+        source=Path(TEST).read_bytes()
+        required=(
+          b"await enterById('shop.product.stock', '3');",
+          b"expect(products.single.onHand, 3);",
+          b"expect(await reopened.countSales(), 1);",
+          b"expect(receipts, hasLength(1));",
+          b"expect(receipt.paymentMethod, 'cash');",
+          b"expect(receipt.totalMmk, 2500);",
+          b"expect(receipt.cashTenderedMmk, 2500);",
+          b"expect(receipt.cashChangeMmk, 0);",
+          b"expect(saleEffects, hasLength(1));",
+          b"expect(saleEffects.single.quantityDelta, -1);",
+          b"expect(products.single.onHand, 2);",
+          b"widget.data == savedReceiptId",
+          b"'savedReceiptUiBoundToPersistedSale': true",
+          b"'newConnectionSameOsProcess': true",
+          b"'osProcessRestartProven': false",
+        )
+        need(all(token in source for token in required),
+             "offline_completed_locale_business_projection_source_invalid")
+        cases+=1
+        return cases
+    finally:
+        RUN_PROGRESS.clear(); RUN_PROGRESS.update(saved_progress)
 
 def run_tablet_exception_diagnostic_tests():
     cases=0;marker=b"SUPERMEGA_TABLET_EXCEPTION_V1:"
@@ -1908,7 +2237,7 @@ def run_cash_path_observation_source_test():
     locale=runner[locale_start:locale_end]
     need(locale.index(b"cash_path_observation=require_cash_path_observation(")<
              locale.index(b"report=parse_report(")<
-             locale.index(b'RUN_PROGRESS["completedLocales"].append(locale)') and
+             locale.index(b"record_completed_locale_evidence(") and
          locale.count(b'"cashPathObservation":cash_path_observation')==1 and
          runner.count(b'"schema":"supermega.flutter_drive_diagnostic.v6"')==3,
          "offline_cash_path_observation_runner_lifecycle")
@@ -3531,8 +3860,8 @@ def run_owned_task_directory_removal_tests():
                  "deadline,time.monotonic()+TASK_DIRECTORY_CLEANUP_SECONDS" in
                     execute_source and
                  'result["runProgress"]=dict(RUN_PROGRESS)' in execute_source and
-                 BASE=="cdce244628b928982cb05aae3bc8a33b7b2e5970" and
-                 BASE_TREE=="6a49a3a3b2a1be13cdad1ddeb06c767748964d54",
+                 BASE=="7ba1cce112b240df164694cdf43b14f8500f0249" and
+                 BASE_TREE=="93e0620e613ecf672ec992e4dff0f3d188c5c409",
                  "offline_task_remove_finalizer_order_invalid")
             cases+=1
         return cases
@@ -4486,6 +4815,10 @@ def run_self_tests():
     encoded=json.dumps(valid,separators=(",",":")).encode()
     parse_report(REPORT_PREFIX.encode()+encoded+b"\n",b"","en")
     cases=2
+    completed_evidence_cases=run_completed_locale_evidence_tests(valid)
+    need(completed_evidence_cases==10,
+         "offline_completed_locale_evidence_case_count")
+    cases+=completed_evidence_cases
     progress_cases=(
       ({"completedLocales":[],"attemptedLocales":[],"currentLocale":None,
         "phase":"host_preflight","cleanupProven":True},"setup_failed"),
@@ -4536,8 +4869,15 @@ def run_self_tests():
                           source.rindex("def install_cancel_handlers(")]
     need(workflow.count("python3 tools/run_shop_first_sale_integration.py --run")==1
          and workflow.count("--diagnose-locale-order")==1
+         and workflow.count("needs: first-sale")==1
+         and workflow.count("always() &&")==1
+         and workflow.count("needs.first-sale.result == 'success'")==1
+         and workflow.count("needs.first-sale.result == 'failure'")==1
+         and "needs.first-sale.result == 'cancelled'" not in workflow
+         and "needs.first-sale.result == 'skipped'" not in workflow
+         and "continue-on-error" not in workflow
          and workflow.count(
-             "github.event.before == 'cdce244628b928982cb05aae3bc8a33b7b2e5970'")==1
+             "github.event.before == '7ba1cce112b240df164694cdf43b14f8500f0249'")==1
          and "55bfab53a8a36287f216e0ab865bb2d0fd695ec5" not in workflow
          and workflow.count(
              "github.event.after == github.event.pull_request.head.sha")==1
@@ -4613,6 +4953,7 @@ def run_self_tests():
     validate_diagnostic_predecessor(BASE)
     cases+=1
     for predecessor in (
+      "cdce244628b928982cb05aae3bc8a33b7b2e5970",
       "55bfab53a8a36287f216e0ab865bb2d0fd695ec5","7"*40):
         try:
             validate_diagnostic_predecessor(predecessor)
@@ -5336,12 +5677,19 @@ def run_self_tests():
     task_remove_cases=run_owned_task_directory_removal_tests()
     need(task_remove_cases==21,"offline_owned_task_remove_case_count")
     cases+=task_remove_cases
+    task_failure_evidence_cases=run_task_directory_cleanup_failure_evidence_tests()
+    need(task_failure_evidence_cases==8,
+         "offline_task_directory_cleanup_failure_evidence_case_count")
+    cases+=task_failure_evidence_cases
     port_cases=run_adb_server_port_check_tests()
     need(port_cases==7,"offline_adb_server_port_case_count")
     cases+=port_cases
     fixed_port_cases=run_emulator_fixed_port_tests()
-    need(fixed_port_cases==18,"offline_emulator_fixed_port_case_count")
+    need(fixed_port_cases==31,"offline_emulator_fixed_port_case_count")
     cases+=fixed_port_cases
+    acceleration_cases=run_locale_acceleration_admission_tests()
+    need(acceleration_cases==9,"offline_locale_acceleration_case_count")
+    cases+=acceleration_cases
     port_mapping_cases=run_adb_server_port_mapping_tests()
     need(port_mapping_cases==5,"offline_adb_server_port_mapping_case_count")
     cases+=port_mapping_cases
@@ -5367,6 +5715,7 @@ def child_env(task,port,locale="setup"):
       "ANDROID_SDK_HOME":str(legacyhome),
       "ANDROID_USER_HOME":str(prefshome),
       "ANDROID_AVD_HOME":str(avdhome),"GRADLE_USER_HOME":str(task/"gradle"),
+      "GRADLE_OPTS":"-Dorg.gradle.daemon=false -Dorg.gradle.vfs.watch=false",
       "PUB_CACHE":str(task/"pub-cache"),"TMPDIR":str(tmp),
       "ANDROID_ADB_SERVER_PORT":str(port),"CI":"true",
       "SHOP_CONNECTED_ORDERS_ENABLED":"","SUPABASE_URL":"",
@@ -5386,7 +5735,8 @@ def run_android_home_environment_filesystem_tests():
             os.environ.clear()
             os.environ.update({"ANDROID_HOME":str(sdk),"ANDROID_SDK_ROOT":str(sdk),
                                "ANDROID_PREFS_ROOT":"untrusted-inherited-value",
-                               "JAVA_TOOL_OPTIONS":"untrusted-inherited-value"})
+                               "JAVA_TOOL_OPTIONS":"untrusted-inherited-value",
+                               "GRADLE_OPTS":"untrusted-inherited-value"})
             homes=[]; cases=0
             for locale in ("setup","en","my"):
                 env=child_env(root/"task",19000,locale)
@@ -5394,7 +5744,9 @@ def run_android_home_environment_filesystem_tests():
                 current=Path(env["ANDROID_USER_HOME"])
                 need(legacy/".android"==current and legacy.is_dir() and current.is_dir()
                      and current.is_relative_to(root/"task") and
-                     "ANDROID_PREFS_ROOT" not in env and "JAVA_TOOL_OPTIONS" not in env,
+                     "ANDROID_PREFS_ROOT" not in env and "JAVA_TOOL_OPTIONS" not in env and
+                     env.get("GRADLE_OPTS")==
+                       "-Dorg.gradle.daemon=false -Dorg.gradle.vfs.watch=false",
                      "offline_android_home_contract")
                 homes.append(current); cases+=1
             need(len(set(homes))==3,"offline_android_home_locale_isolation")
@@ -5927,6 +6279,145 @@ class ScopedKvm:
             run(["sudo","-n","setfacl","--restore="+str(self.backup)],self.root,self.e,10)
             after=run(["getfacl","-p","--","/dev/kvm"],self.root,self.e,10,True)
             need(after==self.before,"kvm_acl_restore_unproven"); self.changed=False
+
+def kvm_device_admission_state():
+    try: info=os.stat("/dev/kvm",follow_symlinks=False)
+    except FileNotFoundError: return "missing"
+    except OSError: return "uninspectable"
+    if not stat.S_ISCHR(info.st_mode): return "wrong_kind"
+    try:
+        if not os.access("/dev/kvm",os.R_OK|os.W_OK): return "access_denied"
+    except OSError: return "uninspectable"
+    return "ready"
+
+def record_locale_acceleration_admission(
+        locale,locale_order,kvm_state,emulator_check):
+    try: locale_order=tuple(locale_order)
+    except TypeError: raise Refuse("locale_order_invalid") from None
+    need(locale_order in (ACCEPTANCE_LOCALE_ORDER,DIAGNOSTIC_LOCALE_ORDER) and
+         locale in locale_order and kvm_state in LOCALE_ACCELERATION_STATES and
+         emulator_check in ("passed","failed","not_run"),
+         "locale_acceleration_admission_invalid")
+    records=RUN_PROGRESS.get("localeAccelerationChecks")
+    if records is None:
+        records=[]; RUN_PROGRESS["localeAccelerationChecks"]=records
+    need(type(records) is list and len(records)<len(locale_order) and
+         locale==locale_order[len(records)],
+         "locale_acceleration_admission_order")
+    record={"locale":locale,"kvmState":kvm_state,
+            "emulatorCheck":emulator_check,"rawDetailIncluded":False}
+    records.append(record)
+    return record
+
+def check_locale_acceleration_admission(
+        emulator,root,e,deadline,locale,locale_order):
+    state=kvm_device_admission_state()
+    if state!="ready":
+        record_locale_acceleration_admission(
+            locale,locale_order,state,"not_run")
+        raise Refuse("locale_kvm_admission_failed")
+    try:
+        run([str(emulator),"-accel-check"],root,e,bounded_time(deadline,15),True,
+            operation="emulator_acceleration_check")
+    except BaseException:
+        record_locale_acceleration_admission(
+            locale,locale_order,state,"failed")
+        raise
+    return record_locale_acceleration_admission(
+        locale,locale_order,state,"passed")
+
+def run_locale_acceleration_admission_tests():
+    saved_state=kvm_device_admission_state
+    saved_run=globals()["run"]
+    saved_progress=json.loads(json.dumps(RUN_PROGRESS))
+    cases=0; calls=[]
+    def reset():
+        RUN_PROGRESS.clear()
+        RUN_PROGRESS.update({"cleanupProven":True,"cleanupFailureStages":[]})
+    def passing_run(args,cwd,env,timeout=60,capture=False,*_args,operation=None,**_kwargs):
+        need(args==["/emulator","-accel-check"] and cwd==Path("/source") and
+             env=={"SAFE":"1"} and 0<timeout<=15 and capture is True and
+             operation=="emulator_acceleration_check",
+             "offline_locale_acceleration_command_invalid")
+        calls.append((tuple(args),operation)); return b"accel-ok"
+    try:
+        globals()["kvm_device_admission_state"]=lambda:"ready"
+        globals()["run"]=passing_run
+        for order in (ACCEPTANCE_LOCALE_ORDER,DIAGNOSTIC_LOCALE_ORDER):
+            reset(); calls.clear()
+            for locale in order:
+                check_locale_acceleration_admission(
+                    Path("/emulator"),Path("/source"),{"SAFE":"1"},
+                    time.monotonic()+30,locale,order)
+            need([record["locale"] for record in
+                  RUN_PROGRESS["localeAccelerationChecks"]]==list(order) and
+                 all(record=={
+                   "locale":locale,"kvmState":"ready","emulatorCheck":"passed",
+                   "rawDetailIncluded":False}
+                   for record,locale in zip(
+                     RUN_PROGRESS["localeAccelerationChecks"],order)) and
+                 len(calls)==2,
+                 "offline_locale_acceleration_sequence_invalid")
+            cases+=1
+
+        for state in ("missing","wrong_kind","access_denied","uninspectable"):
+            reset(); calls.clear()
+            globals()["kvm_device_admission_state"]=lambda value=state:value
+            try:
+                check_locale_acceleration_admission(
+                    Path("/emulator"),Path("/source"),{"SAFE":"1"},
+                    time.monotonic()+30,"en",ACCEPTANCE_LOCALE_ORDER)
+            except Refuse as error:
+                need(str(error)=="locale_kvm_admission_failed" and not calls and
+                     RUN_PROGRESS["localeAccelerationChecks"]==[{
+                       "locale":"en","kvmState":state,"emulatorCheck":"not_run",
+                       "rawDetailIncluded":False}],
+                     "offline_locale_acceleration_kvm_refusal_invalid")
+            else: raise Refuse("offline_locale_acceleration_kvm_refusal_expected")
+            cases+=1
+
+        reset(); calls.clear()
+        globals()["kvm_device_admission_state"]=lambda:"ready"
+        def failing_run(*_args,**_kwargs):
+            raise child_failed_refusal("emulator_acceleration_check",1)
+        globals()["run"]=failing_run
+        try:
+            check_locale_acceleration_admission(
+                Path("/emulator"),Path("/source"),{"SAFE":"1"},
+                time.monotonic()+30,"en",ACCEPTANCE_LOCALE_ORDER)
+        except Refuse as error:
+            need(str(error)=="child_failed" and
+                 RUN_PROGRESS["localeAccelerationChecks"]==[{
+                   "locale":"en","kvmState":"ready","emulatorCheck":"failed",
+                   "rawDetailIncluded":False}],
+                 "offline_locale_acceleration_emulator_refusal_invalid")
+        else: raise Refuse("offline_locale_acceleration_emulator_refusal_expected")
+        cases+=1
+
+        reset(); globals()["run"]=passing_run
+        try:
+            check_locale_acceleration_admission(
+                Path("/emulator"),Path("/source"),{"SAFE":"1"},
+                time.monotonic()+30,"my",ACCEPTANCE_LOCALE_ORDER)
+        except Refuse as error:
+            need(str(error)=="locale_acceleration_admission_order",
+                 "offline_locale_acceleration_order_wrong_reason")
+        else: raise Refuse("offline_locale_acceleration_order_expected_refusal")
+        cases+=1
+
+        source=Path(__file__).read_text("utf-8")
+        locale_source=source[source.rindex("def run_locale("):
+                             source.rindex("def bounded_time(")]
+        need(locale_source.index("check_locale_acceleration_admission(")<
+             locale_source.index("proc=subprocess.Popen"),
+             "offline_locale_acceleration_lifecycle_invalid")
+        cases+=1
+        return cases
+    finally:
+        globals()["kvm_device_admission_state"]=saved_state
+        globals()["run"]=saved_run
+        RUN_PROGRESS.clear(); RUN_PROGRESS.update(saved_progress)
+
 def parse_tablet_profile_listing(raw):
     need(type(raw) is bytes and 0<len(raw)<=1024*1024,"tablet_profile_listing_invalid")
     try: text=raw.decode("utf-8","strict")
@@ -6097,6 +6588,10 @@ def run_locale(root,task,sdk,emulator,adb,locale,deadline,locale_order):
         run([str(adb),"start-server"],root,e,bounded_time(deadline,15),
             operation="adb_start_server")
         check_emulator_fixed_ports(locale,"before_launch",locale_order)
+        set_phase("acceleration_check")
+        check_locale_acceleration_admission(
+            emulator,root,e,deadline,locale,locale_order)
+        set_phase("avd_prepare")
         proc=subprocess.Popen([str(emulator),"-avd",name,"-port","5554","-wipe-data",
           "-no-snapshot","-no-window","-no-audio","-no-boot-anim",
           *EMULATOR_GPU_ARGS,"-accel","on"],
@@ -6148,9 +6643,8 @@ def run_locale(root,task,sdk,emulator,adb,locale,deadline,locale_order):
         cash_path_observation=require_cash_path_observation(
             stdout_bytes,stderr_bytes)
         report=parse_report(stdout_bytes,stderr_bytes,locale)
-        RUN_PROGRESS["completedLocales"].append(locale)
-        RUN_PROGRESS["currentLocale"]=None
-        set_phase("locale_complete")
+        record_completed_locale_evidence(
+            locale,locale_order,cash_path_observation,report)
         need(shutil.disk_usage(os.environ["RUNNER_TEMP"]).free>=2*1024**3,
              "capacity_after_test")
         return {"locale":locale,"result":"passed",
@@ -6236,7 +6730,7 @@ def execute(root,head,lock,locale_order=ACCEPTANCE_LOCALE_ORDER):
     need(locale_order in (ACCEPTANCE_LOCALE_ORDER,DIAGNOSTIC_LOCALE_ORDER),
          "locale_order_invalid")
     global RUN_PROGRESS
-    RUN_PROGRESS={"currentLocale":None,"phase":"not_started","attemptedLocales":[],"completedLocales":[],"cleanupProven":True,"cleanupFailureStages":[]}
+    RUN_PROGRESS={"currentLocale":None,"phase":"not_started","attemptedLocales":[],"completedLocales":[],"completedLocaleEvidence":[],"cleanupProven":True,"cleanupFailureStages":[]}
     set_phase("host_preflight")
     temp=Path(os.environ.get("RUNNER_TEMP",""))
     sdk=os.environ.get("ANDROID_SDK_ROOT") or os.environ.get("ANDROID_HOME")
@@ -6438,13 +6932,13 @@ def execute(root,head,lock,locale_order=ACCEPTANCE_LOCALE_ORDER):
                     residual=task_directory_owned_state(
                         task,temp,task_handle,task_identity,task_parent_identity)
                     RUN_PROGRESS["taskDirectoryCleanup"]=task_directory_retention_evidence(
-                        residual)
+                        residual,cleanup_error)
                     clean=False
             else:
                 residual=task_directory_owned_state(
                     task,temp,task_handle,task_identity,task_parent_identity)
                 RUN_PROGRESS["taskDirectoryCleanup"]=task_directory_retention_evidence(
-                    residual)
+                    residual,Refuse("task_directory_cleanup_prior_failure"))
                 record_cleanup_failure("task_directory_retained")
                 clean=False
         if task_handle is not None:

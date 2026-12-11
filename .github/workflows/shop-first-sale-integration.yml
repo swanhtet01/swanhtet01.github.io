@@ -101,10 +101,13 @@ jobs:
         run: test -z "$(git status --porcelain --untracked-files=all)"
 
   locale-order-diagnostic:
+    needs: first-sale
     if: >-
+      always() &&
+      (needs.first-sale.result == 'success' || needs.first-sale.result == 'failure') &&
       github.event_name == 'pull_request' &&
       github.event.action == 'synchronize' &&
-      github.event.before == 'cdce244628b928982cb05aae3bc8a33b7b2e5970' &&
+      github.event.before == '7ba1cce112b240df164694cdf43b14f8500f0249' &&
       github.event.after == github.event.pull_request.head.sha &&
       github.repository == 'swanhtet01/swanhtet01.github.io' &&
       github.repository_id == '1034056731' &&
