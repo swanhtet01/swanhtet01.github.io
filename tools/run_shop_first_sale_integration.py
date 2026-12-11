@@ -5,9 +5,9 @@ import errno
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
-BASE="54399e50eac21cf657840206f942143fd39efc48"
-BASE_TREE="d62750a7de6e5098bcde56402bb5d012461341f3"
-BASE_NATIVE_TREE="c2b6cf0ffc23a998aacfbebd7435eea692b0bb67"
+BASE="b03f99f03b286b689fb91948139d54bb6f5af752"
+BASE_TREE="c9ea5410606d06574260b9981993d136f2fbfe40"
+BASE_NATIVE_TREE="d4fb324a18eee7e093b2bdd5044e997015b05e39"
 BASE_REF="codex/shop-main-integration-20261022"
 BASE_SHA="4977d4caafa6921e83c97c950a154d3bd8aaf584"
 APP=Path("mobile/shop_pos")
@@ -22,11 +22,11 @@ SOURCE_WIDGET_ONLY=False
 WIDGET_TEST=APP/"test/widget_test_support.dart"
 WIDGET_TEST_SHA="5afbb9227009695eeb6413c72b0b5600e83bec495aec87b325326effffcad916"
 CART_HEIGHT_TEST=APP/"test/cart_panel_constrained_height_test.dart"
-CART_HEIGHT_TEST_SHA="ee3ce355ced730af567a1293c0c121640a6e49c8bca62df8dd17e1cf20e9238f"
+CART_HEIGHT_TEST_SHA="2fc3614723298cc4ea407500a7a4e48826c321a90c0c8c19ee9c2111b71ccd1c"
 SHOP_TODAY=APP/"lib/shop_today_screen.dart"
 SHOP_TODAY_SHA="a2f6ce47898bf239ed723aecf817708b97669de27b355be159db30b13dc010cc"
 MAIN=APP/"lib/main.dart"
-MAIN_SHA="2ddbb4164cc79c5a09d071350bb1c2d7c7fa3519ced5eee166eb3ebd34950aed"
+MAIN_SHA="3fbdf55daf5025d78b2bad38b38e2acdde5d2cdec9e55bd768ca1eaf6654b649"
 PRINTER_SERVICES=APP/"lib/printer_services.dart"
 PRINTER_SERVICES_SHA="9cae2ea67a118ec90b11270375f20fc46d5a166f593038442633232d94f6fbb6"
 RECENT_SALES=APP/"lib/recent_sales_screen.dart"
@@ -34,7 +34,7 @@ RECENT_SALES_SHA="81a90ac5155e3dafd2d3c3b0282da95627767bc779defd665ad4d0a406fe75
 SHOP_DATABASE=APP/"lib/shop_database.dart"
 SHOP_DATABASE_SHA="4ea7fde0e31dd72cfd16861202a5a969b8b4d4d6923a2492f24b2654c5f5d81b"
 WORKFLOW=Path(".github/workflows/shop-first-sale-integration.yml")
-WORKFLOW_SHA="7978bc875b5c85a72b43273904bac091bb115681c7b985b24d933b585002c801"
+WORKFLOW_SHA="de9ee4512e506ca15330386863f85fd8f7608bd7dbb88a54ae742598b519c60b"
 CURRENT_STATUS=Path("CURRENT.md")
 CURRENT_STATUS_SHA="158307549fccd4fb0d6849ac9616baa17b243e59d0f81260a0a5616f34c5049c"
 IMAGE="system-images;android-35;default;x86_64"
@@ -3345,8 +3345,8 @@ def run_owned_task_directory_removal_tests():
                  "deadline,time.monotonic()+TASK_DIRECTORY_CLEANUP_SECONDS" in
                     execute_source and
                  'result["runProgress"]=dict(RUN_PROGRESS)' in execute_source and
-                 BASE=="54399e50eac21cf657840206f942143fd39efc48" and
-                 BASE_TREE=="d62750a7de6e5098bcde56402bb5d012461341f3",
+                 BASE=="b03f99f03b286b689fb91948139d54bb6f5af752" and
+                 BASE_TREE=="c9ea5410606d06574260b9981993d136f2fbfe40",
                  "offline_task_remove_finalizer_order_invalid")
             cases+=1
         return cases
@@ -4309,7 +4309,7 @@ def run_self_tests():
                           source.rindex("def install_cancel_handlers(")]
     need(workflow.count("python3 tools/run_shop_first_sale_integration.py --run")==1
          and workflow.count("--diagnose-locale-order")==1
-         and "github.event.before == '54399e50eac21cf657840206f942143fd39efc48'"
+         and "github.event.before == 'b03f99f03b286b689fb91948139d54bb6f5af752'"
              in workflow
          and "QA_DIAGNOSTIC_BEFORE_SHA: ${{ github.event.before }}" in workflow
          and "actions/upload-artifact" not in workflow
