@@ -5,8 +5,8 @@ import errno
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
-BASE="11d239aa1adc49846bca3c6fd39fb657a711a80b"
-BASE_TREE="90f5e230c5e6fa480ce106f73a2a69a4bbd62c9c"
+BASE="352f256534fc86bce26f577b53de2dbd294b399d"
+BASE_TREE="6becf31b5b65ea0b7330faa48c3cdcd1e64cb92b"
 BASE_NATIVE_TREE="eb8ece6c12eb5bb2631975b16beff1e3005a8e76"
 EXPECTED_NATIVE_TREE="eb8ece6c12eb5bb2631975b16beff1e3005a8e76"
 DIAGNOSTIC_PREDECESSOR="1c4bee330c6a1ef09ccba9ab752211ee8978052b"
@@ -169,6 +169,18 @@ KVM_ACL_CLOSE_STATES=frozenset((
     "restore_identity_changed",
     "restore_acl_read_failed","restore_mismatch","restored_original",
 ))
+KVM_ACL_TRANSITION_STAGES=frozenset((
+    "open_original","open_granted","pre_locale","regrant","post_locale","close",
+))
+KVM_ACL_TRANSITION_STATES=frozenset(("original","granted","unexpected"))
+KVM_ACL_DIFFERENCES=frozenset((
+    "exact","format_only_original","format_only_granted",
+    "owner_identity_changed","group_identity_changed","flags_changed",
+    "owner_permissions_changed","group_permissions_changed","mask_changed",
+    "named_entry_changed","other_permissions_changed","multiple_changed",
+    "unclassified",
+))
+KVM_ACL_TRANSITION_LIMIT=12
 CANCEL_PENDING=False
 
 OWNED_CLEANUP_STAGES=frozenset((
@@ -331,6 +343,19 @@ def record_kvm_acl_close_state(value):
     need(type(value) is str and value in KVM_ACL_CLOSE_STATES,
          "kvm_acl_close_state_invalid")
     RUN_PROGRESS["kvmAclCloseState"]=value
+
+def record_kvm_acl_transition(stage,locale,state,difference):
+    need(type(stage) is str and stage in KVM_ACL_TRANSITION_STAGES and
+         (locale is None or locale in ACCEPTANCE_LOCALE_ORDER) and
+         state in KVM_ACL_TRANSITION_STATES and
+         difference in KVM_ACL_DIFFERENCES,"kvm_acl_transition_invalid")
+    observations=RUN_PROGRESS.get("kvmAclTransitions")
+    if observations is None:
+        observations=[]; RUN_PROGRESS["kvmAclTransitions"]=observations
+    need(type(observations) is list and len(observations)<KVM_ACL_TRANSITION_LIMIT,
+         "kvm_acl_transition_limit")
+    observations.append({"stage":stage,"locale":locale,"state":state,
+                         "difference":difference,"rawDetailIncluded":False})
 
 def adb_server_port(run_id,locale):
     need(type(run_id) is str and
@@ -3885,8 +3910,8 @@ def run_owned_task_directory_removal_tests():
                  "deadline,time.monotonic()+TASK_DIRECTORY_CLEANUP_SECONDS" in
                     execute_source and
                  'result["runProgress"]=dict(RUN_PROGRESS)' in execute_source and
-                 BASE=="11d239aa1adc49846bca3c6fd39fb657a711a80b" and
-                 BASE_TREE=="90f5e230c5e6fa480ce106f73a2a69a4bbd62c9c",
+                 BASE=="352f256534fc86bce26f577b53de2dbd294b399d" and
+                 BASE_TREE=="6becf31b5b65ea0b7330faa48c3cdcd1e64cb92b",
                  "offline_task_remove_finalizer_order_invalid")
             cases+=1
         return cases
@@ -5749,7 +5774,7 @@ def run_self_tests():
     need(acceleration_cases==9,"offline_locale_acceleration_case_count")
     cases+=acceleration_cases
     kvm_scope_cases=run_scoped_kvm_lifecycle_tests()
-    need(kvm_scope_cases==15,"offline_kvm_scope_case_count")
+    need(kvm_scope_cases==31,"offline_kvm_scope_case_count")
     cases+=kvm_scope_cases
     port_mapping_cases=run_adb_server_port_mapping_tests()
     need(port_mapping_cases==5,"offline_adb_server_port_mapping_case_count")
@@ -6332,6 +6357,65 @@ def kvm_device_identity():
 def kvm_device_access_ready():
     return os.access("/dev/kvm",os.R_OK|os.W_OK)
 
+def parse_kvm_acl_semantics(raw):
+    need(type(raw) is bytes and 0<len(raw)<=64*1024,"kvm_acl_unknown")
+    try: text=raw.decode("utf-8","strict")
+    except UnicodeDecodeError: raise Refuse("kvm_acl_unknown") from None
+    headers={}; entries={}
+    for line in text.splitlines():
+        line=line.strip()
+        if not line: continue
+        if line.startswith("#"):
+            match=re.fullmatch(r"# (file|owner|group|flags): (.+)",line)
+            need(match is not None and match.group(1) not in headers,
+                 "kvm_acl_unknown")
+            headers[match.group(1)]=match.group(2)
+            continue
+        token=line.split(None,1)[0]
+        fields=token.split(":")
+        need(len(fields)==3 and fields[0] in ("user","group","mask","other") and
+             re.fullmatch(r"[r-][w-][x-]",fields[2]) is not None,
+             "kvm_acl_unknown")
+        kind,qualifier,permissions=fields
+        need((kind in ("user","group") or qualifier=="") and
+             not (kind in ("mask","other") and qualifier) and
+             (kind,qualifier) not in entries,"kvm_acl_unknown")
+        entries[(kind,qualifier)]=permissions
+    need(set(headers) in ({"file","owner","group"},
+                          {"file","owner","group","flags"}) and
+         headers["file"]=="/dev/kvm" and
+         ("user","") in entries and ("group","") in entries and
+         ("other","") in entries,"kvm_acl_unknown")
+    return headers,entries
+
+def classify_kvm_acl_difference(current,before,granted):
+    try:
+        current_headers,current_entries=parse_kvm_acl_semantics(current)
+        before_headers,before_entries=parse_kvm_acl_semantics(before)
+        granted_headers,granted_entries=parse_kvm_acl_semantics(granted)
+    except Refuse:
+        return "unclassified"
+    if ((current_headers,current_entries)==(before_headers,before_entries)):
+        return "format_only_original"
+    if ((current_headers,current_entries)==(granted_headers,granted_entries)):
+        return "format_only_granted"
+    classes=set()
+    if current_headers.get("owner")!=granted_headers.get("owner"):
+        classes.add("owner_identity_changed")
+    if current_headers.get("group")!=granted_headers.get("group"):
+        classes.add("group_identity_changed")
+    if current_headers.get("flags")!=granted_headers.get("flags"):
+        classes.add("flags_changed")
+    for kind,qualifier in set(current_entries)|set(granted_entries):
+        if current_entries.get((kind,qualifier))==granted_entries.get((kind,qualifier)):
+            continue
+        if kind=="user" and qualifier=="": classes.add("owner_permissions_changed")
+        elif kind=="group" and qualifier=="": classes.add("group_permissions_changed")
+        elif kind=="mask": classes.add("mask_changed")
+        elif kind=="other": classes.add("other_permissions_changed")
+        else: classes.add("named_entry_changed")
+    return next(iter(classes)) if len(classes)==1 else "multiple_changed"
+
 class ScopedKvm:
     def __init__(self,root,task,e):
         self.root=root; self.task=task; self.e=e; self.changed=False
@@ -6343,35 +6427,57 @@ class ScopedKvm:
     def _require_identity(self):
         need(self.identity is not None and kvm_device_identity()==self.identity,
              "kvm_device_changed")
-    def _apply_grant(self):
+    def _record(self,stage,locale,current):
+        if current==self.before: state,difference="original","exact"
+        elif current==self.granted: state,difference="granted","exact"
+        else:
+            state="unexpected"
+            difference=("unclassified" if self.granted is None else
+                        classify_kvm_acl_difference(current,self.before,self.granted))
+        record_kvm_acl_transition(stage,locale,state,difference)
+        return state
+    def _apply_grant(self,stage,locale=None):
         self._require_identity()
         run(["sudo","-n","setfacl","-m","u:"+str(os.getuid())+":rw","--","/dev/kvm"],
             self.root,self.e,10)
         self._require_identity()
         after=self._read_acl()
         if self.granted is None: self.granted=after
+        state=self._record(stage,locale,after)
+        if stage=="open_granted": need(state=="granted","kvm_acl_grant_changed")
         else: need(after==self.granted,"kvm_acl_grant_changed")
         need(kvm_device_access_ready(),"kvm_acl_denied")
     def open(self):
         need(not self.changed,"kvm_acl_scope_reopened")
         self.identity=kvm_device_identity()
         self.before=self._read_acl()
+        self._record("open_original",None,self.before)
         self._require_identity()
         self.backup=self.task/"kvm.acl"
         self.backup.write_bytes(self.before); os.chmod(self.backup,0o600)
         self.changed=True
-        self._apply_grant()
-    def ensure_granted(self):
+        self._apply_grant("open_granted")
+    def ensure_granted(self,locale):
         need(self.changed and self.before is not None and self.granted is not None,
              "kvm_acl_scope_inactive")
+        need(locale in ACCEPTANCE_LOCALE_ORDER,"kvm_acl_transition_invalid")
         self._require_identity()
         current=self._read_acl()
+        state=self._record("pre_locale",locale,current)
         if current==self.granted:
             need(kvm_device_access_ready(),"kvm_acl_denied")
             return False
         need(current==self.before,"kvm_acl_drift")
-        self._apply_grant()
+        need(state=="original","kvm_acl_drift")
+        self._apply_grant("regrant",locale)
         return True
+    def checkpoint(self,locale):
+        need(self.changed and locale in ACCEPTANCE_LOCALE_ORDER,
+             "kvm_acl_scope_inactive")
+        self._require_identity()
+        current=self._read_acl()
+        state=self._record("post_locale",locale,current)
+        need(state in ("original","granted"),"kvm_acl_drift")
     def close(self):
         if not self.changed: return
         try: self._require_identity()
@@ -6382,6 +6488,7 @@ class ScopedKvm:
         except BaseException:
             record_kvm_acl_close_state("acl_read_failed")
             raise
+        self._record("close",None,current)
         if current not in (self.before,self.granted):
             record_kvm_acl_close_state("unexpected_acl")
             raise Refuse("kvm_acl_drift")
@@ -6540,7 +6647,7 @@ def run_locale_acceleration_admission_tests():
         source=Path(__file__).read_text("utf-8")
         locale_source=source[source.rindex("def run_locale("):
                              source.rindex("def bounded_time(")]
-        need(locale_source.index("kvm.ensure_granted()")<
+        need(locale_source.index("kvm.ensure_granted(locale)")<
              locale_source.index("check_locale_acceleration_admission(")<
              locale_source.index("proc=subprocess.Popen"),
              "offline_locale_acceleration_lifecycle_invalid")
@@ -6556,8 +6663,11 @@ def run_scoped_kvm_lifecycle_tests():
     saved_identity=globals()["kvm_device_identity"]
     saved_access=globals()["kvm_device_access_ready"]
     saved_progress=json.loads(json.dumps(RUN_PROGRESS))
-    original=(17,23,10); before=b"# file: /dev/kvm\nuser::rw-\nuser:1001:---\n"
-    granted=b"# file: /dev/kvm\nuser::rw-\nuser:1001:rw-\n"
+    original=(17,23,10)
+    before=(b"# file: /dev/kvm\n# owner: root\n# group: kvm\n"
+            b"user::rw-\ngroup::rw-\nother::---\n")
+    granted=(b"# file: /dev/kvm\n# owner: root\n# group: kvm\n"
+             b"user::rw-\nuser:1001:rw-\ngroup::rw-\nmask::rw-\nother::---\n")
     cases=0
     with tempfile.TemporaryDirectory(prefix="shop-kvm-scope-fixture-") as temporary:
         task=Path(temporary)
@@ -6571,6 +6681,7 @@ def run_scoped_kvm_lifecycle_tests():
                           "change_identity_after_acl_read":False})
             commands.clear()
             RUN_PROGRESS.pop("kvmAclCloseState",None)
+            RUN_PROGRESS.pop("kvmAclTransitions",None)
         def fake_run(args,cwd,env,timeout=60,capture=False,*_args,**_kwargs):
             need(cwd==Path("/source") and env=={"SAFE":"1"} and timeout==10,
                  "offline_kvm_command_context_invalid")
@@ -6617,7 +6728,7 @@ def run_scoped_kvm_lifecycle_tests():
                 for index,_locale in enumerate(order):
                     if index==1:
                         state["acl"]=before; state["access"]=False
-                    reapplied=scope.ensure_granted()
+                    reapplied=scope.ensure_granted(_locale)
                     need(reapplied==(index==1),"offline_kvm_regrant_result_invalid")
                 scope.close()
                 need(state["acl"]==before and not state["access"] and
@@ -6627,16 +6738,20 @@ def run_scoped_kvm_lifecycle_tests():
                 cases+=1
 
             reset(); scope=ScopedKvm(Path("/source"),task,{"SAFE":"1"}); scope.open()
-            state["acl"]=b"# file: /dev/kvm\nuser::rw-\nuser:1001:r--\n"
-            try: scope.ensure_granted()
+            state["acl"]=granted.replace(b"user:1001:rw-",b"user:1001:r--")
+            try: scope.ensure_granted("en")
             except Refuse as error:
-                need(str(error)=="kvm_acl_drift","offline_kvm_drift_wrong_reason")
+                need(str(error)=="kvm_acl_drift" and
+                     RUN_PROGRESS["kvmAclTransitions"][-1]=={
+                       "stage":"pre_locale","locale":"en","state":"unexpected",
+                       "difference":"named_entry_changed","rawDetailIncluded":False},
+                     "offline_kvm_drift_wrong_reason")
             else: raise Refuse("offline_kvm_drift_expected_refusal")
             state["acl"]=granted; state["access"]=True; scope.close(); cases+=1
 
             reset(); scope=ScopedKvm(Path("/source"),task,{"SAFE":"1"}); scope.open()
             state["identity"]=(17,24,10)
-            try: scope.ensure_granted()
+            try: scope.ensure_granted("en")
             except Refuse as error:
                 need(str(error)=="kvm_device_changed",
                      "offline_kvm_identity_wrong_reason")
@@ -6645,9 +6760,12 @@ def run_scoped_kvm_lifecycle_tests():
 
             reset(); scope=ScopedKvm(Path("/source"),task,{"SAFE":"1"}); scope.open()
             state["acl"]=before; state["access"]=False; state["grant"]="unchanged"
-            try: scope.ensure_granted()
+            try: scope.ensure_granted("en")
             except Refuse as error:
-                need(str(error)=="kvm_acl_grant_changed",
+                need(str(error)=="kvm_acl_grant_changed" and
+                     RUN_PROGRESS["kvmAclTransitions"][-1]=={
+                       "stage":"regrant","locale":"en","state":"original",
+                       "difference":"exact","rawDetailIncluded":False},
                      "offline_kvm_regrant_wrong_reason")
             else: raise Refuse("offline_kvm_regrant_expected_refusal")
             state["acl"]=granted; state["access"]=True; state["grant"]="ok"
@@ -6667,7 +6785,7 @@ def run_scoped_kvm_lifecycle_tests():
             reset(); scope=ScopedKvm(Path("/source"),task,{"SAFE":"1"}); scope.open()
             state["acl"]=before; state["access"]=False
             state["grant"]="no_access"
-            try: scope.ensure_granted()
+            try: scope.ensure_granted("en")
             except Refuse as error:
                 need(str(error)=="kvm_acl_denied",
                      "offline_kvm_denied_wrong_reason")
@@ -6684,7 +6802,7 @@ def run_scoped_kvm_lifecycle_tests():
             cases+=1
 
             reset(); scope=ScopedKvm(Path("/source"),task,{"SAFE":"1"}); scope.open()
-            state["acl"]=b"# file: /dev/kvm\nuser::rw-\nuser:1001:r--\n"
+            state["acl"]=granted.replace(b"user:1001:rw-",b"user:1001:r--")
             try: scope.close()
             except Refuse as error:
                 need(str(error)=="kvm_acl_drift" and
@@ -6759,6 +6877,55 @@ def run_scoped_kvm_lifecycle_tests():
                 raise Refuse(
                     "offline_kvm_close_pre_restore_identity_expected_refusal")
             state["identity"]=original; scope.close(); cases+=1
+
+            reset(); scope=ScopedKvm(Path("/source"),task,{"SAFE":"1"}); scope.open()
+            state["acl"]=granted.replace(b"mask::rw-",b"mask::r--")
+            try: scope.checkpoint("en")
+            except Refuse as error:
+                need(str(error)=="kvm_acl_drift" and
+                     RUN_PROGRESS["kvmAclTransitions"][-1]=={
+                       "stage":"post_locale","locale":"en","state":"unexpected",
+                       "difference":"mask_changed","rawDetailIncluded":False},
+                     "offline_kvm_checkpoint_drift_invalid")
+            else: raise Refuse("offline_kvm_checkpoint_drift_expected_refusal")
+            state["acl"]=granted; state["access"]=True; scope.close(); cases+=1
+
+            headers=b"# file: /dev/kvm\n# owner: root\n# group: kvm\n"
+            semantic_cases=(
+              (b"# group: kvm\n# file: /dev/kvm\n# owner: root\n"
+               b"other::---\nmask::rw-\ngroup::rw-\nuser:1001:rw-\nuser::rw-\n",
+               "format_only_granted"),
+              (b"# group: kvm\n# file: /dev/kvm\n# owner: root\n"
+               b"other::---\ngroup::rw-\nuser::rw-\n","format_only_original"),
+              (granted.replace(b"# owner: root",b"# owner: attacker"),
+               "owner_identity_changed"),
+              (granted.replace(b"# group: kvm",b"# group: attacker"),
+               "group_identity_changed"),
+              (headers+b"# flags: --t\nuser::rw-\nuser:1001:rw-\n"
+               b"group::rw-\nmask::rw-\nother::---\n","flags_changed"),
+              (headers+b"user::r--\nuser:1001:rw-\ngroup::rw-\n"
+               b"mask::rw-\nother::---\n","owner_permissions_changed"),
+              (headers+b"user::rw-\nuser:1001:rw-\ngroup::r--\n"
+               b"mask::rw-\nother::---\n","group_permissions_changed"),
+              (granted.replace(b"mask::rw-",b"mask::r--"),"mask_changed"),
+              (granted.replace(b"user:1001:rw-",b"user:1001:r--"),
+               "named_entry_changed"),
+              (granted.replace(b"other::---",b"other::r--"),
+               "other_permissions_changed"),
+              (granted.replace(b"user::rw-",b"user::r--").replace(
+                   b"mask::rw-",b"mask::r--"),"multiple_changed"),
+              (headers.replace(b"# owner: root\n",b"# owner: root\n# owner: root\n")+
+               b"user::rw-\ngroup::rw-\nother::---\n","unclassified"),
+              (headers+b"# unexpected: private\nuser::rw-\ngroup::rw-\nother::---\n",
+               "unclassified"),
+              (before.replace(b"# file: /dev/kvm",b"# file: /tmp/not-kvm"),
+               "unclassified"),
+              (b"PRIVATE MALFORMED ACL DETAIL\n","unclassified"),
+            )
+            for current,expected in semantic_cases:
+                need(classify_kvm_acl_difference(current,before,granted)==expected,
+                     "offline_kvm_acl_difference_invalid")
+                cases+=1
 
             encoded=json.dumps(RUN_PROGRESS,sort_keys=True,separators=(",",":"))
             need("# file:" not in encoded and "/dev/kvm" not in encoded and
@@ -6942,7 +7109,7 @@ def run_locale(root,task,sdk,emulator,adb,locale,deadline,locale_order,kvm):
             operation="adb_start_server")
         check_emulator_fixed_ports(locale,"before_launch",locale_order)
         set_phase("acceleration_check")
-        kvm.ensure_granted()
+        kvm.ensure_granted(locale)
         check_locale_acceleration_admission(
             emulator,root,e,deadline,locale,locale_order)
         set_phase("avd_prepare")
@@ -7231,6 +7398,7 @@ def execute(root,head,lock,locale_order=ACCEPTANCE_LOCALE_ORDER):
             need(shutil.disk_usage(temp).free>=4*1024**3,"capacity_before_avd")
             results.append(run_locale(
                 root,task,sdk,emu,adb,locale,deadline,locale_order,acl))
+            acl.checkpoint(locale)
         need(file_sha(root/LOCK)==lock,"lock_changed")
         result={**source_identity_facts(root,head),"testSha256":TEST_SHA,"pubspecSha256":PUB_SHA,
           "lockSha256":lock,"flutterVersion":"3.47.8","dartVersion":fv.get("dartSdkVersion"),
