@@ -29,8 +29,7 @@ const _cashPathObservationPrefix = 'SUPERMEGA_CASH_PATH_OBSERVATION_V1:';
 const _restartCompletionPrefix = 'SUPERMEGA_FIRST_SALE_RESTART_V1:';
 const _restartCheckpointSchema =
     'supermega.shop.first-sale-restart-checkpoint.v1';
-const _restartCompletionSchema =
-    'supermega.shop.first-sale-os-restart.v1';
+const _restartCompletionSchema = 'supermega.shop.first-sale-os-restart.v1';
 const _restartCheckpointFileName = '.first-sale-os-restart-v1.json';
 const _tabletRenderFlexNodeLimit = 16;
 const _tabletRenderFlexAncestorLimit = 8;
@@ -137,13 +136,11 @@ Future<_RestartCheckpoint?> _readRestartCheckpoint(
       payload['schemaVersion'] is! int ||
       (payload['schemaVersion']! as int) <= 0 ||
       payload['storeIdentitySha256'] is! String ||
-      !RegExp(
-        r'^[0-9a-f]{64}$',
-      ).hasMatch(payload['storeIdentitySha256']! as String) ||
+      !RegExp(r'^[0-9a-f]{64}$')
+          .hasMatch(payload['storeIdentitySha256']! as String) ||
       payload['snapshotSha256'] is! String ||
-      !RegExp(
-        r'^[0-9a-f]{64}$',
-      ).hasMatch(payload['snapshotSha256']! as String) ||
+      !RegExp(r'^[0-9a-f]{64}$')
+          .hasMatch(payload['snapshotSha256']! as String) ||
       payload['saleCount'] != 1 ||
       payload['receiptCount'] != 1 ||
       payload['stockMovementCount'] != 1 ||
@@ -248,11 +245,9 @@ Future<_RestartDatabaseState> _readRestartDatabaseState(
     expect(movements.single.id, payload['stockMovementId']);
     expect(movements.single.productId, payload['productId']);
     expect(movements.single.quantityDelta, -1);
-    final outbox = await (database.select(database.shopSyncOutbox)
-          ..where(
-            (event) => event.operationId.equals(receipt.operationId),
-          ))
-        .get();
+    final outbox = await (database.select(
+      database.shopSyncOutbox,
+    )..where((event) => event.operationId.equals(receipt.operationId))).get();
     expect(outbox, hasLength(1));
     expect(outbox.single.eventType, payload['outboxEventType']);
     expect(outbox.single.state, payload['outboxState']);
@@ -364,18 +359,7 @@ Future<void> _runRestartVerification(
   expect(await checkpointFile.exists(), isFalse);
   expect(await File('${checkpointFile.path}.tmp').exists(), isFalse);
   debugPrint(
-    '$_restartCompletionPrefix${jsonEncode(<String, Object>{
-      'schema': _restartCompletionSchema,
-      'locale': _locale,
-      'checkpointSha256': checkpoint.sha256,
-      'processChanged': true,
-      'saleCount': 1,
-      'receiptCount': 1,
-      'stockMovementCount': 1,
-      'outboxCount': 1,
-      'stockAfter': 2,
-      'savedReceiptUiBoundToPersistedSale': true,
-    })}',
+    '$_restartCompletionPrefix${jsonEncode(<String, Object>{'schema': _restartCompletionSchema, 'locale': _locale, 'checkpointSha256': checkpoint.sha256, 'processChanged': true, 'saleCount': 1, 'receiptCount': 1, 'stockMovementCount': 1, 'outboxCount': 1, 'stockAfter': 2, 'savedReceiptUiBoundToPersistedSale': true})}',
   );
 }
 
@@ -1250,11 +1234,11 @@ void main() {
         savedStockMovementId = saleEffects.single.id;
         expect(saleEffects.single.productId, productId);
         expect(saleEffects.single.quantityDelta, -1);
-        final outbox = await (reopened.select(reopened.shopSyncOutbox)
-              ..where(
-                (event) => event.operationId.equals(receipt.operationId),
-              ))
-            .get();
+        final outbox =
+            await (reopened.select(reopened.shopSyncOutbox)..where(
+                  (event) => event.operationId.equals(receipt.operationId),
+                ))
+                .get();
         expect(outbox, hasLength(1));
         savedOutboxEventType = outbox.single.eventType;
         savedOutboxState = outbox.single.state;

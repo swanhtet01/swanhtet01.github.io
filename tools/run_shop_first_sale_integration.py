@@ -5,16 +5,16 @@ import errno
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
-BASE="3b4ded8169a3ece53a2b19bf8e8e693776bc3a62"
-BASE_TREE="c7bd17ee4b3eeceb6b6e09b209c9964ec4852c2a"
-BASE_NATIVE_TREE="c4eb696e9139fc1187490e702e1ae621f28a62c6"
-EXPECTED_NATIVE_TREE="12ec302285500c9e22aa17751c6c6aba1bb492cd"
+BASE="7aa13e9b0e170f12e1b53f1d2033d1849d2ecda3"
+BASE_TREE="5bd563e1506f52b9c86cc634803f5ed82ef082c9"
+BASE_NATIVE_TREE="12ec302285500c9e22aa17751c6c6aba1bb492cd"
+EXPECTED_NATIVE_TREE="9910a599d697c76797a04cc5268283615aeb5626"
 DIAGNOSTIC_PREDECESSOR="07a6cf28b8489a1b91b653c95e918a5115c4ef3d"
 BASE_REF="codex/shop-main-integration-20261022"
 BASE_SHA="4977d4caafa6921e83c97c950a154d3bd8aaf584"
 APP=Path("mobile/shop_pos")
 TEST=APP/"integration_test/first_sale_persistence_test.dart"
-TEST_SHA="9355a92cd4d760cf807cb6b6e4eac4587b9b05aaeb17ed293da6631f86187c83"
+TEST_SHA="4ab4d3ff3ec37642ffc9b038552265209ebc7e898809070f5e5ba93d31eabd8e"
 PUB=APP/"pubspec.yaml"
 PUB_SHA="228f2c2b2d1478d0546a80dbedf4c4393dd8d6700f01ff350b6ebe58a68c1f8a"
 LOCK=APP/"pubspec.lock"
@@ -4019,8 +4019,8 @@ def run_owned_task_directory_removal_tests():
                  "deadline,time.monotonic()+TASK_DIRECTORY_CLEANUP_SECONDS" in
                     execute_source and
                  'result["runProgress"]=dict(RUN_PROGRESS)' in execute_source and
-                 BASE=="3b4ded8169a3ece53a2b19bf8e8e693776bc3a62" and
-                 BASE_TREE=="c7bd17ee4b3eeceb6b6e09b209c9964ec4852c2a",
+                 BASE=="7aa13e9b0e170f12e1b53f1d2033d1849d2ecda3" and
+                 BASE_TREE=="5bd563e1506f52b9c86cc634803f5ed82ef082c9",
                  "offline_task_remove_finalizer_order_invalid")
             cases+=1
         return cases
@@ -5186,10 +5186,10 @@ def run_self_tests():
             cases+=1
     finally:
         globals()["git"]=saved_git
-    need(BASE=="3b4ded8169a3ece53a2b19bf8e8e693776bc3a62"
-         and BASE_TREE=="c7bd17ee4b3eeceb6b6e09b209c9964ec4852c2a"
-         and BASE_NATIVE_TREE=="c4eb696e9139fc1187490e702e1ae621f28a62c6"
-         and EXPECTED_NATIVE_TREE=="12ec302285500c9e22aa17751c6c6aba1bb492cd"
+    need(BASE=="7aa13e9b0e170f12e1b53f1d2033d1849d2ecda3"
+         and BASE_TREE=="5bd563e1506f52b9c86cc634803f5ed82ef082c9"
+         and BASE_NATIVE_TREE=="12ec302285500c9e22aa17751c6c6aba1bb492cd"
+         and EXPECTED_NATIVE_TREE=="9910a599d697c76797a04cc5268283615aeb5626"
          and ALLOWED_CHANGED=={
            "mobile/shop_pos/integration_test/first_sale_persistence_test.dart",
            "tools/run_shop_first_sale_integration.py",
