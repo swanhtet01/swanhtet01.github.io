@@ -5,11 +5,11 @@ import errno
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
-BASE="9365582e518d303ceba15e5ad4c50fafccb11462"
-BASE_TREE="8bbaa249a8c94930f69270d10c378ea2a5c28d44"
-BASE_NATIVE_TREE="eb8ece6c12eb5bb2631975b16beff1e3005a8e76"
-EXPECTED_NATIVE_TREE="fd4f4f8f907cdd7e8a8d1253656ea27056e39f12"
-DIAGNOSTIC_PREDECESSOR="9365582e518d303ceba15e5ad4c50fafccb11462"
+BASE="4d0551f2269bc9e6272b6ff5858b32923b3cbc87"
+BASE_TREE="5073f96534fa3f8df9ba48d396f319d04453105d"
+BASE_NATIVE_TREE="c4eb696e9139fc1187490e702e1ae621f28a62c6"
+EXPECTED_NATIVE_TREE="c4eb696e9139fc1187490e702e1ae621f28a62c6"
+DIAGNOSTIC_PREDECESSOR="4d0551f2269bc9e6272b6ff5858b32923b3cbc87"
 BASE_REF="codex/shop-main-integration-20261022"
 BASE_SHA="4977d4caafa6921e83c97c950a154d3bd8aaf584"
 APP=Path("mobile/shop_pos")
@@ -22,7 +22,7 @@ LOCK_SHA="772540b8f7fee17c0e7a9f0185c0366775ce5d61f7c94a5ab894beeb69605ccb"
 # The guarded runner executes the passing source widget regression before AVD setup.
 SOURCE_WIDGET_ONLY=False
 WIDGET_TEST=APP/"test/widget_test_support.dart"
-WIDGET_TEST_SHA="d28d4afb167106e56984b7d262c0bff3fe3900f9854c07ed9c524a66a5139c29"
+WIDGET_TEST_SHA="6d7546df5899e69bba9a71ac5110f0ef7e8b8dd2275a2f5b858ede087730007a"
 ENROLLMENT_STORE_TEST=APP/"test/shop_connected_site_enrollment_store_test.dart"
 ENROLLMENT_STORE_TEST_SHA="c2e6e8070dabb4702f68e078b26a17838013f7c66a94badbc98e6a3f84f2eaf6"
 CART_HEIGHT_TEST=APP/"test/cart_panel_constrained_height_test.dart"
@@ -46,7 +46,7 @@ SHOP_TODAY_CASH_SHIFT_TEST_SHA="b2d4773881698efd8c0f0aeb23336613b7b41e9ad717f569
 SHOP_DATABASE=APP/"lib/shop_database.dart"
 SHOP_DATABASE_SHA="4ea7fde0e31dd72cfd16861202a5a969b8b4d4d6923a2492f24b2654c5f5d81b"
 WORKFLOW=Path(".github/workflows/shop-first-sale-integration.yml")
-WORKFLOW_SHA="6bfb094101dfca945dac966c5097abb4aaa4f0dd5ac7eb7bd1caff67aec2e410"
+WORKFLOW_SHA="995ea67a04de0c1e2571e6ef382582089d8484c0a4d143056a36fa17703cd67a"
 CURRENT_STATUS=Path("CURRENT.md")
 CURRENT_STATUS_SHA="158307549fccd4fb0d6849ac9616baa17b243e59d0f81260a0a5616f34c5049c"
 CAFE_SOURCE_BINDINGS={
@@ -117,14 +117,6 @@ REPORT_KEYS={
 }
 ALLOWED_CHANGED={
   ".github/workflows/shop-first-sale-integration.yml",
-  "mobile/shop_pos/lib/main.dart",
-  "mobile/shop_pos/lib/recent_sales_screen.dart",
-  "mobile/shop_pos/lib/shop_catalog_search.dart",
-  "mobile/shop_pos/lib/shop_today_screen.dart",
-  "mobile/shop_pos/lib/stock_screen.dart",
-  "mobile/shop_pos/test/shop_catalog_search_test.dart",
-  "mobile/shop_pos/test/shop_today_cash_shift_test.dart",
-  "mobile/shop_pos/test/widget_test_support.dart",
   "tools/run_shop_first_sale_integration.py",
 }
 ACCEPTANCE_LOCALE_ORDER=("en","my")
@@ -3977,8 +3969,8 @@ def run_owned_task_directory_removal_tests():
                  "deadline,time.monotonic()+TASK_DIRECTORY_CLEANUP_SECONDS" in
                     execute_source and
                  'result["runProgress"]=dict(RUN_PROGRESS)' in execute_source and
-                 BASE=="9365582e518d303ceba15e5ad4c50fafccb11462" and
-                 BASE_TREE=="8bbaa249a8c94930f69270d10c378ea2a5c28d44",
+                 BASE=="4d0551f2269bc9e6272b6ff5858b32923b3cbc87" and
+                 BASE_TREE=="5073f96534fa3f8df9ba48d396f319d04453105d",
                  "offline_task_remove_finalizer_order_invalid")
             cases+=1
         return cases
@@ -5133,20 +5125,12 @@ def run_self_tests():
             cases+=1
     finally:
         globals()["git"]=saved_git
-    need(BASE=="9365582e518d303ceba15e5ad4c50fafccb11462"
-         and BASE_TREE=="8bbaa249a8c94930f69270d10c378ea2a5c28d44"
-         and BASE_NATIVE_TREE=="eb8ece6c12eb5bb2631975b16beff1e3005a8e76"
-         and EXPECTED_NATIVE_TREE=="fd4f4f8f907cdd7e8a8d1253656ea27056e39f12"
+    need(BASE=="4d0551f2269bc9e6272b6ff5858b32923b3cbc87"
+         and BASE_TREE=="5073f96534fa3f8df9ba48d396f319d04453105d"
+         and BASE_NATIVE_TREE=="c4eb696e9139fc1187490e702e1ae621f28a62c6"
+         and EXPECTED_NATIVE_TREE=="c4eb696e9139fc1187490e702e1ae621f28a62c6"
          and ALLOWED_CHANGED=={
            ".github/workflows/shop-first-sale-integration.yml",
-           "mobile/shop_pos/lib/main.dart",
-           "mobile/shop_pos/lib/recent_sales_screen.dart",
-           "mobile/shop_pos/lib/shop_catalog_search.dart",
-           "mobile/shop_pos/lib/shop_today_screen.dart",
-           "mobile/shop_pos/lib/stock_screen.dart",
-           "mobile/shop_pos/test/shop_catalog_search_test.dart",
-           "mobile/shop_pos/test/shop_today_cash_shift_test.dart",
-           "mobile/shop_pos/test/widget_test_support.dart",
            "tools/run_shop_first_sale_integration.py",
          },"offline_source_admission_contract_invalid")
     cases+=1
