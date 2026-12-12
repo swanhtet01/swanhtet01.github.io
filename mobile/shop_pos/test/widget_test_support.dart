@@ -8770,7 +8770,7 @@ void registerWidgetTests(WidgetTestPartition partition) {
         );
         expect(
           tester
-              .widget<IconButton>(
+              .widget<TextButton>(
                 find.byKey(const ValueKey('shop-select-member-card')),
               )
               .onPressed,
