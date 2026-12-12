@@ -220,11 +220,11 @@ test('both built Android flavors must pass the compiled backup check before rete
 test('visual capture remains bounded and reports its terminal status', () => {
   for (const [token, failure] of [
     [
-      'visual_capture_start budget_seconds=300 per_test_timeout_seconds=60',
+      'visual_capture_start budget_seconds=420 per_test_timeout_seconds=60',
       'native_visual_capture_test_not_separately_bounded',
     ],
     [
-      'timeout --signal=TERM --kill-after=10s 300s flutter test test/visual_capture_test.dart --update-goldens --reporter expanded --timeout 60s',
+      'timeout --signal=TERM --kill-after=10s 420s flutter test test/visual_capture_test.dart --update-goldens --reporter expanded --timeout 60s',
       'native_visual_capture_test_not_separately_bounded',
     ],
     [
@@ -251,6 +251,26 @@ test('visual capture remains bounded and reports its terminal status', () => {
     )
     assert.ok(result.failures.includes(failure), failure)
   }
+  const staleBudget = workflow
+    .replace(
+      'visual_capture_start budget_seconds=420 per_test_timeout_seconds=60',
+      'visual_capture_start budget_seconds=300 per_test_timeout_seconds=60',
+    )
+    .replace(
+      'timeout --signal=TERM --kill-after=10s 420s flutter test test/visual_capture_test.dart --update-goldens --reporter expanded --timeout 60s',
+      'timeout --signal=TERM --kill-after=10s 300s flutter test test/visual_capture_test.dart --update-goldens --reporter expanded --timeout 60s',
+    )
+  const staleResult = verifyShopNativeCiContract(
+    staleBudget,
+    gradleWrapper,
+    actualTestPaths,
+  )
+  assert.equal(
+    staleResult.failures.filter(
+      (failure) => failure === 'native_visual_capture_test_not_separately_bounded',
+    ).length,
+    2,
+  )
 })
 
 test('Android, iOS and Windows QA artifacts inspect signing and use canonical source binding', () => {

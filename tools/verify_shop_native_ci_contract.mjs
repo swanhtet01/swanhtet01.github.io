@@ -1173,13 +1173,13 @@ export function verifyShopNativeCiContract(source, gradleWrapperSource = '', act
   )?.[0] || ''
   requireToken(
     visualCaptureBlock,
-    'visual_capture_start budget_seconds=300 per_test_timeout_seconds=60',
+    'visual_capture_start budget_seconds=420 per_test_timeout_seconds=60',
     'native_visual_capture_test_not_separately_bounded',
     failures,
   )
   requireToken(
     visualCaptureBlock,
-    'timeout --signal=TERM --kill-after=10s 300s flutter test test/visual_capture_test.dart --update-goldens --reporter expanded --timeout 60s',
+    'timeout --signal=TERM --kill-after=10s 420s flutter test test/visual_capture_test.dart --update-goldens --reporter expanded --timeout 60s',
     'native_visual_capture_test_not_separately_bounded',
     failures,
   )

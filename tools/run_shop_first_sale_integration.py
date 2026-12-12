@@ -5,9 +5,9 @@ import errno
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
-BASE="d85da7952d90ec92bb22a52929223cfa312cec13"
-BASE_TREE="e727a8ebe3e67a7c6f66e8c2101e0b1e07e4cd0a"
-BASE_NATIVE_TREE="9910a599d697c76797a04cc5268283615aeb5626"
+BASE="6efe37e49d853cfaf8c09a60d29e36ed09e74ded"
+BASE_TREE="a55a06a1d2f463909611cccff3d69919b318abac"
+BASE_NATIVE_TREE="5c3c575fe08930d7b9b0bd21308211acd77dd7ad"
 EXPECTED_NATIVE_TREE="5c3c575fe08930d7b9b0bd21308211acd77dd7ad"
 DIAGNOSTIC_PREDECESSOR="07a6cf28b8489a1b91b653c95e918a5115c4ef3d"
 BASE_REF="codex/shop-main-integration-20261022"
@@ -47,6 +47,8 @@ SHOP_DATABASE=APP/"lib/shop_database.dart"
 SHOP_DATABASE_SHA="4ea7fde0e31dd72cfd16861202a5a969b8b4d4d6923a2492f24b2654c5f5d81b"
 WORKFLOW=Path(".github/workflows/shop-first-sale-integration.yml")
 WORKFLOW_SHA="44e5578ba445b7065186b1246d8e42fb4b21d23872ea2092e58c0d1aa006252f"
+NATIVE_WORKFLOW=Path(".github/workflows/shop-native-ci.yml")
+NATIVE_WORKFLOW_SHA="170fe08e6adbb32ccebb411abac051f4a6c7a202f2e20fcee67bf7c7a4caab25"
 CURRENT_STATUS=Path("CURRENT.md")
 CURRENT_STATUS_SHA="158307549fccd4fb0d6849ac9616baa17b243e59d0f81260a0a5616f34c5049c"
 CAFE_SOURCE_BINDINGS={
@@ -117,8 +119,10 @@ REPORT_KEYS={
  "tabletEvidence"
 }
 ALLOWED_CHANGED={
-  "mobile/shop_pos/integration_test/first_sale_persistence_test.dart",
+  ".github/workflows/shop-native-ci.yml",
   "tools/run_shop_first_sale_integration.py",
+  "tools/verify_shop_native_ci_contract.mjs",
+  "tools/verify_shop_native_ci_contract.test.mjs",
 }
 ACCEPTANCE_LOCALE_ORDER=("en","my")
 DIAGNOSTIC_LOCALE_ORDER=("my","en")
@@ -4019,8 +4023,8 @@ def run_owned_task_directory_removal_tests():
                  "deadline,time.monotonic()+TASK_DIRECTORY_CLEANUP_SECONDS" in
                     execute_source and
                  'result["runProgress"]=dict(RUN_PROGRESS)' in execute_source and
-                 BASE=="d85da7952d90ec92bb22a52929223cfa312cec13" and
-                 BASE_TREE=="e727a8ebe3e67a7c6f66e8c2101e0b1e07e4cd0a",
+                 BASE=="6efe37e49d853cfaf8c09a60d29e36ed09e74ded" and
+                 BASE_TREE=="a55a06a1d2f463909611cccff3d69919b318abac",
                  "offline_task_remove_finalizer_order_invalid")
             cases+=1
         return cases
@@ -4680,10 +4684,10 @@ def validate_source_digest(actual,expected):
          "source_digest_mismatch")
 
 def check_source(root):
-    need(all(valid_sha(v) for v in (TEST_SHA,PUB_SHA,LOCK_SHA,WIDGET_TEST_SHA,ENROLLMENT_STORE_TEST_SHA,CART_HEIGHT_TEST_SHA,SHOP_TODAY_SHA,MAIN_SHA,PRINTER_SERVICES_SHA,RECENT_SALES_SHA,CATALOG_SEARCH_SHA,STOCK_SCREEN_SHA,CATALOG_SEARCH_TEST_SHA,SHOP_TODAY_CASH_SHIFT_TEST_SHA,SHOP_DATABASE_SHA,WORKFLOW_SHA,CURRENT_STATUS_SHA,IMAGE_SHA256,
+    need(all(valid_sha(v) for v in (TEST_SHA,PUB_SHA,LOCK_SHA,WIDGET_TEST_SHA,ENROLLMENT_STORE_TEST_SHA,CART_HEIGHT_TEST_SHA,SHOP_TODAY_SHA,MAIN_SHA,PRINTER_SERVICES_SHA,RECENT_SALES_SHA,CATALOG_SEARCH_SHA,STOCK_SCREEN_SHA,CATALOG_SEARCH_TEST_SHA,SHOP_TODAY_CASH_SHIFT_TEST_SHA,SHOP_DATABASE_SHA,WORKFLOW_SHA,NATIVE_WORKFLOW_SHA,CURRENT_STATUS_SHA,IMAGE_SHA256,
          IMAGE_ARCHIVE_SHA256,IMAGE_MANIFEST_SHA256,
          *CAFE_SOURCE_BINDINGS.values())),"source_bindings_pending")
-    for path,digest in ((TEST,TEST_SHA),(PUB,PUB_SHA),(LOCK,LOCK_SHA),(WIDGET_TEST,WIDGET_TEST_SHA),(ENROLLMENT_STORE_TEST,ENROLLMENT_STORE_TEST_SHA),(CART_HEIGHT_TEST,CART_HEIGHT_TEST_SHA),(SHOP_TODAY,SHOP_TODAY_SHA),(MAIN,MAIN_SHA),(PRINTER_SERVICES,PRINTER_SERVICES_SHA),(RECENT_SALES,RECENT_SALES_SHA),(CATALOG_SEARCH,CATALOG_SEARCH_SHA),(STOCK_SCREEN,STOCK_SCREEN_SHA),(CATALOG_SEARCH_TEST,CATALOG_SEARCH_TEST_SHA),(SHOP_TODAY_CASH_SHIFT_TEST,SHOP_TODAY_CASH_SHIFT_TEST_SHA),(SHOP_DATABASE,SHOP_DATABASE_SHA),(WORKFLOW,WORKFLOW_SHA),(CURRENT_STATUS,CURRENT_STATUS_SHA)):
+    for path,digest in ((TEST,TEST_SHA),(PUB,PUB_SHA),(LOCK,LOCK_SHA),(WIDGET_TEST,WIDGET_TEST_SHA),(ENROLLMENT_STORE_TEST,ENROLLMENT_STORE_TEST_SHA),(CART_HEIGHT_TEST,CART_HEIGHT_TEST_SHA),(SHOP_TODAY,SHOP_TODAY_SHA),(MAIN,MAIN_SHA),(PRINTER_SERVICES,PRINTER_SERVICES_SHA),(RECENT_SALES,RECENT_SALES_SHA),(CATALOG_SEARCH,CATALOG_SEARCH_SHA),(STOCK_SCREEN,STOCK_SCREEN_SHA),(CATALOG_SEARCH_TEST,CATALOG_SEARCH_TEST_SHA),(SHOP_TODAY_CASH_SHIFT_TEST,SHOP_TODAY_CASH_SHIFT_TEST_SHA),(SHOP_DATABASE,SHOP_DATABASE_SHA),(WORKFLOW,WORKFLOW_SHA),(NATIVE_WORKFLOW,NATIVE_WORKFLOW_SHA),(CURRENT_STATUS,CURRENT_STATUS_SHA)):
         full=root/path
         need(full.is_file() and not full.is_symlink(),"source_file_invalid")
         run(["git","ls-files","--error-unmatch",str(path)],root,os.environ,10)
@@ -5086,7 +5090,7 @@ def run_self_tests():
          "offline_completed_locale_evidence_case_count")
     cases+=completed_evidence_cases
     restart_cases=run_restart_contract_tests(valid)
-    need(restart_cases==42,"offline_restart_contract_case_count")
+    need(restart_cases==44,"offline_restart_contract_case_count")
     cases+=restart_cases
     progress_cases=(
       ({"completedLocales":[],"attemptedLocales":[],"currentLocale":None,
@@ -5186,13 +5190,19 @@ def run_self_tests():
             cases+=1
     finally:
         globals()["git"]=saved_git
-    need(BASE=="d85da7952d90ec92bb22a52929223cfa312cec13"
-         and BASE_TREE=="e727a8ebe3e67a7c6f66e8c2101e0b1e07e4cd0a"
-         and BASE_NATIVE_TREE=="9910a599d697c76797a04cc5268283615aeb5626"
+    need(BASE=="6efe37e49d853cfaf8c09a60d29e36ed09e74ded"
+         and BASE_TREE=="a55a06a1d2f463909611cccff3d69919b318abac"
+         and BASE_NATIVE_TREE=="5c3c575fe08930d7b9b0bd21308211acd77dd7ad"
          and EXPECTED_NATIVE_TREE=="5c3c575fe08930d7b9b0bd21308211acd77dd7ad"
+         and WORKFLOW==Path(".github/workflows/shop-first-sale-integration.yml")
+         and WORKFLOW_SHA=="44e5578ba445b7065186b1246d8e42fb4b21d23872ea2092e58c0d1aa006252f"
+         and NATIVE_WORKFLOW==Path(".github/workflows/shop-native-ci.yml")
+         and NATIVE_WORKFLOW_SHA=="170fe08e6adbb32ccebb411abac051f4a6c7a202f2e20fcee67bf7c7a4caab25"
          and ALLOWED_CHANGED=={
-           "mobile/shop_pos/integration_test/first_sale_persistence_test.dart",
+           ".github/workflows/shop-native-ci.yml",
            "tools/run_shop_first_sale_integration.py",
+           "tools/verify_shop_native_ci_contract.mjs",
+           "tools/verify_shop_native_ci_contract.test.mjs",
          },"offline_source_admission_contract_invalid")
     cases+=1
     exact_paths=sorted(ALLOWED_CHANGED)
@@ -7813,7 +7823,7 @@ def verify_shop_os_process_restart(adb,serial,root,e,deadline,locale,
         root,e,bounded_time(deadline,10),True))
     parse_shop_launcher_component(run(
         [str(adb),"-s",serial,"shell","cmd","package","resolve-activity",
-         "--brief","-a","android.intent.action.MAIN","-c",
+         "--components","-a","android.intent.action.MAIN","-c",
          "android.intent.category.LAUNCHER",SHOP_QA_PACKAGE],
         root,e,bounded_time(deadline,10),True))
     run([str(adb),"-s",serial,"shell","am","force-stop",SHOP_QA_PACKAGE],
@@ -7898,8 +7908,14 @@ def run_restart_contract_tests(valid_phase_one_report):
     need(parse_shop_launcher_component((SHOP_QA_COMPONENT+"\n").encode())==
          SHOP_QA_COMPONENT,"offline_restart_component_positive")
     cases+=1
-    for raw in (b"",b"other/package.Activity",(SHOP_QA_COMPONENT+"\nextra").encode(),
-                b"\xff"):
+    brief_output=(
+      b"priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 "
+      b"isDefault=true\n"+(SHOP_QA_COMPONENT+"\n").encode()
+    )
+    wrong_activity=(SHOP_QA_PACKAGE+
+                    "/dev.supermega.supermega_shop.OtherActivity").encode()
+    for raw in (b"",b"other/package.Activity",wrong_activity,
+                (SHOP_QA_COMPONENT+"\nextra").encode(),brief_output,b"\xff"):
         try: parse_shop_launcher_component(raw)
         except Refuse as error:
             need(str(error)=="restart_launcher_component_invalid",
@@ -7995,6 +8011,10 @@ def run_restart_contract_tests(valid_phase_one_report):
              all(token not in call for call in calls
                  for token in ("install","uninstall","clear")),
              "offline_restart_lifecycle_positive")
+        resolve_calls=[call for call in calls if "resolve-activity" in call]
+        need(len(resolve_calls)==1 and "--components" in resolve_calls[0] and
+             "--brief" not in resolve_calls[0],
+             "offline_restart_component_query_invalid")
         log_clear=next(i for i,call in enumerate(calls)
                        if "logcat" in call and "-c" in call)
         launcher=next(i for i,call in enumerate(calls)
@@ -8450,7 +8470,9 @@ def execute(root,head,lock,locale_order=ACCEPTANCE_LOCALE_ORDER):
           "printerServicesSha256":PRINTER_SERVICES_SHA,
           "recentSalesSha256":RECENT_SALES_SHA,
           "shopDatabaseSha256":SHOP_DATABASE_SHA,
-          "workflowSha256":WORKFLOW_SHA,"sourceWidgetPreflightPassed":True,
+          "workflowSha256":WORKFLOW_SHA,
+          "nativeWorkflowSha256":NATIVE_WORKFLOW_SHA,
+          "sourceWidgetPreflightPassed":True,
           "runnerImageOS":os.environ.get("ImageOS","unknown"),
           "runnerImageVersion":os.environ.get("ImageVersion","unknown"),
           "freeBytesBefore":free,"sdkFreeBytesBefore":sdkfree,"kvmAccessVerified":True,
@@ -8579,6 +8601,7 @@ def main():
                "shopDatabaseSha256":SHOP_DATABASE_SHA,
                "currentStatusSha256":CURRENT_STATUS_SHA,
                "workflowSha256":WORKFLOW_SHA,
+               "nativeWorkflowSha256":NATIVE_WORKFLOW_SHA,
                "pubspecSha256":PUB_SHA,"lockSha256":lock,
                "systemImagePackage":IMAGE,
                "systemImageManifestSha256":IMAGE_MANIFEST_SHA256,
