@@ -18,32 +18,78 @@ globalThis.fetch=async input=>{
  const headers={...config.routes.find(r=>r.headers?.['content-security-policy']).headers};
  if(mode==='privacy-header') headers['referrer-policy']='strict-origin-when-cross-origin';
  if(mode==='usb-policy') headers['permissions-policy']='camera=(), microphone=(), geolocation=(), payment=()';
+ if(mode==='script-source-host') headers['content-security-policy']=headers['content-security-policy'].replace("script-src 'self'","script-src 'self' https://example.com");
+ if(mode==='script-source-wildcard') headers['content-security-policy']=headers['content-security-policy'].replace("script-src 'self'","script-src 'self' *");
+ if(mode==='script-source-data') headers['content-security-policy']=headers['content-security-policy'].replace("script-src 'self'","script-src 'self' data:");
+ if(mode==='script-source-unsafe-inline') headers['content-security-policy']=headers['content-security-policy'].replace("script-src 'self'","script-src 'self' 'unsafe-inline'");
+ if(mode==='script-source-unsafe-eval') headers['content-security-policy']=headers['content-security-policy'].replace("script-src 'self'","script-src 'self' 'unsafe-eval'");
+ if(mode==='script-attribute-weakened') headers['content-security-policy']=headers['content-security-policy'].replace("script-src-attr 'none'","script-src-attr 'none' 'unsafe-inline'");
+ if(mode==='script-source-duplicate') headers['content-security-policy']+="; script-src 'self'";
+ if(mode==='script-element-override') headers['content-security-policy']+="; script-src-elem *";
  const json=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{...headers,'content-type':'application/json','cache-control':'no-store'}});
  if(u.pathname==='/__release.json') return json({...release,...(mode==='wrong-commit'?{commit:'0'.repeat(40)}:{})});
  if(u.pathname==='/api/health') return json({ok:true,status:'ready',service:'supermega-public-site',brand_version:release.brandVersion,context_version:release.contextVersion,catalog_version:release.catalogVersion});
- if(u.pathname==='/api/contact-submissions/status') return json({status:mode==='contact-down'?'unavailable':'ready',accepting:true,controls:{idempotency:'required',edge_rate_limit:'required',trial_proof:'optional_client_provided'}});
+ if(u.pathname.startsWith('/api/contact-submissions')) {
+  if(mode==='active-contact-api'&&u.pathname==='/api/contact-submissions/status') return json({status:'ready',accepting:true});
+  return json({status:'not_found'},404);
+ }
  if(u.pathname.startsWith('/api/pipeline-control')) return json({status:'not_found'},404);
  const redirect=config.routes.find(r=>r.status===308 && new RegExp(r.src).test(u.pathname));
  if(redirect) return new Response(null,{status:308,headers:{location:mode==='old-redirect'&&u.pathname==='/products/factory/'?'/#plant':redirect.headers.Location}});
  if(u.pathname.startsWith('/images/')) {
   if(mode==='image-missing') return new Response('missing',{status:404});
   if(mode==='image-html') return new Response('<html>fallback</html>',{headers:{'content-type':'text/html'}});
-  if(mode==='image-corrupt') return new Response('broken',{headers:{'content-type':'image/jpeg'}});
-  const path=mode==='image-stale'?'/images/platform-pages.jpg':u.pathname;
-  return new Response(fs.readFileSync('.vercel/output/static'+path),{headers:{'content-type':'image/jpeg'}});
+  if(mode==='image-corrupt') return new Response('broken',{headers:{'content-type':'image/png'}});
+  const path=mode==='image-stale'?'/images/shop-checkout-820-en.png':u.pathname;
+  return new Response(fs.readFileSync('.vercel/output/static'+path),{headers:{'content-type':'image/png'}});
  }
  if(u.pathname.endsWith('.png')) return new Response(fs.readFileSync('.vercel/output/static'+u.pathname),{headers:{'content-type':'image/png'}});
  const page=manifest.pages.find(p=>p.route===u.pathname);
- if(!page) throw Error('offline_fixture_unknown_route');
- let html=fs.readFileSync('.vercel/output/static/'+page.file,'utf8');
+ const locale=manifest.publicLocaleRoutes.find(p=>p.myanmarRoute===u.pathname&&!p.noindex);
+ if(!page&&!locale) throw Error('offline_fixture_unknown_route');
+ let html=fs.readFileSync('.vercel/output/static/'+(page? page.file : locale.myanmarFile),'utf8');
  if(mode==='pilot-pitch'&&u.pathname==='/contact/') html+='<p>Request managed company intelligence.</p>';
- if(mode==='missing-source'&&u.pathname==='/contact/') html=html.replaceAll('source.value=location.href','REMOVED');
- if(mode==='missing-offer') html=html.replaceAll('class="platform-image"','REMOVED');
- if(mode==='missing-action') html=html.replaceAll('id="shop"','REMOVED');
- if(mode==='missing-guided') html=html.replaceAll('>Login</a>','>REMOVED</a>');
+ if(mode==='missing-offer'&&u.pathname==='/shop/') html=html.replaceAll('class="platform-image shop-checkout-visual"','REMOVED');
+ if(mode==='missing-landing-contact'&&u.pathname==='/shop/') html=html.replaceAll('<a class="button primary" href="/contact/">Contact us</a>','<span class="button primary">REMOVED</span>');
+ if(mode==='unverified-shop-headline'&&u.pathname==='/shop/') html=html.replace('<h1>A Shop counter preview.</h1>','<h1>Your counter, in one view.</h1>');
+ if(mode==='unverified-myanmar-shop-headline'&&u.pathname==='/my/shop/') html=html.replace('<h1>Shop ကောင်တာ နမူနာမြင်ကွင်း</h1>','<h1>ကောင်တာလုပ်ငန်း တစ်နေရာတည်းမှာ</h1>');
+ if(mode==='missing-action'&&u.pathname==='/') html=html.replace('<a class="button primary" href="/shop/">Explore Shop</a>','<span class="button primary">REMOVED</span>');
+ if(mode==='wrong-myanmar-action'&&u.pathname==='/my/') html=html.replace('<a class="button primary" href="/my/shop/">Shop ကို ကြည့်ရန်</a>','<a class="button primary" href="/shop/">Shop ကို ကြည့်ရန်</a>');
+ if(mode==='home-capture-reintroduced'&&u.pathname==='/') html=html.replace('</main>','<img src="/images/shop-checkout-1200-en.png" alt="duplicate"></main>');
+ if(mode==='missing-home-contact'&&u.pathname==='/') html=html.replace('<a class="home-contact-link" href="/contact/">Contact</a>','');
+ if(mode==='dead-public-link'&&u.pathname==='/privacy/') html+='<a href="/missing/">Missing</a>';
+ if(mode==='missing-guided') html += '<a href="https://app.supermega.dev/login">Login</a>';
  if(mode==='missing-assisted') html=html.replaceAll('>Contact</a>','>REMOVED</a>');
  if(mode==='plant-marketing'&&u.pathname==='/') html+='<a href="/plant/">Plant</a>';
- if(mode==='plant-indexed'&&u.pathname==='/plant/') html=html.replace('noindex,follow','index,follow');
+ if(mode==='plant-indexed'&&u.pathname==='/plant/') html=html.replace('noindex,nofollow','index,follow');
+ if(mode==='website-indexed'&&u.pathname==='/website/') html=html.replace('noindex,nofollow','index,follow');
+ if(mode==='website-product-schema'&&u.pathname==='/website/') html+='<script type="application/ld+json">{ "@type" : "Product", "name" : "Sites" }</script>';
+ if(mode==='inline-classic-script'&&u.pathname==='/') html+='<script>globalThis.unexpected=true</script>';
+ if(mode==='inline-module-script'&&u.pathname==='/my/') html+='<script type="module">globalThis.unexpected=true</script>';
+ if(mode==='unexpected-script-path'&&u.pathname==='/contact/') html=html.replace('src="/vercel-insights.js"','src="/unexpected.js"');
+ if(mode==='cross-origin-script'&&u.pathname==='/my/contact/') html=html.replace('src="/vercel-insights.js"','src="https://example.com/unexpected.js"');
+ if(mode==='script-onload-attribute'&&u.pathname==='/my/contact/') html=html.replace('src="/vercel-insights.js"','src="/vercel-insights.js" onload="globalThis.unexpected=true"');
+ if(mode==='inline-event-handler'&&u.pathname==='/my/') html+='<button onclick="globalThis.unexpected=true">Unexpected</button>';
+ if(mode==='missing-contact-email'&&u.pathname==='/contact/') html=html.replace('href="mailto:swanhtet@supermega.dev"','href="#content"');
+ if(mode==='missing-contact-fallback'&&u.pathname==='/contact/') html=html.replace('<p class="contact-fallback">swanhtet@supermega.dev</p>','REMOVED');
+ if(mode==='missing-contact-caution'&&u.pathname==='/my/contact/') html=html.replace('ငွေပေးချေမှုအချက်အလက် သို့မဟုတ် ဖောက်သည်မှတ်တမ်းများ မပို့ပါနှင့်။','REMOVED');
+ if(mode==='wrong-contact-privacy-locale'&&u.pathname==='/my/contact/') html=html.replace('href="/my/privacy/">ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ အသိပေးချက်</a>','href="/privacy/">ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ အသိပေးချက်</a>');
+ if(mode==='contact-form-reintroduced'&&u.pathname==='/contact/') html+='<form><input name="email"><button type="submit">Send</button></form>';
+ if(mode==='contact-api-marker-reintroduced'&&u.pathname==='/my/contact/') html+='<div data-contact-form="/api/contact-submissions"></div>';
+ if(mode==='broad-contact-scope'&&u.pathname==='/contact/') html=html.replace('</main>','<p>Tell us about a workflow you want to improve.</p></main>');
+ if(mode==='missing-privacy-email-copy'&&u.pathname==='/privacy/') html=html.replace('Sending uses your email app and email providers, and the message may reach the SuperMega company mailbox.','REMOVED');
+ if(mode==='missing-privacy-company-mailbox'&&u.pathname==='/my/privacy/') html=html.replace('မက်ဆေ့ချ်သည် SuperMega ၏ ကုမ္ပဏီအီးမေးလ်စာတိုက်ပုံးသို့ ရောက်ရှိနိုင်ပါသည်။','REMOVED');
+ if(mode==='missing-privacy-copy-disclosure'&&u.pathname==='/privacy/') html=html.replace('Copies may remain with your provider, in that mailbox, and in replies or internal forwards.','REMOVED');
+ if(mode==='missing-privacy-provider-field'&&u.pathname==='/privacy/') html=html.replace('If these tools run, Vercel may add the time of a visit, referrer, approximate location, browser, operating system and device information to its reports.','REMOVED');
+ if(mode==='missing-privacy-sensitive-warning'&&u.pathname==='/privacy/') html=html.replace('do not send payment details or customer records.','REMOVED');
+ if(mode==='missing-privacy-retention-boundary'&&u.pathname==='/privacy/') html=html.replace('SuperMega does not promise deletion or a retention period.','REMOVED');
+ if(mode==='privacy-editorial-jargon'&&u.pathname==='/privacy/') html+='<p>Speed Insights measures Core Web Vitals on seven English page paths. Source code or a reachable script does not prove telemetry.</p>';
+ if(mode==='unverified-analytics-claim'&&u.pathname==='/privacy/') html+='<p>The public site uses Vercel Web Analytics now.</p>';
+ if(mode==='mailbox-delivery-guarantee'&&u.pathname==='/privacy/') html+='<p>Your email app and email providers handle delivery to the SuperMega company mailbox.</p>';
+ if(mode==='wrong-privacy-mailbox'&&u.pathname==='/my/privacy/') html=html.replace('href="mailto:swanhtet@supermega.dev">ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ အီးမေးလ်မူကြမ်းဖွင့်ရန်</a>','href="mailto:privacy@example.com">ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ အီးမေးလ်မူကြမ်းဖွင့်ရန်</a>');
+ if(mode==='privacy-shop-contact-route'&&u.pathname==='/privacy/') html+='<a class="button primary" href="/contact/">Contact us</a>';
+ if(mode==='privacy-deletion-promise'&&u.pathname==='/privacy/') html+='<p>Messages are deleted after closure.</p>';
+ if(mode==='provider-retention-claim'&&u.pathname==='/privacy/') html+='<p>Email is retained for 90 days.</p>';
  return new Response(html,{headers});
 };
 `
@@ -64,7 +110,7 @@ function run(mutation = '') {
   return { ...result, output: result.stdout + result.stderr }
 }
 
-test('current generated three-product pages pass exact-release checks through offline transport', () => {
+test('current generated Shop-only public pages pass exact-release checks through offline transport', () => {
   const result = run()
   assert.equal(result.status, 0, result.output)
   assert.equal(JSON.parse(result.stdout).verificationScope, 'exact_release')
@@ -72,14 +118,38 @@ test('current generated three-product pages pass exact-release checks through of
 
 for (const [mutation, failure] of [
   ['privacy-header', 'page_security_header_wrong'], ['usb-policy', 'page_security_header_wrong'],
-  ['missing-offer', 'homepage_offer_contract_missing'], ['missing-action', 'homepage_shop_action_missing'],
-  ['missing-guided', 'page_shared_contract_missing'], ['missing-assisted', 'page_contact_route_missing'],
-  ['plant-marketing', 'retired_product_marketed'], ['plant-indexed', 'retired_product_boundary_missing'],
-  ['wrong-commit', 'release_commit_wrong'], ['contact-down', 'contact_not_accepting'],
+  ['script-source-host', 'page_csp_wrong'], ['script-source-wildcard', 'page_csp_wrong'],
+  ['script-source-data', 'page_csp_wrong'], ['script-source-unsafe-inline', 'page_csp_wrong'],
+  ['script-source-unsafe-eval', 'page_csp_wrong'], ['script-attribute-weakened', 'page_csp_wrong'],
+  ['script-source-duplicate', 'page_csp_wrong'], ['script-element-override', 'page_csp_wrong'],
+  ['inline-classic-script', 'page_inline_executable_script_present'],
+  ['inline-module-script', 'page_inline_executable_script_present'],
+  ['unexpected-script-path', 'page_script_element_wrong'], ['cross-origin-script', 'page_script_element_wrong'],
+  ['script-onload-attribute', 'page_script_element_wrong'], ['inline-event-handler', 'page_inline_event_handler_present'],
+  ['missing-offer', 'landing_headline_missing'], ['missing-landing-contact', 'landing_contact_route_missing'],
+  ['unverified-shop-headline', 'landing_preview_scope_missing'], ['unverified-myanmar-shop-headline', 'landing_preview_scope_missing'],
+  ['missing-action', 'homepage_shop_action_missing'], ['wrong-myanmar-action', 'homepage_shop_action_missing'],
+  ['home-capture-reintroduced', 'homepage_company_product_distinction_missing'], ['missing-home-contact', 'homepage_company_product_distinction_missing'],
+  ['dead-public-link', 'page_link_unavailable'],
+  ['missing-guided', 'unavailable_login_exposed'], ['missing-assisted', 'page_contact_route_missing'],
+  ['plant-marketing', 'internal_product_link_marketed'], ['plant-indexed', 'retired_product_boundary_missing'],
+  ['website-indexed', 'retired_product_boundary_missing'], ['website-product-schema', 'retired_product_boundary_missing'],
+  ['wrong-commit', 'release_commit_wrong'], ['active-contact-api', 'contact_api_active'],
   ['old-redirect', 'redirect_destination_wrong'],
-  ['pilot-pitch', 'retired_managed_pilot_pitch_present'], ['missing-source', 'contact_trial_proof_contract_missing'],
+  ['pilot-pitch', 'retired_managed_pilot_pitch_present'],
+  ['missing-contact-email', 'contact_email_contract_missing'], ['missing-contact-fallback', 'contact_email_contract_missing'],
+  ['missing-contact-caution', 'contact_email_contract_missing'], ['wrong-contact-privacy-locale', 'contact_email_contract_missing'],
+  ['contact-form-reintroduced', 'contact_onsite_submission_present'], ['contact-api-marker-reintroduced', 'contact_onsite_submission_present'],
+  ['broad-contact-scope', 'contact_broad_scope_present'],
+  ['missing-privacy-email-copy', 'privacy_email_contract_missing'], ['missing-privacy-company-mailbox', 'privacy_email_contract_missing'],
+  ['missing-privacy-copy-disclosure', 'privacy_email_contract_missing'], ['wrong-privacy-mailbox', 'page_link_unavailable'],
+  ['missing-privacy-provider-field', 'privacy_email_contract_missing'], ['missing-privacy-sensitive-warning', 'privacy_email_contract_missing'],
+  ['missing-privacy-retention-boundary', 'privacy_email_contract_missing'], ['privacy-editorial-jargon', 'privacy_unverified_or_editorial_claim_present'],
+  ['unverified-analytics-claim', 'privacy_unverified_or_editorial_claim_present'], ['mailbox-delivery-guarantee', 'privacy_unverified_or_editorial_claim_present'],
+  ['privacy-shop-contact-route', 'privacy_shop_contact_route_present'], ['privacy-deletion-promise', 'unsupported_contact_deletion_promise_present'],
+  ['provider-retention-claim', 'unsupported_contact_retention_duration_present'],
   ['image-missing', 'interface_image_http_error'], ['image-html', 'interface_image_content_type_wrong'],
-  ['image-corrupt', 'interface_image_invalid'], ['image-stale', 'interface_image_release_mismatch'],
+  ['image-corrupt', 'interface_image_invalid'], ['image-stale', 'interface_image_byte_count_wrong'],
 ]) test('rejects ' + mutation, () => {
   const result = run(mutation)
   assert.equal(result.status, 1, result.output)

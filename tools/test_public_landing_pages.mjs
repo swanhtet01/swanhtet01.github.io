@@ -1,5 +1,6 @@
 import { managedPortalEntryPath, managedAccountRequestUrl } from '../showroom/src/core/account-routes.ts'
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { runInNewContext } from 'node:vm'
@@ -7,23 +8,30 @@ import { runInNewContext } from 'node:vm'
 import { validatePlantBusinessTemplates } from '../showroom/src/products/plant/business-templates.ts'
 import { validateShopBusinessTemplates } from '../showroom/src/products/shop/business-templates.ts'
 import { activeProductContracts } from '../showroom/src/core/product-visibility.ts'
+import { MY_PUBLIC_COPY } from './public_site_locales.mjs'
 
 const root = process.cwd()
 const staticDir = resolve(root, '.vercel', 'output', 'static')
+const checkoutCredits = readFileSync(resolve(root, 'tools/public-assets/native-shop-checkout/README.md'), 'utf8')
 const manifest = JSON.parse(readFileSync(resolve(root, 'site-manifest.json'), 'utf8'))
 const activeIds = activeProductContracts(manifest).map(product => product.id)
-const discoverablePages = manifest.pages.filter(page => !page.productId || activeIds.includes(page.productId))
+const discoverableIds = manifest.publicDiscoverableProductIds
+const discoverablePages = manifest.pages.filter(page => !page.productId || discoverableIds.includes(page.productId))
 const config = JSON.parse(readFileSync(resolve(root, '.vercel', 'output', 'config.json'), 'utf8'))
 const readStatic = (path) => readFileSync(resolve(staticDir, path), 'utf8')
 const publicObservabilitySource = readStatic('vercel-insights.js')
 const publicGeneratorSource = readFileSync(resolve(root, 'tools/create_public_vercel_output.mjs'), 'utf8')
 const skipLinkTouchTargetCss = '.skip-link { position: fixed; z-index: 60; top: 12px; left: 12px; min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; padding: 10px 14px; border-radius: 10px; background: var(--ink); color: #ffffff; font-size: 13px; font-weight: 720; text-decoration: none; transform: translateY(-160%); }'
+const narrowNavigationCss = '@media(max-width:420px){.site-header .header-inner{position:relative;flex-wrap:wrap;justify-content:flex-start;align-content:center;gap:0;min-height:100px;padding-block:7px}.site-header .header-inner>.brand{flex:0 0 100%;min-height:44px;justify-content:flex-start;font-size:15px}.site-header .header-actions{width:100%;min-height:44px;display:flex;justify-content:flex-start}.site-header .nav{flex:1;justify-content:flex-start;gap:4px}.site-header .nav-link{min-height:44px;padding-inline:11px;font-size:13px;white-space:nowrap}.site-header .locale-switch{position:absolute;top:7px;right:0;margin:0}}'
 
 let checks = 0
 function check(condition, label) {
   checks += 1
   assert.ok(condition, label)
 }
+
+check(Array.isArray(discoverableIds) && discoverableIds.join(',') === 'shop', 'public_discovery_shop_only')
+check(new Set(MY_PUBLIC_COPY.map(([english]) => english)).size === MY_PUBLIC_COPY.length, 'locale_copy_keys_unique')
 
 function countOccurrences(source, token) {
   return source.split(token).length - 1
@@ -32,6 +40,11 @@ function countOccurrences(source, token) {
 const landingPages = manifest.pages.filter((page) => page.productId)
 check(landingPages.map((page) => page.route).join(',') === '/shop/,/plant/,/website/,/ecommerce/', 'landing_route_set')
 check(countOccurrences(publicGeneratorSource, skipLinkTouchTargetCss) === 1, 'landing_skip_link_touch_target_source_contract')
+check(countOccurrences(publicGeneratorSource, narrowNavigationCss) === 1
+  && !publicGeneratorSource.includes('@media (max-width: 360px) { .nav-link { display: none; }'), 'landing_narrow_navigation_remains_visible_source_contract')
+check(publicGeneratorSource.includes('.locale-switch a { min-width: 44px; min-height: 44px;')
+  && !publicGeneratorSource.includes('.locale-switch a{min-width:36px}')
+  && publicGeneratorSource.includes('.locale-switch a:focus-visible, .nav-link:focus-visible'), 'locale_switch_target_and_focus_source_contract')
 check(publicGeneratorSource.includes('--blue: #5b4ee8;') && publicGeneratorSource.includes('background:#f1f0fb;border:1px solid #dedbf4;'), 'landing_indigo_visual_system_source_contract')
 check(!publicGeneratorSource.includes('#edf4f0') && !publicGeneratorSource.includes('#dce8e1'), 'landing_legacy_green_frames_removed')
 
@@ -51,6 +64,10 @@ for (const page of landingPages) {
   check(page.liveGate === 'post-release', `landing_live_gate_declared:${page.route}`)
 }
 check(config.routes.at(-1)?.dest === '/404.html' && config.routes.at(-1)?.status === 404, 'not_found_fallback_last')
+check(config.routes.some((route) => route.src === '^/my(?:/.*)?$' && route.status === 404 && route.dest === '/my/404.html'), 'myanmar_not_found_fallback')
+const notFound = readStatic('404.html')
+check(notFound.includes('Return to the SuperMega homepage to find Shop or contact information.'), 'not_found_uses_current_product_scope')
+check(!notFound.includes('Find Shop, Sites and Commerce on the home page.'), 'not_found_legacy_product_pitch_absent')
 
 // Page content markers, SEO metadata, and CTA wiring.
 const descriptions = []
@@ -58,12 +75,26 @@ for (const page of landingPages) {
   const product = manifest.customerProducts.find((candidate) => candidate.id === page.productId)
   check(Boolean(product), `landing_product_exists:${page.productId}`)
   const html = readStatic(page.file)
-  if (!activeIds.includes(page.productId)) {
-    check(html.includes('name="robots" content="noindex,follow"'), `retained_noindex:${page.route}`)
-    check(!html.includes(`href="${product.appRoute}"`) && !html.includes('Open retained workspace'), `retired_tool_link_absent:${page.route}`)
-    check(html.includes('href="/#products"') && html.includes('Existing workspace records are preserved'), `retained_records_and_active_return:${page.route}`)
-    check(html.includes('not offered for new setup'), `retained_boundary:${page.route}`)
-    check(!html.includes('class="trade-card') && !html.includes('Request assisted setup'), `retained_no_acquisition:${page.route}`)
+  if (!discoverableIds.includes(page.productId)) {
+    check(html.includes('name="robots" content="noindex,nofollow"'), `internal_route_noindex_nofollow:${page.route}`)
+    check(html.includes('<title>Internal review | SuperMega</title>'), `internal_route_generic_title:${page.route}`)
+    check(html.includes('Direct internal review route. Not listed for public discovery.'), `internal_route_generic_description:${page.route}`)
+    check(!html.includes(`href="${product.appRoute}"`) && !html.includes('Open retained workspace'), `internal_route_no_tool_link:${page.route}`)
+    check(!html.includes('<script type="application/ld+json">'), `internal_route_no_product_schema:${page.route}`)
+    check(html.includes('Internal review route') && html.includes('not listed for public discovery'), `internal_route_disclosure:${page.route}`)
+    check(!html.includes('class="trade-card') && !html.includes('Request assisted setup'), `internal_route_no_acquisition:${page.route}`)
+    if (page.productId === 'plant') {
+      check(html.includes('Existing workspace records are preserved') && html.includes('nothing is deleted or migrated'), 'plant_retained_record_boundary')
+    }
+    if (['website', 'ecommerce'].includes(page.productId)) {
+      check(page.route === `/${page.productId}/`, `internal_direct_route_preserved:${page.productId}`)
+      check(html.includes('This direct route is retained for internal reference and is not a current product offer.'), `internal_direct_route_offer_boundary:${page.productId}`)
+      const offerCopy = page.productId === 'website'
+        ? ['A website that works for you.', 'Manage your pages, services and inquiries without rebuilding your website.', 'Page editing', 'Search metadata', 'Inquiry inbox', 'platform-pages.jpg']
+        : ['Turn your catalog into orders.', 'Browse products and send an order.', 'Your team confirms each order and payment.', 'Arrange delivery with your customer.', 'Manage stock in Shop.', 'Product catalog', 'Cart and requests', 'Order follow-through', 'platform-catalog.jpg']
+      for (const token of offerCopy) check(!html.includes(token), `internal_direct_route_no_offer_copy:${page.productId}:${token}`)
+      check(!html.includes('class="platform-image"') && !html.includes('class="feature-line"'), `internal_direct_route_no_product_pitch:${page.productId}`)
+    }
     continue
   }
   const canonical = new URL(page.route, `${manifest.release.productionDomain}/`).href
@@ -83,14 +114,57 @@ for (const page of landingPages) {
   check(html.includes('<meta name="twitter:card" content="summary_large_image" />') && html.includes(`<meta name="twitter:image" content="${shareImage}" />`), `landing_twitter_card:${page.route}`)
   check(html.includes('<a class="skip-link" href="#content">Skip to content</a>') && html.includes('id="content"'), `landing_skip_link:${page.route}`)
   check(countOccurrences(html, skipLinkTouchTargetCss) === 1, `landing_skip_link_touch_target_output_contract:${page.route}`)
+  check(countOccurrences(html, narrowNavigationCss) === 1
+    && html.includes('aria-label="Primary navigation"')
+    && html.includes('class="nav-link" href="/shop/"')
+    && html.includes('class="nav-link" href="/contact/"'), `landing_narrow_header_navigation:${page.route}`)
   const schemaBlocks = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)]
   check(schemaBlocks.length === 1, `landing_structured_data_count:${page.route}`)
   const schema = JSON.parse(schemaBlocks[0]?.[1] || '{}')
   check(schema['@context'] === 'https://schema.org' && schema['@type'] === 'Product' && schema.name === product.name && schema.url === canonical && schema.description === description, `landing_structured_data:${page.route}`)
-  check(html.includes('<meta name="robots" content="index,follow" />'), `landing_indexable:${page.route}`)
+    check(html.includes('<meta name="robots" content="index,follow" />'), `landing_indexable:${page.route}`)
   check((html.match(/<h1>/g) || []).length === 1, `landing_single_headline:${page.route}`)
-  check(html.includes('class="platform-image"') && html.includes('class="feature-line"'), `landing_interface_and_features:${page.route}`)
-  check(countOccurrences(html, 'href="https://app.supermega.dev/login"') === 1, `landing_single_login:${page.route}`)
+  check(html.includes('class="platform-image"') || html.includes('class="platform-image shop-checkout-visual"'), `landing_interface:${page.route}`)
+  if (page.route === '/shop/') {
+    for (const disclosure of ['A Shop counter preview.', 'See products, the current basket and its total together.', 'Shop is in development. Pilot access is not open.', 'Contact us']) {
+      check(html.includes(disclosure), `landing_shop_clear_scope:${disclosure}`)
+    }
+    for (const repeatedExample of ['1 · Find', '2 · Add', '3 · Review', 'A counter sale, step by step', 'Illustrative screen and flow use synthetic records.', 'Bananas (bunch) · sample on-hand count 34', 'Sample total: 8,500 (fictional example)', 'Static app-interface render using synthetic sample records. No sale or payment is processed here.']) {
+      check(!html.includes(repeatedExample), `landing_shop_avoids_repeating_screen_example:${repeatedExample}`)
+    }
+    check(countOccurrences(html, 'class="shop-sample-disclosure"') === 0, 'landing_shop_has_no_duplicate_synthetic_data_disclosure')
+    check(countOccurrences(html, 'class="home-status"') === 1 && html.includes('Shop is in development. Pilot access is not open.'), 'landing_shop_has_one_pilot_status_notice')
+    for (const image of ['shop-checkout-820-en.png', 'shop-checkout-1200-en.png']) {
+      check(html.includes(`/images/${image}`), `landing_shop_uses_native_checkout_render:${image}`)
+    }
+    check(html.includes('<source media="(max-width: 900px)" srcset="/images/shop-checkout-820-en.png"')
+      && html.includes('class="shop-mobile-sale"')
+      && html.includes('/images/sample-banana.png')
+      && html.includes('/images/sample-mango.png')
+      && !html.includes('shop-sell-390-en.png')
+      && !html.includes('data:image/gif;base64'), 'landing_shop_phone_uses_readable_sample_sale_instead_of_screen_capture')
+    check(html.includes('.shop-page-hero { display:grid; grid-template-columns:minmax(300px,.68fr) minmax(0,1.32fr);'), 'landing_shop_desktop_proof_beside_copy')
+    check(html.includes('aria-label="Illustrative Shop counter sale"') && html.includes('alt="Shop sell screen with sample products, basket and total"'), 'landing_shop_proof_is_labeled_as_sell_screen')
+    check(html.includes('<figcaption>Shop sample screen — sample data only. No real sale or payment occurs on this page.</figcaption>'), 'landing_shop_figure_has_visible_sample_caption')
+    check(!html.includes('/images/platform-stock.jpg'), 'landing_shop_does_not_scale_old_stock_image')
+    check(!html.includes('id="shop-focus"') && !html.includes('class="shop-guide"') && !html.includes('class="shop-contact-bridge"'), 'landing_shop_omits_redundant_guide_and_contact_card')
+    check(countOccurrences(html, '<a class="button primary" href="/contact/">Contact us</a>') === 1, 'landing_shop_has_one_clear_contact_action')
+    check(!html.includes('Ask about Shop') && !html.includes('See Shop screens'), 'landing_shop_omits_rejected_hero_actions')
+    check(html.indexOf('class="shop-hero-copy"') < html.indexOf('class="shop-hero-proof"'), 'landing_shop_copy_precedes_visual')
+    check(html.includes('loading="lazy" decoding="async"'), 'landing_shop_hidden_phone_capture_does_not_load_eagerly')
+    check(html.slice(html.indexOf('<main class="frame" id="content">')).indexOf('class="shop-hero-copy"') < html.slice(html.indexOf('<main class="frame" id="content">')).indexOf('class="shop-hero-proof"')
+      && html.includes('.shop-page-hero{grid-template-columns:1fr;gap:24px;margin-top:18px;border-radius:24px;padding:30px clamp(18px,5vw,32px) 34px}')
+      && html.includes('.shop-checkout-picture { display:none; }')
+      && html.includes('.shop-mobile-sale { display:block;')
+      && !html.includes('.shop-page-hero .shop-hero-proof{display:none}')
+      && !html.includes('.shop-page-hero .shop-hero-proof,.shop-page-hero .shop-my-visual{order:-1}'), 'landing_shop_mobile_copy_and_proof_visible_in_order')
+    check(html.includes('aria-label="Illustrative Shop counter sale"'), 'landing_shop_sample_visual_is_labeled')
+    check(!html.includes('Part of the SuperMega platform.'), 'landing_shop_has_no_empty_platform_filler')
+    check(!html.includes('class="feature-line"'), 'landing_shop_has_no_feature_line')
+  } else {
+    check(html.includes('class="feature-line"'), `landing_interface_and_features:${page.route}`)
+  }
+  check(!html.includes('href="https://app.supermega.dev/login"'), 'landing_unverified_signin_route_absent:' + page.route)
   check(!html.includes('Request assisted setup') && !html.includes('id="first-loop"'), `landing_no_setup_funnel:${page.route}`)
   for (const unsupportedClaim of ['AI may help prepare drafts', 'AI assisted', 'Ranked next actions', 'approved AI context']) {
     check(!html.includes(unsupportedClaim), `landing_unverified_ai_offer_absent:${page.route}:${unsupportedClaim}`)
@@ -99,6 +173,35 @@ for (const page of landingPages) {
   check(html.includes('href="/contact/">Contact</a>') && html.includes('href="/privacy/">Privacy</a>'), `landing_footer_parity:${page.route}`)
   check(html.includes('aria-label="SuperMega home"'), `landing_home_navigation:${page.route}`)
 }
+const shopContact = readStatic('contact/index.html')
+const myanmarShop = readStatic('my/shop/index.html')
+check(shopContact.includes('Shop pilot access is not open yet.')
+  && shopContact.includes('href="mailto:swanhtet@supermega.dev"')
+  && !/<form\b/i.test(shopContact)
+  && shopContact.includes('href="/privacy/"'), 'landing_shop_contact_uses_verified_email_without_site_intake')
+check(!readStatic('shop/index.html').includes('Nothing is sent until you press Send.'), 'landing_shop_has_no_email_mechanics_in_hero')
+check(myanmarShop.includes('href="/my/contact/">'), 'landing_myanmar_shop_contact_uses_local_contact_page')
+check(myanmarShop.includes('html[lang="my"] .shop-page-hero h1{font-size:clamp(26px,7vw,32px);line-height:1.48}'), 'landing_myanmar_shop_narrow_type_is_readable')
+check(myanmarShop.includes('/images/shop-checkout-820-my.png') && myanmarShop.includes('/images/shop-checkout-1200-my.png')
+  && myanmarShop.includes('/images/sample-banana.png') && myanmarShop.includes('/images/sample-mango.png')
+  && !myanmarShop.includes('/images/shop-sell-390-my.png')
+  && !myanmarShop.includes('/images/shop-sell-390-en.png')
+  && !myanmarShop.includes('/images/shop-checkout-390-my.png')
+  && !myanmarShop.includes('data:image/gif;base64')
+  && myanmarShop.includes('data-shop-locale-proof="myanmar"'), 'landing_myanmar_shop_uses_localized_sale_card_and_full_tablet_desktop_captures')
+check(!myanmarShop.includes('id="shop-focus"') && !myanmarShop.includes('class="shop-guide-list"'), 'landing_myanmar_shop_omits_redundant_basket_guide')
+check(myanmarShop.includes('aria-label="Shop အရောင်းလုပ်ငန်းစဉ် နမူနာ"')
+  && myanmarShop.includes('alt="နမူနာကုန်ပစ္စည်းများနှင့် စုစုပေါင်းငွေပါသော Shop အရောင်းမျက်နှာပြင်"')
+  && myanmarShop.includes('နမူနာခြင်းတောင်း')
+  && countOccurrences(myanmarShop, 'class="shop-sample-disclosure"') === 0
+  && countOccurrences(myanmarShop, 'class="home-status"') === 1
+  && myanmarShop.includes('စမ်းသပ်အသုံးပြုခွင့်ကို ယခု မဖွင့်သေးပါ။')
+  && myanmarShop.includes('Shop ကောင်တာ နမူနာမြင်ကွင်း')
+  && myanmarShop.includes('ကုန်ပစ္စည်း၊ လက်ရှိခြင်းတောင်းနှင့် စုစုပေါင်းငွေကို အတူကြည့်နိုင်သည်။')
+  && myanmarShop.includes('<a class="button primary" href="/my/contact/">ဆက်သွယ်ရန်</a>')
+  && myanmarShop.includes('ငှက်ပျောသီး (တစ်ဖီး) × ၂')
+  && !myanmarShop.includes('shop-grocery-photos/'), 'landing_myanmar_shop_flow_disclosure_is_localized_and_truthful')
+check(myanmarShop.includes('<figcaption>Shop နမူနာမျက်နှာပြင် — နမူနာဒေတာသာ ဖြစ်သည်။ ဤစာမျက်နှာတွင် အမှန်တကယ် အရောင်း သို့မဟုတ် ငွေပေးချေမှု မရှိပါ။</figcaption>'), 'landing_myanmar_shop_figure_has_visible_sample_caption')
 check(new Set(descriptions).size === descriptions.length, 'landing_descriptions_unique')
 const titles = manifest.pages.map((page) => page.title)
 check(new Set(titles).size === titles.length, 'page_titles_unique')
@@ -151,25 +254,37 @@ for (const [hostname, protocol] of [['preview.vercel.app', 'https:'], ['supermeg
   check(execution.appended.length === 0 && execution.window.vaq === undefined && execution.window.siq === undefined, `public_observability_non_production_inert:${protocol}//${hostname}`)
 }
 const privacy = readStatic('privacy/index.html')
-for (const token of ['Site measurement', 'seven public page paths', 'removes query strings and fragments', 'SuperMega supplies no custom or conversion event', 'Vercel may add a timestamp, referrer', 'Source code or a reachable script does not prove that provider telemetry was observed.']) {
+for (const token of ['Site measurement', 'This site is configured to use Vercel Web Analytics and Speed Insights on the production domains for page visits and site performance.', 'The site configuration does not add names, email addresses, messages, customer records, payment details or commercial records.', 'If these tools run, Vercel may add the time of a visit, referrer, approximate location, browser, operating system and device information to its reports.', 'Choosing the email link opens a draft in your email app; the message is sent only after you press Send.', 'Sending uses your email app and email providers, and the message may reach the SuperMega company mailbox.', 'Copies may remain with your provider, in that mailbox, and in replies or internal forwards.', 'Send only information you choose to share, and do not send payment details or customer records.', 'SuperMega does not promise deletion or a retention period.', 'href="mailto:swanhtet@supermega.dev">Open privacy email draft</a>']) {
   check(privacy.includes(token), `public_observability_privacy_disclosure:${token}`)
 }
 
 const contact = readStatic('contact/index.html')
-for (const token of ['Request received:', 'Keep this reference.', 'Next: review of scope, price and timing.']) {
-  check(contact.includes(token), `contact_confirmed_receipt_guidance:${token}`)
+const contactMy = readStatic('my/contact/index.html')
+for (const [route, html, heading, prompt, development, privacyPath, privacyLabel] of [
+  ['/contact/', contact, 'Write to SuperMega', 'Write a short question about Shop or SuperMega.', 'Shop pilot access is not open yet.', '/privacy/', 'Privacy notice'],
+  ['/my/contact/', contactMy, 'SuperMega သို့ စာရေးပါ', 'Shop သို့မဟုတ် SuperMega အကြောင်း မေးလိုသည်ကို အတိုချုံး ရေးပါ။', 'Shop စမ်းသပ်အသုံးပြုခွင့် မဖွင့်သေးပါ။', '/my/privacy/', 'ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ အသိပေးချက်'],
+]) {
+  const main = html.slice(html.indexOf('<main'), html.indexOf('</main>') + '</main>'.length)
+  check(html.includes('<html lang=\"' + (route.startsWith('/my/') ? 'my' : 'en') + '\">'), `contact_locale:${route}`)
+  check(main.includes(heading) && main.includes(prompt) && main.includes(development), `contact_email_state:${route}`)
+  check(main.includes('href=\"mailto:swanhtet@supermega.dev\"') && main.includes('swanhtet@supermega.dev'), `contact_verified_email_action:${route}`)
+  check(main.includes(`href=\"${privacyPath}\">${privacyLabel}</a>`), `contact_privacy_link:${route}`)
+  if (route.startsWith('/my/')) check(!/\bContact\b/.test(main), `contact_myanmar_has_no_english_contact_label:${route}`)
+  check(!/<form\b|<button\b[^>]*type=[\"']submit|<input\b|<textarea\b|data-contact-form|\/api\/contact-submissions|fetch\(/i.test(main), `contact_has_no_submission_controls:${route}`)
+  check(!/business workflow|workflow you want to improve|Tell us a little about your business|which company workflow should run better|သင့်လုပ်ငန်းစဉ်|သင့်လုပ်ငန်းနှင့် လိုအပ်ချက်/.test(html), `contact_has_no_broad_workflow_offer:${route}`)
 }
-for (const token of ['No action is needed now.', 'SuperMega will review your brief and reply with one scoped next step.']) {
-  check(!contact.includes(token), `contact_no_unproven_delivery_promise:${token}`)
-}
+const contactConfig = JSON.parse(readFileSync(resolve(root, '.vercel/output/config.json'), 'utf8'))
+check(!contactConfig.routes.some(route => /contact-submissions/.test(route.src || '') || /contact-submissions/.test(route.dest || '')), 'contact_submission_route_absent')
 
 // Homepage links each product to its landing page without replacing the guided sample CTA.
 const home = readStatic('index.html')
+const homeMain = home.match(/<main class="frame" id="content">[\s\S]*?<\/main>/)?.[0] || ''
 const homePage = manifest.pages.find((page) => page.route === '/')
-const expectedHomeDescription = 'Sales and stock, business websites, and customer requests. Shop, Sites and Commerce for your business.'
+const expectedHomeDescription = 'SuperMega builds software for Myanmar businesses. Shop is a SuperMega product focused on sales, orders and stock. Pilot access is not open yet.'
 check(homePage?.file === 'index.html', 'home_manifest_entry_exact')
-check(homePage?.title === 'SuperMega | Business tools for Myanmar', 'home_manifest_business_title_exact')
+check(homePage?.title === 'SuperMega | Business software', 'home_manifest_business_title_exact')
 check(homePage?.description === expectedHomeDescription, 'home_manifest_description_derived_from_supported_copy')
+check(!/first customer product|first product|first customer-facing product|ပထမဆုံး\s*ထုတ်ကုန်|ပထမဆုံးထုတ်ကုန်/i.test(`${JSON.stringify(manifest.company)}\n${home}\n${readStatic('my/index.html')}`), 'unsupported_first_product_claim_absent')
 for (const token of [
   `<title>${homePage.title}</title>`,
   `<meta name="description" content="${homePage.description}" />`,
@@ -188,21 +303,86 @@ for (const staleToken of [
 }
 const shopLanding = readStatic('shop/index.html')
 const shopProduct = manifest.customerProducts.find(product => product.id === 'shop')
+const shopLandingMain = shopLanding.match(/<main class="frame" id="content">[\s\S]*?<\/main>/)?.[0] || ''
+check(!/\b(?:Sites|Commerce)\b/.test(homeMain) && !/\b(?:Sites|Commerce)\b/.test(shopLandingMain), 'home_and_shop_do_not_pitch_internal_products')
+for (const [route, html] of [['/', home], ['/shop/', shopLanding], ['/contact/', contact]]) {
+  const header = html.match(/<header class="site-header">([\s\S]*?)<\/header>/)?.[0] || ''
+  check(header.includes('<span class="brand-name">SuperMega</span>'), `shared_company_wordmark:${route}`)
+  check(header.includes('<nav class="nav" aria-label="Primary navigation">'), `shared_primary_navigation:${route}`)
+  check(header.includes('<a class="nav-link" href="/shop/"'), `shared_shop_navigation:${route}`)
+  check(header.includes('<a class="nav-link" href="/contact/"'), `shared_contact_navigation:${route}`)
+  check(!header.includes('app.supermega.dev/login'), 'shared_unverified_signin_absent:' + route)
+}
+check(home.includes(manifest.company.positioning), 'company_homepage_positioning_from_manifest')
+check(home.includes('Shop is a SuperMega product for counter sales, order follow-up and stock management in Myanmar.'), 'company_homepage_distinguishes_company_and_product')
+check(!homeMain.includes('SuperMega is the company.') && !homeMain.includes('Visible basket details'), 'company_homepage_omits_meta_copy')
+check(!home.includes('Product proof')
+  && !home.includes('choosing a product')
+  && !home.includes('changing the basket quantity')
+  && !home.includes('sample task described above'), 'company_homepage_does_not_claim_static_interaction')
+check(home.includes('Shop is in development. Pilot access is not open.'), 'homepage_shop_status')
+check(home.includes('<section class="editorial-hero home-identity">') && !home.includes('<aside class="home-next-step"'), 'homepage_company_and_product_hierarchy')
+check(home.includes('<a class="button primary" href="/shop/">Explore Shop</a>') && home.includes('id="home-shop-entry"'), 'homepage_shop_entry_present')
+check(!home.includes('class="home-contact"')
+  && home.includes('<a class="nav-link" href="/contact/">Contact</a>')
+  && homeMain.includes('<a class="home-contact-link" href="/contact/">Contact</a>'), 'homepage_restrained_contact_path')
+check(home.includes('<div class="shell home-shell">'), 'homepage_company_layout_fills_viewport')
+check(!homeMain.includes('See a sample Shop product list beside a sale summary.') && !homeMain.includes('id="products"') && !homeMain.includes('home-preview'), 'homepage_stale_preview_copy_absent')
+check(countOccurrences(homeMain, 'class="home-product-entry"') === 1
+  && !/<(?:img|picture)\b/.test(homeMain)
+  && !homeMain.includes('shop-checkout-'), 'homepage_typography_led_without_duplicate_product_capture')
+check(checkoutCredits.includes('shop-checkout-820-en.png') && checkoutCredits.includes('shop-checkout-1200-en.png')
+  && checkoutCredits.includes('All captures show synthetic product records and sample MMK values.'), 'shop_capture_assets_have_source_and_rights_boundary')
+check(!home.includes('id="website"') && !home.includes('id="ecommerce"'), 'homepage_internal_routes_not_customer_offerings')
+check(!home.includes('Sites is managed internally') && !home.includes('Commerce is managed internally'), 'homepage_no_internal_product_pitches')
+check(!home.includes('Manage sales and stock. Publish your website. Take orders online.'), 'homepage_old_availability_lede_absent')
+check(!home.includes('class="feature-line"'), 'homepage_no_unqualified_feature_bullets')
 for (const [route, html] of [['/', home], ...activeIds.map(id => [`/${id}/`, readStatic(`${id}/index.html`)])]) {
   const body = html.slice(html.indexOf('<body')).replace(/<script[\s\S]*?<\/script>/g, '')
-  check(countOccurrences(body, 'href="https://app.supermega.dev/login"') === 1, `one_login:${route}`)
+  check(!body.includes('href="https://app.supermega.dev/login"'), 'no_unverified_signin_route:' + route)
   check(!/<button\b/.test(body), `no_extra_buttons:${route}`)
-  for (const forbidden of ['Open Shop', 'Open Ecommerce', 'Open Website', 'Profit Control', 'Choose shop type', 'Request assisted setup', 'trial', 'preview', 'demo', 'theme-toggle', 'dark mode']) {
+  for (const forbidden of ['Open Shop', 'Open Ecommerce', 'Open Website', 'Profit Control', 'Choose shop type', 'Request assisted setup', 'trial', 'demo', 'theme-toggle', 'dark mode']) {
     check(!body.toLowerCase().includes(forbidden.toLowerCase()), `no_clutter:${route}:${forbidden}`)
   }
-  check(!/href="https:\/\/app\.supermega\.dev\/(?!login")/.test(body), `no_app_detours:${route}`)
+  check(!/<(a|button)\b[^>]*>[^<]*\bpreview\b[^<]*<\/\1>/i.test(body), `no_unlabeled_preview_cta:${route}`)
+  check(!/href="https:\/\/app\.supermega\.dev\//.test(body), 'no_unverified_app_detours:' + route)
 }
-for (const id of activeIds) check(home.includes(`id="${id}"`), `home_product_story:${id}`)
-for (const filename of ['platform-stock.jpg', 'platform-pages.jpg', 'platform-catalog.jpg']) {
+check(!home.includes('id="shop"'), 'homepage_shop_story_absent')
+for (const id of ['website', 'ecommerce']) check(!home.includes(`id="${id}"`), `homepage_internal_story_absent:${id}`)
+for (const filename of ['platform-pages.jpg', 'platform-catalog.jpg']) {
   const image = readFileSync(resolve(staticDir, 'images', filename))
   check(image.subarray(0, 3).equals(Buffer.from([255,216,255])), `screenshot_jpeg:${filename}`)
   check(image.length > 10000, `screenshot_not_empty:${filename}`)
 }
+for (const [filename, dimensions, sha256] of [
+  ['shop-checkout-820-en.png', [820, 1000], '13bc517a8601cae077ed41722e4f12356ea9d358528aa629b27c15d686f72e41'],
+  ['shop-checkout-1200-en.png', [1200, 900], 'c773b8bc6f6ba9d51292829dbfac2e0b940d80aa46776279b37bfea485364402'],
+  ['shop-checkout-820-my.png', [820, 1000], 'd2b7a96c979f18c23f8a802a84b4a6e46b0a28e842321e5ce6ab141c3b752327'],
+  ['shop-checkout-1200-my.png', [1200, 900], '56bb2e3cf450a10998168e9cfd766de4a9a640a04c3581fc6197aa85c2a57cdb'],
+]) {
+  const image = readFileSync(resolve(staticDir, 'images', filename))
+  check(image.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])), `shop_checkout_png:${filename}`)
+  check(image.readUInt32BE(16) === dimensions[0] && image.readUInt32BE(20) === dimensions[1], `shop_checkout_dimensions:${filename}`)
+  check(image.length > 40000, `shop_checkout_not_empty:${filename}`)
+  check(createHash('sha256').update(image).digest('hex') === sha256, `shop_checkout_asset_sha256:${filename}`)
+  check(checkoutCredits.includes(sha256), `shop_checkout_asset_hash_documented:${filename}`)
+}
+for (const [filename, sha256] of [
+  ['sample-banana.png', '11d73229407a68282598155f344cfa1fcce8e7c4575d0965d34fd11e481697a0'],
+  ['sample-mango.png', 'b65f1ca2ae172c6475132fd3f6c268e4062c4ee7f920d40c879c1fa3126d72e8'],
+]) {
+  const image = readFileSync(resolve(staticDir, 'images', filename))
+  check(image.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])), `shop_sample_photo_png:${filename}`)
+  check(createHash('sha256').update(image).digest('hex') === sha256, `shop_sample_photo_sha256:${filename}`)
+  check(checkoutCredits.includes(sha256), `shop_sample_photo_documented:${filename}`)
+}
+for (const sourceHash of [
+  '73d51b6e4f878cfc8cb258e04893b931775e79a54870772daf49ba185fb12bb9',
+  '2a6bd2e7bbadc87853604216b6c7e2e3e7fe38a899295da455cba606edfd8405',
+  '4de1eb5c433f10867327d8b6303bfc45635028e8c0eb416f167f10ddf3dbdf08',
+  'ea7ad3bc36734e3f6ae76f6f0fa891bc7688c9dc948559f6299bb701e5396035',
+  '2972c978b0ea9bd05164161184cd53f44335df49bec8767cede7c3e3e8d4e2f2',
+]) check(checkoutCredits.includes(sourceHash), `shop_photo_source_hash_documented:${sourceHash}`)
 const shopTemplates = validateShopBusinessTemplates()
 const shopTemplateIds = shopTemplates.map((template) => template.id)
 const publicShopTemplateIds = [...shopLanding.matchAll(/<a class="trade-card" href="https:\/\/app\.supermega\.dev\/shop\/\?template=([a-z0-9-]+)">/g)]
@@ -228,7 +408,7 @@ for (const token of [
   'Your team confirms each order and payment.',
   'Arrange delivery with your customer.',
 ]) {
-  check(ecommerceLanding.includes(token), `ecommerce_delivery_boundary:${token}`)
+  check(!ecommerceLanding.includes(token), `ecommerce_internal_route_has_no_offer_copy:${token}`)
 }
 for (const forbidden of ['Storefront from real stock', 'Send the reviewed request into Shop.', 'Create a Shop-connected ordering page.']) {
   check(!`${JSON.stringify(manifest)}\n${ecommerceLanding}`.includes(forbidden), `ecommerce_old_claim_absent:${forbidden}`)
@@ -268,7 +448,7 @@ for (const productId of ['website', 'ecommerce']) {
   const html = readStatic(`${productId}/index.html`)
   check(publicFirstJobDoors(html).length === 0, `${productId}_sample_doors_removed`)
   check(!html.includes('https://app.supermega.dev/settings/?'), `${productId}_no_local_setup_detour`)
-  check(html.includes('https://app.supermega.dev/login'), `${productId}_connected_login`)
+  check(!html.includes('href="https://app.supermega.dev/login"'), productId + '_unverified_signin_absent')
 }
 
 const productOnboardingSource = readFileSync(resolve(root, 'showroom', 'src', 'core', 'ProductOnboardingPage.tsx'), 'utf8')
@@ -306,17 +486,97 @@ check(homeSchema['@context'] === 'https://schema.org'
 
 // Sitemap covers every public route exactly once with a well-formed lastmod.
 const sitemap = readStatic('sitemap.xml')
-check((sitemap.match(/<url>/g) || []).length === discoverablePages.length, 'sitemap_url_count')
-check(!sitemap.includes('<loc>https://supermega.dev/plant/</loc>'), 'retained_plant_not_discoverable')
+const localizedDiscoverable = manifest.publicLocaleRoutes.filter((pair) => !pair.noindex && discoverablePages.some((page) => page.route === pair.englishRoute))
+check((sitemap.match(/<url>/g) || []).length === discoverablePages.length + localizedDiscoverable.length, 'sitemap_url_count')
+for (const id of ['plant', 'website', 'ecommerce']) {
+  check(!sitemap.includes(`<loc>https://supermega.dev/${id}/</loc>`), `product_not_discoverable:${id}`)
+}
 for (const page of discoverablePages) {
   const canonical = new URL(page.route, `${manifest.release.productionDomain}/`).href
   check(sitemap.includes(`<loc>${canonical}</loc>`), `sitemap_route:${page.route}`)
 }
+for (const pair of localizedDiscoverable) {
+  const canonical = new URL(pair.myanmarRoute, `${manifest.release.productionDomain}/`).href
+  check(sitemap.includes(`<loc>${canonical}</loc>`), `sitemap_localized_route:${pair.myanmarRoute}`)
+}
+check(!sitemap.includes('/my/404.html') && !sitemap.includes('/my/plant/'), 'localized_sitemap_excludes_noindex_and_retained_routes')
 check(/<lastmod>\d{4}-\d{2}-\d{2}<\/lastmod>/.test(sitemap), 'sitemap_lastmod_format')
 check(readStatic('robots.txt').includes('Sitemap: https://supermega.dev/sitemap.xml'), 'robots_references_sitemap')
 
+// Burmese pages share machine contracts while localizing visible copy and route metadata.
+for (const pair of manifest.publicLocaleRoutes) {
+  const html = readStatic(pair.myanmarFile)
+  check(html.startsWith('<!doctype html>\n<html lang="my">'), `localized_document_language:${pair.myanmarRoute}`)
+  if (pair.noindex) {
+    check(html.includes('name="robots" content="noindex,nofollow"'), 'localized_404_noindex')
+    continue
+  }
+  const canonical = new URL(pair.myanmarRoute, `${manifest.release.productionDomain}/`).href
+  const englishCanonical = new URL(pair.englishRoute, `${manifest.release.productionDomain}/`).href
+  check(html.includes(`<link rel="canonical" href="${canonical}" />`), `localized_canonical:${pair.myanmarRoute}`)
+  check(html.includes(`<link rel="alternate" hreflang="en" href="${englishCanonical}" />`), `localized_alternate_en:${pair.myanmarRoute}`)
+  check(html.includes(`<link rel="alternate" hreflang="my" href="${canonical}" />`), `localized_alternate_my:${pair.myanmarRoute}`)
+  const localeSwitch = html.match(/<nav class="locale-switch"[\s\S]*?<\/nav>/)?.[0] || ''
+  check(localeSwitch.includes(`href="${pair.englishRoute}" lang="en" hreflang="en"`)
+    && localeSwitch.includes(`href="${pair.myanmarRoute}" lang="my" hreflang="my"`), `locale_switch_pair:${pair.myanmarRoute}`)
+  const localizedNav = html.match(/<nav class="nav"[\s\S]*?<\/nav>/)?.[0] || ''
+  check(localizedNav.includes('href="/my/shop/"') && localizedNav.includes('href="/my/contact/"')
+    && !localizedNav.includes('app.supermega.dev/login'), 'localized_primary_nav_without_unverified_signin:' + pair.myanmarRoute)
+  check(html.includes('aria-current="page"'), `localized_current_route:${pair.myanmarRoute}`)
+  check(!localizedNav.includes('href="/shop/"') && !localizedNav.includes('href="/contact/"'), `localized_internal_links_stay_local:${pair.myanmarRoute}`)
+}
+const localizedHome = readStatic('my/index.html')
+const localizedHomeMain = localizedHome.match(/<main class="frame" id="content">[\s\S]*?<\/main>/)?.[0] || ''
+const localizedShop = readStatic('my/shop/index.html')
+const localizedContact = readStatic('my/contact/index.html')
+const localizedPrivacy = readStatic('my/privacy/index.html')
+const localizedShopMain = localizedShop.match(/<main class="frame" id="content">[\s\S]*?<\/main>/)?.[0] || ''
+check(!/\b(?:Sites|Commerce)\b/.test(localizedHomeMain) && !/\b(?:Sites|Commerce)\b/.test(localizedShopMain), 'localized_home_and_shop_do_not_pitch_internal_products')
+const localizedTypeCss = localizedHome.match(/<style>([\s\S]*?)<\/style>/)?.[1] || ''
+check(localizedTypeCss.includes('html[lang="my"] .editorial-hero h1, html[lang="my"] .page-hero h1 { font-size: clamp(30px, 4vw, 46px); line-height: 1.4; letter-spacing: 0; }'), 'burmese_hero_type_hierarchy')
+check(localizedContact.includes('.contact-page .contact-closed {') && localizedContact.includes('padding: 28px 0 70px;'), 'myanmar_contact_open_layout_style')
+check(readStatic('contact/index.html').includes('.contact-page .contact-closed {'), 'english_contact_open_layout_style')
+check(localizedHome.includes('မြန်မာလုပ်ငန်းများအတွက် ဆော့ဖ်ဝဲ'), 'localized_home_company_positioning')
+check(localizedHome.includes('Shop သည် မြန်မာနိုင်ငံရှိ ဆိုင်များအတွက် ကောင်တာအရောင်း')
+  && localizedHome.includes('စမ်းသပ်အသုံးပြုခွင့်ကို ယခု မဖွင့်သေးပါ။'), 'localized_home_company_product_scope')
+check(!localizedHome.includes('ကုန်ပစ္စည်းရွေးခြင်း')
+  && !localizedHome.includes('အရေအတွက်ပြင်ခြင်း')
+  && !localizedHome.includes('နမူနာလုပ်ငန်း'), 'localized_home_does_not_claim_static_interaction')
+check(localizedHome.includes('Shop ကို ကြည့်ရန်') && localizedHome.includes('href="/my/shop/"'), 'localized_home_shop_action_opens_localized_product_page')
+check(!localizedHomeMain.includes('class="home-contact"')
+  && localizedHome.includes('<a class="nav-link" href="/my/contact/">ဆက်သွယ်ရန်</a>'), 'localized_home_no_closed_contact_cta_shared_navigation_retained')
+check(!localizedHomeMain.includes('home-preview')
+  && countOccurrences(localizedHomeMain, 'class="home-product-entry"') === 1
+  && !/<(?:img|picture)\b/.test(localizedHomeMain)
+  && !localizedHomeMain.includes('shop-checkout-')
+  && localizedHomeMain.includes('<a class="home-contact-link" href="/my/contact/">ဆက်သွယ်ရန်</a>'), 'localized_home_typography_led_entry_and_contact')
+check(localizedShop.includes('/images/shop-checkout-820-my.png') && localizedShop.includes('/images/shop-checkout-1200-my.png')
+  && localizedShop.includes('/images/sample-banana.png') && localizedShop.includes('/images/sample-mango.png')
+  && !localizedShop.includes('/images/shop-sell-390-my.png')
+  && !localizedShop.includes('/images/shop-sell-390-en.png')
+  && !localizedShop.includes('/images/shop-checkout-390-my.png')
+  && localizedShop.includes('data-shop-locale-proof="myanmar"')
+  && !localizedShop.includes('class="shop-guide"')
+  && localizedShop.includes('Shop ကောင်တာ နမူနာမြင်ကွင်း')
+  && localizedShop.includes('ဆက်သွယ်ရန်')
+  && localizedShop.includes('နမူနာခြင်းတောင်း')
+  && !localizedShop.includes('id="shop"'), 'localized_shop_has_localized_basket_guide_without_english_screenshot')
+check(!/\b(?:USD|MMK)\b|\$\s*\d|Mango \(each\)|Bananas \(bunch\)/i.test(localizedShopMain)
+  && countOccurrences(localizedShopMain, 'class="shop-mobile-sale"') === 1, 'localized_shop_has_no_english_sale_fragment')
+for (const token of ['Vercel Web Analytics နှင့် Speed Insights အသုံးပြုနိုင်အောင် စီစဉ်ထားပါသည်။', 'ဤကိရိယာများ လည်ပတ်ပါက Vercel သည် အစီရင်ခံချက်တွင် လာရောက်ကြည့်ရှုသည့်အချိန်၊ ရည်ညွှန်းလာသည့်စာမျက်နှာ၊ ခန့်မှန်းတည်နေရာ၊ ဘရောက်ဇာ၊ လည်ပတ်မှုစနစ်နှင့် စက်ပစ္စည်းအချက်အလက်တို့ကို ထည့်နိုင်ပါသည်။', 'သင် “ပို့ရန်” ကိုနှိပ်ပြီးမှသာ မက်ဆေ့ချ်ကို ပို့ပါမည်။', 'မက်ဆေ့ချ်သည် SuperMega ၏ ကုမ္ပဏီအီးမေးလ်စာတိုက်ပုံးသို့ ရောက်ရှိနိုင်ပါသည်။', 'မိတ္တူများသည် သင့်အီးမေးလ်ဝန်ဆောင်မှုပေးသူထံ၊ ထိုစာတိုက်ပုံးနှင့် ကုမ္ပဏီဘက်မှ ပြန်ကြားစာများ သို့မဟုတ် ကုမ္ပဏီအတွင်း ပြန်လည်ပို့စာများတွင် ကျန်ရှိနိုင်ပါသည်။', 'ငွေပေးချေမှုအချက်အလက် သို့မဟုတ် ဖောက်သည်မှတ်တမ်းများ မပို့ပါနှင့်။', 'ဖျက်ခြင်း သို့မဟုတ် သိမ်းဆည်းထားမည့်ကာလတစ်ခုနှင့်ပတ်သက်၍ SuperMega က ကတိမပေးပါ။', 'href="mailto:swanhtet@supermega.dev">ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ အီးမေးလ်မူကြမ်းဖွင့်ရန်</a>']) {
+  check(localizedPrivacy.includes(token), `localized_privacy_copy:${token}`)
+}
+check(!localizedPrivacy.includes('Collect what the work requires.') && !localizedPrivacy.includes('The public site uses the details you choose')
+  && !localizedPrivacy.includes('We receive your name'), 'localized_privacy_english_copy_absent')
+check(!localizedPrivacy.includes('သင့်မေးမြန်းချက်ကို ဖြည့်ပါ။'), 'localized_privacy_no_unrelated_fragment_replacement')
+check(!/How the public site measures visits|အများပြည်သူသုံး ဝဘ်ဆိုက်က လာရောက်ကြည့်ရှုမှုများကို တိုင်းတာပုံ|The public site uses Vercel Web Analytics|handle delivery to the SuperMega company mailbox|SuperMega ၏ ကုမ္ပဏီအီးမေးလ်စာတိုက်ပုံးသို့ ပို့ဆောင်ပါသည်။|seven English page paths|Core Web Vitals|Source code or a reachable script|No response time is promised|အင်္ဂလိပ်စာမျက်နှာလမ်းကြောင်း ခုနစ်ခု|ပြန်ကြားမည့်အချိန်ကို ကတိမပေးပါ။|telemetry/.test(privacy + localizedPrivacy), 'privacy_unverified_or_editorial_claim_absent')
+check(!/\bContact\b/.test(localizedPrivacy), 'localized_privacy_has_no_english_contact_label')
+check(!/<a class="button primary" href="\/(?:my\/)?contact\/">/.test(privacy + localizedPrivacy), 'privacy_shop_contact_route_absent')
+check(!/\b[0-9]+\s*(?:minutes?|hours?|days?|weeks?|months?|years?)\b|[0-9၀-၉]+\s*(?:မိနစ်|နာရီ|ရက်|ပတ်|လ|နှစ်)/i.test(privacy + localizedPrivacy), 'unsupported_contact_retention_duration_absent')
+check(!/\b(?:messages?|copies?)\s+(?:will|are)\s+(?:be\s+)?(?:redacted|deleted)\b|(?:ဖုံးကွယ်|ဖျက်).{0,24}(?:ပေးမည်|ပြုမည်)/i.test(privacy + localizedPrivacy), 'unsupported_contact_deletion_promise_absent')
 
-check((home.match(/class="product-story"/g) || []).length === activeIds.length, 'home_one_card_per_active_product')
+
+check((home.match(/class="product-story"/g) || []).length === 0, 'home_has_no_product_story_duplicate')
 check(home.includes('Myanmar Text'), 'home_myanmar_language_and_font_fallback')
 for (const id of activeIds) {
   const html = readStatic(`${id}/index.html`)

@@ -27,9 +27,28 @@ const PUBLIC_RELEASE_URL = 'https://supermega.dev/__release.json'
 const LEGACY_RELEASE_BRANCH = 'agent/supermega-release-candidate'
 const MAX_OUTPUT_BYTES = 1_000_000
 const MAX_LIVE_BYTES = 65_536
+export const RELEASE_HANDOFF_TRANSPORT_ATTEMPTS = 3
+const MAX_TRANSPORT_ATTEMPTS = 5
+const REMOTE_REF_TIMEOUT_MS = 15_000
 const SHA_PATTERN = /^[0-9a-f]{40}$/
 const DIGEST_PATTERN = /^sha256:[a-f0-9]{64}$/
 const BRANCH_PATTERN = /^(?:agent|codex)\/[a-z0-9][a-z0-9._/-]{0,119}$/
+const CANONICAL_LIVE_RELEASE_URLS = new Set([APP_RELEASE_URL, PUBLIC_RELEASE_URL])
+const RETRYABLE_HTTP_STATUSES = new Set([408, 425, 429, 500, 502, 503, 504])
+const RETRYABLE_TRANSPORT_CODES = new Set([
+  'EAI_AGAIN',
+  'ECONNREFUSED',
+  'ECONNRESET',
+  'EHOSTUNREACH',
+  'ENETUNREACH',
+  'ENOTFOUND',
+  'EPIPE',
+  'ETIMEDOUT',
+  'UND_ERR_BODY_TIMEOUT',
+  'UND_ERR_CONNECT_TIMEOUT',
+  'UND_ERR_HEADERS_TIMEOUT',
+  'UND_ERR_SOCKET',
+])
 
 function fail(reason) {
   throw new Error(reason)
@@ -489,7 +508,7 @@ export function validateReleaseHandoffPacket(packet) {
   return rebuilt
 }
 
-function run(file, args, { inherit = false, allowFailure = false } = {}) {
+function run(file, args, { inherit = false, allowFailure = false, timeoutMs = 35 * 60 * 1_000 } = {}) {
   const result = spawnSync(file, args, {
     cwd: root,
     encoding: 'utf8',
@@ -498,7 +517,7 @@ function run(file, args, { inherit = false, allowFailure = false } = {}) {
     // The canonical Windows runner executes hundreds of gates serially on the
     // Ally. Match the guarded production workflow's 35-minute hard bound so a
     // complete green run is possible without permitting an unbounded process.
-    timeout: 35 * 60 * 1_000,
+    timeout: timeoutMs,
     windowsHide: true,
     stdio: inherit ? ['ignore', 'pipe', 'pipe'] : undefined,
   })
@@ -566,14 +585,86 @@ function isAncestor(ancestor, descendant) {
   return result.status === 0
 }
 
-function remoteHead(ref) {
-  const output = git('ls-remote', '--heads', 'origin', ref)
+function transportAttempts(value) {
+  if (!Number.isSafeInteger(value) || value < 1 || value > MAX_TRANSPORT_ATTEMPTS) {
+    fail('release_handoff_transport_attempts_invalid')
+  }
+  return value
+}
+
+function retryableTransportError(error) {
+  const chain = []
+  let current = error
+  for (let depth = 0; current && depth < 5; depth += 1) {
+    chain.push(current)
+    current = current.cause
+  }
+  if (chain.some((entry) => {
+    const code = String(entry.code || '').toUpperCase()
+    const message = String(entry.message || '').toLowerCase()
+    return code.startsWith('CERT_')
+      || code === 'DEPTH_ZERO_SELF_SIGNED_CERT'
+      || code === 'SELF_SIGNED_CERT_IN_CHAIN'
+      || code === 'UNABLE_TO_VERIFY_LEAF_SIGNATURE'
+      || /certificate|hostname.*mismatch|self[- ]signed/.test(message)
+  })) {
+    return false
+  }
+  return chain.some((entry) => {
+    const code = String(entry.code || '').toUpperCase()
+    const name = String(entry.name || '')
+    const message = String(entry.message || '').toLowerCase()
+    return RETRYABLE_TRANSPORT_CODES.has(code)
+      || name === 'TimeoutError'
+      || name === 'AbortError'
+      || /connection (?:timed out|reset|refused)|network is unreachable|temporary failure in name resolution/.test(message)
+  })
+}
+
+function retryableRemoteRefFailure(result) {
+  const output = `${String(result?.stderr || '')}\n${String(result?.stdout || '')}`.toLowerCase()
+  if (/certificate|self[- ]signed|authentication failed|terminal prompts disabled|repository not found|error: 40[134]/.test(output)) {
+    return false
+  }
+  const errorCode = String(result?.errorCode || '').toUpperCase()
+  if (RETRYABLE_TRANSPORT_CODES.has(errorCode)) return true
+  return /could not resolve host|failed to connect|couldn.t connect|connection (?:timed out|reset|refused)|network is unreachable|temporary failure in name resolution|tls connection was non-properly terminated|gnutls_handshake.*failed|requested url returned error: (?:408|425|429|500|502|503|504)/.test(output)
+}
+
+function parseRemoteHeadOutput(output, ref) {
   if (!output) return null
   const lines = output.split(/\r?\n/).filter(Boolean)
   if (lines.length !== 1) fail('release_handoff_remote_ref_ambiguous')
   const [commit, exactRef, ...extra] = lines[0].split(/\s+/)
   if (extra.length || exactRef !== `refs/heads/${ref}`) fail('release_handoff_remote_ref_invalid')
   return exactSha(commit, 'release_handoff_remote_ref_invalid')
+}
+
+export async function remoteHead(ref, {
+  attempts = RELEASE_HANDOFF_TRANSPORT_ATTEMPTS,
+  delay = (milliseconds) => new Promise((resolveDelay) => setTimeout(resolveDelay, milliseconds)),
+  runGit = (args, options) => run('git', args, options),
+} = {}) {
+  transportAttempts(attempts)
+  if (typeof delay !== 'function' || typeof runGit !== 'function') fail('release_handoff_transport_contract_invalid')
+  if (ref !== 'main' && ref !== LEGACY_RELEASE_BRANCH && !BRANCH_PATTERN.test(ref)) {
+    fail('release_handoff_remote_ref_invalid')
+  }
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    const result = runGit(['ls-remote', '--heads', 'origin', ref], {
+      allowFailure: true,
+      timeoutMs: REMOTE_REF_TIMEOUT_MS,
+    })
+    if (!isRecord(result)) fail('release_handoff_remote_ref_read_failed')
+    if (!result.errorCode && !result.signal && result.status === 0) {
+      return parseRemoteHeadOutput(String(result.stdout || '').trim(), ref)
+    }
+    if (!retryableRemoteRefFailure(result) || attempt >= attempts) {
+      fail('release_handoff_remote_ref_read_failed')
+    }
+    await delay(250 * attempt)
+  }
+  fail('release_handoff_remote_ref_read_failed')
 }
 
 function appVerifyCommand() {
@@ -583,9 +674,7 @@ function appVerifyCommand() {
   }
 }
 
-async function boundedJson(url) {
-  const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(15_000) })
-  if (!response.ok || !response.body) fail('release_handoff_live_fetch_failed')
+async function readBoundedJsonResponse(response) {
   const reader = response.body.getReader()
   const chunks = []
   let bytes = 0
@@ -604,6 +693,46 @@ async function boundedJson(url) {
   } catch {
     fail('release_handoff_live_json_invalid')
   }
+}
+
+export async function boundedJson(url, {
+  attempts = RELEASE_HANDOFF_TRANSPORT_ATTEMPTS,
+  delay = (milliseconds) => new Promise((resolveDelay) => setTimeout(resolveDelay, milliseconds)),
+  request = fetch,
+} = {}) {
+  transportAttempts(attempts)
+  if (!CANONICAL_LIVE_RELEASE_URLS.has(url)) fail('release_handoff_live_url_invalid')
+  if (typeof delay !== 'function' || typeof request !== 'function') fail('release_handoff_transport_contract_invalid')
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    let response
+    try {
+      response = await request(url, {
+        method: 'GET',
+        redirect: 'error',
+        signal: AbortSignal.timeout(15_000),
+      })
+    } catch (error) {
+      if (!retryableTransportError(error) || attempt >= attempts) fail('release_handoff_live_fetch_failed')
+      await delay(250 * attempt)
+      continue
+    }
+    if (!response?.ok || !response.body) {
+      const status = Number.isSafeInteger(response?.status) ? response.status : 0
+      if (!response?.body || !RETRYABLE_HTTP_STATUSES.has(status) || attempt >= attempts) {
+        fail(`release_handoff_live_fetch_failed:${status}`)
+      }
+      await delay(250 * attempt)
+      continue
+    }
+    try {
+      return await readBoundedJsonResponse(response)
+    } catch (error) {
+      if (String(error?.message || '').startsWith('release_handoff_')) throw error
+      if (!retryableTransportError(error) || attempt >= attempts) fail('release_handoff_live_fetch_failed')
+      await delay(250 * attempt)
+    }
+  }
+  fail('release_handoff_live_fetch_failed')
 }
 
 export async function writeExclusiveJson(outputPath, packet) {
@@ -664,9 +793,9 @@ async function prepareReleaseHandoff(output) {
   const origin = git('remote', 'get-url', 'origin')
   if (origin !== ORIGIN) fail('release_handoff_repository_invalid')
   if (git('status', '--porcelain=v1')) fail('release_handoff_worktree_dirty')
-  const remoteMainCommit = remoteHead('main')
-  const remoteCandidateCommit = remoteHead(branch)
-  const legacyCommit = remoteHead(LEGACY_RELEASE_BRANCH)
+  const remoteMainCommit = await remoteHead('main')
+  const remoteCandidateCommit = await remoteHead(branch)
+  const legacyCommit = await remoteHead(LEGACY_RELEASE_BRANCH)
   if (!remoteMainCommit) fail('release_handoff_remote_main_missing')
   const workflowSource = await readFile(resolve(root, '.github/workflows/supermega-public-release.yml'), 'utf8')
   const workflowAuthority = validateWorkflowAuthority(workflowSource.replace(/\r\n?/g, '\n'))
@@ -690,9 +819,9 @@ async function prepareReleaseHandoff(output) {
   if (verified.status !== 0) fail('release_handoff_app_verify_failed')
   if (git('rev-parse', 'HEAD') !== candidateCommit || git('status', '--porcelain=v1')) fail('release_handoff_candidate_changed_during_verify')
 
-  const postVerifyRemoteMainCommit = remoteHead('main')
-  const postVerifyRemoteCandidateCommit = remoteHead(branch)
-  const postVerifyLegacyCommit = remoteHead(LEGACY_RELEASE_BRANCH)
+  const postVerifyRemoteMainCommit = await remoteHead('main')
+  const postVerifyRemoteCandidateCommit = await remoteHead(branch)
+  const postVerifyLegacyCommit = await remoteHead(LEGACY_RELEASE_BRANCH)
   if (postVerifyRemoteMainCommit !== remoteMainCommit
     || postVerifyRemoteCandidateCommit !== remoteCandidateCommit
     || postVerifyLegacyCommit !== legacyCommit) {
@@ -746,9 +875,9 @@ export async function verifyCurrentReleaseHandoff(inputPath) {
     fail('release_handoff_local_state_changed')
   }
 
-  const remoteMainCommit = remoteHead('main')
-  const remoteCandidateCommit = remoteHead(branch)
-  const legacyCommit = remoteHead(LEGACY_RELEASE_BRANCH)
+  const remoteMainCommit = await remoteHead('main')
+  const remoteCandidateCommit = await remoteHead(branch)
+  const legacyCommit = await remoteHead(LEGACY_RELEASE_BRANCH)
   if (remoteMainCommit !== packet.remote.mainCommit
     || remoteCandidateCommit !== packet.remote.candidateCommit
     || legacyCommit !== packet.legacyReleaseBranch.commit) {

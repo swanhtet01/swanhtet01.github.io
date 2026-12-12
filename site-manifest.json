@@ -14,10 +14,10 @@
     }
   },
   "company": {
-    "positioning": "POS-independent Shop Profit Control for Myanmar operators.",
-    "statement": "Start with POS-independent Shop Profit Control, with Ecommerce requests and Website delivery as connected workflows.",
-    "headline": "Shop Profit Control: see today’s operating money risk and close one accountable action.",
-    "supporting": "A read-only first job over the current local Shop record surfaces the current operating money leak or risk, accountable owner, objective closure, and next action. It does not replace a POS or create a payment, stock movement, customer message, revenue record, or managed write.",
+    "positioning": "Business software for Myanmar.",
+    "statement": "SuperMega builds business software. Shop is its customer-facing product and is in development; pilot access is not open yet.",
+    "headline": "Business software for Myanmar.",
+    "supporting": "The public preview uses illustrative records. It does not show live Shop activity or process sales or payments.",
     "publicPricing": false
   },
   "productVisibility": {
@@ -27,6 +27,14 @@
     "retainedWorkspaceAccess": true,
     "deleteRetainedData": false
   },
+  "publicDiscoverableProductIds": ["shop"],
+  "publicLocaleRoutes": [
+    { "englishRoute": "/", "myanmarRoute": "/my/", "englishFile": "index.html", "myanmarFile": "my/index.html" },
+    { "englishRoute": "/shop/", "myanmarRoute": "/my/shop/", "englishFile": "shop/index.html", "myanmarFile": "my/shop/index.html" },
+    { "englishRoute": "/contact/", "myanmarRoute": "/my/contact/", "englishFile": "contact/index.html", "myanmarFile": "my/contact/index.html" },
+    { "englishRoute": "/privacy/", "myanmarRoute": "/my/privacy/", "englishFile": "privacy/index.html", "myanmarFile": "my/privacy/index.html" },
+    { "englishRoute": "/404.html", "myanmarRoute": "/my/404.html", "englishFile": "404.html", "myanmarFile": "my/404.html", "noindex": true }
+  ],
   "templatePackPolicy": {
     "contract": "supermega.product-template-pack.v1",
     "internalConfigurationOnly": true,
@@ -995,14 +1003,14 @@
     {
       "route": "/",
       "file": "index.html",
-      "title": "SuperMega | Business tools for Myanmar",
-      "description": "Sales and stock, business websites, and customer requests. Shop, Sites and Commerce for your business."
+      "title": "SuperMega | Business software",
+      "description": "SuperMega builds software for Myanmar businesses. Shop is a SuperMega product focused on sales, orders and stock. Pilot access is not open yet."
     },
     {
       "route": "/shop/",
       "file": "shop/index.html",
-      "title": "Shop | Sales and stock | SuperMega",
-      "description": "Keep sales, orders and stock together. See product availability, track orders and manage replenishment with SuperMega Shop.",
+      "title": "Shop | SuperMega",
+      "description": "Shop is the SuperMega counter workspace for Myanmar shops, focused on products, sales, order follow-up and stock records. Pilot access is not open yet.",
       "productId": "shop",
       "liveGate": "post-release"
     },
@@ -1045,11 +1053,11 @@
   "redirects": [
     {
       "source": "^/solutions/?$",
-      "destination": "/#products"
+      "destination": "/"
     },
     {
       "source": "^/trust/?$",
-      "destination": "/#trust"
+      "destination": "/privacy/"
     },
     {
       "source": "^/shop(?:/.+)?$",
@@ -1069,39 +1077,39 @@
     },
     {
       "source": "^/templates(?:/.*)?$",
-      "destination": "/#products"
+      "destination": "/"
     },
     {
       "source": "^/work(?:/.*)?$",
-      "destination": "/#products"
+      "destination": "/"
     },
     {
       "source": "^/(?:products?|offers|pricing|plans|packages)/?$",
-      "destination": "/#products"
+      "destination": "/"
     },
     {
       "source": "^/products/(?:commerce|retail|restaurant|store|shop)/?.*$",
-      "destination": "/#shop"
+      "destination": "/shop/"
     },
     {
       "source": "^/products/(?:production|factory|operations|erp|plant)/?.*$",
-      "destination": "/#plant"
+      "destination": "/plant/"
     },
     {
       "source": "^/products/website/?.*$",
-      "destination": "/#website"
+      "destination": "/website/"
     },
     {
       "source": "^/products/ecommerce/?.*$",
-      "destination": "/#ecommerce"
+      "destination": "/ecommerce/"
     },
     {
       "source": "^/(?:vision|ai-agent-solutions|ai-agents|agents|agent-templates|workcell|machine|agentops)/?.*$",
-      "destination": "/#products"
+      "destination": "/"
     },
     {
       "source": "^/(?:find-clients|company-list|receiving-control|receiving-log|founder-brief|reconcile)/?.*$",
-      "destination": "/#products"
+      "destination": "/"
     },
     {
       "source": "^/(?:start|book|setup|get-started|intake)/?.*$",

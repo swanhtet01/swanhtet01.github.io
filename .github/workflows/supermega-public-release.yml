@@ -86,6 +86,9 @@ jobs:
       - name: Install migration verifier
         run: npm ci --ignore-scripts
 
+      - name: Install Showroom verification dependencies
+        run: npm --prefix showroom ci --ignore-scripts
+
       - name: Prepare PostgreSQL 17 test tools
         run: |
           sudo install -d /usr/share/postgresql-common/pgdg
@@ -309,12 +312,12 @@ jobs:
           VERCEL_PROJECT_ID: ${{ env.PUBLIC_VERCEL_PROJECT_ID }}
         run: npx --yes vercel@56.1.0 inspect "${{ steps.deploy.outputs.url }}" --token="$VERCEL_TOKEN"
 
-      - name: Verify protected candidate content
+      - name: Verify isolated production candidate content
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           PUBLIC_BASE_URL: ${{ steps.deploy.outputs.url }}
           EXPECTED_RELEASE_COMMIT: ${{ github.sha }}
-        run: node tools/verify_public_preview_live.mjs
+        run: node tools/verify_public_production_candidate_live.mjs
 
       - name: Verify candidate release identity barrier
         env:
