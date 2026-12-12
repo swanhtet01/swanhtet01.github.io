@@ -3,8 +3,12 @@ name: SuperMega Public - Protected Preview QA
 on:
   workflow_dispatch:
     inputs:
+      preview_pull_request:
+        description: Exact open draft same-repository pull request number
+        required: true
+        type: string
       preview_commit:
-        description: Exact 40-character current main commit to verify in protected Preview
+        description: Exact 40-character pull request head commit to verify in protected Preview
         required: true
         type: string
       confirmation:
@@ -14,6 +18,7 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
 
 concurrency:
   group: supermega-public-preview
@@ -21,7 +26,7 @@ concurrency:
 
 jobs:
   verify-public-preview:
-    if: ${{ github.ref == 'refs/heads/main' && github.repository == 'swanhtet01/swanhtet01.github.io' }}
+    if: ${{ github.ref == 'refs/heads/main' && github.repository == 'swanhtet01/swanhtet01.github.io' && github.workflow_ref == 'swanhtet01/swanhtet01.github.io/.github/workflows/supermega-public-preview.yml@refs/heads/main' && github.workflow_sha == github.sha }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: public-preview
@@ -33,17 +38,18 @@ jobs:
     steps:
       - name: Require exact owner Preview instruction
         env:
+          REQUESTED_PREVIEW_PULL_REQUEST: ${{ inputs.preview_pull_request }}
           REQUESTED_PREVIEW_COMMIT: ${{ inputs.preview_commit }}
           PREVIEW_CONFIRMATION: ${{ inputs.confirmation }}
           PREVIEW_ACTOR: ${{ github.actor }}
           PREVIEW_TRIGGERING_ACTOR: ${{ github.triggering_actor }}
         run: |
-          if ! [[ "$REQUESTED_PREVIEW_COMMIT" =~ ^[0-9a-f]{40}$ ]]; then
-            echo "::error::preview_commit must be the exact 40-character lowercase commit."
+          if ! [[ "$REQUESTED_PREVIEW_PULL_REQUEST" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::preview_pull_request must be a canonical positive integer."
             exit 1
           fi
-          if [ "$REQUESTED_PREVIEW_COMMIT" != "$GITHUB_SHA" ]; then
-            echo "::error::preview_commit does not match the selected main revision."
+          if ! [[ "$REQUESTED_PREVIEW_COMMIT" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::preview_commit must be the exact 40-character lowercase commit."
             exit 1
           fi
           if [ "$PREVIEW_CONFIRMATION" != "DEPLOY SUPERMEGA PUBLIC PREVIEW" ]; then
@@ -58,6 +64,33 @@ jobs:
             echo "::error::only the repository owner may trigger or rerun a protected Preview deployment."
             exit 1
           fi
+
+      - name: Admit exact open draft PR head
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
+        env:
+          REQUESTED_PREVIEW_PULL_REQUEST: ${{ inputs.preview_pull_request }}
+          REQUESTED_PREVIEW_COMMIT: ${{ inputs.preview_commit }}
+        with:
+          script: |
+            const repository = `${context.repo.owner}/${context.repo.repo}`
+            const pullNumber = Number(process.env.REQUESTED_PREVIEW_PULL_REQUEST)
+            if (repository !== 'swanhtet01/swanhtet01.github.io') throw new Error('preview_repository_wrong')
+            if (!Number.isSafeInteger(pullNumber) || pullNumber < 1
+              || String(pullNumber) !== process.env.REQUESTED_PREVIEW_PULL_REQUEST) throw new Error('preview_pull_request_wrong')
+            const { data: pull } = await github.rest.pulls.get({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              pull_number: pullNumber,
+            })
+            if (pull.number !== pullNumber || pull.state !== 'open' || pull.draft !== true || pull.merged !== false) {
+              throw new Error('preview_pull_request_state_wrong')
+            }
+            if (pull.base?.repo?.full_name !== repository || pull.base?.ref !== 'main') {
+              throw new Error('preview_pull_request_base_wrong')
+            }
+            if (pull.head?.repo?.full_name !== repository || pull.head?.sha !== process.env.REQUESTED_PREVIEW_COMMIT) {
+              throw new Error('preview_pull_request_head_wrong')
+            }
 
       - name: Checkout the exact Preview commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -120,6 +153,33 @@ jobs:
           SUPERMEGA_HQ_VERIFY_MODE: release-contracts
           SUPERMEGA_RELEASE_COMMIT: ${{ inputs.preview_commit }}
         run: npm run public:prebuilt
+
+      - name: Revalidate exact open draft PR head before deploy
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
+        env:
+          REQUESTED_PREVIEW_PULL_REQUEST: ${{ inputs.preview_pull_request }}
+          REQUESTED_PREVIEW_COMMIT: ${{ inputs.preview_commit }}
+        with:
+          script: |
+            const repository = `${context.repo.owner}/${context.repo.repo}`
+            const pullNumber = Number(process.env.REQUESTED_PREVIEW_PULL_REQUEST)
+            if (repository !== 'swanhtet01/swanhtet01.github.io') throw new Error('preview_repository_wrong')
+            if (!Number.isSafeInteger(pullNumber) || pullNumber < 1
+              || String(pullNumber) !== process.env.REQUESTED_PREVIEW_PULL_REQUEST) throw new Error('preview_pull_request_wrong')
+            const { data: pull } = await github.rest.pulls.get({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              pull_number: pullNumber,
+            })
+            if (pull.number !== pullNumber || pull.state !== 'open' || pull.draft !== true || pull.merged !== false) {
+              throw new Error('preview_pull_request_state_wrong')
+            }
+            if (pull.base?.repo?.full_name !== repository || pull.base?.ref !== 'main') {
+              throw new Error('preview_pull_request_base_wrong')
+            }
+            if (pull.head?.repo?.full_name !== repository || pull.head?.sha !== process.env.REQUESTED_PREVIEW_COMMIT) {
+              throw new Error('preview_pull_request_head_wrong')
+            }
 
       - name: Deploy isolated protected Preview candidate
         id: deploy

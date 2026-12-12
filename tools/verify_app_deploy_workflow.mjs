@@ -622,7 +622,19 @@ requireContract('public Preview QA is isolated from production release authority
   publicPreviewWorkflow.includes('name: SuperMega Public - Protected Preview QA')
   && JSON.stringify(publicPreviewTriggers) === JSON.stringify(['workflow_dispatch'])
   && publicPreviewWorkflow.includes('environment: public-preview')
-  && publicPreviewWorkflow.includes('[ "$REQUESTED_PREVIEW_COMMIT" != "$GITHUB_SHA" ]')
+  && publicPreviewWorkflow.includes('preview_pull_request:')
+  && publicPreviewWorkflow.includes("github.workflow_ref == 'swanhtet01/swanhtet01.github.io/.github/workflows/supermega-public-preview.yml@refs/heads/main'")
+  && publicPreviewWorkflow.includes('github.workflow_sha == github.sha')
+  && publicPreviewWorkflow.includes('pull-requests: read')
+  && publicPreviewWorkflow.includes('REQUESTED_PREVIEW_PULL_REQUEST: ${{ inputs.preview_pull_request }}')
+  && (publicPreviewWorkflow.match(/actions\/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd/g) || []).length === 2
+  && (publicPreviewWorkflow.match(/github\.rest\.pulls\.get/g) || []).length === 2
+  && (publicPreviewWorkflow.match(/pull\.number !== pullNumber/g) || []).length === 2
+  && (publicPreviewWorkflow.match(/pull\.state !== 'open'/g) || []).length === 2
+  && (publicPreviewWorkflow.match(/pull\.draft !== true/g) || []).length === 2
+  && (publicPreviewWorkflow.match(/pull\.merged !== false/g) || []).length === 2
+  && (publicPreviewWorkflow.match(/pull\.base\?\.repo\?\.full_name !== repository \|\| pull\.base\?\.ref !== 'main'/g) || []).length === 2
+  && (publicPreviewWorkflow.match(/pull\.head\?\.repo\?\.full_name !== repository \|\| pull\.head\?\.sha !== process\.env\.REQUESTED_PREVIEW_COMMIT/g) || []).length === 2
   && publicPreviewWorkflow.includes('[ "$PREVIEW_TRIGGERING_ACTOR" != "swanhtet01" ]')
   && publicPreviewWorkflow.includes('ACTUAL_SHA="$(git rev-parse HEAD)"')
   && publicPreviewWorkflow.includes('[ "$ACTUAL_SHA" != "$REQUESTED_PREVIEW_COMMIT" ]')

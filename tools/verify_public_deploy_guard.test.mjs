@@ -6,6 +6,10 @@ import { runInNewContext } from 'node:vm'
 import test from 'node:test'
 
 const root = process.cwd()
+const previewWorkflow = readFileSync(resolve(root, '.github/workflows/supermega-public-preview.yml'), 'utf8')
+const admissionScripts = [...previewWorkflow.matchAll(/^          script: \|\n((?: {12}.*\n)+)/gm)]
+  .map(match => match[1].split('\n').map(line => line.slice(12)).join('\n'))
+const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor
 const source = readFileSync(resolve(root, 'tools/verify_public_deploy_guard.mjs'), 'utf8')
   .replace(/^import .* from 'node:(?:crypto|fs|path)'\r?\n/gm, '')
 
@@ -40,6 +44,55 @@ test('current exact public verification chain passes the actual guard', () => {
   const result = evaluate()
   assert.equal(result.exitCode, 0)
   assert.equal(result.report.ok, true)
+})
+
+const exactPull = {
+  number: 755,
+  state: 'open',
+  draft: true,
+  merged: false,
+  base: { repo: { full_name: 'swanhtet01/swanhtet01.github.io' }, ref: 'main' },
+  head: { repo: { full_name: 'swanhtet01/swanhtet01.github.io' }, sha: 'c57ef830865a0d0dcc08755c87ea557797d8d828' },
+}
+
+async function runAdmission(pull = exactPull, env = {}) {
+  const calls = []
+  const github = { rest: { pulls: { get: async (request) => {
+    calls.push(request)
+    return { data: pull }
+  } } } }
+  const context = { repo: { owner: 'swanhtet01', repo: 'swanhtet01.github.io' } }
+  const process = { env: {
+    REQUESTED_PREVIEW_PULL_REQUEST: '755',
+    REQUESTED_PREVIEW_COMMIT: exactPull.head.sha,
+    ...env,
+  } }
+  await new AsyncFunction('github', 'context', 'process', admissionScripts[0])(github, context, process)
+  return calls
+}
+
+test('both admission points use the same read-only exact-head contract', async () => {
+  assert.equal(admissionScripts.length, 2)
+  assert.equal(admissionScripts[0], admissionScripts[1])
+  assert.deepEqual(await runAdmission(), [{ owner: 'swanhtet01', repo: 'swanhtet01.github.io', pull_number: 755 }])
+})
+
+for (const [label, pull, error] of [
+  ['closed PR', { ...exactPull, state: 'closed' }, 'preview_pull_request_state_wrong'],
+  ['ready-for-review PR', { ...exactPull, draft: false }, 'preview_pull_request_state_wrong'],
+  ['merged PR', { ...exactPull, merged: true }, 'preview_pull_request_state_wrong'],
+  ['wrong PR response', { ...exactPull, number: 754 }, 'preview_pull_request_state_wrong'],
+  ['wrong base', { ...exactPull, base: { ...exactPull.base, ref: 'release' } }, 'preview_pull_request_base_wrong'],
+  ['fork head', { ...exactPull, head: { ...exactPull.head, repo: { full_name: 'fork/site' } } }, 'preview_pull_request_head_wrong'],
+  ['changed head', { ...exactPull, head: { ...exactPull.head, sha: 'a'.repeat(40) } }, 'preview_pull_request_head_wrong'],
+]) {
+  test(`draft PR admission rejects ${label}`, async () => {
+    await assert.rejects(runAdmission(pull), new RegExp(error))
+  })
+}
+
+test('draft PR admission rejects a non-canonical pull request input before lookup', async () => {
+  await assert.rejects(runAdmission(exactPull, { REQUESTED_PREVIEW_PULL_REQUEST: '0755' }), /preview_pull_request_wrong/)
 })
 
 for (const command of [
@@ -104,7 +157,19 @@ test('dead production-mode text cannot hide a Preview-mode production wrapper', 
 })
 
 for (const [label, transformSource, failure] of [
-  ['exact SHA check', value => value.replace('[ "$REQUESTED_PREVIEW_COMMIT" != "$GITHUB_SHA" ]', '[ "$REQUESTED_PREVIEW_COMMIT" = "" ]'), 'preview_workflow_missing'],
+  ['pull request input', value => value.replace('      preview_pull_request:\n', '      removed_input:\n'), 'preview_workflow_missing'],
+  ['canonical controller identity', value => value.replace("github.workflow_sha == github.sha", 'true'), 'preview_workflow_missing'],
+  ['read-only pull request permission', value => value.replace('pull-requests: read', 'pull-requests: write'), 'preview_workflow_missing'],
+  ['first draft PR admission', value => value.replace('Admit exact open draft PR head', 'Removed first draft PR admission'), 'preview_workflow_pr_revalidation_order_wrong'],
+  ['second draft PR admission', value => value.replace('Revalidate exact open draft PR head before deploy', 'Removed second draft PR admission'), 'preview_workflow_pr_revalidation_order_wrong'],
+  ['exact PR response check', value => value.replaceAll('pull.number !== pullNumber', 'false'), 'preview_workflow_missing'],
+  ['open PR state check', value => value.replaceAll("pull.state !== 'open'", 'false'), 'preview_workflow_missing'],
+  ['draft PR state check', value => value.replaceAll('pull.draft !== true', 'false'), 'preview_workflow_missing'],
+  ['unmerged PR state check', value => value.replaceAll('pull.merged !== false', 'false'), 'preview_workflow_missing'],
+  ['same-repository main base check', value => value.replaceAll("pull.base?.repo?.full_name !== repository || pull.base?.ref !== 'main'", 'false'), 'preview_workflow_missing'],
+  ['same-repository exact head check', value => value.replaceAll('pull.head?.repo?.full_name !== repository || pull.head?.sha !== process.env.REQUESTED_PREVIEW_COMMIT', 'false'), 'preview_workflow_missing'],
+  ['read-only PR lookup', value => value.replace('github.rest.pulls.get', 'github.rest.pulls.update'), 'preview_workflow_github_api_not_read_only'],
+  ['second read-only PR lookup', value => value.replaceAll('github.rest.pulls.get', 'github.rest.pulls.update'), 'preview_workflow_github_api_not_read_only'],
   ['rerun actor check', value => value.replace('[ "$PREVIEW_TRIGGERING_ACTOR" != "swanhtet01" ]', '[ "$PREVIEW_TRIGGERING_ACTOR" = "" ]'), 'preview_workflow_missing'],
   ['post-checkout SHA comparison', value => value.replace('[ "$ACTUAL_SHA" != "$REQUESTED_PREVIEW_COMMIT" ]', '[ "$ACTUAL_SHA" = "" ]'), 'preview_workflow_missing'],
   ['project protection read', value => value.replace('node tools/verify_vercel_project_state.mjs public', 'node removed-project-state-check'), 'preview_workflow_missing'],
@@ -131,8 +196,8 @@ for (const [label, transformSource, failure] of [
   ['short-form npx provider command', value => `${value}\n# npx -y vercel@56.1.1 project rm supermega-public\n`, 'preview_workflow_digest_wrong'],
   ['npm-exec provider command', value => `${value}\n# npm exec --yes --package=vercel -- vercel project rm supermega-public\n`, 'preview_workflow_digest_wrong'],
   ['bunx provider command', value => `${value}\n# bunx vercel project rm supermega-public\n`, 'preview_workflow_digest_wrong'],
-  ['early owner-gate success', value => value.replace('run: |\n          if ! [[ "$REQUESTED_PREVIEW_COMMIT"', 'run: |\n          exit 0\n          if ! [[ "$REQUESTED_PREVIEW_COMMIT"'), 'preview_workflow_digest_wrong'],
-  ['disabled requested-SHA gate', value => value.replace('if [ "$REQUESTED_PREVIEW_COMMIT" != "$GITHUB_SHA" ]; then', 'if false && [ "$REQUESTED_PREVIEW_COMMIT" != "$GITHUB_SHA" ]; then'), 'preview_workflow_digest_wrong'],
+  ['early owner-gate success', value => value.replace('run: |\n          if ! [[ "$REQUESTED_PREVIEW_PULL_REQUEST"', 'run: |\n          exit 0\n          if ! [[ "$REQUESTED_PREVIEW_PULL_REQUEST"'), 'preview_workflow_digest_wrong'],
+  ['disabled PR-number syntax gate', value => value.replace('if ! [[ "$REQUESTED_PREVIEW_PULL_REQUEST" =~ ^[1-9][0-9]*$ ]]; then', 'if false; then'), 'preview_workflow_digest_wrong'],
   ['disabled rerun-actor gate', value => value.replace('if [ "$PREVIEW_TRIGGERING_ACTOR" != "swanhtet01" ]; then', 'if false && [ "$PREVIEW_TRIGGERING_ACTOR" != "swanhtet01" ]; then'), 'preview_workflow_digest_wrong'],
   ['removed confirmation comparison', value => value.replace('if [ "$PREVIEW_CONFIRMATION" != "DEPLOY SUPERMEGA PUBLIC PREVIEW" ]; then', 'if false; then'), 'preview_workflow_digest_wrong'],
   ['dead linked-project gate', value => value.replace('run: node tools/verify_public_preview_project_link.mjs', 'run: if false; then node tools/verify_public_preview_project_link.mjs; fi'), 'preview_workflow_digest_wrong'],

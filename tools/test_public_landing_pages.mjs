@@ -153,7 +153,7 @@ for (const page of landingPages) {
     check(html.indexOf('class="shop-hero-copy"') < html.indexOf('class="shop-hero-proof"'), 'landing_shop_copy_precedes_visual')
     check(html.includes('loading="lazy" decoding="async"'), 'landing_shop_hidden_phone_capture_does_not_load_eagerly')
     check(html.slice(html.indexOf('<main class="frame" id="content">')).indexOf('class="shop-hero-copy"') < html.slice(html.indexOf('<main class="frame" id="content">')).indexOf('class="shop-hero-proof"')
-      && html.includes('.shop-page-hero{grid-template-columns:1fr;gap:24px;padding:34px 0 48px}')
+      && html.includes('.shop-page-hero{grid-template-columns:1fr;gap:24px;margin-top:18px;border-radius:24px;padding:30px clamp(18px,5vw,32px) 34px}')
       && html.includes('.shop-checkout-picture { display:none; }')
       && html.includes('.shop-mobile-sale { display:block;')
       && !html.includes('.shop-page-hero .shop-hero-proof{display:none}')

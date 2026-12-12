@@ -27,7 +27,7 @@ const failures = []
 const exactPreviewVerifier = "import { verifyPublicDeployment } from './public_deployment_live_verifier.mjs'\n\nconst report = await verifyPublicDeployment({ kind: 'preview' })\nconsole.log(JSON.stringify(report, null, 2))\n"
 const exactProductionCandidateVerifier = "import { verifyPublicDeployment } from './public_deployment_live_verifier.mjs'\n\nconst report = await verifyPublicDeployment({ kind: 'production-candidate' })\nconsole.log(JSON.stringify(report, null, 2))\n"
 const previewWorkflowDigest = createHash('sha256').update(previewWorkflow).digest('hex')
-if (previewWorkflowDigest !== '4a0f3d219ccabdbd32c30b0759da19f58cbf88b8e3414f8c024637cfbd60f7da') failures.push('preview_workflow_digest_wrong')
+if (previewWorkflowDigest !== 'a0e57837142bbc4259dffcc3ec5fc40cb64fdd45cc74236c8b960880d65e8d0d') failures.push('preview_workflow_digest_wrong')
 const prBlocks = [...ciWorkflow.matchAll(/^  pull_request:\n([\s\S]*?)(?=^  \S|^\S|$(?![\s\S]))/gm)]
 const allPullRequests = prBlocks.length === 1 && prBlocks[0][0] === '  pull_request:\n    types: [opened, synchronize, reopened, ready_for_review]\n'
 if (!allPullRequests) failures.push('ci_must_review_all_pull_requests')
@@ -182,17 +182,27 @@ if (releaseWorkflow.includes('ls supermega-public --environment production')) fa
 for (const token of [
   'name: SuperMega Public - Protected Preview QA',
   'workflow_dispatch:',
+  'preview_pull_request:',
   'preview_commit:',
   'confirmation:',
-  "if: ${{ github.ref == 'refs/heads/main' && github.repository == 'swanhtet01/swanhtet01.github.io' }}",
+  "if: ${{ github.ref == 'refs/heads/main' && github.repository == 'swanhtet01/swanhtet01.github.io' && github.workflow_ref == 'swanhtet01/swanhtet01.github.io/.github/workflows/supermega-public-preview.yml@refs/heads/main' && github.workflow_sha == github.sha }}",
   'environment: public-preview',
+  'pull-requests: read',
+  'REQUESTED_PREVIEW_PULL_REQUEST: ${{ inputs.preview_pull_request }}',
   'REQUESTED_PREVIEW_COMMIT: ${{ inputs.preview_commit }}',
   'PREVIEW_CONFIRMATION: ${{ inputs.confirmation }}',
   'PREVIEW_ACTOR: ${{ github.actor }}',
   'PREVIEW_TRIGGERING_ACTOR: ${{ github.triggering_actor }}',
-  '[ "$REQUESTED_PREVIEW_COMMIT" != "$GITHUB_SHA" ]',
   '[ "$PREVIEW_ACTOR" != "swanhtet01" ]',
   '[ "$PREVIEW_TRIGGERING_ACTOR" != "swanhtet01" ]',
+  'actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd',
+  'github.rest.pulls.get',
+  'pull.number !== pullNumber',
+  "pull.state !== 'open'",
+  'pull.draft !== true',
+  'pull.merged !== false',
+  "pull.base?.repo?.full_name !== repository || pull.base?.ref !== 'main'",
+  'pull.head?.repo?.full_name !== repository || pull.head?.sha !== process.env.REQUESTED_PREVIEW_COMMIT',
   'ref: ${{ inputs.preview_commit }}',
   'persist-credentials: false',
   'ACTUAL_SHA="$(git rev-parse HEAD)"',
@@ -225,6 +235,7 @@ const exactPreviewDeploy = 'DEPLOYMENT_URL="$(npx --yes vercel@56.1.0 deploy --p
 const previewDeployLines = previewWorkflow.split('\n').map(line => line.trim()).filter(line => line.includes('vercel@56.1.0 deploy '))
 const previewTriggerBlock = previewWorkflow.match(/^on:\n([\s\S]*?)^permissions:/m)?.[1] || ''
 const previewTriggers = [...previewTriggerBlock.matchAll(/^  ([a-z_]+):/gm)].map(match => match[1])
+const previewGithubRestCalls = [...previewWorkflow.matchAll(/github\.rest\.[A-Za-z0-9_.]+/g)].map(match => match[0])
 if (JSON.stringify(previewVercelCommands) !== JSON.stringify([
   'npx --yes vercel@56.1.0 pull', 'npx --yes vercel@56.1.0 api',
   'npx --yes vercel@56.1.0 deploy', 'npx --yes vercel@56.1.0 inspect',
@@ -240,6 +251,15 @@ if (previewPullLines.length !== 1 || previewPullLines[0] !== exactPreviewPull
 if (previewDeployLines.length !== 1 || previewDeployLines[0] !== exactPreviewDeploy
   || (previewWorkflow.match(/--target(?:=|\s+)/g) || []).length !== 1) failures.push('preview_workflow_deploy_shape_wrong')
 if (JSON.stringify(previewTriggers) !== JSON.stringify(['workflow_dispatch'])) failures.push('preview_workflow_trigger_surface_wrong')
+if (JSON.stringify(previewGithubRestCalls) !== JSON.stringify(['github.rest.pulls.get', 'github.rest.pulls.get'])) failures.push('preview_workflow_github_api_not_read_only')
+if ((previewWorkflow.match(/actions\/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd/g) || []).length !== 2) failures.push('preview_workflow_pr_revalidation_wrong')
+const firstAdmission = previewWorkflow.indexOf('Admit exact open draft PR head')
+const exactCheckout = previewWorkflow.indexOf('Checkout the exact Preview commit')
+const exactBuild = previewWorkflow.indexOf('Generate and verify the exact Preview artifact')
+const secondAdmission = previewWorkflow.indexOf('Revalidate exact open draft PR head before deploy')
+const previewDeploy = previewWorkflow.indexOf('Deploy isolated protected Preview candidate')
+if (!(firstAdmission >= 0 && firstAdmission < exactCheckout && exactCheckout < exactBuild
+  && exactBuild < secondAdmission && secondAdmission < previewDeploy)) failures.push('preview_workflow_pr_revalidation_order_wrong')
 if (/^\s{2}(?:push|pull_request|schedule|workflow_call):/m.test(previewWorkflow)) failures.push('preview_workflow_has_automatic_trigger')
 if (/--prod(?:\s|\b)|--target[=\s]production|--environment[=\s]production/.test(previewWorkflow)) failures.push('preview_workflow_can_target_production')
 if (/vercel@56\.1\.0\s+(?:promote|rollback|alias|domains?|env)\b/.test(previewWorkflow)
