@@ -291,6 +291,7 @@ jobs:
           set +e
           (
             TMPDIR="$behavior_foundation_tmp" timeout --signal=TERM --kill-after=10s "${behavior_foundation_budget}s" flutter test --no-pub --concurrency=1 --reporter expanded --timeout 2m \
+              test/shop_today_cash_shift_test.dart \
               test/shop_foundation_test.dart
           )
           behavior_foundation_status="$?"
@@ -315,7 +316,6 @@ jobs:
           set +e
           (
             TMPDIR="$behavior_shell_tmp" timeout --signal=TERM --kill-after=10s "${behavior_shell_budget}s" flutter test --no-pub --concurrency=1 --reporter expanded --timeout 2m \
-              test/shop_today_cash_shift_test.dart \
               test/widget_shell_test.dart
           )
           behavior_shell_status="$?"

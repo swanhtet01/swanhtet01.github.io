@@ -800,10 +800,7 @@ export function verifyShopNativeCiContract(source, gradleWrapperSource = '', act
     'test/shop_startup_cleanup_test.dart',
     'test/shop_stock_activity_test.dart',
   ]
-  const expectedBehaviorShellPaths = [
-    'test/shop_today_cash_shift_test.dart',
-    'test/widget_shell_test.dart',
-  ]
+  const expectedBehaviorShellPaths = ['test/widget_shell_test.dart']
   const expectedBehaviorCheckoutPaths = [
     'test/cart_panel_constrained_height_test.dart',
     'test/widget_checkout_test.dart',
@@ -882,7 +879,10 @@ export function verifyShopNativeCiContract(source, gradleWrapperSource = '', act
   if (JSON.stringify(shardPaths(
     'behavior_foundation_started_at="$(date +%s)"',
     'behavior_shell_started_at="$(date +%s)"',
-  )) !== JSON.stringify(['test/shop_foundation_test.dart'])) {
+  )) !== JSON.stringify([
+    'test/shop_today_cash_shift_test.dart',
+    'test/shop_foundation_test.dart',
+  ])) {
     failures.push('native_behavior_foundation_shard_inventory_or_order_wrong')
   }
   if (JSON.stringify(shardPaths(
