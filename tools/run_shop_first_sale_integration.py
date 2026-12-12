@@ -5,8 +5,8 @@ import errno
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
-BASE="352f256534fc86bce26f577b53de2dbd294b399d"
-BASE_TREE="6becf31b5b65ea0b7330faa48c3cdcd1e64cb92b"
+BASE="a03ca926e14d9089ecf69b61225cc870944c6110"
+BASE_TREE="3d6ad0bf31c3ae26a8006e808ec9774e76b1219d"
 BASE_NATIVE_TREE="eb8ece6c12eb5bb2631975b16beff1e3005a8e76"
 EXPECTED_NATIVE_TREE="eb8ece6c12eb5bb2631975b16beff1e3005a8e76"
 DIAGNOSTIC_PREDECESSOR="1c4bee330c6a1ef09ccba9ab752211ee8978052b"
@@ -108,7 +108,12 @@ REPORT_KEYS={
  "tabletEvidence"
 }
 ALLOWED_CHANGED={
+  ".github/workflows/shop-native-ci.yml",
+  "tools/classify_shop_android_build_output.mjs",
+  "tools/classify_shop_android_build_output.test.mjs",
   "tools/run_shop_first_sale_integration.py",
+  "tools/verify_shop_native_ci_contract.mjs",
+  "tools/verify_shop_native_ci_contract.test.mjs",
 }
 ACCEPTANCE_LOCALE_ORDER=("en","my")
 DIAGNOSTIC_LOCALE_ORDER=("my","en")
@@ -3910,8 +3915,8 @@ def run_owned_task_directory_removal_tests():
                  "deadline,time.monotonic()+TASK_DIRECTORY_CLEANUP_SECONDS" in
                     execute_source and
                  'result["runProgress"]=dict(RUN_PROGRESS)' in execute_source and
-                 BASE=="352f256534fc86bce26f577b53de2dbd294b399d" and
-                 BASE_TREE=="6becf31b5b65ea0b7330faa48c3cdcd1e64cb92b",
+                 BASE=="a03ca926e14d9089ecf69b61225cc870944c6110" and
+                 BASE_TREE=="3d6ad0bf31c3ae26a8006e808ec9774e76b1219d",
                  "offline_task_remove_finalizer_order_invalid")
             cases+=1
         return cases
@@ -4979,6 +4984,19 @@ def run_self_tests():
             cases+=1
     finally:
         globals()["git"]=saved_git
+    need(BASE=="a03ca926e14d9089ecf69b61225cc870944c6110"
+         and BASE_TREE=="3d6ad0bf31c3ae26a8006e808ec9774e76b1219d"
+         and BASE_NATIVE_TREE=="eb8ece6c12eb5bb2631975b16beff1e3005a8e76"
+         and EXPECTED_NATIVE_TREE==BASE_NATIVE_TREE
+         and ALLOWED_CHANGED=={
+           ".github/workflows/shop-native-ci.yml",
+           "tools/classify_shop_android_build_output.mjs",
+           "tools/classify_shop_android_build_output.test.mjs",
+           "tools/run_shop_first_sale_integration.py",
+           "tools/verify_shop_native_ci_contract.mjs",
+           "tools/verify_shop_native_ci_contract.test.mjs",
+         },"offline_source_admission_contract_invalid")
+    cases+=1
     exact_paths=sorted(ALLOWED_CHANGED)
     validate_source_admission(
         fixture_head,[BASE],fixture_head,EXPECTED_NATIVE_TREE,exact_paths)
@@ -6421,7 +6439,8 @@ class ScopedKvm:
         self.root=root; self.task=task; self.e=e; self.changed=False
         self.identity=None; self.before=None; self.granted=None; self.backup=None
     def _read_acl(self):
-        value=run(["getfacl","-p","--","/dev/kvm"],self.root,self.e,10,True)
+        # Numeric IDs keep snapshots stable if name-service lookup changes.
+        value=run(["getfacl","-n","-p","--","/dev/kvm"],self.root,self.e,10,True)
         need(b"# file: /dev/kvm" in value,"kvm_acl_unknown")
         return value
     def _require_identity(self):
@@ -6664,9 +6683,9 @@ def run_scoped_kvm_lifecycle_tests():
     saved_access=globals()["kvm_device_access_ready"]
     saved_progress=json.loads(json.dumps(RUN_PROGRESS))
     original=(17,23,10)
-    before=(b"# file: /dev/kvm\n# owner: root\n# group: kvm\n"
+    before=(b"# file: /dev/kvm\n# owner: 0\n# group: 108\n"
             b"user::rw-\ngroup::rw-\nother::---\n")
-    granted=(b"# file: /dev/kvm\n# owner: root\n# group: kvm\n"
+    granted=(b"# file: /dev/kvm\n# owner: 0\n# group: 108\n"
              b"user::rw-\nuser:1001:rw-\ngroup::rw-\nmask::rw-\nother::---\n")
     cases=0
     with tempfile.TemporaryDirectory(prefix="shop-kvm-scope-fixture-") as temporary:
@@ -6685,7 +6704,7 @@ def run_scoped_kvm_lifecycle_tests():
         def fake_run(args,cwd,env,timeout=60,capture=False,*_args,**_kwargs):
             need(cwd==Path("/source") and env=={"SAFE":"1"} and timeout==10,
                  "offline_kvm_command_context_invalid")
-            if args==["getfacl","-p","--","/dev/kvm"]:
+            if args==["getfacl","-n","-p","--","/dev/kvm"]:
                 need(capture is True,"offline_kvm_getfacl_capture_invalid")
                 commands.append("read")
                 if state["read"]=="fail" or (
@@ -6890,16 +6909,16 @@ def run_scoped_kvm_lifecycle_tests():
             else: raise Refuse("offline_kvm_checkpoint_drift_expected_refusal")
             state["acl"]=granted; state["access"]=True; scope.close(); cases+=1
 
-            headers=b"# file: /dev/kvm\n# owner: root\n# group: kvm\n"
+            headers=b"# file: /dev/kvm\n# owner: 0\n# group: 108\n"
             semantic_cases=(
-              (b"# group: kvm\n# file: /dev/kvm\n# owner: root\n"
+              (b"# group: 108\n# file: /dev/kvm\n# owner: 0\n"
                b"other::---\nmask::rw-\ngroup::rw-\nuser:1001:rw-\nuser::rw-\n",
                "format_only_granted"),
-              (b"# group: kvm\n# file: /dev/kvm\n# owner: root\n"
+              (b"# group: 108\n# file: /dev/kvm\n# owner: 0\n"
                b"other::---\ngroup::rw-\nuser::rw-\n","format_only_original"),
-              (granted.replace(b"# owner: root",b"# owner: attacker"),
+              (granted.replace(b"# owner: 0",b"# owner: 666"),
                "owner_identity_changed"),
-              (granted.replace(b"# group: kvm",b"# group: attacker"),
+              (granted.replace(b"# group: 108",b"# group: 666"),
                "group_identity_changed"),
               (headers+b"# flags: --t\nuser::rw-\nuser:1001:rw-\n"
                b"group::rw-\nmask::rw-\nother::---\n","flags_changed"),
@@ -6914,7 +6933,7 @@ def run_scoped_kvm_lifecycle_tests():
                "other_permissions_changed"),
               (granted.replace(b"user::rw-",b"user::r--").replace(
                    b"mask::rw-",b"mask::r--"),"multiple_changed"),
-              (headers.replace(b"# owner: root\n",b"# owner: root\n# owner: root\n")+
+              (headers.replace(b"# owner: 0\n",b"# owner: 0\n# owner: 0\n")+
                b"user::rw-\ngroup::rw-\nother::---\n","unclassified"),
               (headers+b"# unexpected: private\nuser::rw-\ngroup::rw-\nother::---\n",
                "unclassified"),

@@ -275,6 +275,76 @@ function namedStep(job, name) {
   return job.slice(start, next < 0 ? job.length : next)
 }
 
+function requireNativeDiagnosticPaths(source, failures) {
+  const expectedHeader = [
+    'name: Shop native POS checks',
+    '',
+    'on:',
+    '  pull_request:',
+    '    paths:',
+    '      - "mobile/shop_pos/**"',
+    '      - ".github/workflows/shop-native-ci.yml"',
+    '      - "tools/classify_shop_android_build_output.mjs"',
+    '      - "tools/classify_shop_android_build_output.test.mjs"',
+    '      - "tools/verify_shop_native_ci_contract.mjs"',
+    '      - "tools/verify_shop_native_ci_contract.test.mjs"',
+    '  workflow_dispatch:',
+    '',
+    'permissions:',
+  ].join('\n')
+  if (!source.startsWith(expectedHeader)) {
+    failures.push('native_diagnostic_path_filter_missing')
+  }
+}
+
+function requireAndroidReleaseDiagnosticStep(source, failures) {
+  const job = workflowJob(source, 'android')
+  const checkName = 'Verify Android release failure classifier'
+  const gateName = 'Reject unsigned Android release packaging'
+  const check = namedStep(job, checkName)
+  const gate = namedStep(job, gateName)
+  const expectedCheck = [
+    `      - name: ${checkName}`,
+    '        working-directory: ${{ github.workspace }}',
+    '        run: node --test tools/classify_shop_android_build_output.test.mjs',
+  ].join('\n')
+  const invocation = 'printf \'%s\' "$release_output" | node "$GITHUB_WORKSPACE/tools/classify_shop_android_build_output.mjs"'
+  const diagnostic = [
+    '          if [ "$release_marker" = absent ]; then',
+    `            ${invocation}`,
+    '          fi',
+  ].join('\n')
+  const aggregateInvocation = 'printf \'%s\' "$aggregate_output" | node "$GITHUB_WORKSPACE/tools/classify_shop_android_build_output.mjs"'
+  const aggregateDiagnostic = [
+    '          if [ "$aggregate_marker" = absent ]; then',
+    `            ${aggregateInvocation}`,
+    '          fi',
+  ].join('\n')
+  const checkPosition = job.indexOf(`      - name: ${checkName}\n`)
+  const gatePosition = job.indexOf(`      - name: ${gateName}\n`)
+  const statusPosition = gate?.indexOf('unsigned_release_flutter_status=%s marker=%s release_apk=%s') ?? -1
+  const diagnosticPosition = gate?.indexOf(diagnostic) ?? -1
+  const refusalPosition = gate?.indexOf('test "$release_status" -ne 0') ?? -1
+  const aggregateStatusPosition = gate?.indexOf('unsigned_release_gradle_status=%s marker=%s release_apk=%s') ?? -1
+  const aggregateDiagnosticPosition = gate?.indexOf(aggregateDiagnostic) ?? -1
+  const aggregateRefusalPosition = gate?.indexOf('test "$aggregate_status" -ne 0') ?? -1
+  if (check?.trimEnd() !== expectedCheck
+    || !gate?.startsWith(`      - name: ${gateName}\n        run: |\n`)
+    || !gate.includes(diagnostic)
+    || gate.split(invocation).length - 1 !== 1
+    || !gate.includes(aggregateDiagnostic)
+    || gate.split(aggregateInvocation).length - 1 !== 1
+    || checkPosition < 0 || gatePosition <= checkPosition
+    || statusPosition < 0 || diagnosticPosition < statusPosition
+    || refusalPosition < 0 || diagnosticPosition > refusalPosition
+    || aggregateStatusPosition <= refusalPosition
+    || aggregateDiagnosticPosition < aggregateStatusPosition
+    || aggregateRefusalPosition < aggregateDiagnosticPosition
+    || /^        (?:if|continue-on-error):/m.test(gate)) {
+    failures.push('android_release_diagnostic_invocation_missing')
+  }
+}
+
 function verifiedReadbackJob(source, failures) {
   const job = namedJob(source, 'android-qa-original-zip-readback')
   const producer = namedJob(source, 'android-qa')
@@ -382,7 +452,11 @@ function checkoutDisablesCredentialPersistence(step) {
 }
 
 export function verifyShopNativeCiContract(source, gradleWrapperSource = '', actualTestPaths = null) {
+  source = source.replaceAll('\r\n', '\n')
   const failures = []
+
+  requireNativeDiagnosticPaths(source, failures)
+  requireAndroidReleaseDiagnosticStep(source, failures)
 
   requireAndroidBackupStep(
     workflowJob(source, 'android'),

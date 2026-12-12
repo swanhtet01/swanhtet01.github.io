@@ -9,7 +9,8 @@ import test from 'node:test'
 
 import { verifyShopNativeCiContract } from './verify_shop_native_ci_contract.mjs'
 
-const workflow = await readFile('.github/workflows/shop-native-ci.yml', 'utf8')
+const workflow = (await readFile('.github/workflows/shop-native-ci.yml', 'utf8'))
+  .replaceAll('\r\n', '\n')
 const gradleWrapper = await readFile('mobile/shop_pos/android/gradle/wrapper/gradle-wrapper.properties', 'utf8')
 const qaManifest = await readFile('mobile/shop_pos/android/app/src/qa/AndroidManifest.xml', 'utf8')
 const windowsOverlayScript = await readFile('mobile/shop_pos/windows_overlay/apply.ps1', 'utf8')
@@ -75,6 +76,80 @@ test('native CI retains checksums for the actual Android and Windows QA files', 
   assert.equal(result.flutterVersion, '3.47.8')
   assert.equal(result.gradleDistribution, 'gradle-9.3.1-bin.zip')
   assert.equal(result.gradleDistributionSha256, 'b266d5ff6b90eada6dc3b20cb090e3731302e553a27c5d3e4df1f0d76beaff06')
+})
+
+test('native CI contract treats LF and CRLF as the same workflow while preserving denials', () => {
+  const lf = workflow.replaceAll('\r\n', '\n')
+  const crlf = lf.replaceAll('\n', '\r\n')
+  const clean = verifyShopNativeCiContract(lf, gradleWrapper, actualTestPaths)
+  assert.equal(clean.ok, true)
+  assert.deepEqual(
+    verifyShopNativeCiContract(crlf, gradleWrapper, actualTestPaths).failures,
+    clean.failures,
+  )
+  const unsafe = crlf.replace('persist-credentials: false', 'persist-credentials: true')
+  assert.ok(verifyShopNativeCiContract(unsafe, gradleWrapper, actualTestPaths)
+    .failures.includes('native_checkout_credentials_persisted_or_unspecified'))
+})
+
+test('Android release diagnostic stays executable inside the unsigned-release gate', () => {
+  const invocation = 'printf \'%s\' "$release_output" | node "$GITHUB_WORKSPACE/tools/classify_shop_android_build_output.mjs"'
+  const missing = verifyShopNativeCiContract(workflow.replace(invocation, ''), gradleWrapper, actualTestPaths)
+  assert.ok(missing.failures.includes('android_release_diagnostic_invocation_missing'))
+
+  const skipped = verifyShopNativeCiContract(
+    workflow.replace('if [ "$release_marker" = absent ]; then', 'if false; then'),
+    gradleWrapper,
+    actualTestPaths,
+  )
+  assert.ok(skipped.failures.includes('android_release_diagnostic_invocation_missing'))
+
+  const duplicated = verifyShopNativeCiContract(
+    workflow.replace(invocation, `${invocation}\n            ${invocation}`),
+    gradleWrapper,
+    actualTestPaths,
+  )
+  assert.ok(duplicated.failures.includes('android_release_diagnostic_invocation_missing'))
+
+  const noStatusLine = verifyShopNativeCiContract(
+    workflow.replace('unsigned_release_flutter_status=%s marker=%s release_apk=%s', 'unsigned_release_status_removed'),
+    gradleWrapper,
+    actualTestPaths,
+  )
+  assert.ok(noStatusLine.failures.includes('android_release_diagnostic_invocation_missing'))
+
+  const aggregateInvocation = 'printf \'%s\' "$aggregate_output" | node "$GITHUB_WORKSPACE/tools/classify_shop_android_build_output.mjs"'
+  const missingAggregate = verifyShopNativeCiContract(
+    workflow.replace(aggregateInvocation, ''), gradleWrapper, actualTestPaths,
+  )
+  assert.ok(missingAggregate.failures.includes('android_release_diagnostic_invocation_missing'))
+
+  const skippedAggregate = verifyShopNativeCiContract(
+    workflow.replace('if [ "$aggregate_marker" = absent ]; then', 'if false; then'),
+    gradleWrapper, actualTestPaths,
+  )
+  assert.ok(skippedAggregate.failures.includes('android_release_diagnostic_invocation_missing'))
+
+  const noAggregateStatus = verifyShopNativeCiContract(
+    workflow.replace('unsigned_release_gradle_status=%s marker=%s release_apk=%s', 'unsigned_aggregate_status_removed'),
+    gradleWrapper, actualTestPaths,
+  )
+  assert.ok(noAggregateStatus.failures.includes('android_release_diagnostic_invocation_missing'))
+})
+
+test('Native CI triggers for every Android release diagnostic source file', () => {
+  const required = [
+    'tools/classify_shop_android_build_output.mjs',
+    'tools/classify_shop_android_build_output.test.mjs',
+    'tools/verify_shop_native_ci_contract.mjs',
+    'tools/verify_shop_native_ci_contract.test.mjs',
+  ]
+  assert.equal(verifyShopNativeCiContract(workflow, gradleWrapper, actualTestPaths).ok, true)
+  for (const path of required) {
+    const omitted = workflow.replace(`      - "${path}"\n`, '')
+    assert.ok(verifyShopNativeCiContract(omitted, gradleWrapper, actualTestPaths)
+      .failures.includes('native_diagnostic_path_filter_missing'), path)
+  }
 })
 
 test('held-sale layout runs as a bounded isolated gate before Flutter shards', () => {

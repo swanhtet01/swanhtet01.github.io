@@ -5,6 +5,10 @@ on:
     paths:
       - "mobile/shop_pos/**"
       - ".github/workflows/shop-native-ci.yml"
+      - "tools/classify_shop_android_build_output.mjs"
+      - "tools/classify_shop_android_build_output.test.mjs"
+      - "tools/verify_shop_native_ci_contract.mjs"
+      - "tools/verify_shop_native_ci_contract.test.mjs"
   workflow_dispatch:
 
 permissions:
@@ -714,6 +718,10 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Verify Android release failure classifier
+        working-directory: ${{ github.workspace }}
+        run: node --test tools/classify_shop_android_build_output.test.mjs
+
       - name: Reject unsigned Android release packaging
         run: |
           unset ORG_GRADLE_PROJECT_SHOP_ANDROID_KEYSTORE_PATH
@@ -742,6 +750,9 @@ jobs:
             release_apk=present
           fi
           printf 'unsigned_release_flutter_status=%s marker=%s release_apk=%s\n' "$release_status" "$release_marker" "$release_apk"
+          if [ "$release_marker" = absent ]; then
+            printf '%s' "$release_output" | node "$GITHUB_WORKSPACE/tools/classify_shop_android_build_output.mjs"
+          fi
           test "$release_status" -ne 0
           printf '%s\n' "$release_output" | grep -F 'shop_android_release_signing_unavailable' >/dev/null
           unset release_output
@@ -759,6 +770,9 @@ jobs:
             aggregate_apk=present
           fi
           printf 'unsigned_release_gradle_status=%s marker=%s release_apk=%s\n' "$aggregate_status" "$aggregate_marker" "$aggregate_apk"
+          if [ "$aggregate_marker" = absent ]; then
+            printf '%s' "$aggregate_output" | node "$GITHUB_WORKSPACE/tools/classify_shop_android_build_output.mjs"
+          fi
           test "$aggregate_status" -ne 0
           printf '%s\n' "$aggregate_output" | grep -F 'shop_android_release_signing_unavailable' >/dev/null
           unset aggregate_output
