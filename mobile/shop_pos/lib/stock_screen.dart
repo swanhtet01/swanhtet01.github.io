@@ -339,12 +339,19 @@ class _StockScreenState extends State<StockScreen> {
                       key: const ValueKey('stock-search'),
                       controller: _search,
                       onChanged: (_) => setState(() {}),
+                      textInputAction: TextInputAction.search,
+                      onSubmitted: (_) => FocusScope.of(context).unfocus(),
                       decoration: InputDecoration(
                         prefixIcon: const Icon(Icons.search),
+                        labelText: shopCopy(
+                          widget.myanmar,
+                          'Search stock',
+                          'လက်ကျန်ရှာရန်',
+                        ),
                         hintText: shopCopy(
                           widget.myanmar,
-                          'Name, barcode, SKU or category',
-                          'အမည်၊ ဘားကုဒ်၊ SKU သို့ အမျိုးအစား',
+                          'Name or barcode',
+                          'အမည် သို့မဟုတ် ဘားကုဒ်',
                         ),
                       ),
                     ),
@@ -392,7 +399,8 @@ class _StockScreenState extends State<StockScreen> {
                                 shopCopy(widget.myanmar, 'On hand', 'လက်ကျန်'),
                               ),
                             ),
-                            const SizedBox(width: 104),
+                            // Match the action and overflow widths in each row.
+                            const SizedBox(width: 216),
                           ],
                         ),
                       ),
@@ -498,7 +506,7 @@ class _StockScreenState extends State<StockScreen> {
                                       compact && showReference
                                           ? '$priceLabel · $displayReference'
                                           : priceLabel,
-                                      maxLines: 1,
+                                      maxLines: compact ? 2 : 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: textTheme.bodySmall?.copyWith(
                                         color: colors.onSurfaceVariant,
@@ -544,20 +552,23 @@ class _StockScreenState extends State<StockScreen> {
                                             borderRadius: BorderRadius.circular(
                                               8,
                                             ),
-                                            child: Image.memory(
-                                              bytes,
-                                              key: ValueKey(
-                                                'stock-photo-${item.id}',
-                                              ),
+                                            child: Container(
                                               width: 44,
                                               height: 44,
-                                              fit: BoxFit.cover,
-                                              errorBuilder:
-                                                  (_, error, stackTrace) =>
-                                                      const SizedBox(
-                                                        width: 44,
-                                                        height: 44,
-                                                      ),
+                                              color: const Color(0xfff7f8fb),
+                                              padding: const EdgeInsets.all(2),
+                                              child: Image.memory(
+                                                bytes,
+                                                key: ValueKey(
+                                                  'stock-photo-${item.id}',
+                                                ),
+                                                fit: BoxFit.contain,
+                                                errorBuilder: (
+                                                  _,
+                                                  error,
+                                                  stackTrace,
+                                                ) => const SizedBox.shrink(),
+                                              ),
                                             ),
                                           ),
                                         );
@@ -578,6 +589,9 @@ class _StockScreenState extends State<StockScreen> {
                                               : textTheme.bodyMedium)
                                           ?.copyWith(
                                             fontWeight: FontWeight.w600,
+                                            fontFeatures: const [
+                                              FontFeature.tabularFigures(),
+                                            ],
                                             color: item.onHand == 0
                                                 ? colors.error
                                                 : lowAlertLevel == null
@@ -725,7 +739,11 @@ class _StockScreenState extends State<StockScreen> {
                                             ),
                                           ),
                                           SizedBox(width: 168, child: update),
-                                          more,
+                                          SizedBox(
+                                            width: 48,
+                                            height: 48,
+                                            child: more,
+                                          ),
                                         ],
                                       ),
                                     ),
@@ -757,49 +775,35 @@ class _StockScreenState extends State<StockScreen> {
                                                 ),
                                               ),
                                             ),
-                                            more,
+                                            SizedBox(
+                                              width: 48,
+                                              height: 48,
+                                              child: more,
+                                            ),
                                           ],
                                         ),
                                         const SizedBox(height: 4),
-                                        if (narrowPhone) ...[
-                                          ExcludeSemantics(
-                                            child: Column(
-                                              crossAxisAlignment:
-                                                  CrossAxisAlignment.start,
-                                              children: [onHand, ?reorderNote],
-                                            ),
-                                          ),
-                                          const SizedBox(height: 8),
-                                          Align(
-                                            alignment: Alignment.centerRight,
-                                            child: SizedBox(
-                                              width: 120,
-                                              child: update,
-                                            ),
-                                          ),
-                                        ] else
-                                          Row(
-                                            children: [
-                                              Expanded(
-                                                child: ExcludeSemantics(
-                                                  child: Column(
-                                                    crossAxisAlignment:
-                                                        CrossAxisAlignment
-                                                            .start,
-                                                    children: [
-                                                      onHand,
-                                                      ?reorderNote,
-                                                    ],
-                                                  ),
+                                        Row(
+                                          children: [
+                                            Expanded(
+                                              child: ExcludeSemantics(
+                                                child: Column(
+                                                  crossAxisAlignment:
+                                                      CrossAxisAlignment.start,
+                                                  children: [
+                                                    onHand,
+                                                    ?reorderNote,
+                                                  ],
                                                 ),
                                               ),
-                                              const SizedBox(width: 8),
-                                              SizedBox(
-                                                width: 120,
-                                                child: update,
-                                              ),
-                                            ],
-                                          ),
+                                            ),
+                                            const SizedBox(width: 8),
+                                            SizedBox(
+                                              width: narrowPhone ? 96 : 120,
+                                              child: update,
+                                            ),
+                                          ],
+                                        ),
                                       ],
                                     ),
                                   ),

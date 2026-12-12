@@ -18,11 +18,14 @@ class RecentSalesScreen extends StatefulWidget {
     required this.database,
     required this.myanmar,
     this.reprintService,
+    this.savedReceiptPrintCoordinator,
     this.correctionAuthorizer,
     ShopRuntimeScope? runtimeScope,
     this.testOnlyAllowMissingRuntimeScope = false,
     this.embeddedTaskShell = false,
     this.refreshToken = 0,
+    this.savedReceiptToOpen,
+    this.savedReceiptRequest = 0,
     super.key,
   }) : runtimeScope = requireShopRuntimeScopeOrTestSeam(
          runtimeScope,
@@ -32,11 +35,14 @@ class RecentSalesScreen extends StatefulWidget {
   final ShopDatabase database;
   final bool myanmar;
   final ReceiptReprintService? reprintService;
+  final SavedReceiptPrintCoordinator? savedReceiptPrintCoordinator;
   final ShopCorrectionAuthorizer? correctionAuthorizer;
   final ShopRuntimeScope? runtimeScope;
   final bool testOnlyAllowMissingRuntimeScope;
   final bool embeddedTaskShell;
   final int refreshToken;
+  final ShopSaleReceipt? savedReceiptToOpen;
+  final int savedReceiptRequest;
 
   @override
   State<RecentSalesScreen> createState() => _RecentSalesScreenState();
@@ -53,8 +59,47 @@ class _RecentSalesScreenState extends State<RecentSalesScreen> {
   late final ReceiptReprintService _reprinter =
       widget.reprintService ??
       ReceiptReprintService(runtimeScope: widget.runtimeScope);
+  late final SavedReceiptPrintCoordinator _savedReceiptPrintCoordinator =
+      widget.savedReceiptPrintCoordinator ??
+      SavedReceiptPrintCoordinator(widget.database);
   bool _reprinting = false;
   bool _openingCorrection = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _scheduleSavedReceipt();
+  }
+
+  void _scheduleSavedReceipt() {
+    final receipt = widget.savedReceiptToOpen;
+    if (receipt == null) return;
+    final request = widget.savedReceiptRequest;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted ||
+          widget.savedReceiptRequest != request ||
+          widget.savedReceiptToOpen?.id != receipt.id) {
+        return;
+      }
+      unawaited(_showRequestedSavedReceipt(receipt.id, request));
+    });
+  }
+
+  Future<void> _showRequestedSavedReceipt(String receiptId, int request) async {
+    final persisted = await widget.database.readSavedSaleReceipt(receiptId);
+    if (persisted == null ||
+        !mounted ||
+        widget.savedReceiptRequest != request ||
+        widget.savedReceiptToOpen?.id != receiptId) {
+      return;
+    }
+    await _showSale(
+      persisted,
+      stillRequested: () =>
+          widget.savedReceiptRequest == request &&
+          widget.savedReceiptToOpen?.id == receiptId,
+    );
+  }
 
   Future<ShopManagedWorkspaceBinding?> _correctionBinding() async {
     final authorizer = widget.correctionAuthorizer;
@@ -90,6 +135,9 @@ class _RecentSalesScreenState extends State<RecentSalesScreen> {
   void didUpdateWidget(RecentSalesScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.refreshToken != widget.refreshToken) _sales = _readPage();
+    if (oldWidget.savedReceiptRequest != widget.savedReceiptRequest) {
+      _scheduleSavedReceipt();
+    }
   }
 
   void _onSearchChanged(String value) {
@@ -304,6 +352,7 @@ class _RecentSalesScreenState extends State<RecentSalesScreen> {
                               final more = sale.lines.length > 1
                                   ? ' +${shopNumber(sale.lines.length - 1, myanmar: widget.myanmar)}'
                                   : '';
+                              final reference = _receiptLabel(sale.id);
                               if (MediaQuery.sizeOf(context).width < 480) {
                                 return Card(
                                   child: InkWell(
@@ -326,18 +375,22 @@ class _RecentSalesScreenState extends State<RecentSalesScreen> {
                                               ),
                                               const SizedBox(width: 10),
                                               Expanded(
-                                                child: Text(
-                                                  '$firstItem$more',
-                                                  maxLines: 2,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                  style: Theme.of(context)
-                                                      .textTheme
-                                                      .bodyMedium
-                                                      ?.copyWith(
-                                                        fontWeight:
-                                                            FontWeight.w600,
-                                                      ),
+                                                child: Semantics(
+                                                  identifier:
+                                                      'shop.recent-sale.$index',
+                                                  child: Text(
+                                                    '$firstItem$more',
+                                                    maxLines: 2,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: Theme.of(context)
+                                                        .textTheme
+                                                        .bodyMedium
+                                                        ?.copyWith(
+                                                          fontWeight:
+                                                              FontWeight.w600,
+                                                        ),
+                                                  ),
                                                 ),
                                               ),
                                               const SizedBox(width: 8),
@@ -398,6 +451,20 @@ class _RecentSalesScreenState extends State<RecentSalesScreen> {
                                                     .textTheme
                                                     .bodySmall,
                                               ),
+                                              Text(
+                                                reference,
+                                                key: ValueKey(
+                                                  'shop-sale-reference:${sale.id}',
+                                                ),
+                                                style: Theme.of(context)
+                                                    .textTheme
+                                                    .bodySmall
+                                                    ?.copyWith(
+                                                      color: Theme.of(context)
+                                                          .colorScheme
+                                                          .onSurfaceVariant,
+                                                    ),
+                                              ),
                                               if (sale.reversal != null)
                                                 Text(
                                                   shopCopy(
@@ -429,19 +496,24 @@ class _RecentSalesScreenState extends State<RecentSalesScreen> {
                                     horizontal: 16,
                                     vertical: 8,
                                   ),
-                                  title: Text(
-                                    '$firstItem$more',
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .titleMedium
-                                        ?.copyWith(fontWeight: FontWeight.w600),
+                                  title: Semantics(
+                                    identifier: 'shop.recent-sale.$index',
+                                    child: Text(
+                                      '$firstItem$more',
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleMedium
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                    ),
                                   ),
                                   subtitle: Text(
                                     sale.reversal == null
-                                        ? '${_when(context, sale.createdAtMillis)} · ${_paymentName(sale.paymentMethod)}'
-                                        : '${shopCopy(widget.myanmar, 'Reversed', 'ပြန်လှန်ချိန်')} ${_when(context, sale.reversal!.createdAtMillis)} · '
+                                        ? '$reference · ${_when(context, sale.createdAtMillis)} · ${_paymentName(sale.paymentMethod)}'
+                                        : '$reference · ${shopCopy(widget.myanmar, 'Reversed', 'ပြန်လှန်ချိန်')} ${_when(context, sale.reversal!.createdAtMillis)} · '
                                               '${shopCopy(widget.myanmar, 'sold', 'မူလရောင်းချိန်')} ${_when(context, sale.createdAtMillis)} · '
                                               '${_paymentName(sale.paymentMethod)}',
                                     style: Theme.of(context)
@@ -571,6 +643,10 @@ class _RecentSalesScreenState extends State<RecentSalesScreen> {
     _ => method,
   };
 
+  String _receiptLabel(String id) {
+    return '${shopCopy(widget.myanmar, 'Receipt', 'ပြေစာ')} #$id';
+  }
+
   String _filterName(ShopSaleHistoryFilter filter) => switch (filter) {
     ShopSaleHistoryFilter.all => shopCopy(widget.myanmar, 'All', 'အားလုံး'),
     ShopSaleHistoryFilter.cash => shopCopy(widget.myanmar, 'Cash', 'ငွေသား'),
@@ -583,21 +659,29 @@ class _RecentSalesScreenState extends State<RecentSalesScreen> {
     ),
   };
 
-  Future<void> _showSale(ShopSaleReceipt sale) async {
+  Future<void> _showSale(
+    ShopSaleReceipt sale, {
+    bool Function()? stillRequested,
+  }) async {
     final correctionBinding = sale.reversal == null
         ? await _correctionBinding()
         : null;
-    if (!mounted) return;
-    final soldTimeLabel = shopCopy(
-      widget.myanmar,
-      sale.reversal == null ? 'Sold' : 'Original sale',
-      'မူလရောင်းချိန်',
-    );
+    if (!mounted || (stillRequested != null && !stillRequested())) return;
+    final soldTimeLabel = sale.reversal == null
+        ? shopCopy(widget.myanmar, 'Sold', 'ရောင်းချိန်')
+        : shopCopy(widget.myanmar, 'Original sale', 'မူလရောင်းချိန်');
     final action = await showDialog<_SaleDetailsAction>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: Text(
-          shopCopy(widget.myanmar, 'Sale details', 'အရောင်းအသေးစိတ်'),
+        title: Semantics(
+          identifier: 'shop.saved-receipt',
+          child: Text(
+            shopCopy(
+              widget.myanmar,
+              'Saved digital receipt',
+              'သိမ်းထားသော ဒစ်ဂျစ်တယ်ပြေစာ',
+            ),
+          ),
         ),
         content: SizedBox(
           width: 480,
@@ -610,24 +694,56 @@ class _RecentSalesScreenState extends State<RecentSalesScreen> {
                   '$soldTimeLabel: ${_when(dialogContext, sale.createdAtMillis)}',
                 ),
                 const SizedBox(height: 4),
-                SelectableText(sale.id),
+                Text(
+                  _receiptLabel(sale.id),
+                  style: Theme.of(dialogContext).textTheme.titleSmall
+                      ?.copyWith(fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  shopCopy(
+                    widget.myanmar,
+                    'Full receipt ID',
+                    'ပြေစာ ID အပြည့်အစုံ',
+                  ),
+                  style: Theme.of(dialogContext).textTheme.bodySmall,
+                ),
+                SelectableText(
+                  sale.id,
+                  style: Theme.of(dialogContext).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(dialogContext).colorScheme.onSurfaceVariant,
+                  ),
+                ),
                 const Divider(height: 24),
                 for (final line in sale.lines)
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 8),
-                    child: Row(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Expanded(
-                          child: Text(
-                            '${line.productName} × ${shopNumber(line.quantity, myanmar: widget.myanmar)}',
-                          ),
+                        Text(
+                          '${line.productName} × ${shopNumber(line.quantity, myanmar: widget.myanmar)}',
                         ),
-                        const SizedBox(width: 12),
-                        Flexible(
-                          child: Text(
-                            shopMmk(line.lineTotalMmk, myanmar: widget.myanmar),
-                            textAlign: TextAlign.end,
-                          ),
+                        const SizedBox(height: 4),
+                        Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 12,
+                          runSpacing: 4,
+                          children: [
+                            Text(
+                              '${shopCopy(widget.myanmar, 'Unit price', 'တစ်ခုဈေး')}: '
+                              '${shopMmk(line.unitPriceMmk, myanmar: widget.myanmar)}',
+                            ),
+                            Text(
+                              '${shopCopy(widget.myanmar, 'Line total', 'ပစ္စည်းစုစုပေါင်း')}: '
+                              '${shopMmk(line.lineTotalMmk, myanmar: widget.myanmar)}',
+                              style: Theme.of(dialogContext)
+                                  .textTheme
+                                  .bodyMedium
+                                  ?.copyWith(fontWeight: FontWeight.w600),
+                            ),
+                          ],
                         ),
                       ],
                     ),
@@ -795,15 +911,20 @@ class _RecentSalesScreenState extends State<RecentSalesScreen> {
               onPressed: _reprinting
                   ? null
                   : () {
+                      if (_reprinting) return;
+                      _reprinting = true;
                       Navigator.of(dialogContext).pop();
                       unawaited(_reprintSale(sale));
                     },
               icon: const Icon(Icons.print_outlined),
-              label: Text(
-                shopCopy(
-                  widget.myanmar,
-                  'Reprint receipt',
-                  'ပြေစာပြန်ပုံနှိပ်ရန်',
+              label: Semantics(
+                identifier: 'shop.saved-receipt.reprint',
+                child: Text(
+                  shopCopy(
+                    widget.myanmar,
+                    'Reprint receipt',
+                    'ပြေစာပြန်ပုံနှိပ်ရန်',
+                  ),
                 ),
               ),
             ),
@@ -873,11 +994,9 @@ class _RecentSalesScreenState extends State<RecentSalesScreen> {
   }
 
   Future<void> _reprintSale(ShopSaleReceipt sale) async {
-    if (_reprinting) return;
-    setState(() => _reprinting = true);
     try {
-      var sent = await _reprinter.printIfTrusted(sale, myanmar: widget.myanmar);
-      if (!sent) {
+      if (await _reprinter.resolveTrustedSender(myanmar: widget.myanmar) ==
+          null) {
         if (!mounted) return;
         await Navigator.of(context).push<void>(
           MaterialPageRoute<void>(
@@ -890,41 +1009,143 @@ class _RecentSalesScreenState extends State<RecentSalesScreen> {
           ),
         );
         if (!mounted) return;
-        sent = await _reprinter.printIfTrusted(sale, myanmar: widget.myanmar);
       }
+      final result = await _savedReceiptPrintCoordinator.printSavedReceipt(
+        receiptId: sale.id,
+        purpose: SavedReceiptPrintPurpose.reprint,
+        resolveTrustedSender: () =>
+            _reprinter.resolveTrustedSender(myanmar: widget.myanmar),
+        confirmPaper: () => _confirmSavedReceiptPaper(sale.id),
+      );
       if (!mounted) return;
+      final syntheticCapture =
+          widget.runtimeScope?.capabilities.loopbackPrinter == true;
+      if (result == SavedReceiptPrintResult.saleReversed ||
+          result == SavedReceiptPrintResult.saleUnavailable) {
+        _reload();
+      }
+      if (result == SavedReceiptPrintResult.cancelled) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-            sent
-                ? shopCopy(
-                    widget.myanmar,
-                    'Receipt sent to printer.',
-                    'ပြေစာကို ပရင်တာသို့ ပို့ပြီးပါပြီ။',
-                  )
-                : shopCopy(
-                    widget.myanmar,
-                    'Test and confirm a printer before reprinting this sale.',
-                    'ဤအရောင်းပြေစာကို ပြန်ပုံနှိပ်မီ ပရင်တာကို စမ်းသပ်အတည်ပြုပါ။',
-                  ),
-          ),
+          content: Text(switch (result) {
+            SavedReceiptPrintResult.sent =>
+              syntheticCapture
+                  ? shopCopy(
+                      widget.myanmar,
+                      'Synthetic QA receipt captured. No physical printer was used.',
+                      'စမ်းသပ်ပြေစာကို သိမ်းပြီးပါပြီ။ ပရင်တာအစစ် မသုံးပါ။',
+                    )
+                  : shopCopy(
+                      widget.myanmar,
+                      'Receipt sent to printer.',
+                      'ပြေစာကို ပရင်တာသို့ ပို့ပြီးပါပြီ။',
+                    ),
+            SavedReceiptPrintResult.printerUnavailable => shopCopy(
+              widget.myanmar,
+              'Test and confirm a printer before reprinting this sale.',
+              'ဤအရောင်းပြေစာကို ပြန်ပုံနှိပ်မီ ပရင်တာကို စမ်းသပ်အတည်ပြုပါ။',
+            ),
+            SavedReceiptPrintResult.alreadyInFlight => shopCopy(
+              widget.myanmar,
+              'This receipt is already being sent.',
+              'ဤပြေစာကို ပို့နေပြီးဖြစ်သည်။',
+            ),
+            SavedReceiptPrintResult.saleReversed => shopCopy(
+              widget.myanmar,
+              'This sale was corrected. The original receipt was not sent.',
+              'ဤအရောင်းကို ပြင်ဆင်ပြီးဖြစ်သည်။ မူလပြေစာကို မပို့ခဲ့ပါ။',
+            ),
+            SavedReceiptPrintResult.saleUnavailable => shopCopy(
+              widget.myanmar,
+              'The saved sale could not be verified. The receipt was not sent.',
+              'သိမ်းထားသောအရောင်းကို အတည်မပြုနိုင်ပါ။ ပြေစာကို မပို့ခဲ့ပါ။',
+            ),
+            SavedReceiptPrintResult.verificationFailed => shopCopy(
+              widget.myanmar,
+              'The saved sale could not be verified. The receipt was not sent.',
+              'သိမ်းထားသောအရောင်းကို အတည်မပြုနိုင်ပါ။ ပြေစာကို မပို့ခဲ့ပါ။',
+            ),
+            SavedReceiptPrintResult.ambiguous =>
+              syntheticCapture
+                  ? shopCopy(
+                      widget.myanmar,
+                      'Synthetic receipt capture failed. The sale remains saved; no physical printer was used.',
+                      'စမ်းသပ်ပြေစာ သိမ်းခြင်း မအောင်မြင်ပါ။ အရောင်းကို သိမ်းထားပြီး ပရင်တာအစစ် မသုံးခဲ့ပါ။',
+                    )
+                  : shopCopy(
+                      widget.myanmar,
+                      'Sale is saved. Printing is unconfirmed; the receipt may have printed. Check the paper before trying again.',
+                      'အရောင်းသိမ်းပြီးပါပြီ။ ပုံနှိပ်မှု မသေချာပါ။ ပြေစာ ပုံနှိပ်ပြီး ဖြစ်နိုင်သည်။ ထပ်မစမ်းမီ စာရွက်ကို စစ်ပါ။',
+                    ),
+            SavedReceiptPrintResult.cancelled => '',
+          }),
         ),
       );
     } catch (_) {
       if (!mounted) return;
+      final syntheticCapture =
+          widget.runtimeScope?.capabilities.loopbackPrinter == true;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            shopCopy(
-              widget.myanmar,
-              'Sale is saved. Printing is unconfirmed; the receipt may have printed. Check the paper before trying again.',
-              'အရောင်းသိမ်းပြီးပါပြီ။ ပုံနှိပ်မှု မသေချာပါ။ ပြေစာ ပုံနှိပ်ပြီး ဖြစ်နိုင်သည်။ ထပ်မစမ်းမီ စာရွက်ကို စစ်ပါ။',
-            ),
+            syntheticCapture
+                ? shopCopy(
+                    widget.myanmar,
+                    'Synthetic receipt capture failed. The sale remains saved; no physical printer was used.',
+                    'စမ်းသပ်ပြေစာ သိမ်းခြင်း မအောင်မြင်ပါ။ အရောင်းကို သိမ်းထားပြီး ပရင်တာအစစ် မသုံးခဲ့ပါ။',
+                  )
+                : shopCopy(
+                    widget.myanmar,
+                    'Sale is saved. Printing is unconfirmed; the receipt may have printed. Check the paper before trying again.',
+                    'အရောင်းသိမ်းပြီးပါပြီ။ ပုံနှိပ်မှု မသေချာပါ။ ပြေစာ ပုံနှိပ်ပြီး ဖြစ်နိုင်သည်။ ထပ်မစမ်းမီ စာရွက်ကို စစ်ပါ။',
+                  ),
           ),
         ),
       );
     } finally {
       if (mounted) setState(() => _reprinting = false);
     }
+  }
+
+  Future<bool> _confirmSavedReceiptPaper(String receiptId) async {
+    if (!mounted) return false;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        scrollable: true,
+        title: Text(
+          shopCopy(
+            widget.myanmar,
+            'Check paper before reprinting',
+            'ပြေစာကို ထပ်မပုံနှိပ်မီ စာရွက်ကို စစ်ပါ',
+          ),
+        ),
+        content: Text(
+          shopCopy(
+            widget.myanmar,
+            'Receipt $receiptId may already be on paper. Check the paper before sending this saved receipt again.',
+            'ပြေစာ $receiptId ပုံနှိပ်ပြီး ဖြစ်နိုင်သည်။ သိမ်းထားသောပြေစာကို ထပ်မပို့မီ စာရွက်ကို စစ်ပါ။',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(shopCopy(widget.myanmar, 'Back', 'ပြန်သွားရန်')),
+          ),
+          FilledButton(
+            key: const ValueKey('shop-saved-receipt-reprint-confirm'),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(
+              shopCopy(
+                widget.myanmar,
+                'Paper checked · reprint',
+                'စာရွက်စစ်ပြီး · ပြန်ပုံနှိပ်ရန်',
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+    return confirmed == true && mounted;
   }
 }

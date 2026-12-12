@@ -15,6 +15,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supermega_shop/camera_barcode_scanner.dart';
 import 'package:supermega_shop/main.dart';
 import 'package:supermega_shop/printer_services.dart';
+import 'package:supermega_shop/shop_cafe_order_screen.dart';
 import 'package:supermega_shop/shop_cash_shift_screen.dart';
 import 'package:supermega_shop/shop_database.dart';
 import 'package:supermega_shop/shop_runtime_profile.dart';
@@ -450,6 +451,121 @@ void main() {
     },
   );
 
+  for (final (platform, width, height) in [
+    (TargetPlatform.android, 820.0, 1000.0),
+    (TargetPlatform.windows, 1200.0, 900.0),
+  ]) {
+    for (final language in ['en', 'my']) {
+      testWidgets(
+        'capture cafe completion and saved receipt on ${platform.name} $language',
+        skip: !_capture,
+        (tester) async {
+          tester.view.physicalSize = Size(width, height);
+          tester.view.devicePixelRatio = 1;
+          tester.platformDispatcher.textScaleFactorTestValue = 1.4;
+          final previousPlatform = debugDefaultTargetPlatformOverride;
+          debugDefaultTargetPlatformOverride = platform;
+          addTearDown(tester.view.resetPhysicalSize);
+          addTearDown(tester.view.resetDevicePixelRatio);
+          addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+          final database = ShopDatabase(NativeDatabase.memory());
+          try {
+            await database.addProduct(
+              id: 'tea',
+              name: 'Tea',
+              priceMmk: 2500,
+              openingStock: 3,
+            );
+            await tester.pumpWidget(
+              _syntheticCaptureBoundary(
+                myanmar: language == 'my',
+                child: ShopApp(
+                  testOnlyAllowMissingRuntimeScope: true,
+                  initialCounter: true,
+                  database: database,
+                  authClient: null,
+                  apiBaseUrl: 'https://example.invalid',
+                  initialMyanmar: language == 'my',
+                ),
+              ),
+            );
+            await tester.pumpAndSettle();
+            await tester.tap(
+              find.byKey(const ValueKey('shop-product-actions')),
+            );
+            await tester.pumpAndSettle();
+            await tester.tap(
+              find.text(
+                language == 'my' ? 'ကော်ဖီဆိုင် မှာစာများ' : 'Cafe orders',
+              ),
+            );
+            await tester.pumpAndSettle();
+            expect(find.byType(ShopCafeOrderScreen), findsOneWidget);
+            await tester.tap(find.byKey(const ValueKey('cafe-new-order')));
+            await tester.pumpAndSettle();
+            await tester.tap(find.byKey(const ValueKey('cafe-product:tea')));
+            await tester.pumpAndSettle();
+            await tester.tap(
+              find.byKey(const ValueKey('cafe-modifier:no-sugar@1')),
+            );
+            await tester.tap(
+              find.byKey(const ValueKey('cafe-add-line-confirm')),
+            );
+            await tester.pumpAndSettle();
+            final orderId =
+                (await database
+                        .customSelect('SELECT id FROM shop_cafe_orders')
+                        .getSingle())
+                    .read<String>('id');
+            await tester.tap(find.byKey(ValueKey('cafe-complete:$orderId')));
+            await tester.pumpAndSettle();
+            await tester.enterText(
+              find.byKey(const ValueKey('cafe-cash-given')),
+              language == 'my' ? '၃၀၀၀' : '3000',
+            );
+            await tester.pumpAndSettle();
+            await tester.tap(
+              find.byKey(const ValueKey('cafe-complete-cash-confirm')),
+            );
+            await tester.pumpAndSettle();
+            expect(
+              find.byKey(const ValueKey('cafe-sale-completion')),
+              findsOneWidget,
+            );
+            expect(tester.takeException(), isNull);
+            await expectLater(
+              find.byKey(_captureKey),
+              matchesGoldenFile(
+                'goldens/cafe_completion_${platform.name}_$language.png',
+              ),
+            );
+
+            await tester.tap(
+              find.byKey(const ValueKey('cafe-completion-view-receipt')),
+            );
+            await tester.pumpAndSettle();
+            expect(
+              find.byKey(const ValueKey('cafe-saved-receipt')),
+              findsOneWidget,
+            );
+            expect(tester.takeException(), isNull);
+            await expectLater(
+              find.byKey(_captureKey),
+              matchesGoldenFile(
+                'goldens/cafe_saved_receipt_${platform.name}_$language.png',
+              ),
+            );
+          } finally {
+            debugDefaultTargetPlatformOverride = previousPlatform;
+            await tester.pumpWidget(const SizedBox.shrink());
+            await tester.pump(const Duration(milliseconds: 1));
+            await database.close();
+          }
+        },
+      );
+    }
+  }
+
   for (final (width, language) in [
     (390.0, 'en'),
     (390.0, 'my'),
@@ -807,6 +923,112 @@ void main() {
               ),
             );
           }
+        } finally {
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pump(const Duration(milliseconds: 1));
+          await database.close();
+        }
+      },
+    );
+  }
+
+  for (final (width, language) in [
+    (390.0, 'en'),
+    (390.0, 'my'),
+    (820.0, 'en'),
+    (820.0, 'my'),
+  ]) {
+    testWidgets(
+      'Android design tokens and controls remain safe at ${width.toInt()}px $language 1.3x',
+      (tester) async {
+        tester.view.physicalSize = Size(width, width == 390 ? 844 : 1000);
+        tester.view.devicePixelRatio = 1;
+        tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        final database = await _sampleShop(myanmar: language == 'my');
+        try {
+          await tester.pumpWidget(
+            _syntheticCaptureBoundary(
+              myanmar: language == 'my',
+              child: ShopApp(
+                testOnlyAllowMissingRuntimeScope: true,
+                initialCounter: true,
+                database: database,
+                authClient: null,
+                apiBaseUrl: 'https://example.invalid',
+                initialMyanmar: language == 'my',
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          final app = tester.widget<MaterialApp>(find.byType(MaterialApp));
+          final theme = app.theme!;
+          expect(theme.scaffoldBackgroundColor, const Color(0xfff7f3ec));
+          expect(theme.colorScheme.surface, Colors.white);
+          expect(theme.colorScheme.onSurface, const Color(0xff111318));
+          expect(theme.colorScheme.primary, const Color(0xff2563eb));
+          expect(theme.materialTapTargetSize, MaterialTapTargetSize.padded);
+          expect(
+            theme.textTheme.bodyMedium?.fontFamily,
+            language == 'my' ? 'NotoSansMyanmarUI' : 'Inter',
+          );
+          expect(
+            theme.textTheme.bodyMedium?.height,
+            language == 'my' ? 1.6 : 1.45,
+          );
+
+          final camera = find.byKey(const ValueKey('shop-camera-scan'));
+          expect(camera, findsOneWidget);
+          expect(tester.getSize(camera).width, greaterThanOrEqualTo(48));
+          expect(tester.getSize(camera).height, greaterThanOrEqualTo(48));
+          final add = find
+              .byTooltip(language == 'my' ? 'အရောင်းထဲထည့်ရန်' : 'Add to sale')
+              .first;
+          expect(tester.getSize(add).width, greaterThanOrEqualTo(48));
+          expect(tester.getSize(add).height, greaterThanOrEqualTo(48));
+          await _resolveVisibleProductPhotos(tester);
+          final productMedia = find
+              .byWidgetPredicate(
+                (widget) =>
+                    widget.key is ValueKey<String> &&
+                    (widget.key! as ValueKey<String>).value.startsWith(
+                      'shop-product-media:',
+                    ),
+              )
+              .first;
+          expect(tester.getSize(productMedia).width, 64);
+          expect(tester.takeException(), isNull);
+
+          if (_capture) {
+            await expectLater(
+              find.byKey(_captureKey),
+              matchesGoldenFile(
+                'goldens/shop_design_system_${width.toInt()}_${language}_large.png',
+              ),
+            );
+          }
+
+          await tester.tap(add);
+          await tester.pumpAndSettle();
+          if (width == 390) {
+            await tester.tap(find.bySemanticsIdentifier('shop.cart.review'));
+            await tester.pumpAndSettle();
+          }
+          final summary = find.byKey(const ValueKey('shop-checkout-summary'));
+          expect(summary, findsOneWidget);
+          final total = find.text(language == 'my' ? 'စုစုပေါင်း' : 'Total');
+          expect(total, findsOneWidget);
+          expect(
+            tester.widget<Text>(total).style?.fontWeight,
+            theme.textTheme.titleMedium?.fontWeight,
+          );
+          final cash = find.bySemanticsIdentifier('shop.checkout.cash');
+          expect(cash, findsOneWidget);
+          expect(tester.getSize(cash).height, greaterThanOrEqualTo(56));
+          expect(tester.takeException(), isNull);
         } finally {
           await tester.pumpWidget(const SizedBox.shrink());
           await tester.pump(const Duration(milliseconds: 1));
