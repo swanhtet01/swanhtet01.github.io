@@ -5,16 +5,16 @@ import errno
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
-BASE="7aa13e9b0e170f12e1b53f1d2033d1849d2ecda3"
-BASE_TREE="5bd563e1506f52b9c86cc634803f5ed82ef082c9"
-BASE_NATIVE_TREE="12ec302285500c9e22aa17751c6c6aba1bb492cd"
-EXPECTED_NATIVE_TREE="9910a599d697c76797a04cc5268283615aeb5626"
+BASE="d85da7952d90ec92bb22a52929223cfa312cec13"
+BASE_TREE="e727a8ebe3e67a7c6f66e8c2101e0b1e07e4cd0a"
+BASE_NATIVE_TREE="9910a599d697c76797a04cc5268283615aeb5626"
+EXPECTED_NATIVE_TREE="5c3c575fe08930d7b9b0bd21308211acd77dd7ad"
 DIAGNOSTIC_PREDECESSOR="07a6cf28b8489a1b91b653c95e918a5115c4ef3d"
 BASE_REF="codex/shop-main-integration-20261022"
 BASE_SHA="4977d4caafa6921e83c97c950a154d3bd8aaf584"
 APP=Path("mobile/shop_pos")
 TEST=APP/"integration_test/first_sale_persistence_test.dart"
-TEST_SHA="4ab4d3ff3ec37642ffc9b038552265209ebc7e898809070f5e5ba93d31eabd8e"
+TEST_SHA="423f484422cb522d86fbf3fa0774fd6986fcfefbd880c0eab1ad3d003a5b5a21"
 PUB=APP/"pubspec.yaml"
 PUB_SHA="228f2c2b2d1478d0546a80dbedf4c4393dd8d6700f01ff350b6ebe58a68c1f8a"
 LOCK=APP/"pubspec.lock"
@@ -139,7 +139,7 @@ BUSINESS_RESULT={
     "basis":"pinned_integration_assertions",
     "saleCount":1,"receiptCount":1,"paymentMethod":"cash",
     "totalMmk":2500,"cashTenderedMmk":2500,"cashChangeMmk":0,
-    "stockBefore":3,"stockAfter":2,"stockMovementCount":1,
+    "stockBefore":3,"stockAfter":2,"stockMovementCount":2,"outboxCount":2,
     "stockQuantityDelta":-1,"savedReceiptUiBoundToPersistedSale":True,
     "newConnectionSameOsProcess":True,"osProcessRestartProven":True,
 }
@@ -4019,8 +4019,8 @@ def run_owned_task_directory_removal_tests():
                  "deadline,time.monotonic()+TASK_DIRECTORY_CLEANUP_SECONDS" in
                     execute_source and
                  'result["runProgress"]=dict(RUN_PROGRESS)' in execute_source and
-                 BASE=="7aa13e9b0e170f12e1b53f1d2033d1849d2ecda3" and
-                 BASE_TREE=="5bd563e1506f52b9c86cc634803f5ed82ef082c9",
+                 BASE=="d85da7952d90ec92bb22a52929223cfa312cec13" and
+                 BASE_TREE=="e727a8ebe3e67a7c6f66e8c2101e0b1e07e4cd0a",
                  "offline_task_remove_finalizer_order_invalid")
             cases+=1
         return cases
@@ -5086,7 +5086,7 @@ def run_self_tests():
          "offline_completed_locale_evidence_case_count")
     cases+=completed_evidence_cases
     restart_cases=run_restart_contract_tests(valid)
-    need(restart_cases==40,"offline_restart_contract_case_count")
+    need(restart_cases==42,"offline_restart_contract_case_count")
     cases+=restart_cases
     progress_cases=(
       ({"completedLocales":[],"attemptedLocales":[],"currentLocale":None,
@@ -5186,10 +5186,10 @@ def run_self_tests():
             cases+=1
     finally:
         globals()["git"]=saved_git
-    need(BASE=="7aa13e9b0e170f12e1b53f1d2033d1849d2ecda3"
-         and BASE_TREE=="5bd563e1506f52b9c86cc634803f5ed82ef082c9"
-         and BASE_NATIVE_TREE=="12ec302285500c9e22aa17751c6c6aba1bb492cd"
-         and EXPECTED_NATIVE_TREE=="9910a599d697c76797a04cc5268283615aeb5626"
+    need(BASE=="d85da7952d90ec92bb22a52929223cfa312cec13"
+         and BASE_TREE=="e727a8ebe3e67a7c6f66e8c2101e0b1e07e4cd0a"
+         and BASE_NATIVE_TREE=="9910a599d697c76797a04cc5268283615aeb5626"
+         and EXPECTED_NATIVE_TREE=="5c3c575fe08930d7b9b0bd21308211acd77dd7ad"
          and ALLOWED_CHANGED=={
            "mobile/shop_pos/integration_test/first_sale_persistence_test.dart",
            "tools/run_shop_first_sale_integration.py",
@@ -7757,9 +7757,9 @@ def parse_restart_completion(raw,locale,checkpoint_sha256):
          value.get("processChanged") is True and
          value.get("saleCount")==1 and type(value.get("saleCount")) is int and
          value.get("receiptCount")==1 and type(value.get("receiptCount")) is int and
-         value.get("stockMovementCount")==1 and
+         value.get("stockMovementCount")==2 and
          type(value.get("stockMovementCount")) is int and
-         value.get("outboxCount")==1 and type(value.get("outboxCount")) is int and
+         value.get("outboxCount")==2 and type(value.get("outboxCount")) is int and
          value.get("stockAfter")==2 and type(value.get("stockAfter")) is int and
          value.get("savedReceiptUiBoundToPersistedSale") is True,
          "restart_completion_invalid")
@@ -7866,8 +7866,8 @@ def run_restart_contract_tests(valid_phase_one_report):
     completion={
       "schema":RESTART_MARKER_SCHEMA,"locale":"en",
       "checkpointSha256":valid_digest,"processChanged":True,
-      "saleCount":1,"receiptCount":1,"stockMovementCount":1,
-      "outboxCount":1,"stockAfter":2,
+      "saleCount":1,"receiptCount":1,"stockMovementCount":2,
+      "outboxCount":2,"stockAfter":2,
       "savedReceiptUiBoundToPersistedSale":True,
     }
     marker=RESTART_MARKER_PREFIX+json.dumps(
@@ -7921,6 +7921,12 @@ def run_restart_contract_tests(valid_phase_one_report):
       (RESTART_MARKER_PREFIX+json.dumps({**completion,"checkpointSha256":"b"*64}).encode(),
        "restart_completion_invalid"),
       (RESTART_MARKER_PREFIX+json.dumps({**completion,"saleCount":True}).encode(),
+       "restart_completion_invalid"),
+      (RESTART_MARKER_PREFIX+json.dumps(
+          {**completion,"stockMovementCount":1}).encode(),
+       "restart_completion_invalid"),
+      (RESTART_MARKER_PREFIX+json.dumps(
+          {**completion,"outboxCount":1}).encode(),
        "restart_completion_invalid"),
       (RESTART_MARKER_PREFIX+json.dumps({**completion,"private":"PRIVATE"}).encode(),
        "restart_completion_invalid"),

@@ -143,8 +143,8 @@ Future<_RestartCheckpoint?> _readRestartCheckpoint(
           .hasMatch(payload['snapshotSha256']! as String) ||
       payload['saleCount'] != 1 ||
       payload['receiptCount'] != 1 ||
-      payload['stockMovementCount'] != 1 ||
-      payload['outboxCount'] != 1 ||
+      payload['stockMovementCount'] != 2 ||
+      payload['outboxCount'] != 2 ||
       payload['stockBefore'] != 3 ||
       payload['stockAfter'] != 2 ||
       payload['stockQuantityDelta'] != -1 ||
@@ -219,8 +219,8 @@ Future<_RestartDatabaseState> _readRestartDatabaseState(
   try {
     await database.verifyReadyForUse();
     expect(await database.countSales(), 1);
-    expect(await database.countStockMovements(), 1);
-    expect(await database.countOutboxOperations(), 1);
+    expect(await database.countStockMovements(), payload['stockMovementCount']);
+    expect(await database.countOutboxOperations(), payload['outboxCount']);
     final receipts = await database.readRecentSales();
     expect(receipts, hasLength(1));
     final receipt = receipts.single;
@@ -245,12 +245,34 @@ Future<_RestartDatabaseState> _readRestartDatabaseState(
     expect(movements.single.id, payload['stockMovementId']);
     expect(movements.single.productId, payload['productId']);
     expect(movements.single.quantityDelta, -1);
+    final openingMovements =
+        (await database.select(database.shopStockMovements).get())
+            .where((movement) => movement.saleId == null)
+            .toList();
+    expect(openingMovements, hasLength(1));
+    expect(
+      openingMovements.single.id,
+      'catalog.product.created:${payload['productId']}:opening',
+    );
+    expect(openingMovements.single.productId, payload['productId']);
+    expect(openingMovements.single.quantityDelta, 3);
+    expect(openingMovements.single.reason, 'opening_stock');
     final outbox = await (database.select(
       database.shopSyncOutbox,
     )..where((event) => event.operationId.equals(receipt.operationId))).get();
     expect(outbox, hasLength(1));
     expect(outbox.single.eventType, payload['outboxEventType']);
     expect(outbox.single.state, payload['outboxState']);
+    final catalogEvents = (await database.select(database.shopSyncOutbox).get())
+        .where((event) => event.operationId != receipt.operationId)
+        .toList();
+    expect(catalogEvents, hasLength(1));
+    expect(
+      catalogEvents.single.operationId,
+      'catalog.product.created:${payload['productId']}',
+    );
+    expect(catalogEvents.single.eventType, 'catalog.product.created.v1');
+    expect(catalogEvents.single.state, 'pending');
     final products = await database.readActiveProducts();
     expect(products, hasLength(1));
     expect(products.single.id, payload['productId']);
@@ -264,8 +286,8 @@ Future<_RestartDatabaseState> _readRestartDatabaseState(
     expect(snapshot.snapshotSha256, payload['snapshotSha256']);
     expect(snapshot.sales, 1);
     expect(snapshot.receipts, 1);
-    expect(snapshot.stockMovements, 1);
-    expect(snapshot.outbox, 1);
+    expect(snapshot.stockMovements, payload['stockMovementCount']);
+    expect(snapshot.outbox, payload['outboxCount']);
     expect(snapshot.onHand, 2);
     return _RestartDatabaseState(snapshot: snapshot, receipt: receipt);
   } finally {
@@ -359,7 +381,7 @@ Future<void> _runRestartVerification(
   expect(await checkpointFile.exists(), isFalse);
   expect(await File('${checkpointFile.path}.tmp').exists(), isFalse);
   debugPrint(
-    '$_restartCompletionPrefix${jsonEncode(<String, Object>{'schema': _restartCompletionSchema, 'locale': _locale, 'checkpointSha256': checkpoint.sha256, 'processChanged': true, 'saleCount': 1, 'receiptCount': 1, 'stockMovementCount': 1, 'outboxCount': 1, 'stockAfter': 2, 'savedReceiptUiBoundToPersistedSale': true})}',
+    '$_restartCompletionPrefix${jsonEncode(<String, Object>{'schema': _restartCompletionSchema, 'locale': _locale, 'checkpointSha256': checkpoint.sha256, 'processChanged': true, 'saleCount': 1, 'receiptCount': 1, 'stockMovementCount': payload['stockMovementCount']! as int, 'outboxCount': payload['outboxCount']! as int, 'stockAfter': 2, 'savedReceiptUiBoundToPersistedSale': true})}',
   );
 }
 
@@ -735,6 +757,8 @@ void main() {
           return <String, int>{
             'sales': await database.countSales(),
             'receipts': (await database.readRecentSales()).length,
+            'stockMovements': await database.countStockMovements(),
+            'outbox': await database.countOutboxOperations(),
             'stock': product.onHand,
           };
         } finally {
@@ -754,6 +778,8 @@ void main() {
       ) =>
           observed['sales'] == baseline['sales'] &&
               observed['receipts'] == baseline['receipts'] &&
+              observed['stockMovements'] == baseline['stockMovements'] &&
+              observed['outbox'] == baseline['outbox'] &&
               observed['stock'] == baseline['stock']
           ? 'unchanged'
           : 'changed';
@@ -956,6 +982,8 @@ void main() {
 
       // Read the real UI-created row; never seed or write through this handle.
       late final String productId;
+      late final int preSaleStockMovementCount;
+      late final int preSaleOutboxCount;
       final beforeSale = ShopDatabase.inPrivateDocuments(scope.documentsRoot);
       try {
         await beforeSale.verifyReadyForUse();
@@ -965,6 +993,32 @@ void main() {
         expect(products.single.name, 'Tea');
         expect(products.single.onHand, 3);
         productId = products.single.id;
+        preSaleStockMovementCount = await beforeSale.countStockMovements();
+        preSaleOutboxCount = await beforeSale.countOutboxOperations();
+        expect(preSaleStockMovementCount, 1);
+        expect(preSaleOutboxCount, 1);
+        final openingMovements = await beforeSale
+            .select(beforeSale.shopStockMovements)
+            .get();
+        expect(openingMovements, hasLength(1));
+        expect(openingMovements.single.saleId, isNull);
+        expect(
+          openingMovements.single.id,
+          'catalog.product.created:$productId:opening',
+        );
+        expect(openingMovements.single.productId, productId);
+        expect(openingMovements.single.quantityDelta, 3);
+        expect(openingMovements.single.reason, 'opening_stock');
+        final catalogEvents = await beforeSale
+            .select(beforeSale.shopSyncOutbox)
+            .get();
+        expect(catalogEvents, hasLength(1));
+        expect(
+          catalogEvents.single.operationId,
+          'catalog.product.created:$productId',
+        );
+        expect(catalogEvents.single.eventType, 'catalog.product.created.v1');
+        expect(catalogEvents.single.state, 'pending');
       } finally {
         await beforeSale.close();
       }
@@ -998,6 +1052,8 @@ void main() {
       );
       expect(beforeRotation['sales'], 0);
       expect(beforeRotation['receipts'], 0);
+      expect(beforeRotation['stockMovements'], preSaleStockMovementCount);
+      expect(beforeRotation['outbox'], preSaleOutboxCount);
       expect(beforeRotation['stock'], 3);
 
       expectNoFlutterException('portrait_basket');
@@ -1038,6 +1094,8 @@ void main() {
       );
       expect(afterRotation['sales'], beforeRotation['sales']);
       expect(afterRotation['receipts'], beforeRotation['receipts']);
+      expect(afterRotation['stockMovements'], beforeRotation['stockMovements']);
+      expect(afterRotation['outbox'], beforeRotation['outbox']);
       expect(afterRotation['stock'], beforeRotation['stock']);
       expect(afterRotation['sales'], 0);
       expect(afterRotation['receipts'], 0);
@@ -1204,8 +1262,11 @@ void main() {
       try {
         await reopened.verifyReadyForUse();
         expect(await reopened.countSales(), 1);
-        expect(await reopened.countStockMovements(), 1);
-        expect(await reopened.countOutboxOperations(), 1);
+        expect(
+          await reopened.countStockMovements(),
+          preSaleStockMovementCount + 1,
+        );
+        expect(await reopened.countOutboxOperations(), preSaleOutboxCount + 1);
         final receipts = await reopened.readRecentSales();
         expect(receipts, hasLength(1));
         final receipt = receipts.single;
@@ -1251,8 +1312,8 @@ void main() {
         phaseOneSnapshot = await reopened.readQaMetricsSnapshot();
         expect(phaseOneSnapshot.sales, 1);
         expect(phaseOneSnapshot.receipts, 1);
-        expect(phaseOneSnapshot.stockMovements, 1);
-        expect(phaseOneSnapshot.outbox, 1);
+        expect(phaseOneSnapshot.stockMovements, preSaleStockMovementCount + 1);
+        expect(phaseOneSnapshot.outbox, preSaleOutboxCount + 1);
         expect(phaseOneSnapshot.onHand, 2);
       } finally {
         await reopened.close();
@@ -1343,8 +1404,8 @@ void main() {
           'snapshotSha256': phaseOneSnapshot.snapshotSha256,
           'saleCount': 1,
           'receiptCount': 1,
-          'stockMovementCount': 1,
-          'outboxCount': 1,
+          'stockMovementCount': phaseOneSnapshot.stockMovements,
+          'outboxCount': phaseOneSnapshot.outbox,
           'stockBefore': 3,
           'stockAfter': 2,
           'stockQuantityDelta': -1,
