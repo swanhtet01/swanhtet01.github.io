@@ -5,16 +5,16 @@ import errno
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
-BASE="07a6cf28b8489a1b91b653c95e918a5115c4ef3d"
-BASE_TREE="9c7af4f901571d6180652070b28266bd8683c241"
+BASE="3b4ded8169a3ece53a2b19bf8e8e693776bc3a62"
+BASE_TREE="c7bd17ee4b3eeceb6b6e09b209c9964ec4852c2a"
 BASE_NATIVE_TREE="c4eb696e9139fc1187490e702e1ae621f28a62c6"
-EXPECTED_NATIVE_TREE="c4eb696e9139fc1187490e702e1ae621f28a62c6"
+EXPECTED_NATIVE_TREE="12ec302285500c9e22aa17751c6c6aba1bb492cd"
 DIAGNOSTIC_PREDECESSOR="07a6cf28b8489a1b91b653c95e918a5115c4ef3d"
 BASE_REF="codex/shop-main-integration-20261022"
 BASE_SHA="4977d4caafa6921e83c97c950a154d3bd8aaf584"
 APP=Path("mobile/shop_pos")
 TEST=APP/"integration_test/first_sale_persistence_test.dart"
-TEST_SHA="145ed598efb4d0793f1b34c12a703f15471985b7cf3964b5680ddedffff2f7ed"
+TEST_SHA="9355a92cd4d760cf807cb6b6e4eac4587b9b05aaeb17ed293da6631f86187c83"
 PUB=APP/"pubspec.yaml"
 PUB_SHA="228f2c2b2d1478d0546a80dbedf4c4393dd8d6700f01ff350b6ebe58a68c1f8a"
 LOCK=APP/"pubspec.lock"
@@ -112,11 +112,12 @@ REPORT_KEYS={
  "scenario","locale","productSeeded","explicitTestTapCalls","textEntryCalls",
  "appMainToSaleCompletionMilliseconds","appMainToFinalDatabaseAssertionsMilliseconds",
  "appMainToSavedReceiptAssertionsMilliseconds","savedReceiptUiBoundToPersistedSale",
- "newConnectionSameOsProcess","osProcessRestartProven","merchantAcceptance","promotionEligible",
+ "newConnectionSameOsProcess","osProcessRestartProven","restartCheckpointSha256",
+ "merchantAcceptance","promotionEligible",
  "tabletEvidence"
 }
 ALLOWED_CHANGED={
-  ".github/workflows/shop-first-sale-integration.yml",
+  "mobile/shop_pos/integration_test/first_sale_persistence_test.dart",
   "tools/run_shop_first_sale_integration.py",
 }
 ACCEPTANCE_LOCALE_ORDER=("en","my")
@@ -140,8 +141,19 @@ BUSINESS_RESULT={
     "totalMmk":2500,"cashTenderedMmk":2500,"cashChangeMmk":0,
     "stockBefore":3,"stockAfter":2,"stockMovementCount":1,
     "stockQuantityDelta":-1,"savedReceiptUiBoundToPersistedSale":True,
-    "newConnectionSameOsProcess":True,"osProcessRestartProven":False,
+    "newConnectionSameOsProcess":True,"osProcessRestartProven":True,
 }
+SHOP_QA_PACKAGE="dev.supermega.supermega_shop.qa"
+SHOP_QA_COMPONENT=(SHOP_QA_PACKAGE+
+                   "/dev.supermega.supermega_shop.MainActivity")
+RESTART_MARKER_PREFIX=b"SUPERMEGA_FIRST_SALE_RESTART_V1:"
+RESTART_MARKER_SCHEMA="supermega.shop.first-sale-os-restart.v1"
+RESTART_MARKER_KEYS=frozenset((
+    "schema","locale","checkpointSha256","processChanged","saleCount",
+    "receiptCount","stockMovementCount","outboxCount","stockAfter",
+    "savedReceiptUiBoundToPersistedSale"))
+RESTART_LOGCAT_LIMIT=64*1024
+RESTART_WAIT_SECONDS=90
 # The generated integrationDriver keeps its own six-minute test timeout. Once
 # the trusted app marker is observed, give that driver time to report plus a
 # bounded cleanup/reporting grace; this does not extend the driver's test budget.
@@ -1659,7 +1671,9 @@ def record_completed_locale_evidence(
          report.get("scenario")=="first_product_and_cash_sale" and
          report.get("savedReceiptUiBoundToPersistedSale") is True and
          report.get("newConnectionSameOsProcess") is True and
-         report.get("osProcessRestartProven") is False and
+         report.get("osProcessRestartProven") is True and
+         type(report.get("restartCheckpointSha256")) is str and
+         re.fullmatch(r"[0-9a-f]{64}",report["restartCheckpointSha256"]) is not None and
          report.get("merchantAcceptance")=="NOT_RUN" and
          report.get("promotionEligible") is False,
          "completed_locale_business_result_invalid")
@@ -1674,8 +1688,34 @@ def record_completed_locale_evidence(
     })
     return record
 
+def acceptance_restart_summary_valid(locale_order,results,cleanup_proven):
+    if (tuple(locale_order)!=ACCEPTANCE_LOCALE_ORDER or cleanup_proven is not True
+        or type(results) is not list or len(results)!=len(ACCEPTANCE_LOCALE_ORDER)):
+        return False
+    for locale,item in zip(ACCEPTANCE_LOCALE_ORDER,results):
+        if (type(item) is not dict or item.get("locale")!=locale or
+            item.get("result")!="passed"):
+            return False
+        report=item.get("reportData")
+        evidence=item.get("osProcessRestartEvidence")
+        if (type(report) is not dict or report.get("locale")!=locale or
+            report.get("osProcessRestartProven") is not True or
+            type(report.get("restartCheckpointSha256")) is not str or
+            re.fullmatch(r"[0-9a-f]{64}",report["restartCheckpointSha256"]) is None or
+            type(evidence) is not dict or
+            evidence.get("schema")!=
+              "supermega.shop.first-sale-runner-restart-evidence.v1" or
+            any(evidence.get(key) is not True for key in (
+              "oldProcessObserved","forceStopAbsenceProven","newProcessDistinct",
+              "sameInstalledPackagePath","markerFromNewProcess",
+              "finalProcessAbsenceProven")) or
+            evidence.get("checkpointSha256")!=report["restartCheckpointSha256"]):
+            return False
+    return True
+
 def run_completed_locale_evidence_tests(valid_report):
     saved_progress=json.loads(json.dumps(RUN_PROGRESS)); cases=0
+    valid_report={**valid_report,"osProcessRestartProven":True}
     cash={
       "imeBeforeEntry":"observed","dialogBeforeEntry":"present",
       "imeAfterEntry":"observed","dialogAfterEntry":"present",
@@ -1731,6 +1771,8 @@ def run_completed_locale_evidence_tests(valid_report):
           ("en",ACCEPTANCE_LOCALE_ORDER,{**cash,"settle":"PRIVATE"},valid_report),
           ("en",ACCEPTANCE_LOCALE_ORDER,cash,{**valid_report,"locale":"my"}),
           ("en",ACCEPTANCE_LOCALE_ORDER,cash,{**valid_report,"extra":"PRIVATE"}),
+          ("en",ACCEPTANCE_LOCALE_ORDER,cash,
+           {**valid_report,"osProcessRestartProven":False}),
         )
         for locale,order,bad_cash,bad_report in invalid_cases:
             reset("en")
@@ -1769,6 +1811,8 @@ def run_completed_locale_evidence_tests(valid_report):
           b"'savedReceiptUiBoundToPersistedSale': true",
           b"'newConnectionSameOsProcess': true",
           b"'osProcessRestartProven': false",
+          b"'restartCheckpointSha256': restartCheckpointSha256",
+          b"await _runRestartVerification(tester, scope, restartCheckpoint);",
         )
         need(all(token in source for token in required),
              "offline_completed_locale_business_projection_source_invalid")
@@ -2428,9 +2472,13 @@ def libpulse_query_state(raw):
     if raw==expected: return "installed_exact"
     if raw in (b"",b"un \t"): return "absent"
     return "invalid"
+def output_record(status, **facts):
+    return {"schema":"supermega.first_sale_instrumented_qa.v2",
+            "status":status, **FALSE, **facts}
+
 def output(status, **facts):
-    print(json.dumps({"schema":"supermega.first_sale_instrumented_qa.v2",
-      "status":status, **FALSE, **facts}, sort_keys=True, separators=(",",":")))
+    print(json.dumps(output_record(status,**facts),sort_keys=True,
+                     separators=(",",":")))
 
 def locale_progress_classification(progress,locale_order):
     expected=list(locale_order)
@@ -3971,8 +4019,8 @@ def run_owned_task_directory_removal_tests():
                  "deadline,time.monotonic()+TASK_DIRECTORY_CLEANUP_SECONDS" in
                     execute_source and
                  'result["runProgress"]=dict(RUN_PROGRESS)' in execute_source and
-                 BASE=="07a6cf28b8489a1b91b653c95e918a5115c4ef3d" and
-                 BASE_TREE=="9c7af4f901571d6180652070b28266bd8683c241",
+                 BASE=="3b4ded8169a3ece53a2b19bf8e8e693776bc3a62" and
+                 BASE_TREE=="c7bd17ee4b3eeceb6b6e09b209c9964ec4852c2a",
                  "offline_task_remove_finalizer_order_invalid")
             cases+=1
         return cases
@@ -4698,6 +4746,7 @@ const reportKeys = <String>{
   'savedReceiptUiBoundToPersistedSale',
   'newConnectionSameOsProcess',
   'osProcessRestartProven',
+  'restartCheckpointSha256',
   'merchantAcceptance',
   'promotionEligible',
   'tabletEvidence',
@@ -4750,6 +4799,10 @@ Future<void> main() => integrationDriver(
         data['savedReceiptUiBoundToPersistedSale'] != true ||
         data['newConnectionSameOsProcess'] != true ||
         data['osProcessRestartProven'] != false ||
+        data['restartCheckpointSha256'] is! String ||
+        !RegExp(r'^[0-9a-f]{64}$').hasMatch(
+          data['restartCheckpointSha256'] as String,
+        ) ||
         data['merchantAcceptance'] != 'NOT_RUN' ||
         data['promotionEligible'] != false ||
         data['tabletEvidence'] is! Map) {
@@ -4884,6 +4937,8 @@ def parse_report(stdout_bytes,stderr_bytes,locale):
          and report.get("savedReceiptUiBoundToPersistedSale") is True
          and report.get("newConnectionSameOsProcess") is True
          and report.get("osProcessRestartProven") is False
+         and type(report.get("restartCheckpointSha256")) is str
+         and re.fullmatch(r"[0-9a-f]{64}",report["restartCheckpointSha256"]) is not None
          and report.get("merchantAcceptance")=="NOT_RUN"
          and report.get("promotionEligible") is False,
          "test_report_values_invalid")
@@ -5020,15 +5075,19 @@ def run_self_tests():
        "appMainToFinalDatabaseAssertionsMilliseconds":2000,
        "appMainToSavedReceiptAssertionsMilliseconds":2500,
        "savedReceiptUiBoundToPersistedSale":True,"newConnectionSameOsProcess":True,
-       "osProcessRestartProven":False,"merchantAcceptance":"NOT_RUN",
+       "osProcessRestartProven":False,"restartCheckpointSha256":"a"*64,
+       "merchantAcceptance":"NOT_RUN",
        "promotionEligible":False,"tabletEvidence":tablet_fixture}
     encoded=json.dumps(valid,separators=(",",":")).encode()
     parse_report(REPORT_PREFIX.encode()+encoded+b"\n",b"","en")
     cases=2
     completed_evidence_cases=run_completed_locale_evidence_tests(valid)
-    need(completed_evidence_cases==10,
+    need(completed_evidence_cases==11,
          "offline_completed_locale_evidence_case_count")
     cases+=completed_evidence_cases
+    restart_cases=run_restart_contract_tests(valid)
+    need(restart_cases==40,"offline_restart_contract_case_count")
+    cases+=restart_cases
     progress_cases=(
       ({"completedLocales":[],"attemptedLocales":[],"currentLocale":None,
         "phase":"host_preflight","cleanupProven":True},"setup_failed"),
@@ -5127,12 +5186,12 @@ def run_self_tests():
             cases+=1
     finally:
         globals()["git"]=saved_git
-    need(BASE=="07a6cf28b8489a1b91b653c95e918a5115c4ef3d"
-         and BASE_TREE=="9c7af4f901571d6180652070b28266bd8683c241"
+    need(BASE=="3b4ded8169a3ece53a2b19bf8e8e693776bc3a62"
+         and BASE_TREE=="c7bd17ee4b3eeceb6b6e09b209c9964ec4852c2a"
          and BASE_NATIVE_TREE=="c4eb696e9139fc1187490e702e1ae621f28a62c6"
-         and EXPECTED_NATIVE_TREE=="c4eb696e9139fc1187490e702e1ae621f28a62c6"
+         and EXPECTED_NATIVE_TREE=="12ec302285500c9e22aa17751c6c6aba1bb492cd"
          and ALLOWED_CHANGED=={
-           ".github/workflows/shop-first-sale-integration.yml",
+           "mobile/shop_pos/integration_test/first_sale_persistence_test.dart",
            "tools/run_shop_first_sale_integration.py",
          },"offline_source_admission_contract_invalid")
     cases+=1
@@ -5868,6 +5927,12 @@ def run_self_tests():
                     "test_report_shape_invalid","en"))
     invalid.append((REPORT_PREFIX.encode()+json.dumps({**valid,"explicitTestTapCalls":True}).encode(),b"",
                     "test_report_metric_invalid","en"))
+    invalid.append((REPORT_PREFIX.encode()+json.dumps({**valid,
+                    "restartCheckpointSha256":True}).encode(),b"",
+                    "test_report_values_invalid","en"))
+    invalid.append((REPORT_PREFIX.encode()+json.dumps({**valid,
+                    "restartCheckpointSha256":"b"*63}).encode(),b"",
+                    "test_report_values_invalid","en"))
     invalid.append((REPORT_PREFIX.encode()+json.dumps({**valid,
                     "appMainToFinalDatabaseAssertionsMilliseconds":500}).encode(),b"",
                     "test_report_metric_invalid","en"))
@@ -7642,6 +7707,353 @@ def configure_tablet_rotation(adb,serial,root,e,deadline):
          after["fixedToUserRotation"]=="disabled","tablet_rotation_policy_not_rotatable")
     return {"before":before,"after":after}
 
+def parse_shop_package_pid(raw):
+    need(type(raw) is bytes and len(raw)<=128,"restart_pid_output_invalid")
+    try: value=raw.decode("ascii","strict").strip()
+    except UnicodeError: raise Refuse("restart_pid_output_invalid") from None
+    if not value: return None
+    need(re.fullmatch(r"[1-9][0-9]{0,9}",value) is not None,
+         "restart_pid_output_invalid")
+    return int(value)
+
+def parse_shop_package_path(raw):
+    need(type(raw) is bytes and 1<=len(raw)<=4096,
+         "restart_package_path_invalid")
+    try: value=raw.decode("ascii","strict").strip()
+    except UnicodeError: raise Refuse("restart_package_path_invalid") from None
+    need(re.fullmatch(r"package:/data/app/[A-Za-z0-9._=+~/-]+/base\.apk",value)
+         is not None,"restart_package_path_invalid")
+    return value
+
+def parse_shop_launcher_component(raw):
+    need(type(raw) is bytes and 1<=len(raw)<=1024,
+         "restart_launcher_component_invalid")
+    try: value=raw.decode("ascii","strict").strip()
+    except UnicodeError:
+        raise Refuse("restart_launcher_component_invalid") from None
+    need(value==SHOP_QA_COMPONENT,"restart_launcher_component_invalid")
+    return value
+
+def parse_restart_completion(raw,locale,checkpoint_sha256):
+    need(type(raw) is bytes and len(raw)<=RESTART_LOGCAT_LIMIT and
+         locale in ("en","my") and type(checkpoint_sha256) is str and
+         re.fullmatch(r"[0-9a-f]{64}",checkpoint_sha256) is not None,
+         "restart_completion_input_invalid")
+    found=[]
+    for line in raw.splitlines():
+        if line.startswith(RESTART_MARKER_PREFIX):
+            found.append(line[len(RESTART_MARKER_PREFIX):])
+    if not found: return None
+    need(len(found)==1,"restart_completion_ambiguous")
+    try:
+        value=json.loads(found[0].decode("utf-8","strict"),
+                         object_pairs_hook=_unique_json_pairs)
+    except Refuse: raise
+    except Exception: raise Refuse("restart_completion_invalid") from None
+    need(type(value) is dict and set(value)==RESTART_MARKER_KEYS and
+         value.get("schema")==RESTART_MARKER_SCHEMA and
+         value.get("locale")==locale and
+         value.get("checkpointSha256")==checkpoint_sha256 and
+         value.get("processChanged") is True and
+         value.get("saleCount")==1 and type(value.get("saleCount")) is int and
+         value.get("receiptCount")==1 and type(value.get("receiptCount")) is int and
+         value.get("stockMovementCount")==1 and
+         type(value.get("stockMovementCount")) is int and
+         value.get("outboxCount")==1 and type(value.get("outboxCount")) is int and
+         value.get("stockAfter")==2 and type(value.get("stockAfter")) is int and
+         value.get("savedReceiptUiBoundToPersistedSale") is True,
+         "restart_completion_invalid")
+    return {key:value[key] for key in sorted(RESTART_MARKER_KEYS)}
+
+def finalize_restart_report(phase_one_report,restart_completion):
+    need(type(phase_one_report) is dict and set(phase_one_report)==REPORT_KEYS and
+         phase_one_report.get("osProcessRestartProven") is False and
+         type(restart_completion) is dict and
+         set(restart_completion)==RESTART_MARKER_KEYS and
+         restart_completion.get("checkpointSha256")==
+             phase_one_report.get("restartCheckpointSha256"),
+         "restart_report_binding_invalid")
+    return {**phase_one_report,"osProcessRestartProven":True}
+
+def read_shop_package_pid(adb,serial,root,e,deadline):
+    raw=run([str(adb),"-s",serial,"shell","pidof",SHOP_QA_PACKAGE],
+            root,e,bounded_time(deadline,10),True,accepted=(0,1))
+    return parse_shop_package_pid(raw)
+
+def wait_for_shop_package_pid(adb,serial,root,e,deadline,*,absent,old_pid=None):
+    need(type(absent) is bool and (old_pid is None or
+         (type(old_pid) is int and old_pid>0)),"restart_pid_wait_invalid")
+    wait_deadline=min(deadline,time.monotonic()+30)
+    while time.monotonic()<wait_deadline:
+        observed=read_shop_package_pid(adb,serial,root,e,wait_deadline)
+        if absent:
+            if observed is None: return None
+        elif observed is not None:
+            need(old_pid is not None and observed!=old_pid,
+                 "restart_process_not_distinct")
+            return observed
+        time.sleep(0.25)
+    raise Refuse("restart_process_absence_timeout" if absent else
+                 "restart_process_start_timeout")
+
+def verify_shop_os_process_restart(adb,serial,root,e,deadline,locale,
+                                   phase_one_report,emulator_process):
+    need(serial=="emulator-5554" and locale in ("en","my") and
+         emulator_process is not None and emulator_process.poll() is None,
+         "restart_context_invalid")
+    checkpoint_sha=phase_one_report.get("restartCheckpointSha256")
+    need(type(checkpoint_sha) is str and
+         re.fullmatch(r"[0-9a-f]{64}",checkpoint_sha) is not None and
+         phase_one_report.get("osProcessRestartProven") is False,
+         "restart_report_binding_invalid")
+    old_pid=read_shop_package_pid(adb,serial,root,e,deadline)
+    need(old_pid is not None,"restart_old_process_missing")
+    package_path=parse_shop_package_path(run(
+        [str(adb),"-s",serial,"shell","pm","path",SHOP_QA_PACKAGE],
+        root,e,bounded_time(deadline,10),True))
+    parse_shop_launcher_component(run(
+        [str(adb),"-s",serial,"shell","cmd","package","resolve-activity",
+         "--brief","-a","android.intent.action.MAIN","-c",
+         "android.intent.category.LAUNCHER",SHOP_QA_PACKAGE],
+        root,e,bounded_time(deadline,10),True))
+    run([str(adb),"-s",serial,"shell","am","force-stop",SHOP_QA_PACKAGE],
+        root,e,bounded_time(deadline,10))
+    wait_for_shop_package_pid(adb,serial,root,e,deadline,absent=True)
+    run([str(adb),"-s",serial,"logcat","-c"],root,e,
+        bounded_time(deadline,10))
+    run([str(adb),"-s",serial,"shell","am","start","-W","-a",
+         "android.intent.action.MAIN","-c","android.intent.category.LAUNCHER",
+         "-n",SHOP_QA_COMPONENT],root,e,bounded_time(deadline,20),True)
+    new_pid=wait_for_shop_package_pid(
+        adb,serial,root,e,deadline,absent=False,old_pid=old_pid)
+    completion_deadline=min(deadline,time.monotonic()+RESTART_WAIT_SECONDS)
+    completion=None
+    while time.monotonic()<completion_deadline:
+        need(emulator_process.poll() is None,"restart_emulator_exited")
+        need(read_shop_package_pid(adb,serial,root,e,completion_deadline)==new_pid,
+             "restart_process_changed_during_verification")
+        raw=run([str(adb),"-s",serial,"logcat","-d","--pid="+str(new_pid),
+                 "-v","raw","-t","256","flutter:I","*:S"],
+                root,e,bounded_time(completion_deadline,10),True)
+        completion=parse_restart_completion(raw,locale,checkpoint_sha)
+        if completion is not None: break
+        time.sleep(0.5)
+    need(completion is not None,"restart_completion_timeout")
+    need(read_shop_package_pid(adb,serial,root,e,deadline)==new_pid,
+         "restart_process_changed_during_verification")
+    after_path=parse_shop_package_path(run(
+        [str(adb),"-s",serial,"shell","pm","path",SHOP_QA_PACKAGE],
+        root,e,bounded_time(deadline,10),True))
+    need(after_path==package_path,"restart_package_path_changed")
+    run([str(adb),"-s",serial,"shell","am","force-stop",SHOP_QA_PACKAGE],
+        root,e,bounded_time(deadline,10))
+    wait_for_shop_package_pid(adb,serial,root,e,deadline,absent=True)
+    return {
+      "report":finalize_restart_report(phase_one_report,completion),
+      "evidence":{
+        "schema":"supermega.shop.first-sale-runner-restart-evidence.v1",
+        "oldProcessObserved":True,"forceStopAbsenceProven":True,
+        "newProcessDistinct":True,"sameInstalledPackagePath":True,
+        "markerFromNewProcess":True,"finalProcessAbsenceProven":True,
+        "checkpointSha256":checkpoint_sha,
+        "completion":completion,
+      },
+    }
+
+def run_restart_contract_tests(valid_phase_one_report):
+    cases=0
+    valid_digest="a"*64
+    completion={
+      "schema":RESTART_MARKER_SCHEMA,"locale":"en",
+      "checkpointSha256":valid_digest,"processChanged":True,
+      "saleCount":1,"receiptCount":1,"stockMovementCount":1,
+      "outboxCount":1,"stockAfter":2,
+      "savedReceiptUiBoundToPersistedSale":True,
+    }
+    marker=RESTART_MARKER_PREFIX+json.dumps(
+        completion,separators=(",",":")).encode("ascii")
+    need(parse_shop_package_pid(b"1234\n")==1234 and
+         parse_shop_package_pid(b"\n") is None,"offline_restart_pid_positive")
+    cases+=1
+    for raw in (b"0",b"-1",b"1 2",b"1\n2",b"pid",b"9"*11,
+                b"\xff",b"x"*129):
+        try: parse_shop_package_pid(raw)
+        except Refuse as error:
+            need(str(error)=="restart_pid_output_invalid",
+                 "offline_restart_pid_wrong_reason")
+        else: raise Refuse("offline_restart_pid_expected_refusal")
+        cases+=1
+    valid_path=b"package:/data/app/~~abc_123/dev.supermega.supermega_shop.qa-xyz==/base.apk\n"
+    need(parse_shop_package_path(valid_path)==valid_path.decode().strip(),
+         "offline_restart_package_path_positive")
+    cases+=1
+    for raw in (b"",b"package:/private/base.apk",b"package:/data/app/x/other.apk",
+                valid_path+b"package:/data/app/x/base.apk\n",b"\xff"):
+        try: parse_shop_package_path(raw)
+        except Refuse as error:
+            need(str(error)=="restart_package_path_invalid",
+                 "offline_restart_package_path_wrong_reason")
+        else: raise Refuse("offline_restart_package_path_expected_refusal")
+        cases+=1
+    need(parse_shop_launcher_component((SHOP_QA_COMPONENT+"\n").encode())==
+         SHOP_QA_COMPONENT,"offline_restart_component_positive")
+    cases+=1
+    for raw in (b"",b"other/package.Activity",(SHOP_QA_COMPONENT+"\nextra").encode(),
+                b"\xff"):
+        try: parse_shop_launcher_component(raw)
+        except Refuse as error:
+            need(str(error)=="restart_launcher_component_invalid",
+                 "offline_restart_component_wrong_reason")
+        else: raise Refuse("offline_restart_component_expected_refusal")
+        cases+=1
+    parsed=parse_restart_completion(marker,"en",valid_digest)
+    need(parsed is not None and parsed["checkpointSha256"]==valid_digest and
+         parse_restart_completion(b"ordinary-log", "en",valid_digest) is None,
+         "offline_restart_completion_positive")
+    cases+=1
+    invalid_markers=(
+      (marker+b"\n"+marker,"restart_completion_ambiguous"),
+      (RESTART_MARKER_PREFIX+b"{invalid}","restart_completion_invalid"),
+      (RESTART_MARKER_PREFIX+b'{"schema":"x","schema":"y"}',
+       "report_json_duplicate_key"),
+      (RESTART_MARKER_PREFIX+json.dumps({**completion,"locale":"my"}).encode(),
+       "restart_completion_invalid"),
+      (RESTART_MARKER_PREFIX+json.dumps({**completion,"checkpointSha256":"b"*64}).encode(),
+       "restart_completion_invalid"),
+      (RESTART_MARKER_PREFIX+json.dumps({**completion,"saleCount":True}).encode(),
+       "restart_completion_invalid"),
+      (RESTART_MARKER_PREFIX+json.dumps({**completion,"private":"PRIVATE"}).encode(),
+       "restart_completion_invalid"),
+    )
+    for raw,reason in invalid_markers:
+        try: parse_restart_completion(raw,"en",valid_digest)
+        except Refuse as error:
+            need(str(error)==reason and "PRIVATE" not in str(error),
+                 "offline_restart_completion_wrong_reason")
+        else: raise Refuse("offline_restart_completion_expected_refusal")
+        cases+=1
+    for raw,locale,digest in (("text","en",valid_digest),(marker,"mm",valid_digest),
+                              (marker,"en","invalid"),(b"x"*(RESTART_LOGCAT_LIMIT+1),
+                               "en",valid_digest)):
+        try: parse_restart_completion(raw,locale,digest)
+        except Refuse as error:
+            need(str(error)=="restart_completion_input_invalid",
+                 "offline_restart_completion_input_wrong_reason")
+        else: raise Refuse("offline_restart_completion_input_expected_refusal")
+        cases+=1
+    phase_one={**valid_phase_one_report,"locale":"en",
+               "restartCheckpointSha256":valid_digest,
+               "osProcessRestartProven":False}
+    finalized=finalize_restart_report(phase_one,parsed)
+    need(finalized["osProcessRestartProven"] is True and
+         finalized["restartCheckpointSha256"]==valid_digest and
+         phase_one["osProcessRestartProven"] is False,
+         "offline_restart_report_positive")
+    cases+=1
+    for bad_report,bad_completion in (
+      ({**phase_one,"osProcessRestartProven":True},parsed),
+      ({**phase_one,"private":"PRIVATE"},parsed),
+      (phase_one,{**parsed,"checkpointSha256":"b"*64}),
+    ):
+        try: finalize_restart_report(bad_report,bad_completion)
+        except Refuse as error:
+            need(str(error)=="restart_report_binding_invalid" and
+                 "PRIVATE" not in str(error),"offline_restart_report_wrong_reason")
+        else: raise Refuse("offline_restart_report_expected_refusal")
+        cases+=1
+
+    saved_run=globals()["run"]
+    calls=[]; pid_values=[b"401\n",b"",b"902\n",b"902\n",b"902\n",b""]
+    class Emulator:
+        def poll(self): return None
+    def fake_run(argv,_cwd,_env,_timeout=60,capture=False,input_data=None,
+                 accepted=(0,),capture_pair=False,operation=None,
+                 tablet_rotation=None,flutter_drive_deadline_cap=None):
+        calls.append(tuple(argv))
+        if "pidof" in argv: return pid_values.pop(0)
+        if argv[-3:]==["pm","path",SHOP_QA_PACKAGE]: return valid_path
+        if "resolve-activity" in argv: return (SHOP_QA_COMPONENT+"\n").encode()
+        if "logcat" in argv and "-d" in argv: return marker
+        return b""
+    try:
+        globals()["run"]=fake_run
+        result=verify_shop_os_process_restart(
+            Path("/fixed/adb"),"emulator-5554",Path("/fixed/root"),{},
+            time.monotonic()+30,"en",phase_one,Emulator())
+        need(not pid_values and result["report"]["osProcessRestartProven"] is True and
+             result["evidence"]["finalProcessAbsenceProven"] is True and
+             sum(1 for call in calls if "force-stop" in call)==2 and
+             sum(1 for call in calls if "am" in call and "start" in call)==1 and
+             sum(1 for call in calls if "--pid=902" in call)==1 and
+             all("--pid=401" not in call for call in calls) and
+             all(token not in call for call in calls
+                 for token in ("install","uninstall","clear")),
+             "offline_restart_lifecycle_positive")
+        log_clear=next(i for i,call in enumerate(calls)
+                       if "logcat" in call and "-c" in call)
+        launcher=next(i for i,call in enumerate(calls)
+                      if "am" in call and "start" in call)
+        need(log_clear<launcher,"offline_restart_log_order_invalid")
+    finally:
+        globals()["run"]=saved_run
+    cases+=1
+
+    summary_results=[]
+    for summary_locale in ACCEPTANCE_LOCALE_ORDER:
+        summary_report={**result["report"],"locale":summary_locale}
+        summary_completion={
+          **result["evidence"]["completion"],"locale":summary_locale}
+        summary_evidence={
+          **result["evidence"],"completion":summary_completion}
+        summary_results.append({
+          "locale":summary_locale,"result":"passed",
+          "reportData":summary_report,
+          "osProcessRestartEvidence":summary_evidence,
+        })
+    need(acceptance_restart_summary_valid(
+           ACCEPTANCE_LOCALE_ORDER,summary_results,True) and
+         not acceptance_restart_summary_valid(
+           ACCEPTANCE_LOCALE_ORDER,summary_results,False) and
+         not acceptance_restart_summary_valid(
+           DIAGNOSTIC_LOCALE_ORDER,summary_results,True) and
+         not acceptance_restart_summary_valid(
+           ACCEPTANCE_LOCALE_ORDER,
+           [summary_results[0],{
+             **summary_results[1],"osProcessRestartEvidence":{
+               **summary_results[1]["osProcessRestartEvidence"],
+               "markerFromNewProcess":False,
+             }}],True),
+         "offline_restart_summary_invalid")
+    cases+=1
+    success_record=output_record(
+        "instrumented_test_passed",osProcessRestartProven=True)
+    need(success_record["osProcessRestartProven"] is True and
+         output_record("preflight_passed")["osProcessRestartProven"] is False and
+         output_record("blocked_or_failed")["osProcessRestartProven"] is False and
+         diagnostic_record(
+           "diagnostic_completed",osProcessRestartProven=True
+         )["osProcessRestartProven"] is False,
+         "offline_restart_output_summary_invalid")
+    cases+=1
+
+    source=Path(__file__).read_text("utf-8")
+    locale_source=source[source.rindex("def run_locale("):
+                         source.rindex("def capture_tracked_identity(")]
+    need(locale_source.count('["flutter","drive"')==1 and
+         '"--keep-app-running"' in locale_source and
+         locale_source.count("verify_shop_os_process_restart(")==1 and
+         all(token not in locale_source for token in
+             ('"pm","clear"','"uninstall"','adb install')),
+         "offline_restart_single_install_source_contract_invalid")
+    dart_source=Path(TEST).read_text("utf-8")
+    need("await _runRestartVerification(tester, scope, restartCheckpoint);" in
+         dart_source and "final restartCheckpointSha256 = await _writeRestartCheckpoint(" in
+         dart_source and "'osProcessRestartProven': false" in dart_source and
+         "'$_restartCompletionPrefix" in dart_source,
+         "offline_restart_dart_source_contract_invalid")
+    cases+=1
+    return cases
+
 def begin_locale_progress(locale):
     need(locale in ("en","my"),"locale_invalid")
     RUN_PROGRESS["currentLocale"]=locale
@@ -7731,6 +8143,7 @@ def run_locale(root,task,sdk,emulator,adb,locale,deadline,locale_order,kvm):
         tablet_rotation=TabletRotationController(adb,serial,root,e,tablet_display)
         flutter_invoked=True
         stdout_bytes,stderr_bytes=run(["flutter","drive","--no-pub",
+          "--keep-app-running",
           flutter_driver_package_argument(root),
           "--device-id="+serial,"--driver="+str(driver),
           "--target="+str(TEST.relative_to(APP)),"--flavor=qa",
@@ -7741,11 +8154,14 @@ def run_locale(root,task,sdk,emulator,adb,locale,deadline,locale_order,kvm):
           root/APP,e,min(6*60,max(1,deadline-time.monotonic())),
           capture=True,capture_pair=True,operation="flutter_drive",tablet_rotation=tablet_rotation,
           flutter_drive_deadline_cap=deadline)
-        flutter_phase_observed=True
-        kvm.observe_phase(locale,"after_flutter")
         cash_path_observation=require_cash_path_observation(
             stdout_bytes,stderr_bytes)
-        report=parse_report(stdout_bytes,stderr_bytes,locale)
+        phase_one_report=parse_report(stdout_bytes,stderr_bytes,locale)
+        restart=verify_shop_os_process_restart(
+            adb,serial,root,e,deadline,locale,phase_one_report,proc)
+        report=restart["report"]
+        kvm.observe_phase(locale,"after_flutter")
+        flutter_phase_observed=True
         record_completed_locale_evidence(
             locale,locale_order,cash_path_observation,report)
         need(shutil.disk_usage(os.environ["RUNNER_TEMP"]).free>=2*1024**3,
@@ -7756,6 +8172,7 @@ def run_locale(root,task,sdk,emulator,adb,locale,deadline,locale_order,kvm):
                                      "hostDisplay":tablet_display,
                                      "rotationPolicy":tablet_rotation_policy},
                 "cashPathObservation":cash_path_observation,
+                "osProcessRestartEvidence":restart["evidence"],
                 "reportData":report}
     finally:
         original_error=sys.exc_info()[1]
@@ -8107,6 +8524,10 @@ def execute(root,head,lock,locale_order=ACCEPTANCE_LOCALE_ORDER):
     result["runProgress"]=dict(RUN_PROGRESS)
     result["cleanupProven"]=RUN_PROGRESS["cleanupProven"]
     result["testExecutionState"]="completed"
+    result["osProcessRestartProven"]=acceptance_restart_summary_valid(
+        locale_order,results,RUN_PROGRESS["cleanupProven"])
+    if locale_order==ACCEPTANCE_LOCALE_ORDER:
+        need(result["osProcessRestartProven"],"restart_summary_invalid")
     return result
 def install_cancel_handlers():
     def cancel(signum,_frame):

@@ -1,7 +1,9 @@
 import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
+import 'package:crypto/crypto.dart' as crypto;
 import 'package:flutter/foundation.dart' as foundation;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' as rendering;
@@ -24,10 +26,358 @@ const _locale = String.fromEnvironment(
 
 const _tabletRenderFlexPrefix = 'SUPERMEGA_TABLET_RENDER_FLEX_V1:';
 const _cashPathObservationPrefix = 'SUPERMEGA_CASH_PATH_OBSERVATION_V1:';
+const _restartCompletionPrefix = 'SUPERMEGA_FIRST_SALE_RESTART_V1:';
+const _restartCheckpointSchema =
+    'supermega.shop.first-sale-restart-checkpoint.v1';
+const _restartCompletionSchema =
+    'supermega.shop.first-sale-os-restart.v1';
+const _restartCheckpointFileName = '.first-sale-os-restart-v1.json';
 const _tabletRenderFlexNodeLimit = 16;
 const _tabletRenderFlexAncestorLimit = 8;
 const _tabletRenderFlexRecordLimit = 2048;
 const _tabletRenderFlexDimensionLimit = 32768.0;
+
+const _restartPayloadKeys = <String>{
+  'locale',
+  'profileId',
+  'phaseOnePid',
+  'nonce',
+  'receiptId',
+  'operationId',
+  'productId',
+  'stockMovementId',
+  'outboxEventType',
+  'outboxState',
+  'schemaVersion',
+  'storeIdentitySha256',
+  'snapshotSha256',
+  'saleCount',
+  'receiptCount',
+  'stockMovementCount',
+  'outboxCount',
+  'stockBefore',
+  'stockAfter',
+  'stockQuantityDelta',
+  'paymentMethod',
+  'totalMmk',
+  'cashTenderedMmk',
+  'cashChangeMmk',
+};
+
+class _RestartCheckpoint {
+  const _RestartCheckpoint({required this.payload, required this.sha256});
+
+  final Map<String, Object?> payload;
+  final String sha256;
+}
+
+class _RestartDatabaseState {
+  const _RestartDatabaseState({required this.snapshot, required this.receipt});
+
+  final ShopQaMetricsSnapshot snapshot;
+  final ShopSaleReceipt receipt;
+}
+
+String _sha256Text(String value) =>
+    crypto.sha256.convert(utf8.encode(value)).toString();
+
+File _restartCheckpointFile(Directory documentsRoot) => File(
+  '${documentsRoot.path}${Platform.pathSeparator}$_restartCheckpointFileName',
+);
+
+bool _boundedIdentity(Object? value) =>
+    value is String &&
+    value.isNotEmpty &&
+    value.length <= 160 &&
+    RegExp(r'^[A-Za-z0-9._:-]+$').hasMatch(value);
+
+Future<_RestartCheckpoint?> _readRestartCheckpoint(
+  Directory documentsRoot,
+) async {
+  final file = _restartCheckpointFile(documentsRoot);
+  final type = await FileSystemEntity.type(file.path, followLinks: false);
+  if (type == FileSystemEntityType.notFound) return null;
+  if (type != FileSystemEntityType.file) {
+    throw StateError('restart_checkpoint_type_invalid');
+  }
+  final bytes = await file.readAsBytes();
+  if (bytes.isEmpty || bytes.length > 8192) {
+    throw StateError('restart_checkpoint_size_invalid');
+  }
+  final decoded = jsonDecode(utf8.decode(bytes, allowMalformed: false));
+  if (decoded is! Map<String, dynamic> ||
+      decoded.keys.toSet().difference(const {
+        'schema',
+        'payload',
+        'payloadSha256',
+      }).isNotEmpty ||
+      decoded.length != 3 ||
+      decoded['schema'] != _restartCheckpointSchema ||
+      decoded['payload'] is! Map<String, dynamic> ||
+      decoded['payloadSha256'] is! String) {
+    throw StateError('restart_checkpoint_shape_invalid');
+  }
+  final payload = Map<String, Object?>.from(
+    decoded['payload'] as Map<String, dynamic>,
+  );
+  if (payload.length != _restartPayloadKeys.length ||
+      !payload.keys.toSet().containsAll(_restartPayloadKeys) ||
+      !const {'en', 'my'}.contains(payload['locale']) ||
+      payload['profileId'] != _tabletProfileId ||
+      payload['phaseOnePid'] is! int ||
+      (payload['phaseOnePid']! as int) <= 0 ||
+      payload['nonce'] is! String ||
+      !RegExp(r'^[A-Za-z0-9_-]{22}$').hasMatch(payload['nonce']! as String) ||
+      !_boundedIdentity(payload['receiptId']) ||
+      !_boundedIdentity(payload['operationId']) ||
+      !_boundedIdentity(payload['productId']) ||
+      !_boundedIdentity(payload['stockMovementId']) ||
+      payload['outboxEventType'] != 'shop.cash_sale.completed.v1' ||
+      payload['outboxState'] != 'pending' ||
+      payload['schemaVersion'] is! int ||
+      (payload['schemaVersion']! as int) <= 0 ||
+      payload['storeIdentitySha256'] is! String ||
+      !RegExp(
+        r'^[0-9a-f]{64}$',
+      ).hasMatch(payload['storeIdentitySha256']! as String) ||
+      payload['snapshotSha256'] is! String ||
+      !RegExp(
+        r'^[0-9a-f]{64}$',
+      ).hasMatch(payload['snapshotSha256']! as String) ||
+      payload['saleCount'] != 1 ||
+      payload['receiptCount'] != 1 ||
+      payload['stockMovementCount'] != 1 ||
+      payload['outboxCount'] != 1 ||
+      payload['stockBefore'] != 3 ||
+      payload['stockAfter'] != 2 ||
+      payload['stockQuantityDelta'] != -1 ||
+      payload['paymentMethod'] != 'cash' ||
+      payload['totalMmk'] != 2500 ||
+      payload['cashTenderedMmk'] != 2500 ||
+      payload['cashChangeMmk'] != 0) {
+    throw StateError('restart_checkpoint_values_invalid');
+  }
+  final canonicalPayload = jsonEncode(payload);
+  final digest = decoded['payloadSha256']! as String;
+  if (!RegExp(r'^[0-9a-f]{64}$').hasMatch(digest) ||
+      _sha256Text(canonicalPayload) != digest) {
+    throw StateError('restart_checkpoint_digest_invalid');
+  }
+  return _RestartCheckpoint(payload: payload, sha256: digest);
+}
+
+Future<String> _writeRestartCheckpoint(
+  Directory documentsRoot,
+  Map<String, Object?> payload,
+) async {
+  if (payload.length != _restartPayloadKeys.length ||
+      !payload.keys.toSet().containsAll(_restartPayloadKeys)) {
+    throw StateError('restart_checkpoint_payload_invalid');
+  }
+  final file = _restartCheckpointFile(documentsRoot);
+  final temporary = File('${file.path}.tmp');
+  if (await file.exists() || await temporary.exists()) {
+    throw StateError('restart_checkpoint_exists');
+  }
+  final canonicalPayload = jsonEncode(payload);
+  final digest = _sha256Text(canonicalPayload);
+  final encoded = jsonEncode(<String, Object>{
+    'schema': _restartCheckpointSchema,
+    'payload': payload,
+    'payloadSha256': digest,
+  });
+  final bytes = utf8.encode(encoded);
+  if (bytes.isEmpty || bytes.length > 8192) {
+    throw StateError('restart_checkpoint_size_invalid');
+  }
+  await temporary.create(exclusive: true);
+  await temporary.writeAsBytes(bytes, flush: true);
+  final temporaryType = await FileSystemEntity.type(
+    temporary.path,
+    followLinks: false,
+  );
+  if (temporaryType != FileSystemEntityType.file) {
+    throw StateError('restart_checkpoint_temporary_invalid');
+  }
+  await temporary.rename(file.path);
+  final readback = await _readRestartCheckpoint(documentsRoot);
+  if (readback == null || readback.sha256 != digest) {
+    throw StateError('restart_checkpoint_readback_invalid');
+  }
+  return digest;
+}
+
+String _restartNonce() {
+  final random = Random.secure();
+  final bytes = List<int>.generate(16, (_) => random.nextInt(256));
+  return base64UrlEncode(bytes).replaceAll('=', '');
+}
+
+Future<_RestartDatabaseState> _readRestartDatabaseState(
+  Directory documentsRoot,
+  _RestartCheckpoint checkpoint,
+) async {
+  final payload = checkpoint.payload;
+  final database = ShopDatabase.inPrivateDocuments(documentsRoot);
+  try {
+    await database.verifyReadyForUse();
+    expect(await database.countSales(), 1);
+    expect(await database.countStockMovements(), 1);
+    expect(await database.countOutboxOperations(), 1);
+    final receipts = await database.readRecentSales();
+    expect(receipts, hasLength(1));
+    final receipt = receipts.single;
+    expect(receipt.id, payload['receiptId']);
+    expect(receipt.operationId, payload['operationId']);
+    expect(receipt.paymentMethod, 'cash');
+    expect(receipt.totalMmk, 2500);
+    expect(receipt.cashTenderedMmk, 2500);
+    expect(receipt.cashChangeMmk, 0);
+    expect(receipt.lines, hasLength(1));
+    final line = receipt.lines.single;
+    expect(line.productId, payload['productId']);
+    expect(line.productName, 'Tea');
+    expect(line.unitPriceMmk, 2500);
+    expect(line.quantity, 1);
+    expect(line.lineTotalMmk, 2500);
+
+    final movements = await (database.select(
+      database.shopStockMovements,
+    )..where((movement) => movement.saleId.equals(receipt.id))).get();
+    expect(movements, hasLength(1));
+    expect(movements.single.id, payload['stockMovementId']);
+    expect(movements.single.productId, payload['productId']);
+    expect(movements.single.quantityDelta, -1);
+    final outbox = await (database.select(database.shopSyncOutbox)
+          ..where(
+            (event) => event.operationId.equals(receipt.operationId),
+          ))
+        .get();
+    expect(outbox, hasLength(1));
+    expect(outbox.single.eventType, payload['outboxEventType']);
+    expect(outbox.single.state, payload['outboxState']);
+    final products = await database.readActiveProducts();
+    expect(products, hasLength(1));
+    expect(products.single.id, payload['productId']);
+    expect(products.single.name, 'Tea');
+    expect(products.single.onHand, 2);
+    expect(await database.readCounterSaleDraft(), isNull);
+
+    final snapshot = await database.readQaMetricsSnapshot();
+    expect(snapshot.schemaVersion, payload['schemaVersion']);
+    expect(snapshot.storeIdentitySha256, payload['storeIdentitySha256']);
+    expect(snapshot.snapshotSha256, payload['snapshotSha256']);
+    expect(snapshot.sales, 1);
+    expect(snapshot.receipts, 1);
+    expect(snapshot.stockMovements, 1);
+    expect(snapshot.outbox, 1);
+    expect(snapshot.onHand, 2);
+    return _RestartDatabaseState(snapshot: snapshot, receipt: receipt);
+  } finally {
+    await database.close();
+  }
+}
+
+Future<void> _runRestartVerification(
+  WidgetTester tester,
+  ShopRuntimeScope scope,
+  _RestartCheckpoint checkpoint,
+) async {
+  final payload = checkpoint.payload;
+  expect(payload['locale'], _locale);
+  expect(payload['profileId'], _tabletProfileId);
+  expect(pid, isNot(payload['phaseOnePid']));
+  final beforeUi = await _readRestartDatabaseState(
+    scope.documentsRoot,
+    checkpoint,
+  );
+
+  Future<void> waitFor(Finder finder) async {
+    final waiting = Stopwatch()..start();
+    while (finder.evaluate().length != 1 &&
+        waiting.elapsed < const Duration(seconds: 20)) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(finder, findsOneWidget);
+  }
+
+  Future<void> tapOnce(Finder finder) async {
+    await waitFor(finder);
+    await tester.ensureVisible(finder);
+    await tester.pump();
+    final target = finder.hitTestable();
+    await waitFor(target);
+    await tester.tap(target);
+    await tester.pump();
+  }
+
+  final myanmar = _locale == 'my';
+  await shop.main();
+  await tapOnce(find.text(shopCopy(myanmar, 'Sell', 'ရောင်းရန်')));
+  final more = find.byKey(const ValueKey('shop-open-more'));
+  final wideSales = find.widgetWithText(
+    TextButton,
+    shopCopy(myanmar, 'Sales', 'အရောင်းများ'),
+  );
+  final salesWait = Stopwatch()..start();
+  while (more.evaluate().length + wideSales.evaluate().length != 1 &&
+      salesWait.elapsed < const Duration(seconds: 20)) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+  expect(more.evaluate().length + wideSales.evaluate().length, 1);
+  if (more.evaluate().length == 1) {
+    await tapOnce(more);
+    await tapOnce(find.bySemanticsIdentifier('shop.open-recent-sales'));
+  } else {
+    await tapOnce(wideSales);
+  }
+  final retainedSale = find.bySemanticsIdentifier('shop.recent-sale.0');
+  await tapOnce(retainedSale);
+  await waitFor(find.bySemanticsIdentifier('shop.saved-receipt'));
+  expect(
+    find.byWidgetPredicate(
+      (widget) =>
+          widget is SelectableText && widget.data == payload['receiptId'],
+    ),
+    findsOneWidget,
+  );
+  expect(find.text('Tea × ${shopNumber(1, myanmar: myanmar)}'), findsOneWidget);
+  expect(find.text(shopMmk(2500, myanmar: myanmar)), findsWidgets);
+  expect(tester.takeException(), isNull);
+
+  final afterUi = await _readRestartDatabaseState(
+    scope.documentsRoot,
+    checkpoint,
+  );
+  expect(afterUi.receipt.id, beforeUi.receipt.id);
+  expect(afterUi.receipt.operationId, beforeUi.receipt.operationId);
+  expect(afterUi.snapshot.schemaVersion, beforeUi.snapshot.schemaVersion);
+  expect(
+    afterUi.snapshot.storeIdentitySha256,
+    beforeUi.snapshot.storeIdentitySha256,
+  );
+  expect(afterUi.snapshot.snapshotSha256, beforeUi.snapshot.snapshotSha256);
+  expect(afterUi.snapshot.counts, beforeUi.snapshot.counts);
+
+  final checkpointFile = _restartCheckpointFile(scope.documentsRoot);
+  await checkpointFile.delete();
+  expect(await checkpointFile.exists(), isFalse);
+  expect(await File('${checkpointFile.path}.tmp').exists(), isFalse);
+  debugPrint(
+    '$_restartCompletionPrefix${jsonEncode(<String, Object>{
+      'schema': _restartCompletionSchema,
+      'locale': _locale,
+      'checkpointSha256': checkpoint.sha256,
+      'processChanged': true,
+      'saleCount': 1,
+      'receiptCount': 1,
+      'stockMovementCount': 1,
+      'outboxCount': 1,
+      'stockAfter': 2,
+      'savedReceiptUiBoundToPersistedSale': true,
+    })}',
+  );
+}
 
 Map<String, Object?> _tabletRenderFlexStatus(String status) =>
     <String, Object?>{'status': status};
@@ -551,6 +901,14 @@ void main() {
       expect(const String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY'), isEmpty);
       expect(const String.fromEnvironment('SHOP_API_BASE_URL'), isEmpty);
 
+      final restartCheckpoint = await _readRestartCheckpoint(
+        scope.documentsRoot,
+      );
+      if (restartCheckpoint != null) {
+        await _runRestartVerification(tester, scope, restartCheckpoint);
+        return;
+      }
+
       expect(
         await ShopDatabase.privateDatabaseFile(scope.documentsRoot).exists(),
         isFalse,
@@ -853,14 +1211,22 @@ void main() {
       // A new Drift connection reopens the same app-private database after the
       // UI commit and verifies the durable receipt and its single stock effect.
       late final String savedReceiptId;
+      late final String savedOperationId;
+      late final String savedStockMovementId;
+      late final String savedOutboxEventType;
+      late final String savedOutboxState;
+      late final ShopQaMetricsSnapshot phaseOneSnapshot;
       final reopened = ShopDatabase.inPrivateDocuments(scope.documentsRoot);
       try {
         await reopened.verifyReadyForUse();
         expect(await reopened.countSales(), 1);
+        expect(await reopened.countStockMovements(), 1);
+        expect(await reopened.countOutboxOperations(), 1);
         final receipts = await reopened.readRecentSales();
         expect(receipts, hasLength(1));
         final receipt = receipts.single;
         savedReceiptId = receipt.id;
+        savedOperationId = receipt.operationId;
         expect(
           find.byKey(ValueKey('shop-sale-completion:$savedReceiptId')),
           findsOneWidget,
@@ -881,11 +1247,29 @@ void main() {
           reopened.shopStockMovements,
         )..where((movement) => movement.saleId.equals(receipt.id))).get();
         expect(saleEffects, hasLength(1));
+        savedStockMovementId = saleEffects.single.id;
+        expect(saleEffects.single.productId, productId);
         expect(saleEffects.single.quantityDelta, -1);
+        final outbox = await (reopened.select(reopened.shopSyncOutbox)
+              ..where(
+                (event) => event.operationId.equals(receipt.operationId),
+              ))
+            .get();
+        expect(outbox, hasLength(1));
+        savedOutboxEventType = outbox.single.eventType;
+        savedOutboxState = outbox.single.state;
+        expect(savedOutboxEventType, 'shop.cash_sale.completed.v1');
+        expect(savedOutboxState, 'pending');
         final products = await reopened.readActiveProducts();
         expect(products, hasLength(1));
         expect(products.single.onHand, 2);
         expect(await reopened.readCounterSaleDraft(), isNull);
+        phaseOneSnapshot = await reopened.readQaMetricsSnapshot();
+        expect(phaseOneSnapshot.sales, 1);
+        expect(phaseOneSnapshot.receipts, 1);
+        expect(phaseOneSnapshot.stockMovements, 1);
+        expect(phaseOneSnapshot.outbox, 1);
+        expect(phaseOneSnapshot.onHand, 2);
       } finally {
         await reopened.close();
       }
@@ -941,6 +1325,51 @@ void main() {
         findsOneWidget,
       );
       expectNoFlutterException('saved_receipt');
+      final checkpointReadback = ShopDatabase.inPrivateDocuments(
+        scope.documentsRoot,
+      );
+      try {
+        await checkpointReadback.verifyReadyForUse();
+        final snapshot = await checkpointReadback.readQaMetricsSnapshot();
+        expect(snapshot.schemaVersion, phaseOneSnapshot.schemaVersion);
+        expect(
+          snapshot.storeIdentitySha256,
+          phaseOneSnapshot.storeIdentitySha256,
+        );
+        expect(snapshot.snapshotSha256, phaseOneSnapshot.snapshotSha256);
+        expect(snapshot.counts, phaseOneSnapshot.counts);
+      } finally {
+        await checkpointReadback.close();
+      }
+      final restartCheckpointSha256 = await _writeRestartCheckpoint(
+        scope.documentsRoot,
+        <String, Object?>{
+          'locale': _locale,
+          'profileId': _tabletProfileId,
+          'phaseOnePid': pid,
+          'nonce': _restartNonce(),
+          'receiptId': savedReceiptId,
+          'operationId': savedOperationId,
+          'productId': productId,
+          'stockMovementId': savedStockMovementId,
+          'outboxEventType': savedOutboxEventType,
+          'outboxState': savedOutboxState,
+          'schemaVersion': phaseOneSnapshot.schemaVersion,
+          'storeIdentitySha256': phaseOneSnapshot.storeIdentitySha256,
+          'snapshotSha256': phaseOneSnapshot.snapshotSha256,
+          'saleCount': 1,
+          'receiptCount': 1,
+          'stockMovementCount': 1,
+          'outboxCount': 1,
+          'stockBefore': 3,
+          'stockAfter': 2,
+          'stockQuantityDelta': -1,
+          'paymentMethod': 'cash',
+          'totalMmk': 2500,
+          'cashTenderedMmk': 2500,
+          'cashChangeMmk': 0,
+        },
+      );
       launchTimer.stop();
       binding.reportData = <String, dynamic>{
         'scenario': 'first_product_and_cash_sale',
@@ -956,6 +1385,7 @@ void main() {
         'savedReceiptUiBoundToPersistedSale': true,
         'newConnectionSameOsProcess': true,
         'osProcessRestartProven': false,
+        'restartCheckpointSha256': restartCheckpointSha256,
         'merchantAcceptance': 'NOT_RUN',
         'promotionEligible': false,
         'tabletEvidence': <String, Object?>{
