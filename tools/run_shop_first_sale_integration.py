@@ -177,7 +177,10 @@ KVM_ACL_DIFFERENCES=frozenset((
     "exact","format_only_original","format_only_granted",
     "owner_identity_changed","group_identity_changed","flags_changed",
     "owner_permissions_changed","group_permissions_changed","mask_changed",
-    "named_entry_changed","other_permissions_changed","multiple_changed",
+    "named_entry_changed","own_grant_removed",
+    "own_grant_permissions_changed","other_named_entry_added",
+    "other_named_entry_removed","other_named_entry_permissions_changed",
+    "other_permissions_changed","multiple_changed",
     "unclassified",
 ))
 KVM_ACL_TRANSITION_LIMIT=12
@@ -5916,7 +5919,7 @@ def run_self_tests():
     need(acceleration_cases==9,"offline_locale_acceleration_case_count")
     cases+=acceleration_cases
     kvm_scope_cases=run_scoped_kvm_lifecycle_tests()
-    need(kvm_scope_cases==31,"offline_kvm_scope_case_count")
+    need(kvm_scope_cases==37,"offline_kvm_scope_case_count")
     cases+=kvm_scope_cases
     kvm_phase_cases=run_kvm_acl_phase_observation_tests()
     need(kvm_phase_cases==4,"offline_kvm_acl_phase_case_count")
@@ -6533,7 +6536,7 @@ def parse_kvm_acl_semantics(raw):
          ("other","") in entries,"kvm_acl_unknown")
     return headers,entries
 
-def classify_kvm_acl_difference(current,before,granted):
+def classify_kvm_acl_difference(current,before,granted,own_grant_key=None):
     try:
         current_headers,current_entries=parse_kvm_acl_semantics(current)
         before_headers,before_entries=parse_kvm_acl_semantics(before)
@@ -6544,6 +6547,13 @@ def classify_kvm_acl_difference(current,before,granted):
         return "format_only_original"
     if ((current_headers,current_entries)==(granted_headers,granted_entries)):
         return "format_only_granted"
+    # Infer the temporary grant from the semantic before -> granted change.
+    # Never include the numeric qualifier or ACL contents in the result.
+    grant_keys={key for key in set(before_entries)|set(granted_entries)
+                if key[0]=="user" and key[1] and
+                before_entries.get(key)!=granted_entries.get(key)}
+    if own_grant_key is None:
+        own_grant_key=next(iter(grant_keys)) if len(grant_keys)==1 else None
     classes=set()
     if current_headers.get("owner")!=granted_headers.get("owner"):
         classes.add("owner_identity_changed")
@@ -6558,7 +6568,17 @@ def classify_kvm_acl_difference(current,before,granted):
         elif kind=="group" and qualifier=="": classes.add("group_permissions_changed")
         elif kind=="mask": classes.add("mask_changed")
         elif kind=="other": classes.add("other_permissions_changed")
-        else: classes.add("named_entry_changed")
+        elif own_grant_key is None:
+            classes.add("named_entry_changed")
+        elif (kind,qualifier)==own_grant_key:
+            classes.add("own_grant_removed" if (kind,qualifier) not in current_entries
+                        else "own_grant_permissions_changed")
+        elif (kind,qualifier) not in granted_entries:
+            classes.add("other_named_entry_added")
+        elif (kind,qualifier) not in current_entries:
+            classes.add("other_named_entry_removed")
+        else:
+            classes.add("other_named_entry_permissions_changed")
     return next(iter(classes)) if len(classes)==1 else "multiple_changed"
 
 class ScopedKvm:
@@ -6579,7 +6599,9 @@ class ScopedKvm:
         else:
             state="unexpected"
             difference=("unclassified" if self.granted is None else
-                        classify_kvm_acl_difference(current,self.before,self.granted))
+                        classify_kvm_acl_difference(
+                            current,self.before,self.granted,
+                            ("user",str(os.getuid()))))
         record_kvm_acl_transition(stage,locale,state,difference)
         return state
     def _apply_grant(self,stage,locale=None):
@@ -6637,7 +6659,7 @@ class ScopedKvm:
         else:
             category="unexpected"
             difference=classify_kvm_acl_difference(
-                current,self.before,self.granted)
+                current,self.before,self.granted,("user",str(os.getuid())))
         record_kvm_acl_phase_observation(
             locale,phase,category,difference)
         need(category in ("original","granted"),"kvm_acl_drift")
@@ -6833,11 +6855,19 @@ def run_scoped_kvm_lifecycle_tests():
     saved_identity=globals()["kvm_device_identity"]
     saved_access=globals()["kvm_device_access_ready"]
     saved_progress=json.loads(json.dumps(RUN_PROGRESS))
+    fixture_uid=str(os.getuid())
+    own_user=b"user:"+fixture_uid.encode("ascii")
+    own_rw=own_user+b":rw-"
+    own_ro=own_user+b":r--"
+    foreign_uid=str(int(fixture_uid)+1)
+    foreign_user=b"user:"+foreign_uid.encode("ascii")
+    foreign_group=b"group:"+foreign_uid.encode("ascii")
     original=(17,23,10)
     before=(b"# file: /dev/kvm\n# owner: 0\n# group: 108\n"
             b"user::rw-\ngroup::rw-\nother::---\n")
     granted=(b"# file: /dev/kvm\n# owner: 0\n# group: 108\n"
-             b"user::rw-\nuser:1001:rw-\ngroup::rw-\nmask::rw-\nother::---\n")
+             b"user::rw-\n"+own_rw+b"\n"
+             b"group::rw-\nmask::rw-\nother::---\n")
     cases=0
     with tempfile.TemporaryDirectory(prefix="shop-kvm-scope-fixture-") as temporary:
         task=Path(temporary)
@@ -6852,6 +6882,7 @@ def run_scoped_kvm_lifecycle_tests():
             commands.clear()
             RUN_PROGRESS.pop("kvmAclCloseState",None)
             RUN_PROGRESS.pop("kvmAclTransitions",None)
+            RUN_PROGRESS.pop("kvmAclPhaseObservations",None)
         def fake_run(args,cwd,env,timeout=60,capture=False,*_args,**_kwargs):
             need(cwd==Path("/source") and env=={"SAFE":"1"} and timeout==10,
                  "offline_kvm_command_context_invalid")
@@ -6908,15 +6939,42 @@ def run_scoped_kvm_lifecycle_tests():
                 cases+=1
 
             reset(); scope=ScopedKvm(Path("/source"),task,{"SAFE":"1"}); scope.open()
-            state["acl"]=granted.replace(b"user:1001:rw-",b"user:1001:r--")
+            state["acl"]=granted.replace(own_rw,own_ro)
             try: scope.ensure_granted("en")
             except Refuse as error:
                 need(str(error)=="kvm_acl_drift" and
                      RUN_PROGRESS["kvmAclTransitions"][-1]=={
                        "stage":"pre_locale","locale":"en","state":"unexpected",
-                       "difference":"named_entry_changed","rawDetailIncluded":False},
+                       "difference":"own_grant_permissions_changed",
+                       "rawDetailIncluded":False},
                      "offline_kvm_drift_wrong_reason")
             else: raise Refuse("offline_kvm_drift_expected_refusal")
+            state["acl"]=granted; state["access"]=True; scope.close(); cases+=1
+
+            reset(); scope=ScopedKvm(Path("/source"),task,{"SAFE":"1"}); scope.open()
+            state["acl"]=granted.replace(
+                b"group::rw-\n",b"group::rw-\n"+foreign_user+b":r--\n")
+            try: scope.observe_phase("en","after_boot_device_admission")
+            except Refuse as error:
+                need(str(error)=="kvm_acl_drift" and
+                     RUN_PROGRESS["kvmAclPhaseObservations"][-1]=={
+                       "locale":"en","phase":"after_boot_device_admission",
+                       "category":"unexpected",
+                       "difference":"other_named_entry_added",
+                       "rawDetailIncluded":False},
+                     "offline_kvm_foreign_entry_phase_invalid")
+            else: raise Refuse("offline_kvm_foreign_entry_expected_refusal")
+            encoded=json.dumps(RUN_PROGRESS,sort_keys=True,separators=(",",":"))
+            need(foreign_uid not in encoded and "user:" not in encoded and
+                 "/dev/kvm" not in encoded,
+                 "offline_kvm_foreign_entry_detail_leaked")
+            try: scope.close()
+            except Refuse as error:
+                need(str(error)=="kvm_acl_drift" and
+                     RUN_PROGRESS.get("kvmAclCloseState")=="unexpected_acl" and
+                     commands.count("restore")==0,
+                     "offline_kvm_foreign_entry_close_invalid")
+            else: raise Refuse("offline_kvm_foreign_entry_close_expected_refusal")
             state["acl"]=granted; state["access"]=True; scope.close(); cases+=1
 
             reset(); scope=ScopedKvm(Path("/source"),task,{"SAFE":"1"}); scope.open()
@@ -6972,7 +7030,7 @@ def run_scoped_kvm_lifecycle_tests():
             cases+=1
 
             reset(); scope=ScopedKvm(Path("/source"),task,{"SAFE":"1"}); scope.open()
-            state["acl"]=granted.replace(b"user:1001:rw-",b"user:1001:r--")
+            state["acl"]=granted.replace(own_rw,own_ro)
             try: scope.close()
             except Refuse as error:
                 need(str(error)=="kvm_acl_drift" and
@@ -7063,7 +7121,7 @@ def run_scoped_kvm_lifecycle_tests():
             headers=b"# file: /dev/kvm\n# owner: 0\n# group: 108\n"
             semantic_cases=(
               (b"# group: 108\n# file: /dev/kvm\n# owner: 0\n"
-               b"other::---\nmask::rw-\ngroup::rw-\nuser:1001:rw-\nuser::rw-\n",
+               b"other::---\nmask::rw-\ngroup::rw-\n"+own_rw+b"\nuser::rw-\n",
                "format_only_granted"),
               (b"# group: 108\n# file: /dev/kvm\n# owner: 0\n"
                b"other::---\ngroup::rw-\nuser::rw-\n","format_only_original"),
@@ -7071,15 +7129,20 @@ def run_scoped_kvm_lifecycle_tests():
                "owner_identity_changed"),
               (granted.replace(b"# group: 108",b"# group: 666"),
                "group_identity_changed"),
-              (headers+b"# flags: --t\nuser::rw-\nuser:1001:rw-\n"
+              (headers+b"# flags: --t\nuser::rw-\n"+own_rw+b"\n"
                b"group::rw-\nmask::rw-\nother::---\n","flags_changed"),
-              (headers+b"user::r--\nuser:1001:rw-\ngroup::rw-\n"
+              (headers+b"user::r--\n"+own_rw+b"\ngroup::rw-\n"
                b"mask::rw-\nother::---\n","owner_permissions_changed"),
-              (headers+b"user::rw-\nuser:1001:rw-\ngroup::r--\n"
+              (headers+b"user::rw-\n"+own_rw+b"\ngroup::r--\n"
                b"mask::rw-\nother::---\n","group_permissions_changed"),
               (granted.replace(b"mask::rw-",b"mask::r--"),"mask_changed"),
-              (granted.replace(b"user:1001:rw-",b"user:1001:r--"),
-               "named_entry_changed"),
+              (granted.replace(own_rw,own_ro),
+               "own_grant_permissions_changed"),
+              (granted.replace(own_rw+b"\n",b""),
+               "own_grant_removed"),
+              (granted.replace(b"group::rw-\n",
+                               b"group::rw-\n"+foreign_user+b":r--\n"),
+               "other_named_entry_added"),
               (granted.replace(b"other::---",b"other::r--"),
                "other_permissions_changed"),
               (granted.replace(b"user::rw-",b"user::r--").replace(
@@ -7095,6 +7158,28 @@ def run_scoped_kvm_lifecycle_tests():
             for current,expected in semantic_cases:
                 need(classify_kvm_acl_difference(current,before,granted)==expected,
                      "offline_kvm_acl_difference_invalid")
+                cases+=1
+
+            need(classify_kvm_acl_difference(
+                granted.replace(own_rw,own_ro),
+                granted,granted,("user",fixture_uid))==
+                "own_grant_permissions_changed",
+                "offline_kvm_existing_grant_difference_invalid")
+            cases+=1
+
+            with_other=granted.replace(b"group::rw-\n",
+                                       b"group::rw-\n"+foreign_group+b":r--\n")
+            before_with_other=before.replace(b"group::rw-\n",
+                                             b"group::rw-\n"+foreign_group+b":r--\n")
+            for current,expected in (
+                (with_other.replace(foreign_group+b":r--\n",b""),
+                 "other_named_entry_removed"),
+                (with_other.replace(foreign_group+b":r--",foreign_group+b":rw-"),
+                 "other_named_entry_permissions_changed"),
+            ):
+                need(classify_kvm_acl_difference(
+                    current,before_with_other,with_other)==expected,
+                    "offline_kvm_other_named_difference_invalid")
                 cases+=1
 
             encoded=json.dumps(RUN_PROGRESS,sort_keys=True,separators=(",",":"))
