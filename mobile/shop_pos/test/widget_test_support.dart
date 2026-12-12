@@ -3127,8 +3127,14 @@ void registerWidgetTests(WidgetTestPartition partition) {
             .data,
         '1,200 MMK',
       );
-      expect(find.byKey(const ValueKey('shop-tender-net:kbzpay')), findsNothing);
-      expect(find.byKey(const ValueKey('shop-tender-net:wavepay')), findsNothing);
+      expect(
+        find.byKey(const ValueKey('shop-tender-net:kbzpay')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey('shop-tender-net:wavepay')),
+        findsNothing,
+      );
       expect(find.text('Sales recorded'), findsOneWidget);
       expect(find.text('Low-stock products'), findsNothing);
       expect(find.text('Stock to check'), findsNothing);
