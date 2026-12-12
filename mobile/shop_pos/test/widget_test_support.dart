@@ -3476,6 +3476,118 @@ void registerWidgetTests(WidgetTestPartition partition) {
       await database.close();
     });
 
+    testWidgets(
+      'same-prefix receipt IDs stay distinct and open the exact sale',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1;
+        tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        final database = ShopDatabase(NativeDatabase.memory());
+        const firstId = '12345678-1111-4111-8111-111111111111';
+        const secondId = '12345678-2222-4222-8222-222222222222';
+        try {
+          await database.addProduct(
+            id: 'same-prefix-tea',
+            name: 'Tea',
+            priceMmk: 2500,
+            openingStock: 2,
+          );
+          await database.addProduct(
+            id: 'same-prefix-rice',
+            name: 'Rice',
+            priceMmk: 5000,
+            openingStock: 2,
+          );
+          await database.recordCashSale(
+            operationId: firstId,
+            lines: const [
+              ShopSaleLineInput(productId: 'same-prefix-tea', quantity: 1),
+            ],
+          );
+          await database.recordCashSale(
+            operationId: secondId,
+            lines: const [
+              ShopSaleLineInput(productId: 'same-prefix-rice', quantity: 1),
+            ],
+          );
+          final salesBefore = await database.countSales();
+          final movementsBefore = await database.countStockMovements();
+          final outboxBefore = await database.countOutboxOperations();
+
+          for (final myanmar in [false, true]) {
+            await tester.pumpWidget(
+              MaterialApp(
+                home: RecentSalesScreen(
+                  testOnlyAllowMissingRuntimeScope: true,
+                  database: database,
+                  myanmar: myanmar,
+                ),
+              ),
+            );
+            await tester.pumpAndSettle();
+            final receipt = myanmar ? 'ပြေစာ' : 'Receipt';
+            final close = myanmar ? 'ပိတ်ရန်' : 'Close';
+            final firstLabel = '$receipt #$firstId';
+            final secondLabel = '$receipt #$secondId';
+            expect(find.text(firstLabel), findsOneWidget);
+            expect(find.text(secondLabel), findsOneWidget);
+            expect(find.text('$receipt #12345678'), findsNothing);
+            expect(tester.takeException(), isNull);
+
+            for (final entry in [
+              (id: firstId, label: firstLabel, product: 'Tea'),
+              (id: secondId, label: secondLabel, product: 'Rice'),
+            ]) {
+              await tester.tap(
+                find.byKey(ValueKey('shop-sale-reference:${entry.id}')),
+              );
+              await tester.pumpAndSettle();
+              final dialog = find.byType(AlertDialog);
+              expect(dialog, findsOneWidget);
+              expect(
+                find.descendant(of: dialog, matching: find.text(entry.label)),
+                findsOneWidget,
+              );
+              expect(
+                find.descendant(
+                  of: dialog,
+                  matching: find.byWidgetPredicate(
+                    (widget) =>
+                        widget is SelectableText && widget.data == entry.id,
+                    description: 'full receipt ID ${entry.id}',
+                  ),
+                ),
+                findsOneWidget,
+              );
+              expect(
+                find.descendant(
+                  of: dialog,
+                  matching: find.textContaining(entry.product),
+                ),
+                findsOneWidget,
+              );
+              await tester.tap(
+                find.descendant(of: dialog, matching: find.text(close)),
+              );
+              await tester.pumpAndSettle();
+            }
+          }
+
+          expect(await database.countSales(), salesBefore);
+          expect(await database.countStockMovements(), movementsBefore);
+          expect(await database.countOutboxOperations(), outboxBefore);
+          expect(tester.takeException(), isNull);
+        } finally {
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pump(const Duration(milliseconds: 1));
+          await database.close();
+        }
+      },
+    );
+
     testWidgets('Burmese receipt filters identify tender and reversals', (
       tester,
     ) async {
@@ -9652,6 +9764,116 @@ END
     });
 
     testWidgets(
+      'Myanmar digit code entry adds only the exact stored barcode item',
+      (tester) async {
+        _usePhoneViewport(tester);
+        final database = ShopDatabase(NativeDatabase.memory());
+        try {
+          await database.addProduct(
+            id: 'label',
+            name: '0012345678905 display card',
+            priceMmk: 1000,
+            openingStock: 2,
+          );
+          await database.addProduct(
+            id: 'tea',
+            name: 'Tea',
+            barcode: '0012345678905',
+            priceMmk: 2500,
+            openingStock: 2,
+          );
+          await tester.pumpWidget(
+            ShopApp(
+              testOnlyAllowMissingRuntimeScope: true,
+              initialCounter: true,
+              database: database,
+              authClient: null,
+              apiBaseUrl: 'https://app.supermega.dev',
+              initialMyanmar: true,
+            ),
+          );
+          await tester.pumpAndSettle();
+          final search = find.byKey(const ValueKey('shop-sale-search-field'));
+
+          await tester.enterText(search, '၀၀၁၂၃၄၅၆၇၈၉၀၅');
+          await tester.testTextInput.receiveAction(TextInputAction.done);
+          await tester.pumpAndSettle();
+
+          expect((await database.readCounterSaleDraft())?.quantities, {
+            'tea': 1,
+          });
+          expect(tester.widget<TextField>(search).controller!.text, isEmpty);
+          expect(await database.countSales(), 0);
+          expect((await database.readActiveProducts()).first.onHand, 2);
+        } finally {
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pump(const Duration(milliseconds: 1));
+          await database.close();
+        }
+      },
+    );
+
+    testWidgets(
+      'codes differing only by Myanmar digits stay ambiguous and unsold',
+      (tester) async {
+        _usePhoneViewport(tester);
+        final database = ShopDatabase(NativeDatabase.memory());
+        try {
+          await database.addProduct(
+            id: 'tea',
+            name: 'Tea',
+            barcode: '0012345678905',
+            priceMmk: 2500,
+            openingStock: 2,
+          );
+          await database.addProduct(
+            id: 'rice',
+            name: 'Rice',
+            barcode: '၀၀၁၂၃၄၅၆၇၈၉၀၅',
+            priceMmk: 5000,
+            openingStock: 2,
+          );
+          await tester.pumpWidget(
+            ShopApp(
+              testOnlyAllowMissingRuntimeScope: true,
+              initialCounter: true,
+              database: database,
+              authClient: null,
+              apiBaseUrl: 'https://app.supermega.dev',
+              initialMyanmar: false,
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          await tester.enterText(
+            find.byKey(const ValueKey('shop-sale-search-field')),
+            '0012345678905',
+          );
+          await tester.testTextInput.receiveAction(TextInputAction.done);
+          await tester.pumpAndSettle();
+
+          expect(
+            find.textContaining('More than one product uses this barcode'),
+            findsOneWidget,
+          );
+          expect(await database.readCounterSaleDraft(), isNull);
+          expect(await database.countSales(), 0);
+          expect(
+            {
+              for (final item in await database.readActiveProducts())
+                item.id: item.onHand,
+            },
+            {'tea': 2, 'rice': 2},
+          );
+        } finally {
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pump(const Duration(milliseconds: 1));
+          await database.close();
+        }
+      },
+    );
+
+    testWidgets(
       'scanner resolves one exact code and keeps active search ready',
       (tester) async {
         _usePhoneViewport(tester);
@@ -11277,6 +11499,24 @@ END
       await _settleStock(tester);
       await tester.tap(find.text('လက်ကျန်'));
       await _settleStock(tester);
+      final search = find.byKey(const ValueKey('stock-search'));
+      expect(search, findsOneWidget);
+      expect(
+        tester.widget<TextField>(search).decoration!.labelText,
+        'လက်ကျန်ရှာရန်',
+      );
+      await tester.enterText(search, 'RICE-S');
+      await _settleStock(tester);
+      expect(find.byKey(const ValueKey('stock-row-rice-phone')), findsNothing);
+      expect(
+        find.byKey(const ValueKey('stock-row-rice-phone-small')),
+        findsOneWidget,
+      );
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await _settleStock(tester);
+      expect(tester.widget<TextField>(search).controller!.text, 'RICE-S');
+      await tester.enterText(search, '');
+      await _settleStock(tester);
       expect(
         find.byKey(const ValueKey('stock-more-rice-phone')),
         findsOneWidget,
@@ -11308,6 +11548,12 @@ END
       );
       final adjust = find.byKey(const ValueKey('stock-update-rice-phone'));
       expect(adjust, findsOneWidget);
+      final stockCount = find.text('၂ ခု လက်ကျန်');
+      expect(stockCount, findsOneWidget);
+      expect(
+        (tester.getCenter(adjust).dy - tester.getCenter(stockCount).dy).abs(),
+        lessThan(48),
+      );
       expect(
         find.descendant(of: adjust, matching: find.text('ပြင်ရန်')),
         findsOneWidget,

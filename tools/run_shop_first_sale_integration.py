@@ -5,11 +5,11 @@ import errno
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
-BASE="bb900a5031a99b58c470cacb82e519676a56287f"
-BASE_TREE="7c7ab4351baa7f346722319eb5ade289a825bb3c"
+BASE="9365582e518d303ceba15e5ad4c50fafccb11462"
+BASE_TREE="8bbaa249a8c94930f69270d10c378ea2a5c28d44"
 BASE_NATIVE_TREE="eb8ece6c12eb5bb2631975b16beff1e3005a8e76"
-EXPECTED_NATIVE_TREE="eb8ece6c12eb5bb2631975b16beff1e3005a8e76"
-DIAGNOSTIC_PREDECESSOR="1c4bee330c6a1ef09ccba9ab752211ee8978052b"
+EXPECTED_NATIVE_TREE="fd4f4f8f907cdd7e8a8d1253656ea27056e39f12"
+DIAGNOSTIC_PREDECESSOR="9365582e518d303ceba15e5ad4c50fafccb11462"
 BASE_REF="codex/shop-main-integration-20261022"
 BASE_SHA="4977d4caafa6921e83c97c950a154d3bd8aaf584"
 APP=Path("mobile/shop_pos")
@@ -22,23 +22,31 @@ LOCK_SHA="772540b8f7fee17c0e7a9f0185c0366775ce5d61f7c94a5ab894beeb69605ccb"
 # The guarded runner executes the passing source widget regression before AVD setup.
 SOURCE_WIDGET_ONLY=False
 WIDGET_TEST=APP/"test/widget_test_support.dart"
-WIDGET_TEST_SHA="dda5789a15fdd4cade45b04dc740bcc9dd39685e91938fd8d4cdf9b6ab84188e"
+WIDGET_TEST_SHA="d28d4afb167106e56984b7d262c0bff3fe3900f9854c07ed9c524a66a5139c29"
 ENROLLMENT_STORE_TEST=APP/"test/shop_connected_site_enrollment_store_test.dart"
 ENROLLMENT_STORE_TEST_SHA="c2e6e8070dabb4702f68e078b26a17838013f7c66a94badbc98e6a3f84f2eaf6"
 CART_HEIGHT_TEST=APP/"test/cart_panel_constrained_height_test.dart"
 CART_HEIGHT_TEST_SHA="e1de5e39e456b9ed340a8e803e97dbb5039b67991e6cbf1a6a81c204ef5ef7cf"
 SHOP_TODAY=APP/"lib/shop_today_screen.dart"
-SHOP_TODAY_SHA="a2f6ce47898bf239ed723aecf817708b97669de27b355be159db30b13dc010cc"
+SHOP_TODAY_SHA="e8ff3d78b9be4d525d3b2dd73d1bc336c3b38a36b1defaecaf9b54a21d280601"
 MAIN=APP/"lib/main.dart"
-MAIN_SHA="e04b1955b8ca23ac05b4b62a454f19a14bd0cdac28dbbad17f2b46027b5ecd67"
+MAIN_SHA="47a6bee5cb65c5f4043eb19f4ae830956be1a35addcf4f801ce52fd39e57da1e"
 PRINTER_SERVICES=APP/"lib/printer_services.dart"
 PRINTER_SERVICES_SHA="9cae2ea67a118ec90b11270375f20fc46d5a166f593038442633232d94f6fbb6"
 RECENT_SALES=APP/"lib/recent_sales_screen.dart"
-RECENT_SALES_SHA="81a90ac5155e3dafd2d3c3b0282da95627767bc779defd665ad4d0a406fe753d"
+RECENT_SALES_SHA="eb2e54a41c227c2ed3dd1d4292a8e65f9ef936d7a46f2d36c7cdb9da95c48439"
+CATALOG_SEARCH=APP/"lib/shop_catalog_search.dart"
+CATALOG_SEARCH_SHA="90a2d179ebb579c5ed57d64989a24b46077409c734aba5ba2d079aefa236f78d"
+STOCK_SCREEN=APP/"lib/stock_screen.dart"
+STOCK_SCREEN_SHA="2a2498cd463ddf3f2f85d92cdd94026912e767dcb27e12326e7268e580586c53"
+CATALOG_SEARCH_TEST=APP/"test/shop_catalog_search_test.dart"
+CATALOG_SEARCH_TEST_SHA="89a4c8279337df8f25779a1eb5e233f44282596da5642508dc18df2e8f4e45ce"
+SHOP_TODAY_CASH_SHIFT_TEST=APP/"test/shop_today_cash_shift_test.dart"
+SHOP_TODAY_CASH_SHIFT_TEST_SHA="b2d4773881698efd8c0f0aeb23336613b7b41e9ad717f569237b8250c63e7837"
 SHOP_DATABASE=APP/"lib/shop_database.dart"
 SHOP_DATABASE_SHA="4ea7fde0e31dd72cfd16861202a5a969b8b4d4d6923a2492f24b2654c5f5d81b"
 WORKFLOW=Path(".github/workflows/shop-first-sale-integration.yml")
-WORKFLOW_SHA="551727580aef29939e8acf2674bae221f84abf1c48c94779fed38b8bdb34b388"
+WORKFLOW_SHA="6bfb094101dfca945dac966c5097abb4aaa4f0dd5ac7eb7bd1caff67aec2e410"
 CURRENT_STATUS=Path("CURRENT.md")
 CURRENT_STATUS_SHA="158307549fccd4fb0d6849ac9616baa17b243e59d0f81260a0a5616f34c5049c"
 CAFE_SOURCE_BINDINGS={
@@ -108,6 +116,15 @@ REPORT_KEYS={
  "tabletEvidence"
 }
 ALLOWED_CHANGED={
+  ".github/workflows/shop-first-sale-integration.yml",
+  "mobile/shop_pos/lib/main.dart",
+  "mobile/shop_pos/lib/recent_sales_screen.dart",
+  "mobile/shop_pos/lib/shop_catalog_search.dart",
+  "mobile/shop_pos/lib/shop_today_screen.dart",
+  "mobile/shop_pos/lib/stock_screen.dart",
+  "mobile/shop_pos/test/shop_catalog_search_test.dart",
+  "mobile/shop_pos/test/shop_today_cash_shift_test.dart",
+  "mobile/shop_pos/test/widget_test_support.dart",
   "tools/run_shop_first_sale_integration.py",
 }
 ACCEPTANCE_LOCALE_ORDER=("en","my")
@@ -3960,8 +3977,8 @@ def run_owned_task_directory_removal_tests():
                  "deadline,time.monotonic()+TASK_DIRECTORY_CLEANUP_SECONDS" in
                     execute_source and
                  'result["runProgress"]=dict(RUN_PROGRESS)' in execute_source and
-                 BASE=="bb900a5031a99b58c470cacb82e519676a56287f" and
-                 BASE_TREE=="7c7ab4351baa7f346722319eb5ade289a825bb3c",
+                 BASE=="9365582e518d303ceba15e5ad4c50fafccb11462" and
+                 BASE_TREE=="8bbaa249a8c94930f69270d10c378ea2a5c28d44",
                  "offline_task_remove_finalizer_order_invalid")
             cases+=1
         return cases
@@ -4621,10 +4638,10 @@ def validate_source_digest(actual,expected):
          "source_digest_mismatch")
 
 def check_source(root):
-    need(all(valid_sha(v) for v in (TEST_SHA,PUB_SHA,LOCK_SHA,WIDGET_TEST_SHA,ENROLLMENT_STORE_TEST_SHA,CART_HEIGHT_TEST_SHA,SHOP_TODAY_SHA,MAIN_SHA,PRINTER_SERVICES_SHA,RECENT_SALES_SHA,SHOP_DATABASE_SHA,WORKFLOW_SHA,CURRENT_STATUS_SHA,IMAGE_SHA256,
+    need(all(valid_sha(v) for v in (TEST_SHA,PUB_SHA,LOCK_SHA,WIDGET_TEST_SHA,ENROLLMENT_STORE_TEST_SHA,CART_HEIGHT_TEST_SHA,SHOP_TODAY_SHA,MAIN_SHA,PRINTER_SERVICES_SHA,RECENT_SALES_SHA,CATALOG_SEARCH_SHA,STOCK_SCREEN_SHA,CATALOG_SEARCH_TEST_SHA,SHOP_TODAY_CASH_SHIFT_TEST_SHA,SHOP_DATABASE_SHA,WORKFLOW_SHA,CURRENT_STATUS_SHA,IMAGE_SHA256,
          IMAGE_ARCHIVE_SHA256,IMAGE_MANIFEST_SHA256,
          *CAFE_SOURCE_BINDINGS.values())),"source_bindings_pending")
-    for path,digest in ((TEST,TEST_SHA),(PUB,PUB_SHA),(LOCK,LOCK_SHA),(WIDGET_TEST,WIDGET_TEST_SHA),(ENROLLMENT_STORE_TEST,ENROLLMENT_STORE_TEST_SHA),(CART_HEIGHT_TEST,CART_HEIGHT_TEST_SHA),(SHOP_TODAY,SHOP_TODAY_SHA),(MAIN,MAIN_SHA),(PRINTER_SERVICES,PRINTER_SERVICES_SHA),(RECENT_SALES,RECENT_SALES_SHA),(SHOP_DATABASE,SHOP_DATABASE_SHA),(WORKFLOW,WORKFLOW_SHA),(CURRENT_STATUS,CURRENT_STATUS_SHA)):
+    for path,digest in ((TEST,TEST_SHA),(PUB,PUB_SHA),(LOCK,LOCK_SHA),(WIDGET_TEST,WIDGET_TEST_SHA),(ENROLLMENT_STORE_TEST,ENROLLMENT_STORE_TEST_SHA),(CART_HEIGHT_TEST,CART_HEIGHT_TEST_SHA),(SHOP_TODAY,SHOP_TODAY_SHA),(MAIN,MAIN_SHA),(PRINTER_SERVICES,PRINTER_SERVICES_SHA),(RECENT_SALES,RECENT_SALES_SHA),(CATALOG_SEARCH,CATALOG_SEARCH_SHA),(STOCK_SCREEN,STOCK_SCREEN_SHA),(CATALOG_SEARCH_TEST,CATALOG_SEARCH_TEST_SHA),(SHOP_TODAY_CASH_SHIFT_TEST,SHOP_TODAY_CASH_SHIFT_TEST_SHA),(SHOP_DATABASE,SHOP_DATABASE_SHA),(WORKFLOW,WORKFLOW_SHA),(CURRENT_STATUS,CURRENT_STATUS_SHA)):
         full=root/path
         need(full.is_file() and not full.is_symlink(),"source_file_invalid")
         run(["git","ls-files","--error-unmatch",str(path)],root,os.environ,10)
@@ -5116,11 +5133,20 @@ def run_self_tests():
             cases+=1
     finally:
         globals()["git"]=saved_git
-    need(BASE=="bb900a5031a99b58c470cacb82e519676a56287f"
-         and BASE_TREE=="7c7ab4351baa7f346722319eb5ade289a825bb3c"
+    need(BASE=="9365582e518d303ceba15e5ad4c50fafccb11462"
+         and BASE_TREE=="8bbaa249a8c94930f69270d10c378ea2a5c28d44"
          and BASE_NATIVE_TREE=="eb8ece6c12eb5bb2631975b16beff1e3005a8e76"
-         and EXPECTED_NATIVE_TREE==BASE_NATIVE_TREE
+         and EXPECTED_NATIVE_TREE=="fd4f4f8f907cdd7e8a8d1253656ea27056e39f12"
          and ALLOWED_CHANGED=={
+           ".github/workflows/shop-first-sale-integration.yml",
+           "mobile/shop_pos/lib/main.dart",
+           "mobile/shop_pos/lib/recent_sales_screen.dart",
+           "mobile/shop_pos/lib/shop_catalog_search.dart",
+           "mobile/shop_pos/lib/shop_today_screen.dart",
+           "mobile/shop_pos/lib/stock_screen.dart",
+           "mobile/shop_pos/test/shop_catalog_search_test.dart",
+           "mobile/shop_pos/test/shop_today_cash_shift_test.dart",
+           "mobile/shop_pos/test/widget_test_support.dart",
            "tools/run_shop_first_sale_integration.py",
          },"offline_source_admission_contract_invalid")
     cases+=1
@@ -5179,7 +5205,7 @@ def run_self_tests():
     validate_diagnostic_predecessor(DIAGNOSTIC_PREDECESSOR)
     cases+=1
     for predecessor in (
-      BASE,
+      "7652304c3b4d6bdd7639bfd6986d6d61e8a5e13c",
       "cdce244628b928982cb05aae3bc8a33b7b2e5970",
       "55bfab53a8a36287f216e0ab865bb2d0fd695ec5","7"*40):
         try:

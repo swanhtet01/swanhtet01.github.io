@@ -352,6 +352,7 @@ class _RecentSalesScreenState extends State<RecentSalesScreen> {
                               final more = sale.lines.length > 1
                                   ? ' +${shopNumber(sale.lines.length - 1, myanmar: widget.myanmar)}'
                                   : '';
+                              final reference = _receiptLabel(sale.id);
                               if (MediaQuery.sizeOf(context).width < 480) {
                                 return Card(
                                   child: InkWell(
@@ -450,6 +451,20 @@ class _RecentSalesScreenState extends State<RecentSalesScreen> {
                                                     .textTheme
                                                     .bodySmall,
                                               ),
+                                              Text(
+                                                reference,
+                                                key: ValueKey(
+                                                  'shop-sale-reference:${sale.id}',
+                                                ),
+                                                style: Theme.of(context)
+                                                    .textTheme
+                                                    .bodySmall
+                                                    ?.copyWith(
+                                                      color: Theme.of(context)
+                                                          .colorScheme
+                                                          .onSurfaceVariant,
+                                                    ),
+                                              ),
                                               if (sale.reversal != null)
                                                 Text(
                                                   shopCopy(
@@ -497,8 +512,8 @@ class _RecentSalesScreenState extends State<RecentSalesScreen> {
                                   ),
                                   subtitle: Text(
                                     sale.reversal == null
-                                        ? '${_when(context, sale.createdAtMillis)} · ${_paymentName(sale.paymentMethod)}'
-                                        : '${shopCopy(widget.myanmar, 'Reversed', 'ပြန်လှန်ချိန်')} ${_when(context, sale.reversal!.createdAtMillis)} · '
+                                        ? '$reference · ${_when(context, sale.createdAtMillis)} · ${_paymentName(sale.paymentMethod)}'
+                                        : '$reference · ${shopCopy(widget.myanmar, 'Reversed', 'ပြန်လှန်ချိန်')} ${_when(context, sale.reversal!.createdAtMillis)} · '
                                               '${shopCopy(widget.myanmar, 'sold', 'မူလရောင်းချိန်')} ${_when(context, sale.createdAtMillis)} · '
                                               '${_paymentName(sale.paymentMethod)}',
                                     style: Theme.of(context)
@@ -628,6 +643,10 @@ class _RecentSalesScreenState extends State<RecentSalesScreen> {
     _ => method,
   };
 
+  String _receiptLabel(String id) {
+    return '${shopCopy(widget.myanmar, 'Receipt', 'ပြေစာ')} #$id';
+  }
+
   String _filterName(ShopSaleHistoryFilter filter) => switch (filter) {
     ShopSaleHistoryFilter.all => shopCopy(widget.myanmar, 'All', 'အားလုံး'),
     ShopSaleHistoryFilter.cash => shopCopy(widget.myanmar, 'Cash', 'ငွေသား'),
@@ -675,7 +694,26 @@ class _RecentSalesScreenState extends State<RecentSalesScreen> {
                   '$soldTimeLabel: ${_when(dialogContext, sale.createdAtMillis)}',
                 ),
                 const SizedBox(height: 4),
-                SelectableText(sale.id),
+                Text(
+                  _receiptLabel(sale.id),
+                  style: Theme.of(dialogContext).textTheme.titleSmall
+                      ?.copyWith(fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  shopCopy(
+                    widget.myanmar,
+                    'Full receipt ID',
+                    'ပြေစာ ID အပြည့်အစုံ',
+                  ),
+                  style: Theme.of(dialogContext).textTheme.bodySmall,
+                ),
+                SelectableText(
+                  sale.id,
+                  style: Theme.of(dialogContext).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(dialogContext).colorScheme.onSurfaceVariant,
+                  ),
+                ),
                 const Divider(height: 24),
                 for (final line in sale.lines)
                   Padding(

@@ -363,6 +363,23 @@ class _ShopAppState extends State<ShopApp> {
 
   Future<void> _openStock(BuildContext context) async => _selectTask(3);
 
+  Future<void> _openCashShift(BuildContext context) async {
+    await (Navigator.maybeOf(context) ?? _navigatorKey.currentState!)
+        .push<void>(
+          MaterialPageRoute<void>(
+            builder: (_) => ShopCashShiftScreen(
+              database: widget.database,
+              myanmar: _myanmar,
+              runtimeScope: widget.runtimeScope,
+              cashMovementAuthorizer: _correctionAuthorizer,
+              staffContext: widget.staffContext,
+              testOnlyAllowMissingRuntimeScope:
+                  widget.testOnlyAllowMissingRuntimeScope,
+            ),
+          ),
+        );
+  }
+
   Future<void> _openSettings(BuildContext context) async {
     await (Navigator.maybeOf(context) ?? _navigatorKey.currentState!)
         .push<void>(
@@ -704,6 +721,7 @@ class _ShopAppState extends State<ShopApp> {
                                     onAddFirstProduct: _openFirstProduct,
                                     onSales: _openSales,
                                     onStock: _openStock,
+                                    onCashShift: _openCashShift,
                                     onSettings: _openSettings,
                                   ),
                                   if (_counterOpened)
@@ -2490,10 +2508,15 @@ class _ShopHomeState extends State<ShopHome> {
     bool fromCamera = false,
   }) {
     if (!_canAcceptScan) return;
-    final code = value.trim();
+    final code = normalizeShopCodeDigits(value.trim());
     if (code.isEmpty) return;
     final matches = products
-        .where((item) => item.barcode == code || item.sku == code)
+        .where(
+          (item) =>
+              (item.barcode != null &&
+                  normalizeShopCodeDigits(item.barcode!) == code) ||
+              (item.sku != null && normalizeShopCodeDigits(item.sku!) == code),
+        )
         .toList();
     if (matches.length == 1) {
       final keepSearchFocus = !fromCamera && _searchFocus.hasFocus;
@@ -2505,7 +2528,10 @@ class _ShopHomeState extends State<ShopHome> {
         matches.single,
         afterSaved: () {
           if (!mounted) return;
-          if (!fromCamera && _search.text.trim() == code) _search.clear();
+          if (!fromCamera &&
+              normalizeShopCodeDigits(_search.text.trim()) == code) {
+            _search.clear();
+          }
           setState(() {});
           if (keepSearchFocus) {
             WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -2575,9 +2601,12 @@ class _ShopHomeState extends State<ShopHome> {
       // Many keyboard-wedge scanners can be configured to terminate with Tab
       // instead of Enter. Consume that key only for an exact known code or a
       // numeric barcode candidate; ordinary text searches keep Tab traversal.
-      final code = _search.text.trim();
+      final code = normalizeShopCodeDigits(_search.text.trim());
       final exactCode = products.any(
-        (item) => item.barcode == code || item.sku == code,
+        (item) =>
+            (item.barcode != null &&
+                normalizeShopCodeDigits(item.barcode!) == code) ||
+            (item.sku != null && normalizeShopCodeDigits(item.sku!) == code),
       );
       if (event is KeyDownEvent &&
           event.logicalKey == LogicalKeyboardKey.tab &&
@@ -4362,14 +4391,17 @@ class _ShopHomeState extends State<ShopHome> {
   Widget _memberCardSelector({StateSetter? refresh}) {
     final selected = _selectedMemberCard;
     if (selected == null) {
-      return IconButton(
-        key: const ValueKey('shop-select-member-card'),
-        tooltip: shopCopy(widget.myanmar, 'Add member', 'အသင်းဝင်ထည့်ရန်'),
-        onPressed:
-            _saving || _walletStarting || _cashConfirming || _clearingDraft
-            ? null
-            : () => _selectMemberCard(refresh: refresh),
-        icon: const Icon(Icons.badge_outlined),
+      return Tooltip(
+        message: shopCopy(widget.myanmar, 'Add member', 'အသင်းဝင်ထည့်ရန်'),
+        child: TextButton.icon(
+          key: const ValueKey('shop-select-member-card'),
+          onPressed:
+              _saving || _walletStarting || _cashConfirming || _clearingDraft
+              ? null
+              : () => _selectMemberCard(refresh: refresh),
+          icon: const Icon(Icons.badge_outlined),
+          label: Text(shopCopy(widget.myanmar, 'Member', 'အသင်းဝင်')),
+        ),
       );
     }
     return InputChip(
