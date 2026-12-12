@@ -5,8 +5,8 @@ import errno
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
-BASE="a03ca926e14d9089ecf69b61225cc870944c6110"
-BASE_TREE="3d6ad0bf31c3ae26a8006e808ec9774e76b1219d"
+BASE="bb900a5031a99b58c470cacb82e519676a56287f"
+BASE_TREE="7c7ab4351baa7f346722319eb5ade289a825bb3c"
 BASE_NATIVE_TREE="eb8ece6c12eb5bb2631975b16beff1e3005a8e76"
 EXPECTED_NATIVE_TREE="eb8ece6c12eb5bb2631975b16beff1e3005a8e76"
 DIAGNOSTIC_PREDECESSOR="1c4bee330c6a1ef09ccba9ab752211ee8978052b"
@@ -108,12 +108,7 @@ REPORT_KEYS={
  "tabletEvidence"
 }
 ALLOWED_CHANGED={
-  ".github/workflows/shop-native-ci.yml",
-  "tools/classify_shop_android_build_output.mjs",
-  "tools/classify_shop_android_build_output.test.mjs",
   "tools/run_shop_first_sale_integration.py",
-  "tools/verify_shop_native_ci_contract.mjs",
-  "tools/verify_shop_native_ci_contract.test.mjs",
 }
 ACCEPTANCE_LOCALE_ORDER=("en","my")
 DIAGNOSTIC_LOCALE_ORDER=("my","en")
@@ -186,6 +181,14 @@ KVM_ACL_DIFFERENCES=frozenset((
     "unclassified",
 ))
 KVM_ACL_TRANSITION_LIMIT=12
+KVM_ACL_PHASES=(
+    "before_launch","after_boot_device_admission","after_flutter",
+    "before_owned_teardown","after_owned_teardown",
+)
+KVM_ACL_PHASE_CATEGORIES=frozenset((
+    "original","granted","unexpected","device_changed","acl_read_failed",
+))
+KVM_ACL_PHASE_OBSERVATION_LIMIT=10
 CANCEL_PENDING=False
 
 OWNED_CLEANUP_STAGES=frozenset((
@@ -348,6 +351,45 @@ def record_kvm_acl_close_state(value):
     need(type(value) is str and value in KVM_ACL_CLOSE_STATES,
          "kvm_acl_close_state_invalid")
     RUN_PROGRESS["kvmAclCloseState"]=value
+
+def record_kvm_acl_phase_observation(locale,phase,category,difference):
+    need(locale in ACCEPTANCE_LOCALE_ORDER and phase in KVM_ACL_PHASES and
+         category in KVM_ACL_PHASE_CATEGORIES and
+         difference in KVM_ACL_DIFFERENCES,
+         "kvm_acl_phase_observation_invalid")
+    observations=RUN_PROGRESS.get("kvmAclPhaseObservations")
+    if observations is None:
+        observations=[]; RUN_PROGRESS["kvmAclPhaseObservations"]=observations
+    need(type(observations) is list and
+         len(observations)<KVM_ACL_PHASE_OBSERVATION_LIMIT,
+         "kvm_acl_phase_observation_limit")
+    phase_index=KVM_ACL_PHASES.index(phase)
+    locale_observations=[
+        item for item in observations
+        if type(item) is dict and item.get("locale")==locale
+    ]
+    if locale_observations:
+        prior_phase=locale_observations[-1].get("phase")
+        need(prior_phase in KVM_ACL_PHASES and
+             phase_index>KVM_ACL_PHASES.index(prior_phase),
+             "kvm_acl_phase_order_invalid")
+    observations.append({
+        "locale":locale,"phase":phase,"category":category,
+        "difference":difference,"rawDetailIncluded":False,
+    })
+
+def validate_kvm_acl_phase_observations(locale,require_complete):
+    need(locale in ACCEPTANCE_LOCALE_ORDER and type(require_complete) is bool,
+         "kvm_acl_phase_observation_invalid")
+    observations=RUN_PROGRESS.get("kvmAclPhaseObservations",[])
+    need(type(observations) is list,"kvm_acl_phase_observation_invalid")
+    phases=tuple(
+        item.get("phase") for item in observations
+        if type(item) is dict and item.get("locale")==locale
+    )
+    need(not require_complete or phases==KVM_ACL_PHASES,
+         "kvm_acl_phase_sequence_incomplete")
+    return phases
 
 def record_kvm_acl_transition(stage,locale,state,difference):
     need(type(stage) is str and stage in KVM_ACL_TRANSITION_STAGES and
@@ -3915,8 +3957,8 @@ def run_owned_task_directory_removal_tests():
                  "deadline,time.monotonic()+TASK_DIRECTORY_CLEANUP_SECONDS" in
                     execute_source and
                  'result["runProgress"]=dict(RUN_PROGRESS)' in execute_source and
-                 BASE=="a03ca926e14d9089ecf69b61225cc870944c6110" and
-                 BASE_TREE=="3d6ad0bf31c3ae26a8006e808ec9774e76b1219d",
+                 BASE=="bb900a5031a99b58c470cacb82e519676a56287f" and
+                 BASE_TREE=="7c7ab4351baa7f346722319eb5ade289a825bb3c",
                  "offline_task_remove_finalizer_order_invalid")
             cases+=1
         return cases
@@ -4845,6 +4887,93 @@ def parse_report(stdout_bytes,stderr_bytes,locale):
          "test_report_metric_invalid")
     return {key:report[key] for key in sorted(REPORT_KEYS)}
 
+
+def run_kvm_acl_phase_observation_tests():
+    global RUN_PROGRESS
+    saved_progress=RUN_PROGRESS
+    cases=0
+    def reset_progress():
+        globals()["RUN_PROGRESS"]={
+            "currentLocale":None,"phase":"not_started",
+            "attemptedLocales":[],"completedLocales":[],
+            "completedLocaleEvidence":[],"cleanupProven":True,
+            "cleanupFailureStages":[],
+        }
+    try:
+        for locale_order in (ACCEPTANCE_LOCALE_ORDER,DIAGNOSTIC_LOCALE_ORDER):
+            reset_progress()
+            for locale in locale_order:
+                for phase in KVM_ACL_PHASES:
+                    record_kvm_acl_phase_observation(
+                        locale,phase,"granted","exact")
+                validate_kvm_acl_phase_observations(locale,True)
+            observations=RUN_PROGRESS["kvmAclPhaseObservations"]
+            encoded=json.dumps(observations,sort_keys=True,separators=(",",":"))
+            need(len(observations)==KVM_ACL_PHASE_OBSERVATION_LIMIT and
+                 all(set(item)=={
+                   "locale","phase","category","difference","rawDetailIncluded"
+                 } and item["rawDetailIncluded"] is False
+                 for item in observations) and
+                 "/dev/kvm" not in encoded and "setfacl" not in encoded,
+                 "offline_kvm_acl_phase_complete_invalid")
+        cases+=1
+
+        reset_progress()
+        for phase in (
+          "before_launch","after_boot_device_admission",
+          "before_owned_teardown","after_owned_teardown"):
+            record_kvm_acl_phase_observation("en",phase,"granted","exact")
+        try: validate_kvm_acl_phase_observations("en",True)
+        except Refuse as error:
+            need(str(error)=="kvm_acl_phase_sequence_incomplete",
+                 "offline_kvm_acl_phase_missing_wrong_reason")
+        else: raise Refuse("offline_kvm_acl_phase_missing_expected_refusal")
+        cases+=1
+
+        for phases in (
+          ("before_launch","before_launch"),
+          ("after_boot_device_admission","before_launch")):
+            reset_progress()
+            record_kvm_acl_phase_observation(
+                "en",phases[0],"granted","exact")
+            try:
+                record_kvm_acl_phase_observation(
+                    "en",phases[1],"granted","exact")
+            except Refuse as error:
+                need(str(error)=="kvm_acl_phase_order_invalid",
+                     "offline_kvm_acl_phase_order_wrong_reason")
+            else: raise Refuse("offline_kvm_acl_phase_order_expected_refusal")
+        cases+=1
+
+        reset_progress()
+        RUN_PROGRESS["cleanupProven"]=False
+        RUN_PROGRESS["cleanupFailureStages"]=["adb_server_stop"]
+        RUN_PROGRESS["ownedChildCleanupUncertain"]=True
+        for phase in ("before_owned_teardown","after_owned_teardown"):
+            record_kvm_acl_phase_observation(
+                "my",phase,"acl_read_failed","unclassified")
+        validate_kvm_acl_phase_observations("my",False)
+        source=Path(__file__).read_text("utf-8")
+        locale_source=source[source.rindex("def run_locale("):
+                             source.rindex("def bounded_time(")]
+        ordered=(
+          'kvm.observe_phase(locale,"before_launch")',
+          'kvm.observe_phase(locale,"after_boot_device_admission")',
+          'kvm.observe_phase(locale,"after_flutter")',
+          'kvm.observe_phase(locale,"before_owned_teardown")',
+          'kvm.observe_phase(locale,"after_owned_teardown")',
+        )
+        positions=[locale_source.index(token) for token in ordered]
+        need(positions==sorted(positions) and
+             RUN_PROGRESS["cleanupProven"] is False and
+             RUN_PROGRESS["cleanupFailureStages"]==["adb_server_stop"] and
+             RUN_PROGRESS["ownedChildCleanupUncertain"] is True,
+             "offline_kvm_acl_phase_cleanup_neutral_invalid")
+        cases+=1
+    finally:
+        RUN_PROGRESS=saved_progress
+    return cases
+
 def run_self_tests():
     need(len(IMAGE_FILES)==24 and sum(item[0] for item in IMAGE_FILES.values())==IMAGE_EXPANDED_BYTES
          and IMAGE_FILES["x86_64/system.img"]==(1622147072,IMAGE_SHA256),
@@ -4984,17 +5113,12 @@ def run_self_tests():
             cases+=1
     finally:
         globals()["git"]=saved_git
-    need(BASE=="a03ca926e14d9089ecf69b61225cc870944c6110"
-         and BASE_TREE=="3d6ad0bf31c3ae26a8006e808ec9774e76b1219d"
+    need(BASE=="bb900a5031a99b58c470cacb82e519676a56287f"
+         and BASE_TREE=="7c7ab4351baa7f346722319eb5ade289a825bb3c"
          and BASE_NATIVE_TREE=="eb8ece6c12eb5bb2631975b16beff1e3005a8e76"
          and EXPECTED_NATIVE_TREE==BASE_NATIVE_TREE
          and ALLOWED_CHANGED=={
-           ".github/workflows/shop-native-ci.yml",
-           "tools/classify_shop_android_build_output.mjs",
-           "tools/classify_shop_android_build_output.test.mjs",
            "tools/run_shop_first_sale_integration.py",
-           "tools/verify_shop_native_ci_contract.mjs",
-           "tools/verify_shop_native_ci_contract.test.mjs",
          },"offline_source_admission_contract_invalid")
     cases+=1
     exact_paths=sorted(ALLOWED_CHANGED)
@@ -5794,6 +5918,9 @@ def run_self_tests():
     kvm_scope_cases=run_scoped_kvm_lifecycle_tests()
     need(kvm_scope_cases==31,"offline_kvm_scope_case_count")
     cases+=kvm_scope_cases
+    kvm_phase_cases=run_kvm_acl_phase_observation_tests()
+    need(kvm_phase_cases==4,"offline_kvm_acl_phase_case_count")
+    cases+=kvm_phase_cases
     port_mapping_cases=run_adb_server_port_mapping_tests()
     need(port_mapping_cases==5,"offline_adb_server_port_mapping_case_count")
     cases+=port_mapping_cases
@@ -6490,6 +6617,30 @@ class ScopedKvm:
         need(state=="original","kvm_acl_drift")
         self._apply_grant("regrant",locale)
         return True
+    def observe_phase(self,locale,phase):
+        need(self.changed and self.before is not None and self.granted is not None,
+             "kvm_acl_scope_inactive")
+        try: self._require_identity()
+        except BaseException:
+            record_kvm_acl_phase_observation(
+                locale,phase,"device_changed","unclassified")
+            raise
+        try: current=self._read_acl()
+        except BaseException:
+            record_kvm_acl_phase_observation(
+                locale,phase,"acl_read_failed","unclassified")
+            raise
+        if current==self.before:
+            category,difference="original","exact"
+        elif current==self.granted:
+            category,difference="granted","exact"
+        else:
+            category="unexpected"
+            difference=classify_kvm_acl_difference(
+                current,self.before,self.granted)
+        record_kvm_acl_phase_observation(
+            locale,phase,category,difference)
+        need(category in ("original","granted"),"kvm_acl_drift")
     def checkpoint(self,locale):
         need(self.changed and locale in ACCEPTANCE_LOCALE_ORDER,
              "kvm_acl_scope_inactive")
@@ -7121,6 +7272,7 @@ def run_locale(root,task,sdk,emulator,adb,locale,deadline,locale_order,kvm):
     driver.write_text(DRIVER_SOURCE,encoding="utf-8")
     os.chmod(driver,0o600)
     proc=None; stderr_collector=None; adb_started=False; start=time.monotonic()
+    flutter_invoked=False; flutter_phase_observed=False
     try:
         RUN_PROGRESS["cleanupProven"]=False
         adb_started=True
@@ -7131,6 +7283,7 @@ def run_locale(root,task,sdk,emulator,adb,locale,deadline,locale_order,kvm):
         kvm.ensure_granted(locale)
         check_locale_acceleration_admission(
             emulator,root,e,deadline,locale,locale_order)
+        kvm.observe_phase(locale,"before_launch")
         set_phase("avd_prepare")
         proc=subprocess.Popen([str(emulator),"-avd",name,"-port","5554","-wipe-data",
           "-no-snapshot","-no-window","-no-audio","-no-boot-anim",
@@ -7166,9 +7319,11 @@ def run_locale(root,task,sdk,emulator,adb,locale,deadline,locale_order,kvm):
         tablet_rotation_policy=configure_tablet_rotation(adb,serial,root,e,deadline)
         need(shutil.disk_usage(os.environ["RUNNER_TEMP"]).free>=4*1024**3,
              "capacity_before_test")
+        kvm.observe_phase(locale,"after_boot_device_admission")
         set_phase("test_running")
         RUN_PROGRESS["attemptedLocales"].append(locale)
         tablet_rotation=TabletRotationController(adb,serial,root,e,tablet_display)
+        flutter_invoked=True
         stdout_bytes,stderr_bytes=run(["flutter","drive","--no-pub",
           flutter_driver_package_argument(root),
           "--device-id="+serial,"--driver="+str(driver),
@@ -7180,6 +7335,8 @@ def run_locale(root,task,sdk,emulator,adb,locale,deadline,locale_order,kvm):
           root/APP,e,min(6*60,max(1,deadline-time.monotonic())),
           capture=True,capture_pair=True,operation="flutter_drive",tablet_rotation=tablet_rotation,
           flutter_drive_deadline_cap=deadline)
+        flutter_phase_observed=True
+        kvm.observe_phase(locale,"after_flutter")
         cash_path_observation=require_cash_path_observation(
             stdout_bytes,stderr_bytes)
         report=parse_report(stdout_bytes,stderr_bytes,locale)
@@ -7195,9 +7352,22 @@ def run_locale(root,task,sdk,emulator,adb,locale,deadline,locale_order,kvm):
                 "cashPathObservation":cash_path_observation,
                 "reportData":report}
     finally:
-        primary_error=sys.exc_info()[1]
+        original_error=sys.exc_info()[1]
+        primary_error=original_error
         enriched_error=None
         cleanup_ok=True
+        if flutter_invoked and not flutter_phase_observed:
+            flutter_phase_observed=True
+            try: kvm.observe_phase(locale,"after_flutter")
+            except BaseException as observation_error:
+                if primary_error is None:
+                    primary_error=observation_error
+                    enriched_error=observation_error
+        try: kvm.observe_phase(locale,"before_owned_teardown")
+        except BaseException as observation_error:
+            if primary_error is None:
+                primary_error=observation_error
+                enriched_error=observation_error
         if proc is not None:
             prior_error=primary_error
             emulator_cleanup_ok,primary_error=finalize_owned_emulator(
@@ -7219,6 +7389,17 @@ def run_locale(root,task,sdk,emulator,adb,locale,deadline,locale_order,kvm):
                 primary_error=record_cleanup_exception(
                     primary_error,cleanup_error,"emulator_fixed_port_check")
                 cleanup_ok=False
+        try: kvm.observe_phase(locale,"after_owned_teardown")
+        except BaseException as observation_error:
+            if primary_error is None:
+                primary_error=observation_error
+                enriched_error=observation_error
+        if original_error is None:
+            try: validate_kvm_acl_phase_observations(locale,True)
+            except BaseException as observation_error:
+                if primary_error is None:
+                    primary_error=observation_error
+                    enriched_error=observation_error
         if RUN_PROGRESS.get("ownedChildCleanupUncertain") is True:
             cleanup_ok=False
         if RUN_PROGRESS.get("cleanupFailureStages"):
