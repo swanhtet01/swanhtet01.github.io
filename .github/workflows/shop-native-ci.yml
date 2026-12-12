@@ -207,6 +207,7 @@ jobs:
           test/shop_staff_authorization_test.dart
           test/shop_startup_cleanup_test.dart
           test/shop_stock_activity_test.dart
+          test/shop_today_cash_shift_test.dart
           test/visual_capture_test.dart
           test/widget_checkout_second_test.dart
           test/widget_checkout_test.dart
@@ -314,6 +315,7 @@ jobs:
           set +e
           (
             TMPDIR="$behavior_shell_tmp" timeout --signal=TERM --kill-after=10s "${behavior_shell_budget}s" flutter test --no-pub --concurrency=1 --reporter expanded --timeout 2m \
+              test/shop_today_cash_shift_test.dart \
               test/widget_shell_test.dart
           )
           behavior_shell_status="$?"

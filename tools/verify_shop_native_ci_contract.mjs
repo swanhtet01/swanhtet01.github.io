@@ -800,7 +800,10 @@ export function verifyShopNativeCiContract(source, gradleWrapperSource = '', act
     'test/shop_startup_cleanup_test.dart',
     'test/shop_stock_activity_test.dart',
   ]
-  const expectedBehaviorShellPaths = ['test/widget_shell_test.dart']
+  const expectedBehaviorShellPaths = [
+    'test/shop_today_cash_shift_test.dart',
+    'test/widget_shell_test.dart',
+  ]
   const expectedBehaviorCheckoutPaths = [
     'test/cart_panel_constrained_height_test.dart',
     'test/widget_checkout_test.dart',
