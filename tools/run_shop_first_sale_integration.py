@@ -5,8 +5,8 @@ import errno
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
-BASE="5a9db2b05108b721672efcd44ce1999f5dfe1d49"
-BASE_TREE="9ff48c437540136532c05bd83d10fe46c36e1a96"
+BASE="4174622e31883309a61956985e8a63c9cbac3e98"
+BASE_TREE="7880d5c32c7e61595c71b709b4c271b8be07b454"
 BASE_NATIVE_TREE="c4b20de32bca8ed4455ed1a6adbb046fb4a2b666"
 EXPECTED_NATIVE_TREE="c4b20de32bca8ed4455ed1a6adbb046fb4a2b666"
 DIAGNOSTIC_PREDECESSOR="07a6cf28b8489a1b91b653c95e918a5115c4ef3d"
@@ -2240,6 +2240,47 @@ def flutter_widget_diagnostics(stdout,stderr):
             "signals":signals or ["unclassified"],
             "sourceLocations":locations,"rawOutputIncluded":False}
 
+def flutter_apk_build_diagnostics(stdout,stderr):
+    # Fixed build-stage classes only; never return child text, paths, or values.
+    need(type(stdout) is bytes and type(stderr) is bytes and
+         len(stdout)+len(stderr)<=OUTPUT_LIMIT,
+         "flutter_apk_build_diagnostic_output_invalid")
+    combined=(stdout+b"\n"+stderr).lower().replace(b"\\",b"/")
+    target_paths=(
+        b"integration_test/first_sale_persistence_test.dart",
+        b"driver-en/first_sale_persistence_test.dart",
+        b"driver-my/first_sale_persistence_test.dart",
+    )
+    compile_markers=(
+        b"compilation failed",b"kernel_snapshot_program failed",
+        b"target kernel_snapshot failed",b"error: ",
+    )
+    dependency_markers=(
+        b"could not resolve all files for configuration",
+        b"could not resolve all dependencies for configuration",
+        b"could not find a package named ",
+        b"package resolution failed",b"version solving failed",
+    )
+    gradle_sdk_markers=(
+        b"sdk location not found",b"android sdk not found",
+        b"failed to find target with hash string",
+        b"android licenses not accepted",
+        b"gradle task assembleqadebug failed",
+        b"could not find an installed version of gradle",
+    )
+    if (any(path in combined for path in target_paths) and
+        any(marker in combined for marker in compile_markers)):
+        category="test_target_compile"
+    elif any(marker in combined for marker in dependency_markers):
+        category="dependency"
+    elif any(marker in combined for marker in gradle_sdk_markers):
+        category="gradle_or_sdk"
+    else:
+        category="unknown"
+    return {"schema":"supermega.flutter_apk_build_diagnostic.v1",
+            "stdoutBytes":len(stdout),"stderrBytes":len(stderr),
+            "category":category,"rawOutputIncluded":False}
+
 def run_tablet_structured_render_flex_tests():
     cases=0
     marker=b"SUPERMEGA_TABLET_RENDER_FLEX_V1:"
@@ -2422,6 +2463,8 @@ def child_failed_refusal(operation, exit_code, *, stdout=None, stderr=None):
         child["avdDiagnostics"]=avd_create_diagnostics(stdout,stderr)
     if operation=="flutter_drive" and stdout is not None and stderr is not None:
         child["flutterDriveDiagnostics"]=flutter_drive_diagnostics(stdout,stderr)
+    if operation=="flutter_build_qa_apk" and stdout is not None and stderr is not None:
+        child["flutterApkBuildDiagnostics"]=flutter_apk_build_diagnostics(stdout,stderr)
     if operation in FLUTTER_WIDGET_OPERATIONS and stdout is not None and stderr is not None:
         child["flutterWidgetDiagnostics"]=flutter_widget_diagnostics(stdout,stderr)
     return Refuse("child_failed",child_failure=child)
@@ -2474,6 +2517,10 @@ def captured_child_diagnostics(operation,stdout,stderr):
     if operation=="flutter_drive":
         return {"operation":operation,
                 "flutterDriveDiagnostics":flutter_drive_diagnostics(stdout,stderr)}
+    if operation=="flutter_build_qa_apk":
+        return {"operation":operation,
+                "flutterApkBuildDiagnostics":flutter_apk_build_diagnostics(
+                    stdout,stderr)}
     if operation in FLUTTER_WIDGET_OPERATIONS:
         return {"operation":operation,
                 "flutterWidgetDiagnostics":flutter_widget_diagnostics(stdout,stderr)}
@@ -2855,7 +2902,8 @@ def run(argv,cwd,env,timeout=60,capture=False,input_data=None,accepted=(0,),capt
     if operation is not None:
         need(type(operation) is str and operation in CHILD_DIAGNOSTIC_OPERATIONS,
              "child_operation_invalid")
-    capture=capture or operation=="avd_create" or operation in FLUTTER_WIDGET_OPERATIONS
+    capture=(capture or operation in ("avd_create","flutter_build_qa_apk") or
+             operation in FLUTTER_WIDGET_OPERATIONS)
     started=time.monotonic(); deadline=started+timeout; post_launch_armed=False
     if flutter_drive_deadline_cap is not None:
         deadline=min(deadline,flutter_drive_deadline_cap)
@@ -3037,11 +3085,71 @@ def run_flutter_widget_diagnostic_tests():
     cases+=1
     return cases
 
+def run_flutter_apk_build_diagnostic_tests():
+    # Pure sanitizer/routing checks; no Flutter, Gradle, SDK, app or network.
+    cases=0
+    private=b" PRIVATE_TOKEN=/private/customer/receipt-123"
+    fixtures=(
+        (b"integration_test/first_sale_persistence_test.dart:7:3 Error: compile\n"+private,
+         b"","test_target_compile"),
+        (b"",b"Could not resolve all files for configuration ':app:qaDebugRuntimeClasspath'."+private,
+         "dependency"),
+        (b"",b"SDK location not found. Define location with sdk.dir."+private,
+         "gradle_or_sdk"),
+        (b"private unrecognized failure"+private,b"","unknown"),
+    )
+    for stdout,stderr,category in fixtures:
+        diagnostic=flutter_apk_build_diagnostics(stdout,stderr)
+        need(diagnostic=={
+            "schema":"supermega.flutter_apk_build_diagnostic.v1",
+            "stdoutBytes":len(stdout),"stderrBytes":len(stderr),
+            "category":category,"rawOutputIncluded":False,
+        } and all(value not in json.dumps(diagnostic) for value in
+                  ("PRIVATE_TOKEN","receipt-123","/private")),
+             "offline_flutter_apk_build_diagnostic_shape_invalid")
+        cases+=1
+    for near_match in (
+        b"SDK location found",b"Compilation succeeded",
+        b"Resolved all files for configuration",
+        b"Error: unrelated without an allowlisted test target",
+    ):
+        need(flutter_apk_build_diagnostics(near_match,b"")["category"]=="unknown",
+             "offline_flutter_apk_build_diagnostic_near_match_invalid")
+        cases+=1
+    exact=b"x"*OUTPUT_LIMIT
+    need(flutter_apk_build_diagnostics(exact,b"")["category"]=="unknown" and
+         flutter_apk_build_diagnostics(
+             exact[:OUTPUT_LIMIT//2],exact[OUTPUT_LIMIT//2:]
+         )["stdoutBytes"]==OUTPUT_LIMIT//2,
+         "offline_flutter_apk_build_diagnostic_exact_limit_invalid")
+    cases+=1
+    try: flutter_apk_build_diagnostics(b"x"*(OUTPUT_LIMIT+1),b"")
+    except Refuse as error:
+        need(str(error)=="flutter_apk_build_diagnostic_output_invalid",
+             "offline_flutter_apk_build_diagnostic_overlimit_wrong_reason")
+    else: raise Refuse("offline_flutter_apk_build_diagnostic_overlimit_expected_refusal")
+    cases+=1
+    refusal=child_failed_refusal(
+        "flutter_build_qa_apk",1,
+        stdout=b"",stderr=b"Gradle task assembleQaDebug failed")
+    expected=flutter_apk_build_diagnostics(
+        b"",b"Gradle task assembleQaDebug failed")
+    need(str(refusal)=="child_failed" and refusal.child_failure=={
+        "operation":"flutter_build_qa_apk","exitCode":1,
+        "flutterApkBuildDiagnostics":expected,
+    } and captured_child_diagnostics(
+        "flutter_build_qa_apk",b"",b"Gradle task assembleQaDebug failed")=={
+            "operation":"flutter_build_qa_apk",
+            "flutterApkBuildDiagnostics":expected,
+        },"offline_flutter_apk_build_diagnostic_routing_invalid")
+    cases+=1
+    return cases
+
 def run_child_diagnostic_process_tests():
     # Disposable Python children only; no SDK/AVD/app/network invocation.
     cases=0
     for operation,capture in (
-        ("flutter_build_qa_apk",False),
+        ("flutter_build_qa_apk",True),
         ("adb_installed_apk_size",True),
         ("adb_pull_installed_apk",False),
     ):
@@ -3051,6 +3159,26 @@ def run_child_diagnostic_process_tests():
         need(result==(b"registered\n" if capture else b""),
              "offline_child_operation_registration_invalid")
         cases+=1
+    build_message=(
+        "integration_test/first_sale_persistence_test.dart:9:2 Error: "
+        "PRIVATE_BUILD_VALUE")
+    build_source=(
+        "import sys;sys.stderr.write("+repr(build_message)+");sys.exit(1)")
+    try:
+        run([sys.executable,"-I","-S","-c",build_source],Path.cwd(),{},5,
+            operation="flutter_build_qa_apk")
+    except Refuse as error:
+        diagnostic=error.child_failure.get("flutterApkBuildDiagnostics")
+        need(str(error)=="child_failed" and
+             error.child_failure.get("operation")=="flutter_build_qa_apk" and
+             error.child_failure.get("exitCode")==1 and diagnostic=={
+                 "schema":"supermega.flutter_apk_build_diagnostic.v1",
+                 "stdoutBytes":0,"stderrBytes":len(build_message),
+                 "category":"test_target_compile","rawOutputIncluded":False,
+             } and "PRIVATE_BUILD_VALUE" not in json.dumps(error.child_failure),
+             "offline_flutter_apk_build_process_diagnostic_invalid")
+    else: raise Refuse("offline_flutter_apk_build_process_expected_refusal")
+    cases+=1
     saved_popen=subprocess.Popen
     spawn_calls=[]
     def unexpected_spawn(*args,**kwargs):
@@ -4067,8 +4195,8 @@ def run_owned_task_directory_removal_tests():
                  "deadline,time.monotonic()+TASK_DIRECTORY_CLEANUP_SECONDS" in
                     execute_source and
                  'result["runProgress"]=dict(RUN_PROGRESS)' in execute_source and
-                 BASE=="5a9db2b05108b721672efcd44ce1999f5dfe1d49" and
-                 BASE_TREE=="9ff48c437540136532c05bd83d10fe46c36e1a96",
+                 BASE=="4174622e31883309a61956985e8a63c9cbac3e98" and
+                 BASE_TREE=="7880d5c32c7e61595c71b709b4c271b8be07b454",
                  "offline_task_remove_finalizer_order_invalid")
             cases+=1
         return cases
@@ -5460,8 +5588,8 @@ def run_self_tests():
     finally:
         globals()["git"]=saved_git
         os.environ.clear(); os.environ.update(saved_environment)
-    need(BASE=="5a9db2b05108b721672efcd44ce1999f5dfe1d49"
-         and BASE_TREE=="9ff48c437540136532c05bd83d10fe46c36e1a96"
+    need(BASE=="4174622e31883309a61956985e8a63c9cbac3e98"
+         and BASE_TREE=="7880d5c32c7e61595c71b709b4c271b8be07b454"
          and BASE_NATIVE_TREE=="c4b20de32bca8ed4455ed1a6adbb046fb4a2b666"
          and EXPECTED_NATIVE_TREE=="c4b20de32bca8ed4455ed1a6adbb046fb4a2b666"
          and WORKFLOW==Path(".github/workflows/shop-first-sale-integration.yml")
@@ -6232,11 +6360,15 @@ def run_self_tests():
     widget_diagnostic_cases=run_flutter_widget_diagnostic_tests()
     need(widget_diagnostic_cases==9,"offline_widget_diagnostic_case_count")
     cases+=widget_diagnostic_cases
+    apk_build_diagnostic_cases=run_flutter_apk_build_diagnostic_tests()
+    need(apk_build_diagnostic_cases==11,
+         "offline_flutter_apk_build_diagnostic_case_count")
+    cases+=apk_build_diagnostic_cases
     fs_cases=run_emulator_metadata_filesystem_tests()
     need(fs_cases==6,"offline_emulator_metadata_fs_case_count")
     cases+=fs_cases
     process_cases=run_child_diagnostic_process_tests()
-    need(process_cases==12,"offline_child_process_case_count")
+    need(process_cases==13,"offline_child_process_case_count")
     cases+=process_cases
     deadline_process_cases=run_flutter_drive_deadline_process_tests()
     need(deadline_process_cases==7,"offline_drive_deadline_process_case_count")
