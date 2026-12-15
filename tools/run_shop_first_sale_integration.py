@@ -5,8 +5,8 @@ import errno
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
-BASE="e066092c4c5ea4e833ad7a25cd7df26324209d20"
-BASE_TREE="2d4e78a97a47e40dbdb6e1306986eaa0942630fa"
+BASE="5a9db2b05108b721672efcd44ce1999f5dfe1d49"
+BASE_TREE="9ff48c437540136532c05bd83d10fe46c36e1a96"
 BASE_NATIVE_TREE="c4b20de32bca8ed4455ed1a6adbb046fb4a2b666"
 EXPECTED_NATIVE_TREE="c4b20de32bca8ed4455ed1a6adbb046fb4a2b666"
 DIAGNOSTIC_PREDECESSOR="07a6cf28b8489a1b91b653c95e918a5115c4ef3d"
@@ -110,6 +110,7 @@ IMAGE_FILES = {
 }
 REPORT_PREFIX="SUPERMEGA_FIRST_SALE_REPORT:"
 OUTPUT_LIMIT=8*1024*1024
+FLUTTER_BUILD_QA_APK_SECONDS=360
 REPORT_KEYS={
  "scenario","locale","productSeeded","explicitTestTapCalls","textEntryCalls",
  "appMainToSaleCompletionMilliseconds","appMainToFinalDatabaseAssertionsMilliseconds",
@@ -4066,8 +4067,8 @@ def run_owned_task_directory_removal_tests():
                  "deadline,time.monotonic()+TASK_DIRECTORY_CLEANUP_SECONDS" in
                     execute_source and
                  'result["runProgress"]=dict(RUN_PROGRESS)' in execute_source and
-                 BASE=="e066092c4c5ea4e833ad7a25cd7df26324209d20" and
-                 BASE_TREE=="2d4e78a97a47e40dbdb6e1306986eaa0942630fa",
+                 BASE=="5a9db2b05108b721672efcd44ce1999f5dfe1d49" and
+                 BASE_TREE=="9ff48c437540136532c05bd83d10fe46c36e1a96",
                  "offline_task_remove_finalizer_order_invalid")
             cases+=1
         return cases
@@ -5459,8 +5460,8 @@ def run_self_tests():
     finally:
         globals()["git"]=saved_git
         os.environ.clear(); os.environ.update(saved_environment)
-    need(BASE=="e066092c4c5ea4e833ad7a25cd7df26324209d20"
-         and BASE_TREE=="2d4e78a97a47e40dbdb6e1306986eaa0942630fa"
+    need(BASE=="5a9db2b05108b721672efcd44ce1999f5dfe1d49"
+         and BASE_TREE=="9ff48c437540136532c05bd83d10fe46c36e1a96"
          and BASE_NATIVE_TREE=="c4b20de32bca8ed4455ed1a6adbb046fb4a2b666"
          and EXPECTED_NATIVE_TREE=="c4b20de32bca8ed4455ed1a6adbb046fb4a2b666"
          and WORKFLOW==Path(".github/workflows/shop-first-sale-integration.yml")
@@ -8757,6 +8758,10 @@ def run_restart_contract_tests(valid_phase_one_report):
              build_calls[0][1]==build_root/APP and
              build_calls[0][2]=="flutter_build_qa_apk",
              "offline_apk_build_contract_invalid")
+    need(FLUTTER_BUILD_QA_APK_SECONDS==360 and
+         "bounded_time(deadline,FLUTTER_BUILD_QA_APK_SECONDS)" in
+             Path(__file__).read_text("utf-8"),
+         "offline_apk_build_timeout_contract_invalid")
     cases+=1
     dart_source=Path(TEST).read_text("utf-8")
     restart_branch=dart_source[
@@ -8821,7 +8826,8 @@ def build_shop_qa_apk(root,task,e,deadline,locale):
          "--dart-define=SHOP_QA_PROFILE_ID=synthetic-qa-v1",
          "--dart-define=SHOP_AVD_PROFILE_ID="+TABLET_DEVICE_ID,
          "--dart-define=SHOP_FIRST_SALE_LOCALE="+locale],
-        root/APP,e,bounded_time(deadline,240),operation="flutter_build_qa_apk")
+        root/APP,e,bounded_time(deadline,FLUTTER_BUILD_QA_APK_SECONDS),
+        operation="flutter_build_qa_apk")
     built=apk_file_identity(output)
     admitted=task/("shop-"+locale+"-qa-debug.apk")
     need(not admitted.exists() and not admitted.is_symlink(),
