@@ -5,16 +5,16 @@ import errno
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
-BASE="6efe37e49d853cfaf8c09a60d29e36ed09e74ded"
-BASE_TREE="a55a06a1d2f463909611cccff3d69919b318abac"
+BASE="1bd23a95652211f8fa86863bf4adfe2553834037"
+BASE_TREE="b5dea3c76c7b6c70a3ede7650763f981e9119e8d"
 BASE_NATIVE_TREE="5c3c575fe08930d7b9b0bd21308211acd77dd7ad"
-EXPECTED_NATIVE_TREE="5c3c575fe08930d7b9b0bd21308211acd77dd7ad"
+EXPECTED_NATIVE_TREE="1a3a36ac853cdc604125bebd814c457a41e5133b"
 DIAGNOSTIC_PREDECESSOR="07a6cf28b8489a1b91b653c95e918a5115c4ef3d"
 BASE_REF="codex/shop-main-integration-20261022"
 BASE_SHA="4977d4caafa6921e83c97c950a154d3bd8aaf584"
 APP=Path("mobile/shop_pos")
 TEST=APP/"integration_test/first_sale_persistence_test.dart"
-TEST_SHA="423f484422cb522d86fbf3fa0774fd6986fcfefbd880c0eab1ad3d003a5b5a21"
+TEST_SHA="7e2c441e9c20dc23253cb6806fae24717467bcb9866c10a4afae89ffc0f6e460"
 PUB=APP/"pubspec.yaml"
 PUB_SHA="228f2c2b2d1478d0546a80dbedf4c4393dd8d6700f01ff350b6ebe58a68c1f8a"
 LOCK=APP/"pubspec.lock"
@@ -119,10 +119,8 @@ REPORT_KEYS={
  "tabletEvidence"
 }
 ALLOWED_CHANGED={
-  ".github/workflows/shop-native-ci.yml",
+  "mobile/shop_pos/integration_test/first_sale_persistence_test.dart",
   "tools/run_shop_first_sale_integration.py",
-  "tools/verify_shop_native_ci_contract.mjs",
-  "tools/verify_shop_native_ci_contract.test.mjs",
 }
 ACCEPTANCE_LOCALE_ORDER=("en","my")
 DIAGNOSTIC_LOCALE_ORDER=("my","en")
@@ -151,13 +149,21 @@ SHOP_QA_PACKAGE="dev.supermega.supermega_shop.qa"
 SHOP_QA_COMPONENT=(SHOP_QA_PACKAGE+
                    "/dev.supermega.supermega_shop.MainActivity")
 RESTART_MARKER_PREFIX=b"SUPERMEGA_FIRST_SALE_RESTART_V1:"
+RESTART_STAGE_PREFIX=b"SUPERMEGA_FIRST_SALE_RESTART_STAGE_V1:"
+RESTART_STAGES=(
+    "target_main_entered","test_entry","checkpoint_found",
+    "database_verified","app_started",
+    "sell_tapped","sales_opened","receipt_opened","receipt_checked",
+    "database_rechecked","complete",
+)
 RESTART_MARKER_SCHEMA="supermega.shop.first-sale-os-restart.v1"
 RESTART_MARKER_KEYS=frozenset((
     "schema","locale","checkpointSha256","processChanged","saleCount",
     "receiptCount","stockMovementCount","outboxCount","stockAfter",
     "savedReceiptUiBoundToPersistedSale"))
 RESTART_LOGCAT_LIMIT=64*1024
-RESTART_WAIT_SECONDS=90
+RESTART_VM_SERVICE_LINE=re.compile(
+    rb"^The Dart VM service is listening on http://127\.0\.0\.1:([1-9][0-9]{0,4})/([A-Za-z0-9_-]{8,128}={0,2})/$")
 # The generated integrationDriver keeps its own six-minute test timeout. Once
 # the trusted app marker is observed, give that driver time to report plus a
 # bounded cleanup/reporting grace; this does not extend the driver's test budget.
@@ -224,6 +230,7 @@ CANCEL_PENDING=False
 OWNED_CLEANUP_STAGES=frozenset((
     "child_process_group_stop","emulator_process_group_stop",
     "adb_server_stop","adb_server_port_still_open","adb_server_port_check",
+    "vm_service_forward_remove",
     "emulator_fixed_port_check",
     "emulator_stderr_collector_stop",
     "kvm_acl_close","build_identity_restore","task_directory_retained",
@@ -4023,8 +4030,8 @@ def run_owned_task_directory_removal_tests():
                  "deadline,time.monotonic()+TASK_DIRECTORY_CLEANUP_SECONDS" in
                     execute_source and
                  'result["runProgress"]=dict(RUN_PROGRESS)' in execute_source and
-                 BASE=="6efe37e49d853cfaf8c09a60d29e36ed09e74ded" and
-                 BASE_TREE=="a55a06a1d2f463909611cccff3d69919b318abac",
+                 BASE=="1bd23a95652211f8fa86863bf4adfe2553834037" and
+                 BASE_TREE=="b5dea3c76c7b6c70a3ede7650763f981e9119e8d",
                  "offline_task_remove_finalizer_order_invalid")
             cases+=1
         return cases
@@ -4651,17 +4658,78 @@ def validate_diagnostic_event_binding(before,after,expected_head):
     need(type(after) is str and re.fullmatch(r"[0-9a-f]{40}",after) is not None
          and after==expected_head,"diagnostic_head_invalid")
 
-def check_context(root):
-    fixed={"QA_EVENT":"pull_request","QA_ACTION":"synchronize",
-      "QA_REPOSITORY":"swanhtet01/swanhtet01.github.io","QA_REPOSITORY_ID":"1034056731",
-      "QA_PR_NUMBER":"752","QA_BASE_REF":BASE_REF,"QA_BASE_SHA":BASE_SHA,
-      "QA_HEAD_REF":"codex/postgres17-provenance-integration-20261031",
-      "QA_BASE_REPOSITORY_ID":"1034056731","QA_HEAD_REPOSITORY_ID":"1034056731",
-      "QA_DRAFT":"true","QA_ACTOR_ID":"98728123","QA_SENDER_ID":"98728123",
+def validate_private_workflow_context(environment):
+    need(type(environment) is dict or environment is os.environ,
+         "context_invalid")
+    public_only_fields=(
+      "QA_PR_NUMBER","QA_BASE_REF","QA_BASE_SHA","QA_HEAD_REF",
+      "QA_BASE_REPOSITORY_ID","QA_HEAD_REPOSITORY_ID","QA_DRAFT",
+      "QA_DIAGNOSTIC_BEFORE_SHA","QA_DIAGNOSTIC_AFTER_SHA",
+    )
+    need(all(environment.get(key) in (None,"") for key in public_only_fields),
+         "context_invalid")
+    workflow_path=".github/workflows/private-shop-android-qa.yml"
+    fixed={"QA_EVENT":"workflow_dispatch","QA_ACTION":"",
+      "QA_REPOSITORY":"swanhtet01/supermega-shop-builder-bootstrap",
+      "QA_REPOSITORY_ID":"1439640138","QA_REPOSITORY_PRIVATE":"true",
+      "QA_REF":"refs/heads/main","QA_REF_NAME":"main","QA_REF_TYPE":"branch",
+      "QA_WORKFLOW_PATH":workflow_path,
+      "QA_WORKFLOW_REF":("swanhtet01/supermega-shop-builder-bootstrap/"+
+                         workflow_path+"@refs/heads/main"),
+      "QA_ACTOR_ID":"98728123","QA_SENDER_ID":"98728123",
       "QA_SENDER_TYPE":"User","QA_ATTEMPT":"1"}
-    need(all(os.environ.get(k)==v for k,v in fixed.items()),"context_invalid")
-    head=os.environ.get("QA_HEAD_SHA","")
-    need(re.fullmatch("[0-9a-f]{40}",head) is not None,"head_invalid")
+    need(all(environment.get(k)==v for k,v in fixed.items()),"context_invalid")
+    private_head=environment.get("QA_PRIVATE_HEAD_SHA","")
+    workflow_sha=environment.get("QA_WORKFLOW_SHA","")
+    need(re.fullmatch("[0-9a-f]{40}",private_head) is not None and
+         workflow_sha==private_head,"private_workflow_binding_invalid")
+    shop_head=environment.get("QA_HEAD_SHA","")
+    need(re.fullmatch("[0-9a-f]{40}",shop_head) is not None,
+         "private_source_binding_invalid")
+    return shop_head
+
+def validate_public_workflow_context(environment):
+    need(type(environment) is dict or environment is os.environ,
+         "context_invalid")
+    private_only_fields=(
+      "QA_REPOSITORY_PRIVATE","QA_REF","QA_REF_NAME","QA_REF_TYPE",
+      "QA_WORKFLOW_PATH","QA_WORKFLOW_REF","QA_PRIVATE_HEAD_SHA",
+      "QA_WORKFLOW_SHA",
+    )
+    need(all(environment.get(key) in (None,"") for key in private_only_fields),
+         "context_invalid")
+    fixed={"QA_EVENT":"pull_request","QA_ACTION":"synchronize",
+      "QA_REPOSITORY":"swanhtet01/swanhtet01.github.io",
+      "QA_REPOSITORY_ID":"1034056731","QA_PR_NUMBER":"752",
+      "QA_BASE_REF":BASE_REF,"QA_BASE_SHA":BASE_SHA,
+      "QA_HEAD_REF":"codex/postgres17-provenance-integration-20261031",
+      "QA_BASE_REPOSITORY_ID":"1034056731",
+      "QA_HEAD_REPOSITORY_ID":"1034056731","QA_DRAFT":"true",
+      "QA_ACTOR_ID":"98728123","QA_SENDER_ID":"98728123",
+      "QA_SENDER_TYPE":"User","QA_ATTEMPT":"1"}
+    need(all(environment.get(k)==v for k,v in fixed.items()),"context_invalid")
+    public_head=environment.get("QA_HEAD_SHA","")
+    need(re.fullmatch("[0-9a-f]{40}",public_head) is not None,
+         "public_workflow_binding_invalid")
+    return public_head
+
+def validate_workflow_context(environment):
+    need(type(environment) is dict or environment is os.environ,
+         "context_invalid")
+    event=environment.get("QA_EVENT")
+    repository=environment.get("QA_REPOSITORY")
+    repository_id=environment.get("QA_REPOSITORY_ID")
+    if (event,repository,repository_id)==(
+        "pull_request","swanhtet01/swanhtet01.github.io","1034056731"):
+        return validate_public_workflow_context(environment)
+    if (event,repository,repository_id)==(
+        "workflow_dispatch","swanhtet01/supermega-shop-builder-bootstrap",
+        "1439640138"):
+        return validate_private_workflow_context(environment)
+    raise Refuse("context_invalid")
+
+def check_context(root):
+    head=validate_workflow_context(os.environ)
     current_head=git(root,"rev-parse","HEAD")
     ancestry=git(root,"rev-list","--parents","-n","1","HEAD").split()
     need(ancestry and ancestry[0]==current_head,"source_binding_invalid")
@@ -5090,7 +5158,7 @@ def run_self_tests():
          "offline_completed_locale_evidence_case_count")
     cases+=completed_evidence_cases
     restart_cases=run_restart_contract_tests(valid)
-    need(restart_cases==44,"offline_restart_contract_case_count")
+    need(restart_cases==71,"offline_restart_contract_case_count")
     cases+=restart_cases
     progress_cases=(
       ({"completedLocales":[],"attemptedLocales":[],"currentLocale":None,
@@ -5159,7 +5227,8 @@ def run_self_tests():
          and "actions/upload-artifact" not in workflow
          and "for locale in locale_order:" in execute_source
          and "execute(root,head,lock,ACCEPTANCE_LOCALE_ORDER)" in source
-         and "execute(root,head,lock,DIAGNOSTIC_LOCALE_ORDER)" in source,
+         and "execute(root,head,lock,DIAGNOSTIC_LOCALE_ORDER)" in source
+         and "head=validate_workflow_context(os.environ)" in source,
          "offline_locale_order_workflow_contract_invalid")
     cases+=1
     saved_git=git
@@ -5190,19 +5259,150 @@ def run_self_tests():
             cases+=1
     finally:
         globals()["git"]=saved_git
-    need(BASE=="6efe37e49d853cfaf8c09a60d29e36ed09e74ded"
-         and BASE_TREE=="a55a06a1d2f463909611cccff3d69919b318abac"
+    private_sha="7"*40
+    private_context={
+      "QA_EVENT":"workflow_dispatch","QA_ACTION":"",
+      "QA_REPOSITORY":"swanhtet01/supermega-shop-builder-bootstrap",
+      "QA_REPOSITORY_ID":"1439640138","QA_REPOSITORY_PRIVATE":"true",
+      "QA_REF":"refs/heads/main","QA_REF_NAME":"main","QA_REF_TYPE":"branch",
+      "QA_WORKFLOW_PATH":".github/workflows/private-shop-android-qa.yml",
+      "QA_WORKFLOW_REF":("swanhtet01/supermega-shop-builder-bootstrap/"
+        ".github/workflows/private-shop-android-qa.yml@refs/heads/main"),
+      "QA_ACTOR_ID":"98728123","QA_SENDER_ID":"98728123",
+      "QA_SENDER_TYPE":"User","QA_ATTEMPT":"1",
+      "QA_PRIVATE_HEAD_SHA":private_sha,"QA_WORKFLOW_SHA":private_sha,
+      "QA_HEAD_SHA":fixture_head,"QA_PR_NUMBER":"",
+      "UNRELATED_OS_VALUE":"retained",
+    }
+    need(validate_private_workflow_context(private_context)==fixture_head,
+         "offline_private_context_positive")
+    cases+=1
+    need(validate_workflow_context(private_context)==fixture_head,
+         "offline_private_context_selection_positive")
+    cases+=1
+    for key,value,reason in (
+      ("QA_EVENT","pull_request","context_invalid"),
+      ("QA_REPOSITORY_ID","1034056731","context_invalid"),
+      ("QA_REPOSITORY_PRIVATE","false","context_invalid"),
+      ("QA_REF","refs/heads/other","context_invalid"),
+      ("QA_WORKFLOW_REF","other/workflow@refs/heads/main","context_invalid"),
+      ("QA_ACTOR_ID","1","context_invalid"),
+      ("QA_WORKFLOW_SHA","8"*40,"private_workflow_binding_invalid"),
+      ("QA_HEAD_SHA","invalid","private_source_binding_invalid"),
+    ):
+        altered={**private_context,key:value}
+        try: validate_private_workflow_context(altered)
+        except Refuse as error:
+            need(str(error)==reason,"offline_private_context_wrong_reason")
+        else: raise Refuse("offline_private_context_expected_refusal")
+        cases+=1
+    for key in (
+      "QA_PR_NUMBER","QA_BASE_REF","QA_BASE_SHA","QA_HEAD_REF",
+      "QA_BASE_REPOSITORY_ID","QA_HEAD_REPOSITORY_ID","QA_DRAFT",
+      "QA_DIAGNOSTIC_BEFORE_SHA","QA_DIAGNOSTIC_AFTER_SHA",
+    ):
+        altered={**private_context,key:"opposite-context"}
+        try: validate_workflow_context(altered)
+        except Refuse as error:
+            need(str(error)=="context_invalid",
+                 "offline_private_opposite_context_wrong_reason")
+        else: raise Refuse("offline_private_opposite_context_accepted")
+        cases+=1
+    public_context={
+      "QA_EVENT":"pull_request","QA_ACTION":"synchronize",
+      "QA_REPOSITORY":"swanhtet01/swanhtet01.github.io",
+      "QA_REPOSITORY_ID":"1034056731","QA_PR_NUMBER":"752",
+      "QA_BASE_REF":BASE_REF,"QA_BASE_SHA":BASE_SHA,
+      "QA_HEAD_REF":"codex/postgres17-provenance-integration-20261031",
+      "QA_BASE_REPOSITORY_ID":"1034056731",
+      "QA_HEAD_REPOSITORY_ID":"1034056731","QA_DRAFT":"true",
+      "QA_ACTOR_ID":"98728123","QA_SENDER_ID":"98728123",
+      "QA_SENDER_TYPE":"User","QA_ATTEMPT":"1",
+      "QA_HEAD_SHA":fixture_head,"QA_PRIVATE_HEAD_SHA":"",
+      "UNRELATED_OS_VALUE":"retained",
+    }
+    need(validate_public_workflow_context(public_context)==fixture_head and
+         validate_workflow_context(public_context)==fixture_head,
+         "offline_public_context_positive")
+    cases+=1
+    for key,value,reason in (
+      ("QA_ACTION","opened","context_invalid"),
+      ("QA_PR_NUMBER","753","context_invalid"),
+      ("QA_BASE_SHA","8"*40,"context_invalid"),
+      ("QA_HEAD_REPOSITORY_ID","1439640138","context_invalid"),
+      ("QA_ACTOR_ID","1","context_invalid"),
+      ("QA_HEAD_SHA","invalid","public_workflow_binding_invalid"),
+    ):
+        altered={**public_context,key:value}
+        try: validate_public_workflow_context(altered)
+        except Refuse as error:
+            need(str(error)==reason,"offline_public_context_wrong_reason")
+        else: raise Refuse("offline_public_context_expected_refusal")
+        cases+=1
+    for key in (
+      "QA_REPOSITORY_PRIVATE","QA_REF","QA_REF_NAME","QA_REF_TYPE",
+      "QA_WORKFLOW_PATH","QA_WORKFLOW_REF","QA_PRIVATE_HEAD_SHA",
+      "QA_WORKFLOW_SHA",
+    ):
+        altered={**public_context,key:"opposite-context"}
+        try: validate_workflow_context(altered)
+        except Refuse as error:
+            need(str(error)=="context_invalid",
+                 "offline_public_opposite_context_wrong_reason")
+        else: raise Refuse("offline_public_opposite_context_accepted")
+        cases+=1
+    for invalid in (
+      {},
+      {**public_context,"QA_REPOSITORY":
+        "swanhtet01/supermega-shop-builder-bootstrap"},
+      {**private_context,"QA_REPOSITORY_ID":"1034056731"},
+    ):
+        try: validate_workflow_context(invalid)
+        except Refuse as error:
+            need(str(error)=="context_invalid",
+                 "offline_workflow_context_selection_wrong_reason")
+        else: raise Refuse("offline_workflow_context_selection_expected_refusal")
+        cases+=1
+    saved_git=git
+    saved_environment=dict(os.environ)
+    def context_git(_root,*args):
+        if args==("rev-parse","HEAD"): return fixture_head
+        if args==("rev-list","--parents","-n","1","HEAD"):
+            return fixture_head+" "+BASE
+        if args==("rev-parse",BASE+"^{tree}"): return BASE_TREE
+        if args==("rev-parse",BASE+":mobile/shop_pos"): return BASE_NATIVE_TREE
+        if args==("rev-parse","HEAD:mobile/shop_pos"): return EXPECTED_NATIVE_TREE
+        if args==("diff-tree","--no-commit-id","--name-only","-r","HEAD"):
+            return "\n".join(sorted(ALLOWED_CHANGED))
+        if args==("status","--porcelain","--untracked-files=all"): return ""
+        raise Refuse("offline_context_unexpected_git_query")
+    try:
+        globals()["git"]=context_git
+        os.environ.clear(); os.environ.update(private_context)
+        need(check_context(Path("."))==fixture_head,
+             "offline_private_check_context_positive")
+        cases+=1
+        os.environ["QA_HEAD_SHA"]=private_sha
+        try: check_context(Path("."))
+        except Refuse as error:
+            need(str(error)=="source_binding_invalid",
+                 "offline_private_check_context_wrong_shop_head_reason")
+        else: raise Refuse("offline_private_check_context_wrong_shop_head_accepted")
+        cases+=1
+    finally:
+        globals()["git"]=saved_git
+        os.environ.clear(); os.environ.update(saved_environment)
+    need(BASE=="1bd23a95652211f8fa86863bf4adfe2553834037"
+         and BASE_TREE=="b5dea3c76c7b6c70a3ede7650763f981e9119e8d"
          and BASE_NATIVE_TREE=="5c3c575fe08930d7b9b0bd21308211acd77dd7ad"
-         and EXPECTED_NATIVE_TREE=="5c3c575fe08930d7b9b0bd21308211acd77dd7ad"
+         and EXPECTED_NATIVE_TREE=="1a3a36ac853cdc604125bebd814c457a41e5133b"
          and WORKFLOW==Path(".github/workflows/shop-first-sale-integration.yml")
          and WORKFLOW_SHA=="44e5578ba445b7065186b1246d8e42fb4b21d23872ea2092e58c0d1aa006252f"
          and NATIVE_WORKFLOW==Path(".github/workflows/shop-native-ci.yml")
          and NATIVE_WORKFLOW_SHA=="170fe08e6adbb32ccebb411abac051f4a6c7a202f2e20fcee67bf7c7a4caab25"
          and ALLOWED_CHANGED=={
-           ".github/workflows/shop-native-ci.yml",
+           "mobile/shop_pos/integration_test/first_sale_persistence_test.dart",
            "tools/run_shop_first_sale_integration.py",
-           "tools/verify_shop_native_ci_contract.mjs",
-           "tools/verify_shop_native_ci_contract.test.mjs",
          },"offline_source_admission_contract_invalid")
     cases+=1
     exact_paths=sorted(ALLOWED_CHANGED)
@@ -7735,6 +7935,45 @@ def parse_shop_package_path(raw):
          is not None,"restart_package_path_invalid")
     return value
 
+def parse_shop_apk_size(raw):
+    need(type(raw) is bytes and 1<=len(raw)<=32,
+         "installed_apk_size_invalid")
+    try: value=raw.decode("ascii","strict").strip()
+    except UnicodeError: raise Refuse("installed_apk_size_invalid") from None
+    need(re.fullmatch(r"[1-9][0-9]{0,11}",value) is not None,
+         "installed_apk_size_invalid")
+    return int(value)
+
+def apk_file_identity(path):
+    need(isinstance(path,Path) and path.is_absolute() and path.is_file() and
+         not path.is_symlink(),"apk_file_invalid")
+    info=os.stat(path,follow_symlinks=False)
+    need(stat.S_ISREG(info.st_mode) and 1<=info.st_size<=512*1024*1024,
+         "apk_file_invalid")
+    return {"bytes":info.st_size,"sha256":file_sha(path)}
+
+def verify_installed_shop_apk(adb,serial,root,e,deadline,task,local_apk,
+                              package_path,locale):
+    need(serial=="emulator-5554" and isinstance(task,Path) and
+         task.is_absolute() and task.is_dir() and not task.is_symlink() and
+         locale in ("en","my"),"installed_apk_context_invalid")
+    local=apk_file_identity(local_apk)
+    device_path=package_path.removeprefix("package:")
+    observed_size=parse_shop_apk_size(run(
+        [str(adb),"-s",serial,"shell","stat","-c","%s",device_path],
+        root,e,bounded_time(deadline,10),True,
+        operation="adb_installed_apk_size"))
+    need(observed_size==local["bytes"],"installed_apk_size_mismatch")
+    pulled=task/("installed-"+locale+"-base.apk")
+    need(not pulled.exists() and not pulled.is_symlink(),
+         "installed_apk_pull_target_exists")
+    run([str(adb),"-s",serial,"pull",device_path,str(pulled)],
+        root,e,bounded_time(deadline,30),operation="adb_pull_installed_apk")
+    observed=apk_file_identity(pulled)
+    need(observed==local,"installed_apk_identity_mismatch")
+    return {"installedApkBytes":local["bytes"],
+            "installedApkSha256":local["sha256"]}
+
 def parse_shop_launcher_component(raw):
     need(type(raw) is bytes and 1<=len(raw)<=1024,
          "restart_launcher_component_invalid")
@@ -7775,6 +8014,65 @@ def parse_restart_completion(raw,locale,checkpoint_sha256):
          "restart_completion_invalid")
     return {key:value[key] for key in sorted(RESTART_MARKER_KEYS)}
 
+def restart_stage_diagnostic(raw,previous=None):
+    need(type(raw) is bytes and len(raw)<=RESTART_LOGCAT_LIMIT,
+         "restart_stage_input_invalid")
+    allowed={stage.encode("ascii"):stage for stage in RESTART_STAGES}
+    observed=set()
+    unexpected=False
+    for line in raw.splitlines():
+        if not line.startswith(RESTART_STAGE_PREFIX): continue
+        stage=allowed.get(line[len(RESTART_STAGE_PREFIX):])
+        if stage is None: unexpected=True
+        else: observed.add(stage)
+    completion_count=sum(
+        line.startswith(RESTART_MARKER_PREFIX)
+        for line in raw.splitlines())
+    if previous is not None:
+        need(type(previous) is dict and set(previous)=={
+            "observedStages","lastStage","unexpectedStageMarker",
+            "completionMarkerCount","logcatBytes",
+        } and type(previous["observedStages"]) is list and
+             all(stage in RESTART_STAGES for stage in previous["observedStages"]) and
+             len(set(previous["observedStages"]))==len(previous["observedStages"]) and
+             type(previous["unexpectedStageMarker"]) is bool and
+             type(previous["completionMarkerCount"]) is int and
+             0<=previous["completionMarkerCount"]<=256 and
+             type(previous["logcatBytes"]) is int and
+             0<=previous["logcatBytes"]<=RESTART_LOGCAT_LIMIT,
+             "restart_stage_previous_invalid")
+        observed.update(previous["observedStages"])
+        unexpected=unexpected or previous["unexpectedStageMarker"]
+        completion_count=max(completion_count,previous["completionMarkerCount"])
+    stages=[stage for stage in RESTART_STAGES if stage in observed]
+    return {"observedStages":stages,
+            "lastStage":stages[-1] if stages else "none",
+            "unexpectedStageMarker":unexpected,
+            "completionMarkerCount":completion_count,
+            "logcatBytes":len(raw)}
+
+def parse_restart_vm_service(raw):
+    need(type(raw) is bytes and len(raw)<=RESTART_LOGCAT_LIMIT,
+         "restart_vm_service_input_invalid")
+    found=[]
+    for line in raw.splitlines():
+        if not line.startswith(b"The Dart VM service is listening on "):
+            continue
+        match=RESTART_VM_SERVICE_LINE.fullmatch(line)
+        need(match is not None,"restart_vm_service_invalid")
+        port=int(match.group(1))
+        need(port<=65535,"restart_vm_service_invalid")
+        found.append((port,match.group(2).decode("ascii")))
+    need(len(found)<=1,"restart_vm_service_ambiguous")
+    return found[0] if found else None
+
+def parse_restart_forward_port(raw):
+    need(type(raw) is bytes and re.fullmatch(rb"[1-9][0-9]{0,4}\r?\n?",raw)
+         is not None,"restart_forward_port_invalid")
+    port=int(raw.strip())
+    need(port<=65535,"restart_forward_port_invalid")
+    return port
+
 def finalize_restart_report(phase_one_report,restart_completion):
     need(type(phase_one_report) is dict and set(phase_one_report)==REPORT_KEYS and
          phase_one_report.get("osProcessRestartProven") is False and
@@ -7807,20 +8105,27 @@ def wait_for_shop_package_pid(adb,serial,root,e,deadline,*,absent,old_pid=None):
                  "restart_process_start_timeout")
 
 def verify_shop_os_process_restart(adb,serial,root,e,deadline,locale,
-                                   phase_one_report,emulator_process):
+                                   phase_one_report,emulator_process,driver,
+                                   task,local_apk):
     need(serial=="emulator-5554" and locale in ("en","my") and
-         emulator_process is not None and emulator_process.poll() is None,
+         emulator_process is not None and emulator_process.poll() is None and
+         isinstance(driver,Path) and
+         driver.name=="first_sale_persistence_test.dart" and
+         driver.parent.name=="driver-"+locale,
          "restart_context_invalid")
     checkpoint_sha=phase_one_report.get("restartCheckpointSha256")
     need(type(checkpoint_sha) is str and
          re.fullmatch(r"[0-9a-f]{64}",checkpoint_sha) is not None and
          phase_one_report.get("osProcessRestartProven") is False,
          "restart_report_binding_invalid")
+    RUN_PROGRESS.pop("restartStageDiagnostic",None)
     old_pid=read_shop_package_pid(adb,serial,root,e,deadline)
     need(old_pid is not None,"restart_old_process_missing")
     package_path=parse_shop_package_path(run(
         [str(adb),"-s",serial,"shell","pm","path",SHOP_QA_PACKAGE],
         root,e,bounded_time(deadline,10),True))
+    installed_apk=verify_installed_shop_apk(
+        adb,serial,root,e,deadline,task,local_apk,package_path,locale)
     parse_shop_launcher_component(run(
         [str(adb),"-s",serial,"shell","cmd","package","resolve-activity",
          "--components","-a","android.intent.action.MAIN","-c",
@@ -7836,19 +8141,104 @@ def verify_shop_os_process_restart(adb,serial,root,e,deadline,locale,
          "-n",SHOP_QA_COMPONENT],root,e,bounded_time(deadline,20),True)
     new_pid=wait_for_shop_package_pid(
         adb,serial,root,e,deadline,absent=False,old_pid=old_pid)
-    completion_deadline=min(deadline,time.monotonic()+RESTART_WAIT_SECONDS)
-    completion=None
-    while time.monotonic()<completion_deadline:
+    # The first flutter drive has ended. A second normal drive would reinstall
+    # the APK and invalidate this persistence check. Discover the new process's
+    # authenticated VM service, then attach a host driver without starting or
+    # installing the target again.
+    discovery_deadline=min(deadline,time.monotonic()+30)
+    vm_service=None
+    while time.monotonic()<discovery_deadline:
         need(emulator_process.poll() is None,"restart_emulator_exited")
-        need(read_shop_package_pid(adb,serial,root,e,completion_deadline)==new_pid,
+        need(read_shop_package_pid(adb,serial,root,e,discovery_deadline)==new_pid,
              "restart_process_changed_during_verification")
         raw=run([str(adb),"-s",serial,"logcat","-d","--pid="+str(new_pid),
                  "-v","raw","-t","256","flutter:I","*:S"],
-                root,e,bounded_time(completion_deadline,10),True)
-        completion=parse_restart_completion(raw,locale,checkpoint_sha)
-        if completion is not None: break
+                root,e,bounded_time(discovery_deadline,10),True)
+        RUN_PROGRESS["restartStageDiagnostic"]=restart_stage_diagnostic(
+            raw,RUN_PROGRESS.get("restartStageDiagnostic"))
+        vm_service=parse_restart_vm_service(raw) or vm_service
+        if (vm_service is not None and "target_main_entered" in
+                RUN_PROGRESS["restartStageDiagnostic"]["observedStages"]):
+            break
         time.sleep(0.5)
-    need(completion is not None,"restart_completion_timeout")
+    need(vm_service is not None,"restart_vm_service_not_observed")
+    need("target_main_entered" in
+         RUN_PROGRESS["restartStageDiagnostic"]["observedStages"],
+         "restart_test_target_not_entered")
+    device_port,auth_path=vm_service
+    host_port=None
+    try:
+        try:
+            host_port=parse_restart_forward_port(run(
+                [str(adb),"-s",serial,"forward","tcp:0",
+                 "tcp:"+str(device_port)],root,e,bounded_time(deadline,10),True))
+        except BaseException:
+            # An unparseable successful adb response could leave an unknown
+            # forward. The private ADB server is torn down by run_locale.
+            record_cleanup_failure("vm_service_forward_remove")
+            raise
+        forward_line=(serial+" tcp:"+str(host_port)+" tcp:"+
+                      str(device_port)).encode("ascii")
+        forward_list=run([str(adb),"-s",serial,"forward","--list"],
+                         root,e,bounded_time(deadline,10),True)
+        need(forward_list.splitlines().count(forward_line)==1,
+             "restart_forward_identity_invalid")
+        host_uri=("http://127.0.0.1:"+str(host_port)+"/"+auth_path+"/")
+        # The VM auth path is transient and stays out of RUN_PROGRESS, child
+        # diagnostics, and returned evidence. Flutter's pinned use-existing-app
+        # path starts only the host driver; it never calls Android installApp.
+        try:
+            driver_output=run(["flutter","drive","--no-pub",
+              "--keep-app-running",flutter_driver_package_argument(root),
+              "--device-id="+serial,"--driver="+str(driver),
+              "--target="+str(TEST.relative_to(APP)),"--flavor=qa",
+              "--use-existing-app="+host_uri],
+              root/APP,e,bounded_time(
+                  deadline,FLUTTER_DRIVE_POST_MARKER_REPORT_SECONDS),
+              capture=True,operation="flutter_drive")
+        except BaseException:
+            try:
+                if read_shop_package_pid(adb,serial,root,e,deadline)==new_pid:
+                    raw=run([str(adb),"-s",serial,"logcat","-d",
+                             "--pid="+str(new_pid),"-v","raw","-t","256",
+                             "flutter:I","*:S"],
+                            root,e,bounded_time(deadline,10),True)
+                    RUN_PROGRESS["restartStageDiagnostic"]=restart_stage_diagnostic(
+                        raw,RUN_PROGRESS.get("restartStageDiagnostic"))
+            except BaseException: pass
+            raise
+        need(b"All tests passed." in driver_output,
+             "restart_driver_result_missing")
+        completion_deadline=min(deadline,time.monotonic()+10)
+        completion=None
+        while time.monotonic()<completion_deadline:
+            need(emulator_process.poll() is None,"restart_emulator_exited")
+            need(read_shop_package_pid(adb,serial,root,e,completion_deadline)==new_pid,
+                 "restart_process_changed_during_verification")
+            raw=run([str(adb),"-s",serial,"logcat","-d",
+                     "--pid="+str(new_pid),"-v","raw","-t","256",
+                     "flutter:I","*:S"],
+                    root,e,bounded_time(completion_deadline,10),True)
+            RUN_PROGRESS["restartStageDiagnostic"]=restart_stage_diagnostic(
+                raw,RUN_PROGRESS.get("restartStageDiagnostic"))
+            completion=parse_restart_completion(raw,locale,checkpoint_sha)
+            if completion is not None: break
+            time.sleep(0.5)
+        need(completion is not None,"restart_completion_timeout")
+    finally:
+        if host_port is not None:
+            try:
+                run([str(adb),"-s",serial,"forward","--remove",
+                     "tcp:"+str(host_port)],root,e,bounded_time(deadline,10))
+                remaining=run([str(adb),"-s",serial,"forward","--list"],
+                              root,e,bounded_time(deadline,10),True)
+                owned_forward=(serial+" tcp:"+str(host_port)+" ").encode("ascii")
+                need(not any(line.startswith(owned_forward)
+                             for line in remaining.splitlines()),
+                     "restart_forward_retained")
+            except BaseException as error:
+                record_cleanup_failure("vm_service_forward_remove")
+                if is_runner_cancellation(error): raise
     need(read_shop_package_pid(adb,serial,root,e,deadline)==new_pid,
          "restart_process_changed_during_verification")
     after_path=parse_shop_package_path(run(
@@ -7866,6 +8256,7 @@ def verify_shop_os_process_restart(adb,serial,root,e,deadline,locale,
         "newProcessDistinct":True,"sameInstalledPackagePath":True,
         "markerFromNewProcess":True,"finalProcessAbsenceProven":True,
         "checkpointSha256":checkpoint_sha,
+        **installed_apk,
         "completion":completion,
       },
     }
@@ -7873,6 +8264,35 @@ def verify_shop_os_process_restart(adb,serial,root,e,deadline,locale,
 def run_restart_contract_tests(valid_phase_one_report):
     cases=0
     valid_digest="a"*64
+    stage_bytes=(RESTART_STAGE_PREFIX+b"test_entry\n"+
+                 RESTART_STAGE_PREFIX+b"checkpoint_found\n"+
+                 RESTART_STAGE_PREFIX+b"complete\n"+
+                 RESTART_STAGE_PREFIX+b"private-secret\n"+
+                 b"private-secret "+RESTART_STAGE_PREFIX+b"sell_tapped\n")
+    stage_result=restart_stage_diagnostic(stage_bytes)
+    need(stage_result=={
+        "observedStages":["test_entry","checkpoint_found","complete"],
+        "lastStage":"complete","unexpectedStageMarker":True,
+        "completionMarkerCount":0,"logcatBytes":len(stage_bytes),
+    } and "private-secret" not in json.dumps(stage_result) and
+         restart_stage_diagnostic(b"")["lastStage"]=="none",
+         "offline_restart_stage_diagnostic_invalid")
+    cases+=1
+    first_poll=restart_stage_diagnostic(
+        RESTART_STAGE_PREFIX+b"test_entry\n"+
+        RESTART_STAGE_PREFIX+b"private-secret\n"+
+        RESTART_MARKER_PREFIX+b"incomplete\n")
+    second_poll=restart_stage_diagnostic(
+        RESTART_STAGE_PREFIX+b"checkpoint_found\n",first_poll)
+    need(second_poll["observedStages"]==["test_entry","checkpoint_found"]
+         and second_poll["lastStage"]=="checkpoint_found"
+         and second_poll["unexpectedStageMarker"] is True
+         and second_poll["completionMarkerCount"]==1
+         and second_poll["logcatBytes"]==len(
+             RESTART_STAGE_PREFIX+b"checkpoint_found\n")
+         and "private-secret" not in json.dumps(second_poll),
+         "offline_restart_stage_two_poll_invalid")
+    cases+=1
     completion={
       "schema":RESTART_MARKER_SCHEMA,"locale":"en",
       "checkpointSha256":valid_digest,"processChanged":True,
@@ -7904,6 +8324,16 @@ def run_restart_contract_tests(valid_phase_one_report):
             need(str(error)=="restart_package_path_invalid",
                  "offline_restart_package_path_wrong_reason")
         else: raise Refuse("offline_restart_package_path_expected_refusal")
+        cases+=1
+    need(parse_shop_apk_size(b"123456\n")==123456,
+         "offline_installed_apk_size_positive")
+    cases+=1
+    for raw in (b"",b"0",b"-1",b"1 2",b"1\n2",b"x",b"9"*13,b"\xff"):
+        try: parse_shop_apk_size(raw)
+        except Refuse as error:
+            need(str(error)=="installed_apk_size_invalid",
+                 "offline_installed_apk_size_wrong_reason")
+        else: raise Refuse("offline_installed_apk_size_expected_refusal")
         cases+=1
     need(parse_shop_launcher_component((SHOP_QA_COMPONENT+"\n").encode())==
          SHOP_QA_COMPONENT,"offline_restart_component_positive")
@@ -7963,6 +8393,39 @@ def run_restart_contract_tests(valid_phase_one_report):
                  "offline_restart_completion_input_wrong_reason")
         else: raise Refuse("offline_restart_completion_input_expected_refusal")
         cases+=1
+    vm_line=(b"The Dart VM service is listening on "
+             b"http://127.0.0.1:47823/FAKE_VM_TOKEN==/\n")
+    need(parse_restart_vm_service(vm_line)==(47823,"FAKE_VM_TOKEN==") and
+         parse_restart_vm_service(b"ordinary Flutter log\n") is None and
+         parse_restart_forward_port(b"40221\n")==40221,
+         "offline_restart_vm_service_positive")
+    cases+=1
+    for bad,reason in (
+      (vm_line+vm_line,"restart_vm_service_ambiguous"),
+      (b"The Dart VM service is listening on "
+       b"http://192.168.1.4:47823/FAKE_VM_TOKEN==/\n",
+       "restart_vm_service_invalid"),
+      (b"The Dart VM service is listening on "
+       b"http://127.0.0.1:65536/FAKE_VM_TOKEN==/\n",
+       "restart_vm_service_invalid"),
+      (b"The Dart VM service is listening on "
+       b"http://127.0.0.1:47823/no/\n",
+       "restart_vm_service_invalid"),
+      (b"x"*(RESTART_LOGCAT_LIMIT+1),
+       "restart_vm_service_input_invalid")):
+        try: parse_restart_vm_service(bad)
+        except Refuse as error:
+            need(str(error)==reason and "FAKE_VM_TOKEN" not in str(error),
+                 "offline_restart_vm_service_wrong_reason")
+        else: raise Refuse("offline_restart_vm_service_expected_refusal")
+        cases+=1
+    for bad in (b"0\n",b"65536\n",b"40221\n40222\n",b"private",b"\xff"):
+        try: parse_restart_forward_port(bad)
+        except Refuse as error:
+            need(str(error)=="restart_forward_port_invalid",
+                 "offline_restart_forward_port_wrong_reason")
+        else: raise Refuse("offline_restart_forward_port_expected_refusal")
+        cases+=1
     phase_one={**valid_phase_one_report,"locale":"en",
                "restartCheckpointSha256":valid_digest,
                "osProcessRestartProven":False}
@@ -7985,31 +8448,79 @@ def run_restart_contract_tests(valid_phase_one_report):
         cases+=1
 
     saved_run=globals()["run"]
-    calls=[]; pid_values=[b"401\n",b"",b"902\n",b"902\n",b"902\n",b""]
+    fixture_temp=tempfile.TemporaryDirectory(prefix="shop-restart-apk-fixture-")
+    fixture_root=Path(fixture_temp.name)
+    fixture_apk=fixture_root/"expected.apk"
+    fixture_apk.write_bytes(b"exact-private-qa-apk-fixture")
+    fixture_apk_identity=apk_file_identity(fixture_apk)
+    calls=[]; pid_values=[b"401\n",b"",b"902\n",b"902\n",b"902\n",
+                         b"902\n",b""]
+    forward_active=False; logcat_reads=0; driver_output_ok=True
+    apk_mode="exact"
+    forward_line=b"emulator-5554 tcp:40221 tcp:47823"
     class Emulator:
         def poll(self): return None
     def fake_run(argv,_cwd,_env,_timeout=60,capture=False,input_data=None,
                  accepted=(0,),capture_pair=False,operation=None,
                  tablet_rotation=None,flutter_drive_deadline_cap=None):
+        nonlocal forward_active,logcat_reads
         calls.append(tuple(argv))
         if "pidof" in argv: return pid_values.pop(0)
         if argv[-3:]==["pm","path",SHOP_QA_PACKAGE]: return valid_path
+        if "stat" in argv and "%s" in argv:
+            size=fixture_apk_identity["bytes"]+(1 if apk_mode=="size" else 0)
+            return (str(size)+"\n").encode("ascii")
+        if "pull" in argv:
+            data=fixture_apk.read_bytes()
+            Path(argv[-1]).write_bytes(
+                (b"x"*len(data)) if apk_mode=="digest" else data)
+            return b"1 file pulled\n"
         if "resolve-activity" in argv: return (SHOP_QA_COMPONENT+"\n").encode()
-        if "logcat" in argv and "-d" in argv: return marker
+        if "forward" in argv:
+            if "tcp:0" in argv:
+                forward_active=True
+                return b"40221\n"
+            if "--remove" in argv:
+                forward_active=False
+                return b""
+            if "--list" in argv:
+                return forward_line+b"\n" if forward_active else b""
+        if argv[:2]==["flutter","drive"]:
+            return b"All tests passed.\n" if driver_output_ok else b""
+        if "logcat" in argv and "-d" in argv:
+            logcat_reads+=1
+            stage=(RESTART_STAGE_PREFIX+b"target_main_entered\n"+
+                   RESTART_STAGE_PREFIX+b"test_entry\n")
+            return vm_line+stage+(marker if logcat_reads>1 else b"")
         return b""
     try:
         globals()["run"]=fake_run
         result=verify_shop_os_process_restart(
-            Path("/fixed/adb"),"emulator-5554",Path("/fixed/root"),{},
-            time.monotonic()+30,"en",phase_one,Emulator())
+            fixture_root/"adb","emulator-5554",fixture_root,{},
+            time.monotonic()+30,"en",phase_one,Emulator(),
+            fixture_root/"driver-en/first_sale_persistence_test.dart",
+            fixture_root,fixture_apk)
         need(not pid_values and result["report"]["osProcessRestartProven"] is True and
              result["evidence"]["finalProcessAbsenceProven"] is True and
+             result["evidence"]["installedApkBytes"]==
+                 fixture_apk_identity["bytes"] and
+             result["evidence"]["installedApkSha256"]==
+                 fixture_apk_identity["sha256"] and
+             forward_active is False and
              sum(1 for call in calls if "force-stop" in call)==2 and
              sum(1 for call in calls if "am" in call and "start" in call)==1 and
-             sum(1 for call in calls if "--pid=902" in call)==1 and
+             sum(1 for call in calls if "--pid=902" in call)==2 and
+             sum(1 for call in calls if "forward" in call and
+                 "--remove" in call)==1 and
+             sum(1 for call in calls if "flutter" in call and
+                 "drive" in call and
+                 any(part.startswith("--use-existing-app=http://127.0.0.1:40221/")
+                     for part in call))==1 and
              all("--pid=401" not in call for call in calls) and
              all(token not in call for call in calls
-                 for token in ("install","uninstall","clear")),
+                 for token in ("install","uninstall","clear","pm clear")) and
+             "FAKE_VM_TOKEN" not in json.dumps(result) and
+             "FAKE_VM_TOKEN" not in json.dumps(RUN_PROGRESS),
              "offline_restart_lifecycle_positive")
         resolve_calls=[call for call in calls if "resolve-activity" in call]
         need(len(resolve_calls)==1 and "--components" in resolve_calls[0] and
@@ -8020,8 +8531,55 @@ def run_restart_contract_tests(valid_phase_one_report):
         launcher=next(i for i,call in enumerate(calls)
                       if "am" in call and "start" in call)
         need(log_clear<launcher,"offline_restart_log_order_invalid")
+        (fixture_root/"installed-en-base.apk").unlink()
+        apk_mode="size"
+        try:
+            verify_installed_shop_apk(
+                fixture_root/"adb","emulator-5554",fixture_root,{},
+                time.monotonic()+30,fixture_root,fixture_apk,
+                valid_path.decode().strip(),"en")
+        except Refuse as error:
+            need(str(error)=="installed_apk_size_mismatch",
+                 "offline_installed_apk_size_mismatch_wrong_reason")
+        else: raise Refuse("offline_installed_apk_size_mismatch_expected_refusal")
+        cases+=1
+        apk_mode="digest"
+        try:
+            verify_installed_shop_apk(
+                fixture_root/"adb","emulator-5554",fixture_root,{},
+                time.monotonic()+30,fixture_root,fixture_apk,
+                valid_path.decode().strip(),"en")
+        except Refuse as error:
+            need(str(error)=="installed_apk_identity_mismatch",
+                 "offline_installed_apk_digest_mismatch_wrong_reason")
+        else: raise Refuse("offline_installed_apk_digest_mismatch_expected_refusal")
+        cases+=1
+        (fixture_root/"installed-en-base.apk").unlink()
+        apk_mode="exact"
+        calls.clear()
+        pid_values[:]=[b"401\n",b"",b"902\n",b"902\n"]
+        logcat_reads=0
+        driver_output_ok=False
+        try:
+            verify_shop_os_process_restart(
+                fixture_root/"adb","emulator-5554",fixture_root,{},
+                time.monotonic()+30,"en",phase_one,Emulator(),
+                fixture_root/"driver-en/first_sale_persistence_test.dart",
+                fixture_root,fixture_apk)
+        except Refuse as error:
+            need(str(error)=="restart_driver_result_missing" and
+                 forward_active is False and
+                 sum(1 for call in calls if "forward" in call and
+                     "--remove" in call)==1 and
+                 sum(1 for call in calls if "force-stop" in call)==1 and
+                 not any(token in call for call in calls
+                         for token in ("install","uninstall","clear")),
+                 "offline_restart_driver_fail_closed_invalid")
+        else: raise Refuse("offline_restart_driver_fail_closed_expected_refusal")
+        cases+=1
     finally:
         globals()["run"]=saved_run
+        fixture_temp.cleanup()
     cases+=1
 
     summary_results=[]
@@ -8067,15 +8625,52 @@ def run_restart_contract_tests(valid_phase_one_report):
                          source.rindex("def capture_tracked_identity(")]
     need(locale_source.count('["flutter","drive"')==1 and
          '"--keep-app-running"' in locale_source and
+         '"--use-application-binary="+str(local_apk)' in locale_source and
+         locale_source.count('build_shop_qa_apk(')==1 and
          locale_source.count("verify_shop_os_process_restart(")==1 and
          all(token not in locale_source for token in
              ('"pm","clear"','"uninstall"','adb install')),
          "offline_restart_single_install_source_contract_invalid")
+    cases+=1
+    saved_run=globals()["run"]
+    build_calls=[]
+    with tempfile.TemporaryDirectory(prefix="shop-apk-build-fixture-") as raw:
+        fixture=Path(raw); build_root=fixture/"root"; build_task=fixture/"task"
+        (build_root/APP).mkdir(parents=True); build_task.mkdir()
+        expected_bytes=b"synthetic-built-qa-apk"
+        def fake_build_run(argv,_cwd,_env,_timeout=60,capture=False,
+                           input_data=None,accepted=(0,),capture_pair=False,
+                           operation=None,tablet_rotation=None,
+                           flutter_drive_deadline_cap=None):
+            build_calls.append((tuple(argv),Path(_cwd),operation))
+            output=(build_root/APP/
+                    "build/app/outputs/flutter-apk/app-qa-debug.apk")
+            output.parent.mkdir(parents=True,exist_ok=True)
+            output.write_bytes(expected_bytes)
+            return b""
+        try:
+            globals()["run"]=fake_build_run
+            built=build_shop_qa_apk(
+                build_root,build_task,{},time.monotonic()+30,"my")
+        finally:
+            globals()["run"]=saved_run
+        need(built==build_task/"shop-my-qa-debug.apk" and
+             built.read_bytes()==expected_bytes and len(build_calls)==1 and
+             build_calls[0][0][:4]==("flutter","build","apk","--debug") and
+             "--no-pub" in build_calls[0][0] and
+             "--target="+str(TEST.relative_to(APP)) in build_calls[0][0] and
+             "--dart-define=SHOP_FIRST_SALE_LOCALE=my" in build_calls[0][0] and
+             build_calls[0][1]==build_root/APP and
+             build_calls[0][2]=="flutter_build_qa_apk",
+             "offline_apk_build_contract_invalid")
+    cases+=1
     dart_source=Path(TEST).read_text("utf-8")
     need("await _runRestartVerification(tester, scope, restartCheckpoint);" in
          dart_source and "final restartCheckpointSha256 = await _writeRestartCheckpoint(" in
          dart_source and "'osProcessRestartProven': false" in dart_source and
-         "'$_restartCompletionPrefix" in dart_source,
+         "'$_restartCompletionPrefix" in dart_source and
+         all("${_restartStagePrefix}"+stage in dart_source
+             for stage in RESTART_STAGES),
          "offline_restart_dart_source_contract_invalid")
     cases+=1
     return cases
@@ -8087,7 +8682,35 @@ def begin_locale_progress(locale):
     RUN_PROGRESS.pop("tabletRotationPolicy",None)
     RUN_PROGRESS.pop("tabletUserRotation",None)
     RUN_PROGRESS.pop("flutterDriveDeadlinePhase",None)
+    RUN_PROGRESS.pop("restartStageDiagnostic",None)
     set_phase("avd_prepare")
+
+def build_shop_qa_apk(root,task,e,deadline,locale):
+    need(locale in ("en","my") and isinstance(root,Path) and
+         isinstance(task,Path) and task.is_absolute() and task.is_dir() and
+         not task.is_symlink(),"apk_build_context_invalid")
+    output=root/APP/"build/app/outputs/flutter-apk/app-qa-debug.apk"
+    if output.exists() or output.is_symlink():
+        need(output.is_file() and not output.is_symlink(),
+             "apk_build_output_invalid")
+        output.unlink()
+    run(["flutter","build","apk","--debug","--no-pub","--flavor=qa",
+         "--target="+str(TEST.relative_to(APP)),
+         "--dart-define=SHOP_RUNTIME_PROFILE=synthetic_qa_v1",
+         "--dart-define=SHOP_QA_PROFILE_ID=synthetic-qa-v1",
+         "--dart-define=SHOP_AVD_PROFILE_ID="+TABLET_DEVICE_ID,
+         "--dart-define=SHOP_FIRST_SALE_LOCALE="+locale],
+        root/APP,e,bounded_time(deadline,240),operation="flutter_build_qa_apk")
+    built=apk_file_identity(output)
+    admitted=task/("shop-"+locale+"-qa-debug.apk")
+    need(not admitted.exists() and not admitted.is_symlink(),
+         "apk_build_target_exists")
+    with open(output,"rb") as source, open(admitted,"xb") as target:
+        shutil.copyfileobj(source,target,1024*1024)
+        target.flush(); os.fsync(target.fileno())
+    os.chmod(admitted,0o600)
+    need(apk_file_identity(admitted)==built,"apk_build_copy_mismatch")
+    return admitted
 
 def run_locale(root,task,sdk,emulator,adb,locale,deadline,locale_order,kvm):
     emulator_fixed_port_observation_sequence(locale_order)
@@ -8115,6 +8738,7 @@ def run_locale(root,task,sdk,emulator,adb,locale,deadline,locale_order,kvm):
     need(not driver.exists() and not driver.is_symlink(),"driver_path_conflict")
     driver.write_text(DRIVER_SOURCE,encoding="utf-8")
     os.chmod(driver,0o600)
+    local_apk=build_shop_qa_apk(root,task,e,deadline,locale)
     proc=None; stderr_collector=None; adb_started=False; start=time.monotonic()
     flutter_invoked=False; flutter_phase_observed=False
     try:
@@ -8173,6 +8797,7 @@ def run_locale(root,task,sdk,emulator,adb,locale,deadline,locale_order,kvm):
           flutter_driver_package_argument(root),
           "--device-id="+serial,"--driver="+str(driver),
           "--target="+str(TEST.relative_to(APP)),"--flavor=qa",
+          "--use-application-binary="+str(local_apk),
           "--dart-define=SHOP_RUNTIME_PROFILE=synthetic_qa_v1",
           "--dart-define=SHOP_QA_PROFILE_ID=synthetic-qa-v1",
           "--dart-define=SHOP_AVD_PROFILE_ID="+TABLET_DEVICE_ID,
@@ -8184,7 +8809,8 @@ def run_locale(root,task,sdk,emulator,adb,locale,deadline,locale_order,kvm):
             stdout_bytes,stderr_bytes)
         phase_one_report=parse_report(stdout_bytes,stderr_bytes,locale)
         restart=verify_shop_os_process_restart(
-            adb,serial,root,e,deadline,locale,phase_one_report,proc)
+            adb,serial,root,e,deadline,locale,phase_one_report,proc,driver,
+            task,local_apk)
         report=restart["report"]
         kvm.observe_phase(locale,"after_flutter")
         flutter_phase_observed=True

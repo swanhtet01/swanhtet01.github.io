@@ -27,6 +27,7 @@ const _locale = String.fromEnvironment(
 const _tabletRenderFlexPrefix = 'SUPERMEGA_TABLET_RENDER_FLEX_V1:';
 const _cashPathObservationPrefix = 'SUPERMEGA_CASH_PATH_OBSERVATION_V1:';
 const _restartCompletionPrefix = 'SUPERMEGA_FIRST_SALE_RESTART_V1:';
+const _restartStagePrefix = 'SUPERMEGA_FIRST_SALE_RESTART_STAGE_V1:';
 const _restartCheckpointSchema =
     'supermega.shop.first-sale-restart-checkpoint.v1';
 const _restartCompletionSchema = 'supermega.shop.first-sale-os-restart.v1';
@@ -308,6 +309,7 @@ Future<void> _runRestartVerification(
     scope.documentsRoot,
     checkpoint,
   );
+  debugPrint('${_restartStagePrefix}database_verified');
 
   Future<void> waitFor(Finder finder) async {
     final waiting = Stopwatch()..start();
@@ -330,7 +332,9 @@ Future<void> _runRestartVerification(
 
   final myanmar = _locale == 'my';
   await shop.main();
+  debugPrint('${_restartStagePrefix}app_started');
   await tapOnce(find.text(shopCopy(myanmar, 'Sell', 'ရောင်းရန်')));
+  debugPrint('${_restartStagePrefix}sell_tapped');
   final more = find.byKey(const ValueKey('shop-open-more'));
   final wideSales = find.widgetWithText(
     TextButton,
@@ -349,8 +353,11 @@ Future<void> _runRestartVerification(
     await tapOnce(wideSales);
   }
   final retainedSale = find.bySemanticsIdentifier('shop.recent-sale.0');
+  await waitFor(retainedSale);
+  debugPrint('${_restartStagePrefix}sales_opened');
   await tapOnce(retainedSale);
   await waitFor(find.bySemanticsIdentifier('shop.saved-receipt'));
+  debugPrint('${_restartStagePrefix}receipt_opened');
   expect(
     find.byWidgetPredicate(
       (widget) =>
@@ -361,6 +368,7 @@ Future<void> _runRestartVerification(
   expect(find.text('Tea × ${shopNumber(1, myanmar: myanmar)}'), findsOneWidget);
   expect(find.text(shopMmk(2500, myanmar: myanmar)), findsWidgets);
   expect(tester.takeException(), isNull);
+  debugPrint('${_restartStagePrefix}receipt_checked');
 
   final afterUi = await _readRestartDatabaseState(
     scope.documentsRoot,
@@ -375,11 +383,13 @@ Future<void> _runRestartVerification(
   );
   expect(afterUi.snapshot.snapshotSha256, beforeUi.snapshot.snapshotSha256);
   expect(afterUi.snapshot.counts, beforeUi.snapshot.counts);
+  debugPrint('${_restartStagePrefix}database_rechecked');
 
   final checkpointFile = _restartCheckpointFile(scope.documentsRoot);
   await checkpointFile.delete();
   expect(await checkpointFile.exists(), isFalse);
   expect(await File('${checkpointFile.path}.tmp').exists(), isFalse);
+  debugPrint('${_restartStagePrefix}complete');
   debugPrint(
     '$_restartCompletionPrefix${jsonEncode(<String, Object>{'schema': _restartCompletionSchema, 'locale': _locale, 'checkpointSha256': checkpoint.sha256, 'processChanged': true, 'saleCount': 1, 'receiptCount': 1, 'stockMovementCount': payload['stockMovementCount']! as int, 'outboxCount': payload['outboxCount']! as int, 'stockAfter': 2, 'savedReceiptUiBoundToPersistedSale': true})}',
   );
@@ -546,10 +556,14 @@ Map<String, Object?> collectTabletRenderFlexDiagnosticForTesting(
 
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  // This runs before testWidgets registers its callback. The runner clears
+  // logcat before the OS restart and accepts this marker only from the new PID.
+  debugPrint('${_restartStagePrefix}target_main_entered');
 
   testWidgets('synthetic QA first product and cash sale persist ($_locale)', (
     tester,
   ) async {
+    debugPrint('${_restartStagePrefix}test_entry');
     final semantics = tester.ensureSemantics();
     final originalFlutterErrorHandler = foundation.FlutterError.onError;
     if (originalFlutterErrorHandler == null) {
@@ -915,6 +929,7 @@ void main() {
         scope.documentsRoot,
       );
       if (restartCheckpoint != null) {
+        debugPrint('${_restartStagePrefix}checkpoint_found');
         await _runRestartVerification(tester, scope, restartCheckpoint);
         return;
       }
