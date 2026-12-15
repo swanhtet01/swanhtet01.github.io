@@ -5,8 +5,8 @@ import errno
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
-BASE="4174622e31883309a61956985e8a63c9cbac3e98"
-BASE_TREE="7880d5c32c7e61595c71b709b4c271b8be07b454"
+BASE="41eb406771cc8460ed48fb857cf28a28f088f182"
+BASE_TREE="231d19beec8ea5cd43d7bbf63ebbdc319f3310ea"
 BASE_NATIVE_TREE="c4b20de32bca8ed4455ed1a6adbb046fb4a2b666"
 EXPECTED_NATIVE_TREE="c4b20de32bca8ed4455ed1a6adbb046fb4a2b666"
 DIAGNOSTIC_PREDECESSOR="07a6cf28b8489a1b91b653c95e918a5115c4ef3d"
@@ -111,6 +111,7 @@ IMAGE_FILES = {
 REPORT_PREFIX="SUPERMEGA_FIRST_SALE_REPORT:"
 OUTPUT_LIMIT=8*1024*1024
 FLUTTER_BUILD_QA_APK_SECONDS=360
+FLUTTER_BUILD_RATE_LIMIT_BACKOFF_SECONDS=30
 REPORT_KEYS={
  "scenario","locale","productSeeded","explicitTestTapCalls","textEntryCalls",
  "appMainToSaleCompletionMilliseconds","appMainToFinalDatabaseAssertionsMilliseconds",
@@ -2261,25 +2262,86 @@ def flutter_apk_build_diagnostics(stdout,stderr):
         b"could not find a package named ",
         b"package resolution failed",b"version solving failed",
     )
-    gradle_sdk_markers=(
-        b"sdk location not found",b"android sdk not found",
-        b"failed to find target with hash string",
-        b"android licenses not accepted",
-        b"gradle task assembleqadebug failed",
-        b"could not find an installed version of gradle",
+    repository_throttled=(
+        b"received status code 429 from server: too many requests" in combined
+        or b"http 429 too many requests" in combined)
+    ordered_signals=(
+        ("dependency_repository_throttled",(
+            b"received status code 429 from server: too many requests",
+            b"http 429 too many requests",
+        )),
+        ("runner_storage",(
+            b"no space left on device",b"there is not enough space on the disk",
+        )),
+        ("android_sdk_location",(
+            b"sdk location not found",b"android sdk not found",
+        )),
+        ("android_sdk_target",(
+            b"failed to find target with hash string",
+            b"platforms;android-35 not found",
+        )),
+        ("android_sdk_license",(
+            b"android licenses not accepted",b"license for package android sdk",
+        )),
+        ("gradle_toolchain",(
+            b"could not find an installed version of gradle",
+            b"minimum supported gradle version is",
+            b"maximum supported gradle jvm version is",
+            b"unsupported class file major version",
+        )),
+        ("gradle_configuration",(
+            b"a problem occurred configuring project",
+            b"could not compile build file",b"could not compile settings file",
+            b"plugin with id '",b"plugin [id: '",
+        )),
+        ("flutter_compile_task",(
+            b"execution failed for task ':app:compileflutterbuildqadebug'",
+            b"target kernel_snapshot_program failed",
+            b"target kernel_snapshot failed",
+        )),
+        ("android_manifest",(
+            b"manifest merger failed",b"uses-sdk:minsdkversion",
+        )),
+        ("android_packaging",(
+            b"execution failed for task ':app:packageqadebug'",
+            b"execution failed for task ':app:mergeqadebug",
+        )),
+        ("gradle_task_footer",(
+            b"gradle task assembleqadebug failed",
+        )),
     )
-    if (any(path in combined for path in target_paths) and
+    signals=[label for label,markers in ordered_signals
+             if any(marker in combined for marker in markers)]
+    need(("dependency_repository_throttled" in signals)==repository_throttled,
+         "flutter_apk_build_throttle_classification_invalid")
+    if signals[:1]==["dependency_repository_throttled"]:
+        category="dependency_repository_throttled"
+    elif (any(path in combined for path in target_paths) and
         any(marker in combined for marker in compile_markers)):
         category="test_target_compile"
     elif any(marker in combined for marker in dependency_markers):
         category="dependency"
-    elif any(marker in combined for marker in gradle_sdk_markers):
-        category="gradle_or_sdk"
+    elif signals:
+        category=signals[0]
     else:
         category="unknown"
-    return {"schema":"supermega.flutter_apk_build_diagnostic.v1",
+    return {"schema":"supermega.flutter_apk_build_diagnostic.v2",
             "stdoutBytes":len(stdout),"stderrBytes":len(stderr),
-            "category":category,"rawOutputIncluded":False}
+            "category":category,"signals":signals,
+            "rawOutputIncluded":False}
+
+def flutter_build_repository_throttled(error):
+    if (not isinstance(error,Refuse) or str(error)!="child_failed" or
+        type(error.child_failure) is not dict or
+        error.child_failure.get("operation")!="flutter_build_qa_apk" or
+        error.child_failure.get("exitCode")!=1):
+        return False
+    diagnostic=error.child_failure.get("flutterApkBuildDiagnostics")
+    return (type(diagnostic) is dict and
+            diagnostic.get("schema")=="supermega.flutter_apk_build_diagnostic.v2" and
+            diagnostic.get("category")=="dependency_repository_throttled" and
+            diagnostic.get("signals",[])[:1]==["dependency_repository_throttled"] and
+            diagnostic.get("rawOutputIncluded") is False)
 
 def run_tablet_structured_render_flex_tests():
     cases=0
@@ -3091,19 +3153,48 @@ def run_flutter_apk_build_diagnostic_tests():
     private=b" PRIVATE_TOKEN=/private/customer/receipt-123"
     fixtures=(
         (b"integration_test/first_sale_persistence_test.dart:7:3 Error: compile\n"+private,
-         b"","test_target_compile"),
-        (b"",b"Could not resolve all files for configuration ':app:qaDebugRuntimeClasspath'."+private,
-         "dependency"),
-        (b"",b"SDK location not found. Define location with sdk.dir."+private,
-         "gradle_or_sdk"),
-        (b"private unrecognized failure"+private,b"","unknown"),
+         b"Gradle task assembleQaDebug failed","test_target_compile",
+         ["gradle_task_footer"]),
+        (b"",b"Could not resolve all files for configuration ':app:qaDebugRuntimeClasspath'. "
+         b"Gradle task assembleQaDebug failed"+private,"dependency",
+         ["gradle_task_footer"]),
+        (b"",b"SDK location not found. Gradle task assembleQaDebug failed"+private,
+         "android_sdk_location",["android_sdk_location","gradle_task_footer"]),
+        (b"",b"Failed to find target with hash string. Gradle task assembleQaDebug failed"+private,
+         "android_sdk_target",["android_sdk_target","gradle_task_footer"]),
+        (b"",b"Android licenses not accepted. Gradle task assembleQaDebug failed"+private,
+         "android_sdk_license",["android_sdk_license","gradle_task_footer"]),
+        (b"",b"Minimum supported Gradle version is 9. Gradle task assembleQaDebug failed"+private,
+         "gradle_toolchain",["gradle_toolchain","gradle_task_footer"]),
+        (b"",b"A problem occurred configuring project ':app'. Gradle task assembleQaDebug failed"+private,
+         "gradle_configuration",["gradle_configuration","gradle_task_footer"]),
+        (b"",b"Execution failed for task ':app:compileFlutterBuildQaDebug'. "
+         b"Gradle task assembleQaDebug failed"+private,"flutter_compile_task",
+         ["flutter_compile_task","gradle_task_footer"]),
+        (b"",b"Manifest merger failed. Gradle task assembleQaDebug failed"+private,
+         "android_manifest",["android_manifest","gradle_task_footer"]),
+        (b"",b"Execution failed for task ':app:packageQaDebug'. "
+         b"Gradle task assembleQaDebug failed"+private,"android_packaging",
+         ["android_packaging","gradle_task_footer"]),
+        (b"",b"No space left on device. Gradle task assembleQaDebug failed"+private,
+         "runner_storage",["runner_storage","gradle_task_footer"]),
+        (b"",b"Received status code 429 from server: Too Many Requests. "
+         b"Could not resolve all dependencies for configuration 'classpath'. "
+         b"A problem occurred configuring project ':gradle'. "
+         b"Gradle task assembleQaDebug failed"+private,
+         "dependency_repository_throttled",
+         ["dependency_repository_throttled","gradle_configuration",
+          "gradle_task_footer"]),
+        (b"",b"Gradle task assembleQaDebug failed"+private,
+         "gradle_task_footer",["gradle_task_footer"]),
+        (b"private unrecognized failure"+private,b"","unknown",[]),
     )
-    for stdout,stderr,category in fixtures:
+    for stdout,stderr,category,signals in fixtures:
         diagnostic=flutter_apk_build_diagnostics(stdout,stderr)
         need(diagnostic=={
-            "schema":"supermega.flutter_apk_build_diagnostic.v1",
+            "schema":"supermega.flutter_apk_build_diagnostic.v2",
             "stdoutBytes":len(stdout),"stderrBytes":len(stderr),
-            "category":category,"rawOutputIncluded":False,
+            "category":category,"signals":signals,"rawOutputIncluded":False,
         } and all(value not in json.dumps(diagnostic) for value in
                   ("PRIVATE_TOKEN","receipt-123","/private")),
              "offline_flutter_apk_build_diagnostic_shape_invalid")
@@ -3112,6 +3203,8 @@ def run_flutter_apk_build_diagnostic_tests():
         b"SDK location found",b"Compilation succeeded",
         b"Resolved all files for configuration",
         b"Error: unrelated without an allowlisted test target",
+        b"Received status code 429 from server: request complete",
+        b"HTTP 429 request complete",
     ):
         need(flutter_apk_build_diagnostics(near_match,b"")["category"]=="unknown",
              "offline_flutter_apk_build_diagnostic_near_match_invalid")
@@ -3172,9 +3265,10 @@ def run_child_diagnostic_process_tests():
         need(str(error)=="child_failed" and
              error.child_failure.get("operation")=="flutter_build_qa_apk" and
              error.child_failure.get("exitCode")==1 and diagnostic=={
-                 "schema":"supermega.flutter_apk_build_diagnostic.v1",
+                 "schema":"supermega.flutter_apk_build_diagnostic.v2",
                  "stdoutBytes":0,"stderrBytes":len(build_message),
-                 "category":"test_target_compile","rawOutputIncluded":False,
+                 "category":"test_target_compile","signals":[],
+                 "rawOutputIncluded":False,
              } and "PRIVATE_BUILD_VALUE" not in json.dumps(error.child_failure),
              "offline_flutter_apk_build_process_diagnostic_invalid")
     else: raise Refuse("offline_flutter_apk_build_process_expected_refusal")
@@ -4195,8 +4289,8 @@ def run_owned_task_directory_removal_tests():
                  "deadline,time.monotonic()+TASK_DIRECTORY_CLEANUP_SECONDS" in
                     execute_source and
                  'result["runProgress"]=dict(RUN_PROGRESS)' in execute_source and
-                 BASE=="4174622e31883309a61956985e8a63c9cbac3e98" and
-                 BASE_TREE=="7880d5c32c7e61595c71b709b4c271b8be07b454",
+                 BASE=="41eb406771cc8460ed48fb857cf28a28f088f182" and
+                 BASE_TREE=="231d19beec8ea5cd43d7bbf63ebbdc319f3310ea",
                  "offline_task_remove_finalizer_order_invalid")
             cases+=1
         return cases
@@ -5354,7 +5448,7 @@ def run_self_tests():
          "offline_completed_locale_evidence_case_count")
     cases+=completed_evidence_cases
     restart_cases=run_restart_contract_tests(valid)
-    need(restart_cases==73,"offline_restart_contract_case_count")
+    need(restart_cases==76,"offline_restart_contract_case_count")
     cases+=restart_cases
     progress_cases=(
       ({"completedLocales":[],"attemptedLocales":[],"currentLocale":None,
@@ -5588,8 +5682,8 @@ def run_self_tests():
     finally:
         globals()["git"]=saved_git
         os.environ.clear(); os.environ.update(saved_environment)
-    need(BASE=="4174622e31883309a61956985e8a63c9cbac3e98"
-         and BASE_TREE=="7880d5c32c7e61595c71b709b4c271b8be07b454"
+    need(BASE=="41eb406771cc8460ed48fb857cf28a28f088f182"
+         and BASE_TREE=="231d19beec8ea5cd43d7bbf63ebbdc319f3310ea"
          and BASE_NATIVE_TREE=="c4b20de32bca8ed4455ed1a6adbb046fb4a2b666"
          and EXPECTED_NATIVE_TREE=="c4b20de32bca8ed4455ed1a6adbb046fb4a2b666"
          and WORKFLOW==Path(".github/workflows/shop-first-sale-integration.yml")
@@ -6361,7 +6455,7 @@ def run_self_tests():
     need(widget_diagnostic_cases==9,"offline_widget_diagnostic_case_count")
     cases+=widget_diagnostic_cases
     apk_build_diagnostic_cases=run_flutter_apk_build_diagnostic_tests()
-    need(apk_build_diagnostic_cases==11,
+    need(apk_build_diagnostic_cases==23,
          "offline_flutter_apk_build_diagnostic_case_count")
     cases+=apk_build_diagnostic_cases
     fs_cases=run_emulator_metadata_filesystem_tests()
@@ -8895,6 +8989,61 @@ def run_restart_contract_tests(valid_phase_one_report):
              Path(__file__).read_text("utf-8"),
          "offline_apk_build_timeout_contract_invalid")
     cases+=1
+    saved_sleep=time.sleep
+    def build_refusal(raw):
+        return child_failed_refusal(
+            "flutter_build_qa_apk",1,stdout=b"",stderr=raw)
+    throttle_raw=(
+        b"Received status code 429 from server: Too Many Requests. "
+        b"Gradle task assembleQaDebug failed")
+    generic_raw=b"Gradle task assembleQaDebug failed"
+    for mode,expected_calls,expected_sleeps,expected_success in (
+        ("retry_success",2,[FLUTTER_BUILD_RATE_LIMIT_BACKOFF_SECONDS],True),
+        ("retry_once",2,[FLUTTER_BUILD_RATE_LIMIT_BACKOFF_SECONDS],False),
+        ("ordinary_failure",1,[],False),
+    ):
+        with tempfile.TemporaryDirectory(prefix="shop-apk-retry-fixture-") as raw:
+            fixture=Path(raw); retry_root=fixture/"root"; retry_task=fixture/"task"
+            (retry_root/APP).mkdir(parents=True); retry_task.mkdir()
+            retry_calls=[]; retry_sleeps=[]
+            def retry_run(argv,_cwd,_env,_timeout=60,capture=False,
+                          input_data=None,accepted=(0,),capture_pair=False,
+                          operation=None,tablet_rotation=None,
+                          flutter_drive_deadline_cap=None):
+                retry_calls.append((tuple(argv),operation))
+                if mode=="ordinary_failure": raise build_refusal(generic_raw)
+                if len(retry_calls)==1 or mode=="retry_once":
+                    raise build_refusal(throttle_raw)
+                output=(retry_root/APP/
+                        "build/app/outputs/flutter-apk/app-qa-debug.apk")
+                output.parent.mkdir(parents=True,exist_ok=True)
+                output.write_bytes(b"retried-qa-apk")
+                return b""
+            try:
+                globals()["run"]=retry_run
+                time.sleep=lambda seconds: retry_sleeps.append(seconds)
+                if expected_success:
+                    retried=build_shop_qa_apk(
+                        retry_root,retry_task,{},time.monotonic()+120,"en")
+                    need(retried.read_bytes()==b"retried-qa-apk",
+                         "offline_apk_build_retry_output_invalid")
+                else:
+                    try:
+                        build_shop_qa_apk(
+                            retry_root,retry_task,{},time.monotonic()+120,"en")
+                    except Refuse as error:
+                        need(str(error)=="child_failed",
+                             "offline_apk_build_retry_failure_changed")
+                    else: raise Refuse("offline_apk_build_retry_expected_refusal")
+            finally:
+                globals()["run"]=saved_run
+                time.sleep=saved_sleep
+            need(len(retry_calls)==expected_calls and
+                 retry_sleeps==expected_sleeps and
+                 all(operation=="flutter_build_qa_apk"
+                     for _argv,operation in retry_calls),
+                 "offline_apk_build_retry_policy_invalid")
+        cases+=1
     dart_source=Path(TEST).read_text("utf-8")
     restart_branch=dart_source[
         dart_source.index("if (restartCheckpoint != null) {"):
@@ -8952,14 +9101,24 @@ def build_shop_qa_apk(root,task,e,deadline,locale):
         need(output.is_file() and not output.is_symlink(),
              "apk_build_output_invalid")
         output.unlink()
-    run(["flutter","build","apk","--debug","--no-pub","--flavor=qa",
-         "--target="+str(TEST.relative_to(APP)),
-         "--dart-define=SHOP_RUNTIME_PROFILE=synthetic_qa_v1",
-         "--dart-define=SHOP_QA_PROFILE_ID=synthetic-qa-v1",
-         "--dart-define=SHOP_AVD_PROFILE_ID="+TABLET_DEVICE_ID,
-         "--dart-define=SHOP_FIRST_SALE_LOCALE="+locale],
-        root/APP,e,bounded_time(deadline,FLUTTER_BUILD_QA_APK_SECONDS),
-        operation="flutter_build_qa_apk")
+    command=["flutter","build","apk","--debug","--no-pub","--flavor=qa",
+             "--target="+str(TEST.relative_to(APP)),
+             "--dart-define=SHOP_RUNTIME_PROFILE=synthetic_qa_v1",
+             "--dart-define=SHOP_QA_PROFILE_ID=synthetic-qa-v1",
+             "--dart-define=SHOP_AVD_PROFILE_ID="+TABLET_DEVICE_ID,
+             "--dart-define=SHOP_FIRST_SALE_LOCALE="+locale]
+    for attempt in range(2):
+        try:
+            run(command,root/APP,e,
+                bounded_time(deadline,FLUTTER_BUILD_QA_APK_SECONDS),
+                operation="flutter_build_qa_apk")
+            break
+        except Refuse as error:
+            if (attempt!=0 or not flutter_build_repository_throttled(error) or
+                output.exists() or output.is_symlink() or
+                deadline-time.monotonic()<=FLUTTER_BUILD_RATE_LIMIT_BACKOFF_SECONDS):
+                raise
+            time.sleep(FLUTTER_BUILD_RATE_LIMIT_BACKOFF_SECONDS)
     built=apk_file_identity(output)
     admitted=task/("shop-"+locale+"-qa-debug.apk")
     need(not admitted.exists() and not admitted.is_symlink(),
