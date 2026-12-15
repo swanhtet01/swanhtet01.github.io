@@ -5,9 +5,9 @@ import errno
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
-BASE="18b5925d4c53405be5983f493d389dcd5c1a1b9d"
-BASE_TREE="7972eacd0410e83d9d5da87af176bac9f609e0b7"
-BASE_NATIVE_TREE="1a3a36ac853cdc604125bebd814c457a41e5133b"
+BASE="e066092c4c5ea4e833ad7a25cd7df26324209d20"
+BASE_TREE="2d4e78a97a47e40dbdb6e1306986eaa0942630fa"
+BASE_NATIVE_TREE="c4b20de32bca8ed4455ed1a6adbb046fb4a2b666"
 EXPECTED_NATIVE_TREE="c4b20de32bca8ed4455ed1a6adbb046fb4a2b666"
 DIAGNOSTIC_PREDECESSOR="07a6cf28b8489a1b91b653c95e918a5115c4ef3d"
 BASE_REF="codex/shop-main-integration-20261022"
@@ -124,7 +124,6 @@ RESTART_DRIVER_REPORT_KEYS={
  "merchantAcceptance","promotionEligible",
 }
 ALLOWED_CHANGED={
-  "mobile/shop_pos/integration_test/first_sale_persistence_test.dart",
   "tools/run_shop_first_sale_integration.py",
 }
 ACCEPTANCE_LOCALE_ORDER=("en","my")
@@ -1137,6 +1136,8 @@ CHILD_DIAGNOSTIC_OPERATIONS=frozenset((
     "adb_read_ignore_orientation","adb_read_fixed_rotation",
     "adb_allow_orientation_requests","adb_unfix_user_rotation",
     "adb_lock_user_rotation","adb_read_user_rotation",
+    "flutter_build_qa_apk","adb_installed_apk_size",
+    "adb_pull_installed_apk",
     "dart_format_check","flutter_cart_height_preflight",*FLUTTER_WIDGET_OPERATIONS,
 ))
 class Refuse(Exception):
@@ -3038,6 +3039,36 @@ def run_flutter_widget_diagnostic_tests():
 def run_child_diagnostic_process_tests():
     # Disposable Python children only; no SDK/AVD/app/network invocation.
     cases=0
+    for operation,capture in (
+        ("flutter_build_qa_apk",False),
+        ("adb_installed_apk_size",True),
+        ("adb_pull_installed_apk",False),
+    ):
+        result=run(
+            [sys.executable,"-I","-S","-c","print('registered')"],
+            Path.cwd(),{},5,capture=capture,operation=operation)
+        need(result==(b"registered\n" if capture else b""),
+             "offline_child_operation_registration_invalid")
+        cases+=1
+    saved_popen=subprocess.Popen
+    spawn_calls=[]
+    def unexpected_spawn(*args,**kwargs):
+        spawn_calls.append((args,kwargs))
+        raise AssertionError("unregistered child operation reached spawn")
+    try:
+        subprocess.Popen=unexpected_spawn
+        try:
+            run(["never-spawn"],Path.cwd(),{},5,
+                operation="unregistered_operation")
+        except Refuse as error:
+            need(str(error)=="child_operation_invalid",
+                 "offline_unregistered_child_operation_wrong_reason")
+        else:
+            raise Refuse("offline_unregistered_child_operation_accepted")
+        need(spawn_calls==[],"offline_unregistered_child_operation_spawned")
+    finally:
+        subprocess.Popen=saved_popen
+    cases+=1
     fixtures=(
         ("stderr", "Error: No device found matching --device private-device.","device_not_found"),
         ("stdout", "Error: Package path is not valid. private-path", "package_path_not_valid"),
@@ -4035,8 +4066,8 @@ def run_owned_task_directory_removal_tests():
                  "deadline,time.monotonic()+TASK_DIRECTORY_CLEANUP_SECONDS" in
                     execute_source and
                  'result["runProgress"]=dict(RUN_PROGRESS)' in execute_source and
-                 BASE=="18b5925d4c53405be5983f493d389dcd5c1a1b9d" and
-                 BASE_TREE=="7972eacd0410e83d9d5da87af176bac9f609e0b7",
+                 BASE=="e066092c4c5ea4e833ad7a25cd7df26324209d20" and
+                 BASE_TREE=="2d4e78a97a47e40dbdb6e1306986eaa0942630fa",
                  "offline_task_remove_finalizer_order_invalid")
             cases+=1
         return cases
@@ -5428,16 +5459,15 @@ def run_self_tests():
     finally:
         globals()["git"]=saved_git
         os.environ.clear(); os.environ.update(saved_environment)
-    need(BASE=="18b5925d4c53405be5983f493d389dcd5c1a1b9d"
-         and BASE_TREE=="7972eacd0410e83d9d5da87af176bac9f609e0b7"
-         and BASE_NATIVE_TREE=="1a3a36ac853cdc604125bebd814c457a41e5133b"
+    need(BASE=="e066092c4c5ea4e833ad7a25cd7df26324209d20"
+         and BASE_TREE=="2d4e78a97a47e40dbdb6e1306986eaa0942630fa"
+         and BASE_NATIVE_TREE=="c4b20de32bca8ed4455ed1a6adbb046fb4a2b666"
          and EXPECTED_NATIVE_TREE=="c4b20de32bca8ed4455ed1a6adbb046fb4a2b666"
          and WORKFLOW==Path(".github/workflows/shop-first-sale-integration.yml")
          and WORKFLOW_SHA=="44e5578ba445b7065186b1246d8e42fb4b21d23872ea2092e58c0d1aa006252f"
          and NATIVE_WORKFLOW==Path(".github/workflows/shop-native-ci.yml")
          and NATIVE_WORKFLOW_SHA=="170fe08e6adbb32ccebb411abac051f4a6c7a202f2e20fcee67bf7c7a4caab25"
          and ALLOWED_CHANGED=={
-           "mobile/shop_pos/integration_test/first_sale_persistence_test.dart",
            "tools/run_shop_first_sale_integration.py",
          },"offline_source_admission_contract_invalid")
     cases+=1
@@ -6205,7 +6235,7 @@ def run_self_tests():
     need(fs_cases==6,"offline_emulator_metadata_fs_case_count")
     cases+=fs_cases
     process_cases=run_child_diagnostic_process_tests()
-    need(process_cases==8,"offline_child_process_case_count")
+    need(process_cases==12,"offline_child_process_case_count")
     cases+=process_cases
     deadline_process_cases=run_flutter_drive_deadline_process_tests()
     need(deadline_process_cases==7,"offline_drive_deadline_process_case_count")
