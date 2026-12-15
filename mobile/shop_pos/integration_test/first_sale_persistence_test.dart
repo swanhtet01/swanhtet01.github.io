@@ -341,13 +341,20 @@ Future<void> _runRestartVerification(
     TextButton,
     shopCopy(myanmar, 'Sales', 'အရောင်းများ'),
   );
+  final workspaceSales = find.bySemanticsIdentifier('shop.open-recent-sales');
+  int salesEntryCount() =>
+      more.evaluate().length +
+      wideSales.evaluate().length +
+      workspaceSales.evaluate().length;
   final salesWait = Stopwatch()..start();
-  while (more.evaluate().length + wideSales.evaluate().length != 1 &&
+  while (salesEntryCount() != 1 &&
       salesWait.elapsed < const Duration(seconds: 20)) {
     await tester.pump(const Duration(milliseconds: 100));
   }
-  expect(more.evaluate().length + wideSales.evaluate().length, 1);
-  if (more.evaluate().length == 1) {
+  expect(salesEntryCount(), 1);
+  if (workspaceSales.evaluate().length == 1) {
+    await tapOnce(workspaceSales);
+  } else if (more.evaluate().length == 1) {
     await tapOnce(more);
     await tapOnce(find.bySemanticsIdentifier('shop.open-recent-sales'));
   } else {

@@ -5,16 +5,16 @@ import errno
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
-BASE="41eb406771cc8460ed48fb857cf28a28f088f182"
-BASE_TREE="231d19beec8ea5cd43d7bbf63ebbdc319f3310ea"
+BASE="f2594831b9a11136215b14278a2fc1526ebd4484"
+BASE_TREE="b495b3b755fcfe2332bc12f435706580bf777cf9"
 BASE_NATIVE_TREE="c4b20de32bca8ed4455ed1a6adbb046fb4a2b666"
-EXPECTED_NATIVE_TREE="c4b20de32bca8ed4455ed1a6adbb046fb4a2b666"
+EXPECTED_NATIVE_TREE="fd3c8cc1e748b0dc7e1d5ff3d8bd818cc63e2be3"
 DIAGNOSTIC_PREDECESSOR="07a6cf28b8489a1b91b653c95e918a5115c4ef3d"
 BASE_REF="codex/shop-main-integration-20261022"
 BASE_SHA="4977d4caafa6921e83c97c950a154d3bd8aaf584"
 APP=Path("mobile/shop_pos")
 TEST=APP/"integration_test/first_sale_persistence_test.dart"
-TEST_SHA="6477ee93696297f845678f6aa4768c496e2c28adc1c2e1d396214cad11ef1388"
+TEST_SHA="f18d64b1e77bfaad934e8968d75907c73af7a4373cc8e0d2837c31517989ab99"
 PUB=APP/"pubspec.yaml"
 PUB_SHA="228f2c2b2d1478d0546a80dbedf4c4393dd8d6700f01ff350b6ebe58a68c1f8a"
 LOCK=APP/"pubspec.lock"
@@ -126,6 +126,7 @@ RESTART_DRIVER_REPORT_KEYS={
  "merchantAcceptance","promotionEligible",
 }
 ALLOWED_CHANGED={
+  "mobile/shop_pos/integration_test/first_sale_persistence_test.dart",
   "tools/run_shop_first_sale_integration.py",
 }
 ACCEPTANCE_LOCALE_ORDER=("en","my")
@@ -4289,8 +4290,8 @@ def run_owned_task_directory_removal_tests():
                  "deadline,time.monotonic()+TASK_DIRECTORY_CLEANUP_SECONDS" in
                     execute_source and
                  'result["runProgress"]=dict(RUN_PROGRESS)' in execute_source and
-                 BASE=="41eb406771cc8460ed48fb857cf28a28f088f182" and
-                 BASE_TREE=="231d19beec8ea5cd43d7bbf63ebbdc319f3310ea",
+                 BASE=="f2594831b9a11136215b14278a2fc1526ebd4484" and
+                 BASE_TREE=="b495b3b755fcfe2332bc12f435706580bf777cf9",
                  "offline_task_remove_finalizer_order_invalid")
             cases+=1
         return cases
@@ -5448,7 +5449,7 @@ def run_self_tests():
          "offline_completed_locale_evidence_case_count")
     cases+=completed_evidence_cases
     restart_cases=run_restart_contract_tests(valid)
-    need(restart_cases==76,"offline_restart_contract_case_count")
+    need(restart_cases==77,"offline_restart_contract_case_count")
     cases+=restart_cases
     progress_cases=(
       ({"completedLocales":[],"attemptedLocales":[],"currentLocale":None,
@@ -5682,15 +5683,16 @@ def run_self_tests():
     finally:
         globals()["git"]=saved_git
         os.environ.clear(); os.environ.update(saved_environment)
-    need(BASE=="41eb406771cc8460ed48fb857cf28a28f088f182"
-         and BASE_TREE=="231d19beec8ea5cd43d7bbf63ebbdc319f3310ea"
+    need(BASE=="f2594831b9a11136215b14278a2fc1526ebd4484"
+         and BASE_TREE=="b495b3b755fcfe2332bc12f435706580bf777cf9"
          and BASE_NATIVE_TREE=="c4b20de32bca8ed4455ed1a6adbb046fb4a2b666"
-         and EXPECTED_NATIVE_TREE=="c4b20de32bca8ed4455ed1a6adbb046fb4a2b666"
+         and EXPECTED_NATIVE_TREE=="fd3c8cc1e748b0dc7e1d5ff3d8bd818cc63e2be3"
          and WORKFLOW==Path(".github/workflows/shop-first-sale-integration.yml")
          and WORKFLOW_SHA=="44e5578ba445b7065186b1246d8e42fb4b21d23872ea2092e58c0d1aa006252f"
          and NATIVE_WORKFLOW==Path(".github/workflows/shop-native-ci.yml")
          and NATIVE_WORKFLOW_SHA=="170fe08e6adbb32ccebb411abac051f4a6c7a202f2e20fcee67bf7c7a4caab25"
          and ALLOWED_CHANGED=={
+           "mobile/shop_pos/integration_test/first_sale_persistence_test.dart",
            "tools/run_shop_first_sale_integration.py",
          },"offline_source_admission_contract_invalid")
     cases+=1
@@ -9079,6 +9081,17 @@ def run_restart_contract_tests(valid_phase_one_report):
          all("${_restartStagePrefix}"+stage in dart_source
              for stage in RESTART_STAGES),
          "offline_restart_dart_source_contract_invalid")
+    cases+=1
+    restart_ui=dart_source[
+        dart_source.index("await shop.main();"):
+        dart_source.index("final retainedSale =",dart_source.index("await shop.main();"))
+    ]
+    need("final workspaceSales = find.bySemanticsIdentifier('shop.open-recent-sales');" in
+         restart_ui and "if (workspaceSales.evaluate().length == 1)" in restart_ui and
+         "await tapOnce(workspaceSales);" in restart_ui and
+         "else if (more.evaluate().length == 1)" in restart_ui and
+         "await tapOnce(wideSales);" in restart_ui,
+         "offline_restart_sales_entry_source_contract_invalid")
     cases+=1
     return cases
 
