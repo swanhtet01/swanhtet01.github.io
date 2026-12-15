@@ -723,20 +723,28 @@ def wait_for_emulator_fixed_ports_release(
     need(locale in locale_order and type(timeout) in (int,float) and
          math.isfinite(timeout) and 0<timeout<=EMULATOR_FIXED_PORT_RELEASE_SECONDS,
          "emulator_fixed_port_wait_invalid")
+    # A listener-free TIME_WAIT state is safe after the final locale, but the
+    # next emulator needs both fixed ports to be immediately bindable. Keep
+    # waiting for full availability whenever another locale follows.
+    require_available=locale!=locale_order[-1]
     _validate_emulator_fixed_port_observation_position(
         locale,"after_teardown",locale_order)
     deadline=time.monotonic()+timeout
     while True:
         observation=emulator_fixed_port_observation()
-        if emulator_fixed_ports_released(observation): break
+        ready=(emulator_fixed_ports_available(observation)
+               if require_available else
+               emulator_fixed_ports_released(observation))
+        if ready: break
         remaining=deadline-time.monotonic()
         if remaining<=0: break
         time.sleep(min(EMULATOR_FIXED_PORT_RELEASE_POLL_SECONDS,remaining))
     _record_emulator_fixed_port_observation(
         locale,"after_teardown",observation,locale_order)
-    available=emulator_fixed_ports_released(observation)
-    if not available: record_cleanup_failure("emulator_fixed_port_check")
-    return available
+    ready=(emulator_fixed_ports_available(observation)
+           if require_available else emulator_fixed_ports_released(observation))
+    if not ready: record_cleanup_failure("emulator_fixed_port_check")
+    return ready
 
 def run_emulator_fixed_port_tests():
     saved_socket=socket.socket
@@ -981,6 +989,28 @@ def run_emulator_fixed_port_tests():
                "console":"available","transport":"available",
                "rawDetailIncluded":False},
              "offline_emulator_fixed_port_delayed_release_invalid")
+        cases+=1
+
+        reset_progress(); clock[:]=[150.0]; sleeps.clear()
+        RUN_PROGRESS["emulatorFixedPorts"]=[{
+          "locale":"en","phase":"before_launch",
+          "console":"available","transport":"available",
+          "rawDetailIncluded":False}]
+        observations=[
+          {"console":"available","transport":"cooldown_without_listener",
+           "rawDetailIncluded":False},
+          {"console":"available","transport":"available",
+           "rawDetailIncluded":False},
+        ]
+        globals()["emulator_fixed_port_observation"]=delayed_release_observation
+        need(wait_for_emulator_fixed_ports_release(
+               "en",timeout=.2) is True and not observations and
+             len(sleeps)==1 and RUN_PROGRESS["cleanupFailureStages"]==[] and
+             RUN_PROGRESS["emulatorFixedPorts"][-1]=={
+               "locale":"en","phase":"after_teardown",
+               "console":"available","transport":"available",
+               "rawDetailIncluded":False},
+             "offline_emulator_fixed_port_cooldown_then_available_invalid")
         cases+=1
 
         reset_progress(); clock[:]=[200.0]; sleeps.clear()
@@ -6495,7 +6525,7 @@ def run_self_tests():
     need(port_cases==7,"offline_adb_server_port_case_count")
     cases+=port_cases
     fixed_port_cases=run_emulator_fixed_port_tests()
-    need(fixed_port_cases==31,"offline_emulator_fixed_port_case_count")
+    need(fixed_port_cases==32,"offline_emulator_fixed_port_case_count")
     cases+=fixed_port_cases
     acceleration_cases=run_locale_acceleration_admission_tests()
     need(acceleration_cases==9,"offline_locale_acceleration_case_count")
