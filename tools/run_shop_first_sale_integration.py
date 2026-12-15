@@ -5,16 +5,16 @@ import errno
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
-BASE="1bd23a95652211f8fa86863bf4adfe2553834037"
-BASE_TREE="b5dea3c76c7b6c70a3ede7650763f981e9119e8d"
-BASE_NATIVE_TREE="5c3c575fe08930d7b9b0bd21308211acd77dd7ad"
-EXPECTED_NATIVE_TREE="1a3a36ac853cdc604125bebd814c457a41e5133b"
+BASE="18b5925d4c53405be5983f493d389dcd5c1a1b9d"
+BASE_TREE="7972eacd0410e83d9d5da87af176bac9f609e0b7"
+BASE_NATIVE_TREE="1a3a36ac853cdc604125bebd814c457a41e5133b"
+EXPECTED_NATIVE_TREE="c4b20de32bca8ed4455ed1a6adbb046fb4a2b666"
 DIAGNOSTIC_PREDECESSOR="07a6cf28b8489a1b91b653c95e918a5115c4ef3d"
 BASE_REF="codex/shop-main-integration-20261022"
 BASE_SHA="4977d4caafa6921e83c97c950a154d3bd8aaf584"
 APP=Path("mobile/shop_pos")
 TEST=APP/"integration_test/first_sale_persistence_test.dart"
-TEST_SHA="7e2c441e9c20dc23253cb6806fae24717467bcb9866c10a4afae89ffc0f6e460"
+TEST_SHA="6477ee93696297f845678f6aa4768c496e2c28adc1c2e1d396214cad11ef1388"
 PUB=APP/"pubspec.yaml"
 PUB_SHA="228f2c2b2d1478d0546a80dbedf4c4393dd8d6700f01ff350b6ebe58a68c1f8a"
 LOCK=APP/"pubspec.lock"
@@ -117,6 +117,11 @@ REPORT_KEYS={
  "newConnectionSameOsProcess","osProcessRestartProven","restartCheckpointSha256",
  "merchantAcceptance","promotionEligible",
  "tabletEvidence"
+}
+RESTART_DRIVER_REPORT_KEYS={
+ "scenario","locale","restartCheckpointSha256",
+ "restartAssertionsCompleted","osProcessRestartProven",
+ "merchantAcceptance","promotionEligible",
 }
 ALLOWED_CHANGED={
   "mobile/shop_pos/integration_test/first_sale_persistence_test.dart",
@@ -4030,8 +4035,8 @@ def run_owned_task_directory_removal_tests():
                  "deadline,time.monotonic()+TASK_DIRECTORY_CLEANUP_SECONDS" in
                     execute_source and
                  'result["runProgress"]=dict(RUN_PROGRESS)' in execute_source and
-                 BASE=="1bd23a95652211f8fa86863bf4adfe2553834037" and
-                 BASE_TREE=="b5dea3c76c7b6c70a3ede7650763f981e9119e8d",
+                 BASE=="18b5925d4c53405be5983f493d389dcd5c1a1b9d" and
+                 BASE_TREE=="7972eacd0410e83d9d5da87af176bac9f609e0b7",
                  "offline_task_remove_finalizer_order_invalid")
             cases+=1
         return cases
@@ -4824,6 +4829,16 @@ const reportKeys = <String>{
   'tabletEvidence',
 };
 
+const restartReportKeys = <String>{
+  'scenario',
+  'locale',
+  'restartCheckpointSha256',
+  'restartAssertionsCompleted',
+  'osProcessRestartProven',
+  'merchantAcceptance',
+  'promotionEligible',
+};
+
 const tabletEvidenceKeys = <String>{
   'profileId',
   'portrait',
@@ -4855,6 +4870,27 @@ const tabletEvidenceKeys = <String>{
 Future<void> main() => integrationDriver(
   timeout: const Duration(minutes: 6),
   responseDataCallback: (Map<String, dynamic>? data) async {
+    if (data != null &&
+        data['scenario'] == 'first_sale_restart_verification') {
+      if (data.keys.toSet().length != restartReportKeys.length ||
+          !data.keys.toSet().containsAll(restartReportKeys) ||
+          data['locale'] is! String ||
+          !const {'en', 'my'}.contains(data['locale']) ||
+          data['restartCheckpointSha256'] is! String ||
+          !RegExp(r'^[0-9a-f]{64}$').hasMatch(
+            data['restartCheckpointSha256'] as String,
+          ) ||
+          data['restartAssertionsCompleted'] != true ||
+          data['osProcessRestartProven'] != false ||
+          data['merchantAcceptance'] != 'NOT_RUN' ||
+          data['promotionEligible'] != false) {
+        throw StateError('restart integration report values invalid');
+      }
+      stdout.writeln(reportPrefix + jsonEncode(<String, dynamic>{
+        for (final String key in restartReportKeys) key: data[key],
+      }));
+      return;
+    }
     if (data == null ||
         data.keys.toSet().length != reportKeys.length ||
         !data.keys.toSet().containsAll(reportKeys)) {
@@ -5158,7 +5194,7 @@ def run_self_tests():
          "offline_completed_locale_evidence_case_count")
     cases+=completed_evidence_cases
     restart_cases=run_restart_contract_tests(valid)
-    need(restart_cases==71,"offline_restart_contract_case_count")
+    need(restart_cases==73,"offline_restart_contract_case_count")
     cases+=restart_cases
     progress_cases=(
       ({"completedLocales":[],"attemptedLocales":[],"currentLocale":None,
@@ -5392,10 +5428,10 @@ def run_self_tests():
     finally:
         globals()["git"]=saved_git
         os.environ.clear(); os.environ.update(saved_environment)
-    need(BASE=="1bd23a95652211f8fa86863bf4adfe2553834037"
-         and BASE_TREE=="b5dea3c76c7b6c70a3ede7650763f981e9119e8d"
-         and BASE_NATIVE_TREE=="5c3c575fe08930d7b9b0bd21308211acd77dd7ad"
-         and EXPECTED_NATIVE_TREE=="1a3a36ac853cdc604125bebd814c457a41e5133b"
+    need(BASE=="18b5925d4c53405be5983f493d389dcd5c1a1b9d"
+         and BASE_TREE=="7972eacd0410e83d9d5da87af176bac9f609e0b7"
+         and BASE_NATIVE_TREE=="1a3a36ac853cdc604125bebd814c457a41e5133b"
+         and EXPECTED_NATIVE_TREE=="c4b20de32bca8ed4455ed1a6adbb046fb4a2b666"
          and WORKFLOW==Path(".github/workflows/shop-first-sale-integration.yml")
          and WORKFLOW_SHA=="44e5578ba445b7065186b1246d8e42fb4b21d23872ea2092e58c0d1aa006252f"
          and NATIVE_WORKFLOW==Path(".github/workflows/shop-native-ci.yml")
@@ -8264,6 +8300,34 @@ def verify_shop_os_process_restart(adb,serial,root,e,deadline,locale,
 def run_restart_contract_tests(valid_phase_one_report):
     cases=0
     valid_digest="a"*64
+    valid_restart_driver_report={
+      "scenario":"first_sale_restart_verification","locale":"en",
+      "restartCheckpointSha256":valid_digest,
+      "restartAssertionsCompleted":True,"osProcessRestartProven":False,
+      "merchantAcceptance":"NOT_RUN","promotionEligible":False,
+    }
+    def restart_driver_report_valid(value):
+        return (
+          type(value) is dict and set(value)==RESTART_DRIVER_REPORT_KEYS and
+          value.get("scenario")=="first_sale_restart_verification" and
+          value.get("locale") in ("en","my") and
+          type(value.get("restartCheckpointSha256")) is str and
+          re.fullmatch(r"[0-9a-f]{64}",
+                       value["restartCheckpointSha256"]) is not None and
+          value.get("restartAssertionsCompleted") is True and
+          value.get("osProcessRestartProven") is False and
+          value.get("merchantAcceptance")=="NOT_RUN" and
+          value.get("promotionEligible") is False)
+    need(restart_driver_report_valid(valid_restart_driver_report) and
+         all(not restart_driver_report_valid(value) for value in (
+           None,
+           {**valid_restart_driver_report,"restartAssertionsCompleted":False},
+           {**valid_restart_driver_report,"osProcessRestartProven":True},
+           {**valid_restart_driver_report,"restartCheckpointSha256":"x"*64},
+           {**valid_restart_driver_report,"private":"PRIVATE"},
+         )),
+         "offline_restart_driver_report_values_invalid")
+    cases+=1
     stage_bytes=(RESTART_STAGE_PREFIX+b"test_entry\n"+
                  RESTART_STAGE_PREFIX+b"checkpoint_found\n"+
                  RESTART_STAGE_PREFIX+b"complete\n"+
@@ -8665,6 +8729,33 @@ def run_restart_contract_tests(valid_phase_one_report):
              "offline_apk_build_contract_invalid")
     cases+=1
     dart_source=Path(TEST).read_text("utf-8")
+    restart_branch=dart_source[
+        dart_source.index("if (restartCheckpoint != null) {"):
+        dart_source.index(
+          "expect(\n        await ShopDatabase.privateDatabaseFile",
+          dart_source.index("if (restartCheckpoint != null) {"))
+    ]
+    def restart_source_contract_valid(source):
+        return all(token in source for token in (
+          "await _runRestartVerification(tester, scope, restartCheckpoint);",
+          "binding.reportData = <String, dynamic>{",
+          "'scenario': _restartDriverReportScenario",
+          "'restartCheckpointSha256': restartCheckpoint.sha256",
+          "'restartAssertionsCompleted': true",
+          "'osProcessRestartProven': false",
+        ))
+    need(restart_source_contract_valid(restart_branch) and
+         not restart_source_contract_valid(
+           restart_branch.replace(
+             "binding.reportData = <String, dynamic>{",
+             "binding.missingReportData = <String, dynamic>{",1)) and
+         "const restartReportKeys = <String>{" in DRIVER_SOURCE and
+         "data['scenario'] == 'first_sale_restart_verification'" in
+           DRIVER_SOURCE and
+         "data['restartAssertionsCompleted'] != true" in DRIVER_SOURCE and
+         "data['osProcessRestartProven'] != false" in DRIVER_SOURCE,
+         "offline_restart_driver_report_source_contract_invalid")
+    cases+=1
     need("await _runRestartVerification(tester, scope, restartCheckpoint);" in
          dart_source and "final restartCheckpointSha256 = await _writeRestartCheckpoint(" in
          dart_source and "'osProcessRestartProven': false" in dart_source and

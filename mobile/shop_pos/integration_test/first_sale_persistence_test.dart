@@ -31,6 +31,7 @@ const _restartStagePrefix = 'SUPERMEGA_FIRST_SALE_RESTART_STAGE_V1:';
 const _restartCheckpointSchema =
     'supermega.shop.first-sale-restart-checkpoint.v1';
 const _restartCompletionSchema = 'supermega.shop.first-sale-os-restart.v1';
+const _restartDriverReportScenario = 'first_sale_restart_verification';
 const _restartCheckpointFileName = '.first-sale-os-restart-v1.json';
 const _tabletRenderFlexNodeLimit = 16;
 const _tabletRenderFlexAncestorLimit = 8;
@@ -931,6 +932,15 @@ void main() {
       if (restartCheckpoint != null) {
         debugPrint('${_restartStagePrefix}checkpoint_found');
         await _runRestartVerification(tester, scope, restartCheckpoint);
+        binding.reportData = <String, dynamic>{
+          'scenario': _restartDriverReportScenario,
+          'locale': _locale,
+          'restartCheckpointSha256': restartCheckpoint.sha256,
+          'restartAssertionsCompleted': true,
+          'osProcessRestartProven': false,
+          'merchantAcceptance': 'NOT_RUN',
+          'promotionEligible': false,
+        };
         return;
       }
 
