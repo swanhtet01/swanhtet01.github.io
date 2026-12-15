@@ -5,9 +5,9 @@ import errno
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
-BASE="f2594831b9a11136215b14278a2fc1526ebd4484"
-BASE_TREE="b495b3b755fcfe2332bc12f435706580bf777cf9"
-BASE_NATIVE_TREE="c4b20de32bca8ed4455ed1a6adbb046fb4a2b666"
+BASE="2fa828d5815709bd190ddda34c01e4f8a71a2906"
+BASE_TREE="04c73eb0aa49181c9638597c802c055fbdc4776d"
+BASE_NATIVE_TREE="fd3c8cc1e748b0dc7e1d5ff3d8bd818cc63e2be3"
 EXPECTED_NATIVE_TREE="fd3c8cc1e748b0dc7e1d5ff3d8bd818cc63e2be3"
 DIAGNOSTIC_PREDECESSOR="07a6cf28b8489a1b91b653c95e918a5115c4ef3d"
 BASE_REF="codex/shop-main-integration-20261022"
@@ -126,7 +126,6 @@ RESTART_DRIVER_REPORT_KEYS={
  "merchantAcceptance","promotionEligible",
 }
 ALLOWED_CHANGED={
-  "mobile/shop_pos/integration_test/first_sale_persistence_test.dart",
   "tools/run_shop_first_sale_integration.py",
 }
 ACCEPTANCE_LOCALE_ORDER=("en","my")
@@ -4320,8 +4319,8 @@ def run_owned_task_directory_removal_tests():
                  "deadline,time.monotonic()+TASK_DIRECTORY_CLEANUP_SECONDS" in
                     execute_source and
                  'result["runProgress"]=dict(RUN_PROGRESS)' in execute_source and
-                 BASE=="f2594831b9a11136215b14278a2fc1526ebd4484" and
-                 BASE_TREE=="b495b3b755fcfe2332bc12f435706580bf777cf9",
+                 BASE=="2fa828d5815709bd190ddda34c01e4f8a71a2906" and
+                 BASE_TREE=="04c73eb0aa49181c9638597c802c055fbdc4776d",
                  "offline_task_remove_finalizer_order_invalid")
             cases+=1
         return cases
@@ -5713,16 +5712,15 @@ def run_self_tests():
     finally:
         globals()["git"]=saved_git
         os.environ.clear(); os.environ.update(saved_environment)
-    need(BASE=="f2594831b9a11136215b14278a2fc1526ebd4484"
-         and BASE_TREE=="b495b3b755fcfe2332bc12f435706580bf777cf9"
-         and BASE_NATIVE_TREE=="c4b20de32bca8ed4455ed1a6adbb046fb4a2b666"
+    need(BASE=="2fa828d5815709bd190ddda34c01e4f8a71a2906"
+         and BASE_TREE=="04c73eb0aa49181c9638597c802c055fbdc4776d"
+         and BASE_NATIVE_TREE=="fd3c8cc1e748b0dc7e1d5ff3d8bd818cc63e2be3"
          and EXPECTED_NATIVE_TREE=="fd3c8cc1e748b0dc7e1d5ff3d8bd818cc63e2be3"
          and WORKFLOW==Path(".github/workflows/shop-first-sale-integration.yml")
          and WORKFLOW_SHA=="44e5578ba445b7065186b1246d8e42fb4b21d23872ea2092e58c0d1aa006252f"
          and NATIVE_WORKFLOW==Path(".github/workflows/shop-native-ci.yml")
          and NATIVE_WORKFLOW_SHA=="170fe08e6adbb32ccebb411abac051f4a6c7a202f2e20fcee67bf7c7a4caab25"
          and ALLOWED_CHANGED=={
-           "mobile/shop_pos/integration_test/first_sale_persistence_test.dart",
            "tools/run_shop_first_sale_integration.py",
          },"offline_source_admission_contract_invalid")
     cases+=1
