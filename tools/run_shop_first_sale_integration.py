@@ -5,8 +5,8 @@ import errno
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
-BASE="2fa828d5815709bd190ddda34c01e4f8a71a2906"
-BASE_TREE="04c73eb0aa49181c9638597c802c055fbdc4776d"
+BASE="655878b4a8da1fe65ae63a404b2457534dbc3675"
+BASE_TREE="b2904f170171d9638b9c8785607c602b38a93416"
 BASE_NATIVE_TREE="fd3c8cc1e748b0dc7e1d5ff3d8bd818cc63e2be3"
 EXPECTED_NATIVE_TREE="fd3c8cc1e748b0dc7e1d5ff3d8bd818cc63e2be3"
 DIAGNOSTIC_PREDECESSOR="07a6cf28b8489a1b91b653c95e918a5115c4ef3d"
@@ -48,7 +48,9 @@ SHOP_DATABASE_SHA="4ea7fde0e31dd72cfd16861202a5a969b8b4d4d6923a2492f24b2654c5f5d
 WORKFLOW=Path(".github/workflows/shop-first-sale-integration.yml")
 WORKFLOW_SHA="44e5578ba445b7065186b1246d8e42fb4b21d23872ea2092e58c0d1aa006252f"
 NATIVE_WORKFLOW=Path(".github/workflows/shop-native-ci.yml")
-NATIVE_WORKFLOW_SHA="170fe08e6adbb32ccebb411abac051f4a6c7a202f2e20fcee67bf7c7a4caab25"
+NATIVE_WORKFLOW_SHA="62bae14d638491df9ed4cee40428254aa6aa080b43e96a936268da6204c3874f"
+ANDROID_QA_RETRY_HELPER=Path("tools/retry_shop_android_qa_build.py")
+ANDROID_QA_RETRY_HELPER_SHA="7129b8a7441c86804dfca21eb5fda494011f688c6d2dd07c55cfd1b7806bc77b"
 CURRENT_STATUS=Path("CURRENT.md")
 CURRENT_STATUS_SHA="158307549fccd4fb0d6849ac9616baa17b243e59d0f81260a0a5616f34c5049c"
 CAFE_SOURCE_BINDINGS={
@@ -126,6 +128,8 @@ RESTART_DRIVER_REPORT_KEYS={
  "merchantAcceptance","promotionEligible",
 }
 ALLOWED_CHANGED={
+  ".github/workflows/shop-native-ci.yml",
+  "tools/retry_shop_android_qa_build.py",
   "tools/run_shop_first_sale_integration.py",
 }
 ACCEPTANCE_LOCALE_ORDER=("en","my")
@@ -4319,8 +4323,8 @@ def run_owned_task_directory_removal_tests():
                  "deadline,time.monotonic()+TASK_DIRECTORY_CLEANUP_SECONDS" in
                     execute_source and
                  'result["runProgress"]=dict(RUN_PROGRESS)' in execute_source and
-                 BASE=="2fa828d5815709bd190ddda34c01e4f8a71a2906" and
-                 BASE_TREE=="04c73eb0aa49181c9638597c802c055fbdc4776d",
+                 BASE=="655878b4a8da1fe65ae63a404b2457534dbc3675" and
+                 BASE_TREE=="b2904f170171d9638b9c8785607c602b38a93416",
                  "offline_task_remove_finalizer_order_invalid")
             cases+=1
         return cases
@@ -5041,10 +5045,10 @@ def validate_source_digest(actual,expected):
          "source_digest_mismatch")
 
 def check_source(root):
-    need(all(valid_sha(v) for v in (TEST_SHA,PUB_SHA,LOCK_SHA,WIDGET_TEST_SHA,ENROLLMENT_STORE_TEST_SHA,CART_HEIGHT_TEST_SHA,SHOP_TODAY_SHA,MAIN_SHA,PRINTER_SERVICES_SHA,RECENT_SALES_SHA,CATALOG_SEARCH_SHA,STOCK_SCREEN_SHA,CATALOG_SEARCH_TEST_SHA,SHOP_TODAY_CASH_SHIFT_TEST_SHA,SHOP_DATABASE_SHA,WORKFLOW_SHA,NATIVE_WORKFLOW_SHA,CURRENT_STATUS_SHA,IMAGE_SHA256,
+    need(all(valid_sha(v) for v in (TEST_SHA,PUB_SHA,LOCK_SHA,WIDGET_TEST_SHA,ENROLLMENT_STORE_TEST_SHA,CART_HEIGHT_TEST_SHA,SHOP_TODAY_SHA,MAIN_SHA,PRINTER_SERVICES_SHA,RECENT_SALES_SHA,CATALOG_SEARCH_SHA,STOCK_SCREEN_SHA,CATALOG_SEARCH_TEST_SHA,SHOP_TODAY_CASH_SHIFT_TEST_SHA,SHOP_DATABASE_SHA,WORKFLOW_SHA,NATIVE_WORKFLOW_SHA,ANDROID_QA_RETRY_HELPER_SHA,CURRENT_STATUS_SHA,IMAGE_SHA256,
          IMAGE_ARCHIVE_SHA256,IMAGE_MANIFEST_SHA256,
          *CAFE_SOURCE_BINDINGS.values())),"source_bindings_pending")
-    for path,digest in ((TEST,TEST_SHA),(PUB,PUB_SHA),(LOCK,LOCK_SHA),(WIDGET_TEST,WIDGET_TEST_SHA),(ENROLLMENT_STORE_TEST,ENROLLMENT_STORE_TEST_SHA),(CART_HEIGHT_TEST,CART_HEIGHT_TEST_SHA),(SHOP_TODAY,SHOP_TODAY_SHA),(MAIN,MAIN_SHA),(PRINTER_SERVICES,PRINTER_SERVICES_SHA),(RECENT_SALES,RECENT_SALES_SHA),(CATALOG_SEARCH,CATALOG_SEARCH_SHA),(STOCK_SCREEN,STOCK_SCREEN_SHA),(CATALOG_SEARCH_TEST,CATALOG_SEARCH_TEST_SHA),(SHOP_TODAY_CASH_SHIFT_TEST,SHOP_TODAY_CASH_SHIFT_TEST_SHA),(SHOP_DATABASE,SHOP_DATABASE_SHA),(WORKFLOW,WORKFLOW_SHA),(NATIVE_WORKFLOW,NATIVE_WORKFLOW_SHA),(CURRENT_STATUS,CURRENT_STATUS_SHA)):
+    for path,digest in ((TEST,TEST_SHA),(PUB,PUB_SHA),(LOCK,LOCK_SHA),(WIDGET_TEST,WIDGET_TEST_SHA),(ENROLLMENT_STORE_TEST,ENROLLMENT_STORE_TEST_SHA),(CART_HEIGHT_TEST,CART_HEIGHT_TEST_SHA),(SHOP_TODAY,SHOP_TODAY_SHA),(MAIN,MAIN_SHA),(PRINTER_SERVICES,PRINTER_SERVICES_SHA),(RECENT_SALES,RECENT_SALES_SHA),(CATALOG_SEARCH,CATALOG_SEARCH_SHA),(STOCK_SCREEN,STOCK_SCREEN_SHA),(CATALOG_SEARCH_TEST,CATALOG_SEARCH_TEST_SHA),(SHOP_TODAY_CASH_SHIFT_TEST,SHOP_TODAY_CASH_SHIFT_TEST_SHA),(SHOP_DATABASE,SHOP_DATABASE_SHA),(WORKFLOW,WORKFLOW_SHA),(NATIVE_WORKFLOW,NATIVE_WORKFLOW_SHA),(ANDROID_QA_RETRY_HELPER,ANDROID_QA_RETRY_HELPER_SHA),(CURRENT_STATUS,CURRENT_STATUS_SHA)):
         full=root/path
         need(full.is_file() and not full.is_symlink(),"source_file_invalid")
         run(["git","ls-files","--error-unmatch",str(path)],root,os.environ,10)
@@ -5712,15 +5716,17 @@ def run_self_tests():
     finally:
         globals()["git"]=saved_git
         os.environ.clear(); os.environ.update(saved_environment)
-    need(BASE=="2fa828d5815709bd190ddda34c01e4f8a71a2906"
-         and BASE_TREE=="04c73eb0aa49181c9638597c802c055fbdc4776d"
+    need(BASE=="655878b4a8da1fe65ae63a404b2457534dbc3675"
+         and BASE_TREE=="b2904f170171d9638b9c8785607c602b38a93416"
          and BASE_NATIVE_TREE=="fd3c8cc1e748b0dc7e1d5ff3d8bd818cc63e2be3"
          and EXPECTED_NATIVE_TREE=="fd3c8cc1e748b0dc7e1d5ff3d8bd818cc63e2be3"
          and WORKFLOW==Path(".github/workflows/shop-first-sale-integration.yml")
          and WORKFLOW_SHA=="44e5578ba445b7065186b1246d8e42fb4b21d23872ea2092e58c0d1aa006252f"
          and NATIVE_WORKFLOW==Path(".github/workflows/shop-native-ci.yml")
-         and NATIVE_WORKFLOW_SHA=="170fe08e6adbb32ccebb411abac051f4a6c7a202f2e20fcee67bf7c7a4caab25"
+         and NATIVE_WORKFLOW_SHA=="62bae14d638491df9ed4cee40428254aa6aa080b43e96a936268da6204c3874f"
          and ALLOWED_CHANGED=={
+           ".github/workflows/shop-native-ci.yml",
+           "tools/retry_shop_android_qa_build.py",
            "tools/run_shop_first_sale_integration.py",
          },"offline_source_admission_contract_invalid")
     cases+=1

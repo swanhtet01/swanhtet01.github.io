@@ -946,13 +946,16 @@ jobs:
         working-directory: ${{ github.workspace }}
         run: sha256sum mobile/shop_pos/lib/shop_build_identity.g.dart > "${RUNNER_TEMP}/shop-build-identity.sha256"
 
+      - name: Verify bounded Android QA throttle handling
+        run: python3 ../../tools/retry_shop_android_qa_build.py --self-test
+
       - name: Build Android QA
         env:
           ORG_GRADLE_PROJECT_SHOP_ANDROID_KEYSTORE_PATH: ''
           ORG_GRADLE_PROJECT_SHOP_ANDROID_KEY_ALIAS: ''
           ORG_GRADLE_PROJECT_SHOP_ANDROID_STORE_PASSWORD: ''
           ORG_GRADLE_PROJECT_SHOP_ANDROID_KEY_PASSWORD: ''
-        run: flutter build apk --debug --no-pub --flavor qa --dart-define=SHOP_RUNTIME_PROFILE=synthetic_qa_v1 --dart-define=SHOP_QA_PROFILE_ID=synthetic-qa-v1
+        run: python3 ../../tools/retry_shop_android_qa_build.py --build
 
       - name: Stage Android QA artifact
         run: cp build/app/outputs/flutter-apk/app-qa-debug.apk "${{ github.workspace }}/app-qa-debug.apk"
