@@ -11,6 +11,12 @@ const androidQaRetryHelper = 'tools/retry_shop_android_qa_build.py'
 const androidQaRetryHelperSha256 = '7129b8a7441c86804dfca21eb5fda494011f688c6d2dd07c55cfd1b7806bc77b'
 const androidQaRetrySelfTest = 'python3 ../../tools/retry_shop_android_qa_build.py --self-test'
 const androidQaRetryBuild = 'python3 ../../tools/retry_shop_android_qa_build.py --build'
+const androidProductionRetryHelper = 'tools/run_shop_android_debug_integrity_retry.py'
+const androidProductionRetryHelperSha256 = 'ce12cbc19c62982988389cea4d9bd949f867357116a5adc1d17cc4ebeccc6ccf'
+const androidProductionRetryTest = 'tools/run_shop_android_debug_integrity_retry_test.py'
+const androidProductionRetryTestSha256 = '799ae522208285905133b78fe8fbf460f15de2a7a2d360135e3a3fceb8a4f7ea'
+const androidProductionRetrySelfTest = 'python3 "$GITHUB_WORKSPACE/tools/run_shop_android_debug_integrity_retry_test.py" -q'
+const androidProductionRetryBuild = 'python3 "$GITHUB_WORKSPACE/tools/run_shop_android_debug_integrity_retry.py"'
 
 const requiredExisting = [
   'mobile/shop_pos/android/app/build.gradle.kts',
@@ -311,9 +317,28 @@ function qaWorkflowBlockers(workflow, sources) {
   const helper = sources[androidQaRetryHelper]
   const reviewedRetryHelper = typeof helper === 'string'
     && createHash('sha256').update(helper.replace(/\r\n/g, '\n'), 'utf8').digest('hex') === androidQaRetryHelperSha256
+  const productionHelper = sources[androidProductionRetryHelper]
+  const productionTest = sources[androidProductionRetryTest]
+  const reviewedProductionRetry = typeof productionHelper === 'string' && typeof productionTest === 'string'
+    && createHash('sha256').update(productionHelper.replace(/\r\n/g, '\n'), 'utf8').digest('hex') === androidProductionRetryHelperSha256
+    && createHash('sha256').update(productionTest.replace(/\r\n/g, '\n'), 'utf8').digest('hex') === androidProductionRetryTestSha256
   for (const step of steps) {
     const commands = executableCommands(step.run)
     for (const command of commands) {
+      if (command.includes('run_shop_android_debug_integrity_retry')) {
+        if (!reviewedProductionRetry) missing.push('android:production:unreviewed_integrity_retry')
+        if (!jobTargetsPlatform(step.job, 'android') || !requiredStepIsUnconditional(step)
+          || commands.length !== 1
+          || (command !== androidProductionRetrySelfTest && command !== androidProductionRetryBuild)) {
+          missing.push('android:production:integrity_retry_invocation_invalid')
+        }
+        if (command === androidProductionRetryBuild && !steps.some(prior => prior.job === step.job
+          && prior.index < step.index && requiredStepIsUnconditional(prior)
+          && executableCommands(prior.run).length === 1
+          && executableCommands(prior.run)[0] === androidProductionRetrySelfTest)) {
+          missing.push('android:production:integrity_retry_test_missing')
+        }
+      }
       if (!command.includes('retry_shop_android_qa_build.py')) continue
       if (!reviewedRetryHelper) missing.push('android:synthetic_qa_v1:unreviewed_retry_helper')
       if (!jobTargetsPlatform(step.job, 'android') || !requiredStepIsUnconditional(step)
@@ -345,6 +370,11 @@ function qaWorkflowBlockers(workflow, sources) {
       const buildIndex = commands.findIndex((entry, index) => {
         if (index <= generatorIndex || !entry.safe || !entry.exactStep) return false
         if (entry.command === tuple.build) return true
+        if (tuple.platform === 'android' && tuple.profile === 'production'
+          && entry.command === androidProductionRetryBuild && reviewedProductionRetry) {
+          return commands.some((prior, priorIndex) => priorIndex < index && prior.safe && prior.exactStep
+            && prior.command === androidProductionRetrySelfTest)
+        }
         if (tuple.platform !== 'android' || tuple.profile !== 'synthetic_qa_v1'
           || entry.command !== androidQaRetryBuild || !reviewedRetryHelper) return false
         return commands.some((prior, priorIndex) => priorIndex > generatorIndex
@@ -428,6 +458,13 @@ function qaWorkflowBlockers(workflow, sources) {
     const productionJob = tupleJobs.get(`${platform}:production`)
     const qaJob = tupleJobs.get(`${platform}:synthetic_qa_v1`)
     if (productionJob && qaJob && productionJob === qaJob) missing.push(`${platform}:production_qa_workspace_not_separate`)
+  }
+  const androidProductionJob = tupleJobs.get('android:production')
+  for (const step of steps) {
+    if (executableCommands(step.run).some(command => command.includes('run_shop_android_debug_integrity_retry'))
+      && step.job !== androidProductionJob) {
+      missing.push('android:production:integrity_retry_wrong_job')
+    }
   }
   return missing
 }
@@ -727,7 +764,7 @@ async function collectSources(base = root) {
     }
   }
   await walk(libRoot)
-  for (const path of [...requiredExisting, ...implementationFiles, androidQaRetryHelper]) {
+  for (const path of [...requiredExisting, ...implementationFiles, androidQaRetryHelper, androidProductionRetryHelper, androidProductionRetryTest]) {
     if (sources[path] !== undefined) continue
     try { sources[path] = await readFile(resolve(base, path), 'utf8') } catch (error) {
       if (error?.code !== 'ENOENT') throw error

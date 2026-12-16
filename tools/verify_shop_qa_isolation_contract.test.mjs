@@ -181,6 +181,61 @@ function approvedAndroidRetryFixture() {
   return sources
 }
 
+function approvedProductionIntegrityRetryFixture() {
+  const sources = fixture()
+  const original = '      - name: Build Android production comparison\n        run: flutter build apk --debug --no-pub --flavor production'
+  const wrapped = '      - name: Verify Android sqlite3 integrity retry decision\n        run: python3 "$GITHUB_WORKSPACE/tools/run_shop_android_debug_integrity_retry_test.py" -q\n      - name: Build Android production comparison\n        run: python3 "$GITHUB_WORKSPACE/tools/run_shop_android_debug_integrity_retry.py"'
+  assert.ok(sources['.github/workflows/shop-native-ci.yml'].includes(original))
+  sources['.github/workflows/shop-native-ci.yml'] = sources['.github/workflows/shop-native-ci.yml'].replace(original, wrapped)
+  sources['tools/run_shop_android_debug_integrity_retry.py'] = readFileSync(new URL('./run_shop_android_debug_integrity_retry.py', import.meta.url), 'utf8')
+  sources['tools/run_shop_android_debug_integrity_retry_test.py'] = readFileSync(new URL('./run_shop_android_debug_integrity_retry_test.py', import.meta.url), 'utf8')
+  return sources
+}
+
+test('reviewed Android production integrity retry preserves exact source-only build admission', () => {
+  const result = assessShopQaIsolationContract({ sources: approvedProductionIntegrityRetryFixture() })
+  assert.equal(result.strictReady, true, JSON.stringify(result))
+  assert.equal(result.launchAuthorized, false)
+  assert.equal(result.artifactIdentityVerified, false)
+  assert.equal(result.installedIsolationVerified, false)
+})
+
+test('Android production integrity retry rejects altered source or missing test execution', () => {
+  for (const [name, mutate] of [
+    ['missing test command', sources => { sources['.github/workflows/shop-native-ci.yml'] = sources['.github/workflows/shop-native-ci.yml'].replace('run: python3 "$GITHUB_WORKSPACE/tools/run_shop_android_debug_integrity_retry_test.py" -q', 'run: true') }],
+    ['disabled test step', sources => { sources['.github/workflows/shop-native-ci.yml'] = sources['.github/workflows/shop-native-ci.yml'].replace('name: Verify Android sqlite3 integrity retry decision', 'name: Verify Android sqlite3 integrity retry decision\n        if: false') }],
+    ['changed build command', sources => { sources['.github/workflows/shop-native-ci.yml'] = sources['.github/workflows/shop-native-ci.yml'].replace('run_shop_android_debug_integrity_retry.py"', 'run_shop_android_debug_integrity_retry.py" --skip-build') }],
+    ['changed helper source', sources => { sources['tools/run_shop_android_debug_integrity_retry.py'] += '\n# unreviewed edit\n' }],
+    ['changed test source', sources => { sources['tools/run_shop_android_debug_integrity_retry_test.py'] += '\n# unreviewed edit\n' }],
+  ]) {
+    const sources = approvedProductionIntegrityRetryFixture()
+    mutate(sources)
+    const result = assessShopQaIsolationContract({ sources })
+    assert.equal(result.strictReady, false, `${name}: ${JSON.stringify(result)}`)
+    assert.ok(result.blockers.some(item => item.code === 'qa_build_contract_missing'), name)
+  }
+})
+
+test('a direct Android build cannot hide an invalid production retry invocation', () => {
+  const sources = approvedProductionIntegrityRetryFixture()
+  sources['tools/run_shop_android_debug_integrity_retry.py'] += '\n# unreviewed edit\n'
+  sources['.github/workflows/shop-native-ci.yml'] += '\n      - name: Extra direct Android build\n        run: flutter build apk --debug --no-pub --flavor production\n'
+  const result = assessShopQaIsolationContract({ sources })
+  assert.equal(result.strictReady, false, JSON.stringify(result))
+  assert.ok(result.blockers.some(item => item.code === 'qa_build_contract_missing'))
+})
+
+test('production integrity retry cannot run in the separate Android QA job', () => {
+  const sources = approvedProductionIntegrityRetryFixture()
+  const qaBuild = '      - name: Build Android QA\n        run: flutter build apk --debug --no-pub --flavor qa --dart-define=SHOP_RUNTIME_PROFILE=synthetic_qa_v1 --dart-define=SHOP_QA_PROFILE_ID=synthetic-qa-v1'
+  const injected = '      - name: Wrong-job integrity test\n        run: python3 "$GITHUB_WORKSPACE/tools/run_shop_android_debug_integrity_retry_test.py" -q\n      - name: Wrong-job integrity build\n        run: python3 "$GITHUB_WORKSPACE/tools/run_shop_android_debug_integrity_retry.py"\n'
+  assert.ok(sources['.github/workflows/shop-native-ci.yml'].includes(qaBuild))
+  sources['.github/workflows/shop-native-ci.yml'] = sources['.github/workflows/shop-native-ci.yml'].replace(qaBuild, injected + qaBuild)
+  const result = assessShopQaIsolationContract({ sources })
+  assert.equal(result.strictReady, false, JSON.stringify(result))
+  assert.ok(result.blockers.some(item => item.detail.includes('integrity_retry_wrong_job')))
+})
+
 test('reviewed Android QA retry helper preserves ordered source-only build admission', () => {
   const sources = approvedAndroidRetryFixture()
   const result = assessShopQaIsolationContract({ sources })
