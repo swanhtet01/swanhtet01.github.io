@@ -5,8 +5,8 @@ import errno
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
-BASE="655878b4a8da1fe65ae63a404b2457534dbc3675"
-BASE_TREE="b2904f170171d9638b9c8785607c602b38a93416"
+BASE="feb2e81cf45eb6dba646a7da502473cc50ac5570"
+BASE_TREE="85b59fcf4df953c50c7e725f6b66625a807154f9"
 BASE_NATIVE_TREE="fd3c8cc1e748b0dc7e1d5ff3d8bd818cc63e2be3"
 EXPECTED_NATIVE_TREE="fd3c8cc1e748b0dc7e1d5ff3d8bd818cc63e2be3"
 DIAGNOSTIC_PREDECESSOR="07a6cf28b8489a1b91b653c95e918a5115c4ef3d"
@@ -128,8 +128,6 @@ RESTART_DRIVER_REPORT_KEYS={
  "merchantAcceptance","promotionEligible",
 }
 ALLOWED_CHANGED={
-  ".github/workflows/shop-native-ci.yml",
-  "tools/retry_shop_android_qa_build.py",
   "tools/run_shop_first_sale_integration.py",
 }
 ACCEPTANCE_LOCALE_ORDER=("en","my")
@@ -258,7 +256,9 @@ ADB_SERVER_PORT_CONTEXT_OFFSETS={"setup":0,"en":0,"my":1}
 EMULATOR_FIXED_PORTS=(("console",5554),("transport",5555))
 EMULATOR_FIXED_PORT_STATES=frozenset((
     "available","cooldown_without_listener","occupied","uninspectable"))
-EMULATOR_FIXED_PORT_RELEASE_SECONDS=10
+# The next locale needs both emulator ports bindable; listener-free TCP cooldown
+# can outlast the former 10-second wait. Keep the wait bounded and fail closed.
+EMULATOR_FIXED_PORT_RELEASE_SECONDS=75
 EMULATOR_FIXED_PORT_RELEASE_POLL_SECONDS=.1
 PROC_NET_TCP_LIMIT=1024*1024
 LOCALE_ACCELERATION_STATES=frozenset((
@@ -1014,6 +1014,27 @@ def run_emulator_fixed_port_tests():
                "console":"available","transport":"available",
                "rawDetailIncluded":False},
              "offline_emulator_fixed_port_cooldown_then_available_invalid")
+        cases+=1
+
+        reset_progress(); clock[:]=[180.0]; sleeps.clear()
+        RUN_PROGRESS["emulatorFixedPorts"]=[{
+          "locale":"en","phase":"before_launch",
+          "console":"available","transport":"available",
+          "rawDetailIncluded":False}]
+        def extended_cooldown_observation():
+            return {"console":"available",
+                    "transport":("cooldown_without_listener"
+                                 if clock[0]<191.0 else "available"),
+                    "rawDetailIncluded":False}
+        globals()["emulator_fixed_port_observation"]=extended_cooldown_observation
+        need(wait_for_emulator_fixed_ports_release("en",timeout=12) is True and
+             clock[0]>=191.0 and len(sleeps)>100 and
+             RUN_PROGRESS["cleanupFailureStages"]==[] and
+             RUN_PROGRESS["emulatorFixedPorts"][-1]=={
+               "locale":"en","phase":"after_teardown",
+               "console":"available","transport":"available",
+               "rawDetailIncluded":False},
+             "offline_emulator_fixed_port_extended_cooldown_invalid")
         cases+=1
 
         reset_progress(); clock[:]=[200.0]; sleeps.clear()
@@ -4323,8 +4344,8 @@ def run_owned_task_directory_removal_tests():
                  "deadline,time.monotonic()+TASK_DIRECTORY_CLEANUP_SECONDS" in
                     execute_source and
                  'result["runProgress"]=dict(RUN_PROGRESS)' in execute_source and
-                 BASE=="655878b4a8da1fe65ae63a404b2457534dbc3675" and
-                 BASE_TREE=="b2904f170171d9638b9c8785607c602b38a93416",
+                 BASE=="feb2e81cf45eb6dba646a7da502473cc50ac5570" and
+                 BASE_TREE=="85b59fcf4df953c50c7e725f6b66625a807154f9",
                  "offline_task_remove_finalizer_order_invalid")
             cases+=1
         return cases
@@ -5716,8 +5737,8 @@ def run_self_tests():
     finally:
         globals()["git"]=saved_git
         os.environ.clear(); os.environ.update(saved_environment)
-    need(BASE=="655878b4a8da1fe65ae63a404b2457534dbc3675"
-         and BASE_TREE=="b2904f170171d9638b9c8785607c602b38a93416"
+    need(BASE=="feb2e81cf45eb6dba646a7da502473cc50ac5570"
+         and BASE_TREE=="85b59fcf4df953c50c7e725f6b66625a807154f9"
          and BASE_NATIVE_TREE=="fd3c8cc1e748b0dc7e1d5ff3d8bd818cc63e2be3"
          and EXPECTED_NATIVE_TREE=="fd3c8cc1e748b0dc7e1d5ff3d8bd818cc63e2be3"
          and WORKFLOW==Path(".github/workflows/shop-first-sale-integration.yml")
@@ -5725,8 +5746,6 @@ def run_self_tests():
          and NATIVE_WORKFLOW==Path(".github/workflows/shop-native-ci.yml")
          and NATIVE_WORKFLOW_SHA=="62bae14d638491df9ed4cee40428254aa6aa080b43e96a936268da6204c3874f"
          and ALLOWED_CHANGED=={
-           ".github/workflows/shop-native-ci.yml",
-           "tools/retry_shop_android_qa_build.py",
            "tools/run_shop_first_sale_integration.py",
          },"offline_source_admission_contract_invalid")
     cases+=1
@@ -6529,7 +6548,7 @@ def run_self_tests():
     need(port_cases==7,"offline_adb_server_port_case_count")
     cases+=port_cases
     fixed_port_cases=run_emulator_fixed_port_tests()
-    need(fixed_port_cases==32,"offline_emulator_fixed_port_case_count")
+    need(fixed_port_cases==33,"offline_emulator_fixed_port_case_count")
     cases+=fixed_port_cases
     acceleration_cases=run_locale_acceleration_admission_tests()
     need(acceleration_cases==9,"offline_locale_acceleration_case_count")
