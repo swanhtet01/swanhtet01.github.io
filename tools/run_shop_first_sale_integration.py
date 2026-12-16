@@ -5,9 +5,9 @@ import errno
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
-BASE="51a88e48d62bbc58c3822e14ba50668d4b917db3"
-BASE_TREE="b93a2eff918ff9b55ad0a7269ccbe936777b8b78"
-BASE_NATIVE_TREE="3c6aac23fef1d99c5f19acebde5ebc106a179695"
+BASE="43168cf5814edb90267955f44218c0924b254699"
+BASE_TREE="b052f619c591f2735d8a34aeae413850637d4bb3"
+BASE_NATIVE_TREE="fd15dbd1ad786a3487d2f326b4745595b3f99cc6"
 EXPECTED_NATIVE_TREE="fd15dbd1ad786a3487d2f326b4745595b3f99cc6"
 DIAGNOSTIC_PREDECESSOR="07a6cf28b8489a1b91b653c95e918a5115c4ef3d"
 BASE_REF="codex/shop-main-integration-20261022"
@@ -22,7 +22,7 @@ LOCK_SHA="772540b8f7fee17c0e7a9f0185c0366775ce5d61f7c94a5ab894beeb69605ccb"
 # The guarded runner executes the passing source widget regression before AVD setup.
 SOURCE_WIDGET_ONLY=False
 WIDGET_TEST=APP/"test/widget_test_support.dart"
-WIDGET_TEST_SHA="4f8519efd837d411c1a1e809dc8002c951a79de158837b99a6dacc7c26299c5d"
+WIDGET_TEST_SHA="99b45f738383be8f18d29dbc2d671f293ded1beac09a247002ba53cb4d2b2200"
 ENROLLMENT_STORE_TEST=APP/"test/shop_connected_site_enrollment_store_test.dart"
 ENROLLMENT_STORE_TEST_SHA="c2e6e8070dabb4702f68e078b26a17838013f7c66a94badbc98e6a3f84f2eaf6"
 CART_HEIGHT_TEST=APP/"test/cart_panel_constrained_height_test.dart"
@@ -127,10 +127,7 @@ RESTART_DRIVER_REPORT_KEYS={
  "restartAssertionsCompleted","osProcessRestartProven",
  "merchantAcceptance","promotionEligible",
 }
-ALLOWED_CHANGED={
-  "mobile/shop_pos/test/widget_test_support.dart",
-  "tools/run_shop_first_sale_integration.py",
-}
+ALLOWED_CHANGED={"tools/run_shop_first_sale_integration.py"}
 ACCEPTANCE_LOCALE_ORDER=("en","my")
 DIAGNOSTIC_LOCALE_ORDER=("my","en")
 FIRST_SALE_STAGES=(
@@ -5736,18 +5733,16 @@ def run_self_tests():
     finally:
         globals()["git"]=saved_git
         os.environ.clear(); os.environ.update(saved_environment)
-    need(BASE=="51a88e48d62bbc58c3822e14ba50668d4b917db3"
-         and BASE_TREE=="b93a2eff918ff9b55ad0a7269ccbe936777b8b78"
-         and BASE_NATIVE_TREE=="3c6aac23fef1d99c5f19acebde5ebc106a179695"
+    need(BASE=="43168cf5814edb90267955f44218c0924b254699"
+         and BASE_TREE=="b052f619c591f2735d8a34aeae413850637d4bb3"
+         and BASE_NATIVE_TREE=="fd15dbd1ad786a3487d2f326b4745595b3f99cc6"
          and EXPECTED_NATIVE_TREE=="fd15dbd1ad786a3487d2f326b4745595b3f99cc6"
          and WORKFLOW==Path(".github/workflows/shop-first-sale-integration.yml")
          and WORKFLOW_SHA=="44e5578ba445b7065186b1246d8e42fb4b21d23872ea2092e58c0d1aa006252f"
          and NATIVE_WORKFLOW==Path(".github/workflows/shop-native-ci.yml")
          and NATIVE_WORKFLOW_SHA=="62bae14d638491df9ed4cee40428254aa6aa080b43e96a936268da6204c3874f"
-         and ALLOWED_CHANGED=={
-           "mobile/shop_pos/test/widget_test_support.dart",
-           "tools/run_shop_first_sale_integration.py",
-         },"offline_source_admission_contract_invalid")
+         and ALLOWED_CHANGED=={"tools/run_shop_first_sale_integration.py"},
+         "offline_source_admission_contract_invalid")
     cases+=1
     exact_paths=sorted(ALLOWED_CHANGED)
     validate_source_admission(
