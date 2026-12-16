@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
+import { fileURLToPath } from 'node:url'
 
 import { assessShopQaIsolationContract } from './verify_shop_qa_isolation_contract.mjs'
 
@@ -168,6 +170,56 @@ function fixture() {
     '.github/workflows/shop-native-ci.yml': workflowFixture(),
   }
 }
+
+function approvedAndroidRetryFixture() {
+  const sources = fixture()
+  const original = '      - name: Build Android QA\n        run: flutter build apk --debug --no-pub --flavor qa --dart-define=SHOP_RUNTIME_PROFILE=synthetic_qa_v1 --dart-define=SHOP_QA_PROFILE_ID=synthetic-qa-v1'
+  const wrapped = '      - name: Verify bounded Android QA throttle handling\n        run: python3 ../../tools/retry_shop_android_qa_build.py --self-test\n      - name: Build Android QA\n        run: python3 ../../tools/retry_shop_android_qa_build.py --build'
+  assert.ok(sources['.github/workflows/shop-native-ci.yml'].includes(original))
+  sources['.github/workflows/shop-native-ci.yml'] = sources['.github/workflows/shop-native-ci.yml'].replace(original, wrapped)
+  sources['tools/retry_shop_android_qa_build.py'] = readFileSync(new URL('./retry_shop_android_qa_build.py', import.meta.url), 'utf8')
+  return sources
+}
+
+test('reviewed Android QA retry helper preserves ordered source-only build admission', () => {
+  const sources = approvedAndroidRetryFixture()
+  const result = assessShopQaIsolationContract({ sources })
+  assert.equal(result.strictReady, true, JSON.stringify(result))
+  assert.equal(result.launchAuthorized, false)
+  assert.equal(result.artifactIdentityVerified, false)
+  assert.equal(result.installedIsolationVerified, false)
+})
+
+test('Android QA retry wrapper fails closed without its reviewed helper and prior self-test', () => {
+  for (const [name, mutate] of [
+    ['missing self-test', sources => { sources['.github/workflows/shop-native-ci.yml'] = sources['.github/workflows/shop-native-ci.yml'].replace('run: python3 ../../tools/retry_shop_android_qa_build.py --self-test', 'run: true') }],
+    ['disabled self-test', sources => { sources['.github/workflows/shop-native-ci.yml'] = sources['.github/workflows/shop-native-ci.yml'].replace('name: Verify bounded Android QA throttle handling', 'name: Verify bounded Android QA throttle handling\n        if: false') }],
+    ['changed build command', sources => { sources['.github/workflows/shop-native-ci.yml'] = sources['.github/workflows/shop-native-ci.yml'].replace('retry_shop_android_qa_build.py --build', 'retry_shop_android_qa_build.py --skip-build') }],
+    ['changed helper source', sources => { sources['tools/retry_shop_android_qa_build.py'] += '\n# unreviewed edit\n' }],
+  ]) {
+    const sources = approvedAndroidRetryFixture()
+    mutate(sources)
+    const result = assessShopQaIsolationContract({ sources })
+    assert.equal(result.strictReady, false, `${name}: ${JSON.stringify(result)}`)
+    assert.ok(result.blockers.some(item => item.code === 'qa_build_contract_missing'), name)
+  }
+})
+
+test('a literal Flutter build cannot mask an unreviewed or untested retry invocation', () => {
+  for (const failure of ['changed helper', 'missing self-test']) {
+    const sources = approvedAndroidRetryFixture()
+    const workflow = sources['.github/workflows/shop-native-ci.yml']
+    const wrappedBuild = '      - name: Build Android QA\n        run: python3 ../../tools/retry_shop_android_qa_build.py --build'
+    const literalBuild = '      - name: Extra literal Android QA build\n        run: flutter build apk --debug --no-pub --flavor qa --dart-define=SHOP_RUNTIME_PROFILE=synthetic_qa_v1 --dart-define=SHOP_QA_PROFILE_ID=synthetic-qa-v1'
+    assert.ok(workflow.includes(wrappedBuild))
+    sources['.github/workflows/shop-native-ci.yml'] = workflow.replace(wrappedBuild, `${wrappedBuild}\n${literalBuild}`)
+    if (failure === 'changed helper') sources['tools/retry_shop_android_qa_build.py'] += '\n# unreviewed hybrid edit\n'
+    else sources['.github/workflows/shop-native-ci.yml'] = sources['.github/workflows/shop-native-ci.yml'].replace('run: python3 ../../tools/retry_shop_android_qa_build.py --self-test', 'run: true')
+    const result = assessShopQaIsolationContract({ sources })
+    assert.equal(result.strictReady, false, `${failure}: ${JSON.stringify(result)}`)
+    assert.ok(result.blockers.some(item => item.code === 'qa_build_contract_missing'), failure)
+  }
+})
 
 test('a complete source contract remains source-only and not launch authority', () => {
   const result = assessShopQaIsolationContract({ sources: fixture() })
@@ -583,10 +635,10 @@ test('YAML environment provider values are fatal even without shell assignment s
 
 test('repository CLI reports source readiness without granting launch authority', () => {
   const script = new URL('./verify_shop_qa_isolation_contract.mjs', import.meta.url)
-  const audit = spawnSync(process.execPath, [script.pathname, '--audit'], { encoding: 'utf8' })
+  const audit = spawnSync(process.execPath, [fileURLToPath(script), '--audit'], { encoding: 'utf8' })
   assert.equal(audit.status, 0, audit.stderr)
   assert.equal(JSON.parse(audit.stdout).strictReady, true)
-  const strict = spawnSync(process.execPath, [script.pathname, '--strict'], { encoding: 'utf8' })
+  const strict = spawnSync(process.execPath, [fileURLToPath(script), '--strict'], { encoding: 'utf8' })
   assert.equal(strict.status, 0, strict.stderr)
   assert.equal(JSON.parse(strict.stdout).launchAuthorized, false)
   assert.equal(JSON.parse(strict.stdout).artifactIdentityVerified, false)

@@ -1,11 +1,16 @@
 #!/usr/bin/env node
 
+import { createHash } from 'node:crypto'
 import { readdir, readFile } from 'node:fs/promises'
 import { resolve, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = resolve(import.meta.dirname, '..')
 const libRoot = 'mobile/shop_pos/lib'
+const androidQaRetryHelper = 'tools/retry_shop_android_qa_build.py'
+const androidQaRetryHelperSha256 = '7129b8a7441c86804dfca21eb5fda494011f688c6d2dd07c55cfd1b7806bc77b'
+const androidQaRetrySelfTest = 'python3 ../../tools/retry_shop_android_qa_build.py --self-test'
+const androidQaRetryBuild = 'python3 ../../tools/retry_shop_android_qa_build.py --build'
 
 const requiredExisting = [
   'mobile/shop_pos/android/app/build.gradle.kts',
@@ -300,9 +305,30 @@ function escapedPattern(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
-function qaWorkflowBlockers(workflow) {
+function qaWorkflowBlockers(workflow, sources) {
   const steps = workflowSteps(workflow)
   const missing = []
+  const helper = sources[androidQaRetryHelper]
+  const reviewedRetryHelper = typeof helper === 'string'
+    && createHash('sha256').update(helper.replace(/\r\n/g, '\n'), 'utf8').digest('hex') === androidQaRetryHelperSha256
+  for (const step of steps) {
+    const commands = executableCommands(step.run)
+    for (const command of commands) {
+      if (!command.includes('retry_shop_android_qa_build.py')) continue
+      if (!reviewedRetryHelper) missing.push('android:synthetic_qa_v1:unreviewed_retry_helper')
+      if (!jobTargetsPlatform(step.job, 'android') || !requiredStepIsUnconditional(step)
+        || commands.length !== 1
+        || (command !== androidQaRetrySelfTest && command !== androidQaRetryBuild)) {
+        missing.push('android:synthetic_qa_v1:retry_invocation_invalid')
+      }
+      if (command === androidQaRetryBuild && !steps.some(prior => prior.job === step.job
+        && prior.index < step.index && requiredStepIsUnconditional(prior)
+        && executableCommands(prior.run).length === 1
+        && executableCommands(prior.run)[0] === androidQaRetrySelfTest)) {
+        missing.push('android:synthetic_qa_v1:retry_self_test_missing')
+      }
+    }
+  }
   const invalidDefaultShells = workflowDefaultRunShells(workflow).filter(shell => !/^(?:bash|pwsh|powershell)$/.test(shell))
   if (invalidDefaultShells.length) missing.push('workflow:non_executing_default_shell')
   const tupleJobs = new Map()
@@ -316,7 +342,15 @@ function qaWorkflowBlockers(workflow) {
       })
       const generator = `node tools/generate_shop_build_identity.mjs --platform ${tuple.platform} --profile ${tuple.profile}`
       const generatorIndex = commands.findIndex(entry => entry.safe && entry.exactStep && entry.command === generator)
-      const buildIndex = commands.findIndex((entry, index) => index > generatorIndex && entry.safe && entry.exactStep && entry.command === tuple.build)
+      const buildIndex = commands.findIndex((entry, index) => {
+        if (index <= generatorIndex || !entry.safe || !entry.exactStep) return false
+        if (entry.command === tuple.build) return true
+        if (tuple.platform !== 'android' || tuple.profile !== 'synthetic_qa_v1'
+          || entry.command !== androidQaRetryBuild || !reviewedRetryHelper) return false
+        return commands.some((prior, priorIndex) => priorIndex > generatorIndex
+          && priorIndex < index && prior.safe && prior.exactStep
+          && prior.command === androidQaRetrySelfTest)
+      })
       if (generatorIndex < 0 || buildIndex < 0) continue
       if (tuple.configure) {
         const configurationIndex = commands.findIndex((entry, index) => index > generatorIndex && index < buildIndex && entry.safe && /^(?:pwsh(?:\.exe)?\s+-File\s+)?(?:\.\\|\.\/)?(?:mobile[\\/]shop_pos[\\/])?scripts[\\/]configure_windows_qa_runner\.ps1$/i.test(entry.command))
@@ -665,7 +699,7 @@ export function assessShopQaIsolationContract({ sources }) {
     if (!artifactManifestWriter.includes(token)) add(blockers, 'qa_artifact_manifest_writer_invalid', token)
   }
   if (!windows.includes('supermega_shop_qa.exe') || !windows.includes('Shop QA')) add(blockers, 'windows_qa_identity_missing', 'QA executable and product identity')
-  const workflowBlockers = qaWorkflowBlockers(workflow)
+  const workflowBlockers = qaWorkflowBlockers(workflow, sources)
   if (workflowBlockers.length) add(blockers, 'qa_build_contract_missing', workflowBlockers.join(','))
   if (workflowHasProviderValue(workflow)) add(fatal, 'qa_build_provider_value_forbidden', 'provider value in native workflow')
 
@@ -693,7 +727,7 @@ async function collectSources(base = root) {
     }
   }
   await walk(libRoot)
-  for (const path of [...requiredExisting, ...implementationFiles]) {
+  for (const path of [...requiredExisting, ...implementationFiles, androidQaRetryHelper]) {
     if (sources[path] !== undefined) continue
     try { sources[path] = await readFile(resolve(base, path), 'utf8') } catch (error) {
       if (error?.code !== 'ENOENT') throw error
