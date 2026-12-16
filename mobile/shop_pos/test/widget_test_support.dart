@@ -9162,7 +9162,12 @@ END
         expect(tester.widget<FilledButton>(confirm).onPressed, isNotNull);
         await tester.testTextInput.receiveAction(TextInputAction.done);
         await tester.pumpAndSettle();
-        expect(find.textContaining('change 6,500 MMK'), findsOneWidget);
+        final savedChange = find.byKey(
+          const ValueKey('shop-sale-completion-change'),
+        );
+        expect(savedChange, findsOneWidget);
+        expect(tester.widget<Text>(savedChange).data, 'Change: 6,500 MMK');
+        expect(savedChange.hitTestable(), findsOneWidget);
         expect(await database.countSales(), 1);
         expect((await database.readActiveProducts()).single.onHand, 1);
         await database.close();
