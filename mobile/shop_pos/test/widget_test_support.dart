@@ -5590,25 +5590,48 @@ void registerWidgetTests(WidgetTestPartition partition) {
       (tester) async {
         SharedPreferences.setMockInitialValues({});
         _usePhoneViewport(tester);
+        final runtimeScope = await _widgetProductionRuntimeScope(
+          Directory.systemTemp,
+        );
         const range = (ip: '192.168.20.10', mask: '255.255.255.248');
         final settings = ReceiptPrinterSettings(
-          testOnlyAllowMissingRuntimeScope: true,
+          runtimeScope: runtimeScope,
           rangeProvider: () async => range,
           session: VerifiedPrinterSession(),
         );
         final candidate = (await PrinterDiscoveryService(
+          runtimeScope: runtimeScope,
           rangeProvider: () async => range,
           probe: (host, port) async => host == '192.168.20.9',
-          testOnlyAllowMissingRuntimeScope: true,
         ).scan()).printers.single;
         await settings.saveAfterTest(candidate);
 
         final database = ShopDatabase(NativeDatabase.memory());
         final thirdSendRelease = Completer<void>();
-        final fifthSendRelease = Completer<void>();
+        final fourthSendRelease = Completer<void>();
+        final sentReceiptIds = <String>[];
+        final harnessKey = GlobalKey<_RetainedReceiptScreensHarnessState>();
         final reprintControl = find.byKey(
           const ValueKey('shop-sale-completion-reprint'),
         );
+
+        Future<void> sendReceipt(
+          String host,
+          ShopSaleReceipt receipt,
+          bool myanmar,
+        ) async {
+          expect(host, '192.168.20.9');
+          sentReceiptIds.add(receipt.id);
+          if (sentReceiptIds.length <= 2) {
+            throw SocketException('connection closed after an ambiguous write');
+          }
+          if (sentReceiptIds.length == 3) {
+            await thirdSendRelease.future;
+          }
+          if (sentReceiptIds.length == 4) {
+            await fourthSendRelease.future;
+          }
+        }
 
         Future<void> openReprintConfirmation() async {
           final printStatus = find.byKey(
@@ -5649,33 +5672,15 @@ void registerWidgetTests(WidgetTestPartition partition) {
           );
           final stockMovementsBefore = await database.countStockMovements();
           final outboxBefore = await database.countOutboxOperations();
-          final sentReceiptIds = <String>[];
           await tester.pumpWidget(
             MaterialApp(
-              home: ShopHome(
-                testOnlyAllowMissingRuntimeScope: true,
+              home: _RetainedReceiptScreensHarness(
+                key: harnessKey,
                 database: database,
-                authClient: null,
-                apiBaseUrl: 'https://example.invalid',
+                runtimeScope: runtimeScope,
+                settings: settings,
+                sender: sendReceipt,
                 myanmar: false,
-                onLanguageChanged: (_) {},
-                runtimeCapabilities: ShopRuntimeCapabilities.production,
-                receiptPrinterSettings: settings,
-                receiptPrintSender: (host, receipt, myanmar) async {
-                  expect(host, '192.168.20.9');
-                  sentReceiptIds.add(receipt.id);
-                  if (sentReceiptIds.length <= 2) {
-                    throw SocketException(
-                      'connection closed after an ambiguous write',
-                    );
-                  }
-                  if (sentReceiptIds.length == 3) {
-                    await thirdSendRelease.future;
-                  }
-                  if (sentReceiptIds.length == 5) {
-                    await fifthSendRelease.future;
-                  }
-                },
               ),
             ),
           );
@@ -5855,8 +5860,14 @@ void registerWidgetTests(WidgetTestPartition partition) {
           await tester.tap(find.text('Complete sale'));
           await tester.pumpAndSettle();
 
-          expect(sentReceiptIds, hasLength(4));
-          final secondReceiptId = sentReceiptIds.last;
+          expect(sentReceiptIds, hasLength(3));
+          expect(sentReceiptIds.toSet(), {firstReceiptId});
+          final persistedSales = await database.readRecentSales();
+          expect(persistedSales, hasLength(2));
+          final secondReceipt = persistedSales.singleWhere(
+            (sale) => sale.id != firstReceiptId,
+          );
+          final secondReceiptId = secondReceipt.id;
           expect(secondReceiptId, isNot(firstReceiptId));
           thirdSendRelease.complete();
           await tester.pumpAndSettle();
@@ -5881,55 +5892,78 @@ void registerWidgetTests(WidgetTestPartition partition) {
             find.byKey(ValueKey('shop-sale-completion:$secondReceiptId')),
             findsOneWidget,
           );
-          await openReprintConfirmation();
-          expect(find.text('Check the paper before resending'), findsOneWidget);
-          expect(sentReceiptIds, hasLength(4));
+          expect(
+            find.textContaining('printer busy with another receipt'),
+            findsOneWidget,
+          );
+          expect(reprintControl, findsNothing);
+          await tester.tap(
+            find.byKey(const ValueKey('shop-sale-completion-view')),
+          );
+          await tester.pumpAndSettle();
+
+          Future<void> openSavedReceiptReprintConfirmation() async {
+            if (find.text('Reprint receipt').evaluate().isEmpty) {
+              harnessKey.currentState!.showSales(secondReceipt);
+              await tester.pumpAndSettle();
+            }
+            expect(find.text('Reprint receipt'), findsOneWidget);
+            await tester.tap(find.text('Reprint receipt'));
+            await tester.pumpAndSettle();
+            expect(find.text('Check paper before reprinting'), findsOneWidget);
+          }
+
+          await openSavedReceiptReprintConfirmation();
+          expect(find.text('Check paper before reprinting'), findsOneWidget);
+          expect(sentReceiptIds, hasLength(3));
           await tester.tap(find.text('Back'));
           await tester.pumpAndSettle();
-          expect(sentReceiptIds, hasLength(4));
+          expect(sentReceiptIds, hasLength(3));
 
-          await openReprintConfirmation();
+          await openSavedReceiptReprintConfirmation();
           await tester.tapAt(const Offset(4, 4));
           await tester.pumpAndSettle();
-          expect(sentReceiptIds, hasLength(4));
+          expect(sentReceiptIds, hasLength(3));
 
-          await openReprintConfirmation();
-          expect(sentReceiptIds, hasLength(4));
+          await openSavedReceiptReprintConfirmation();
+          expect(sentReceiptIds, hasLength(3));
           await tester.tap(
-            find.byKey(const ValueKey('shop-reprint-paper-checked-confirm')),
+            find.byKey(const ValueKey('shop-saved-receipt-reprint-confirm')),
           );
           for (
             var attempt = 0;
-            attempt < 20 && sentReceiptIds.length < 5;
+            attempt < 20 && sentReceiptIds.length < 4;
             attempt++
           ) {
             await tester.pump(const Duration(milliseconds: 10));
           }
-          expect(sentReceiptIds, hasLength(5));
-          expect(sentReceiptIds.sublist(3), [secondReceiptId, secondReceiptId]);
+          expect(sentReceiptIds, hasLength(4));
+          expect(sentReceiptIds.sublist(3), [secondReceiptId]);
+          harnessKey.currentState!.showSales(secondReceipt);
+          await tester.pumpAndSettle();
+          final savedReprintAction = find.widgetWithText(
+            FilledButton,
+            'Reprint receipt',
+          );
+          expect(savedReprintAction, findsOneWidget);
           expect(
-            tester
-                .widget<FilledButton>(
-                  find.byKey(const ValueKey('shop-sale-completion-reprint')),
-                )
-                .onPressed,
+            tester.widget<FilledButton>(savedReprintAction).onPressed,
             isNull,
           );
-          await tester.tap(
-            find.byKey(const ValueKey('shop-sale-completion-reprint')),
-            warnIfMissed: false,
-          );
+          await tester.tap(savedReprintAction, warnIfMissed: false);
           await tester.pump();
-          expect(sentReceiptIds, hasLength(5));
-          fifthSendRelease.complete();
+          expect(sentReceiptIds, hasLength(4));
+          fourthSendRelease.complete();
           await tester.pumpAndSettle();
           expect(find.text('Receipt sent to printer.'), findsOneWidget);
-          await openReprintConfirmation();
-          expect(find.text('Check the paper before resending'), findsOneWidget);
-          expect(sentReceiptIds, hasLength(5));
+          await tester.tap(find.widgetWithText(TextButton, 'Close'));
+          await tester.pumpAndSettle();
+          await openSavedReceiptReprintConfirmation();
+          expect(find.text('Check paper before reprinting'), findsOneWidget);
+          expect(sentReceiptIds, hasLength(4));
           await tester.tap(find.text('Back'));
           await tester.pumpAndSettle();
-          expect(sentReceiptIds, hasLength(5));
+          expect(sentReceiptIds, hasLength(4));
           expect(await database.countSales(), 2);
           expect((await database.readActiveProducts()).single.onHand, 1);
           expect(
@@ -6060,7 +6094,7 @@ void registerWidgetTests(WidgetTestPartition partition) {
           expect(await database.countOutboxOperations(), outboxBefore + 3);
         } finally {
           if (!thirdSendRelease.isCompleted) thirdSendRelease.complete();
-          if (!fifthSendRelease.isCompleted) fifthSendRelease.complete();
+          if (!fourthSendRelease.isCompleted) fourthSendRelease.complete();
           await tester.pumpWidget(const SizedBox.shrink());
           await tester.pump(const Duration(milliseconds: 1));
           await database.close();
