@@ -5,8 +5,8 @@ import errno
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
-BASE="feb2e81cf45eb6dba646a7da502473cc50ac5570"
-BASE_TREE="85b59fcf4df953c50c7e725f6b66625a807154f9"
+BASE="6cf7c5ddb4d03ca7aff477688336a7633954481f"
+BASE_TREE="5ac87944d50fd26e82407f00f0bd6513145c145d"
 BASE_NATIVE_TREE="fd3c8cc1e748b0dc7e1d5ff3d8bd818cc63e2be3"
 EXPECTED_NATIVE_TREE="fd3c8cc1e748b0dc7e1d5ff3d8bd818cc63e2be3"
 DIAGNOSTIC_PREDECESSOR="07a6cf28b8489a1b91b653c95e918a5115c4ef3d"
@@ -128,6 +128,7 @@ RESTART_DRIVER_REPORT_KEYS={
  "merchantAcceptance","promotionEligible",
 }
 ALLOWED_CHANGED={
+  "showroom/package-lock.json",
   "tools/run_shop_first_sale_integration.py",
 }
 ACCEPTANCE_LOCALE_ORDER=("en","my")
@@ -4344,8 +4345,8 @@ def run_owned_task_directory_removal_tests():
                  "deadline,time.monotonic()+TASK_DIRECTORY_CLEANUP_SECONDS" in
                     execute_source and
                  'result["runProgress"]=dict(RUN_PROGRESS)' in execute_source and
-                 BASE=="feb2e81cf45eb6dba646a7da502473cc50ac5570" and
-                 BASE_TREE=="85b59fcf4df953c50c7e725f6b66625a807154f9",
+                 BASE=="6cf7c5ddb4d03ca7aff477688336a7633954481f" and
+                 BASE_TREE=="5ac87944d50fd26e82407f00f0bd6513145c145d",
                  "offline_task_remove_finalizer_order_invalid")
             cases+=1
         return cases
@@ -5737,8 +5738,8 @@ def run_self_tests():
     finally:
         globals()["git"]=saved_git
         os.environ.clear(); os.environ.update(saved_environment)
-    need(BASE=="feb2e81cf45eb6dba646a7da502473cc50ac5570"
-         and BASE_TREE=="85b59fcf4df953c50c7e725f6b66625a807154f9"
+    need(BASE=="6cf7c5ddb4d03ca7aff477688336a7633954481f"
+         and BASE_TREE=="5ac87944d50fd26e82407f00f0bd6513145c145d"
          and BASE_NATIVE_TREE=="fd3c8cc1e748b0dc7e1d5ff3d8bd818cc63e2be3"
          and EXPECTED_NATIVE_TREE=="fd3c8cc1e748b0dc7e1d5ff3d8bd818cc63e2be3"
          and WORKFLOW==Path(".github/workflows/shop-first-sale-integration.yml")
@@ -5746,6 +5747,7 @@ def run_self_tests():
          and NATIVE_WORKFLOW==Path(".github/workflows/shop-native-ci.yml")
          and NATIVE_WORKFLOW_SHA=="62bae14d638491df9ed4cee40428254aa6aa080b43e96a936268da6204c3874f"
          and ALLOWED_CHANGED=={
+           "showroom/package-lock.json",
            "tools/run_shop_first_sale_integration.py",
          },"offline_source_admission_contract_invalid")
     cases+=1
