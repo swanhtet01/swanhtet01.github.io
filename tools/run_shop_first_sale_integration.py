@@ -5,10 +5,10 @@ import errno
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
-BASE="115dffbf8796d177c614529e079b1bea3e3834e2"
-BASE_TREE="54f94da8ce23b439651b29ad37adb726982eaab7"
-BASE_NATIVE_TREE="1007e93ba0a0b06c2c2b487a5fd2517f80c723c0"
-EXPECTED_NATIVE_TREE="92eb9fdc6cb7960b8f082315c7d2211472250593"
+BASE="ebfd20c09cdec4808f539c556ce25ee2deb65e69"
+BASE_TREE="b282d7fe4efe222caf19a09f7acf7580f47bc8dc"
+BASE_NATIVE_TREE="92eb9fdc6cb7960b8f082315c7d2211472250593"
+EXPECTED_NATIVE_TREE="3c6aac23fef1d99c5f19acebde5ebc106a179695"
 DIAGNOSTIC_PREDECESSOR="07a6cf28b8489a1b91b653c95e918a5115c4ef3d"
 BASE_REF="codex/shop-main-integration-20261022"
 BASE_SHA="4977d4caafa6921e83c97c950a154d3bd8aaf584"
@@ -22,7 +22,7 @@ LOCK_SHA="772540b8f7fee17c0e7a9f0185c0366775ce5d61f7c94a5ab894beeb69605ccb"
 # The guarded runner executes the passing source widget regression before AVD setup.
 SOURCE_WIDGET_ONLY=False
 WIDGET_TEST=APP/"test/widget_test_support.dart"
-WIDGET_TEST_SHA="0059518581816999fb86bde4c837cbd8b2afa0c42b9c892eac5d83404e26a584"
+WIDGET_TEST_SHA="7a9107acbebd97545fc1324836f2068eef6f5ad43ea13f4b11281d846540217e"
 ENROLLMENT_STORE_TEST=APP/"test/shop_connected_site_enrollment_store_test.dart"
 ENROLLMENT_STORE_TEST_SHA="c2e6e8070dabb4702f68e078b26a17838013f7c66a94badbc98e6a3f84f2eaf6"
 CART_HEIGHT_TEST=APP/"test/cart_panel_constrained_height_test.dart"
@@ -30,11 +30,11 @@ CART_HEIGHT_TEST_SHA="d4266dbb27df67650d87fba02d18ee11729df27f64fdd0e6cdbbbce388
 SHOP_TODAY=APP/"lib/shop_today_screen.dart"
 SHOP_TODAY_SHA="e8ff3d78b9be4d525d3b2dd73d1bc336c3b38a36b1defaecaf9b54a21d280601"
 MAIN=APP/"lib/main.dart"
-MAIN_SHA="4d005864ecaad97fb2f8a821b4bec054dbb827e1d22c742e5dedc29607447396"
+MAIN_SHA="073dbf0c42b431fd7b17ca65b254961a6e8f268a354284bf3fb3ea00bb38c3d8"
 PRINTER_SERVICES=APP/"lib/printer_services.dart"
-PRINTER_SERVICES_SHA="9cae2ea67a118ec90b11270375f20fc46d5a166f593038442633232d94f6fbb6"
+PRINTER_SERVICES_SHA="f07a50b866529d608b52f81c230e477547c21f4a844a94500464486e8e649916"
 RECENT_SALES=APP/"lib/recent_sales_screen.dart"
-RECENT_SALES_SHA="eb2e54a41c227c2ed3dd1d4292a8e65f9ef936d7a46f2d36c7cdb9da95c48439"
+RECENT_SALES_SHA="5fc845efc89d21403f83caebe172e783cdbc4db750fad76c360b7a77d852389c"
 CATALOG_SEARCH=APP/"lib/shop_catalog_search.dart"
 CATALOG_SEARCH_SHA="90a2d179ebb579c5ed57d64989a24b46077409c734aba5ba2d079aefa236f78d"
 STOCK_SCREEN=APP/"lib/stock_screen.dart"
@@ -63,7 +63,7 @@ CAFE_SOURCE_BINDINGS={
     "mobile/shop_pos/test/shop_cafe_order_store_test.dart":
         "109a9b7b14b1bc02300738a3dce613ccb3b436adc59bfa6f532f1260deef250e",
     "mobile/shop_pos/test/visual_capture_test.dart":
-        "f80096d340726515ebea3198c7e072dc1bbccbfd8df1b49bcffd30e9db7a153e",
+        "018f6a3d365aa111a50c82e484eec1bd23f98a01aa48e3b95d3358fa91378c35",
 }
 IMAGE="system-images;android-35;default;x86_64"
 TABLET_DEVICE_ID="medium_tablet"
@@ -128,6 +128,10 @@ RESTART_DRIVER_REPORT_KEYS={
  "merchantAcceptance","promotionEligible",
 }
 ALLOWED_CHANGED={
+  "mobile/shop_pos/lib/main.dart",
+  "mobile/shop_pos/lib/printer_services.dart",
+  "mobile/shop_pos/lib/recent_sales_screen.dart",
+  "mobile/shop_pos/test/visual_capture_test.dart",
   "mobile/shop_pos/test/widget_test_support.dart",
   "tools/run_shop_first_sale_integration.py",
 }
@@ -5738,15 +5742,19 @@ def run_self_tests():
     finally:
         globals()["git"]=saved_git
         os.environ.clear(); os.environ.update(saved_environment)
-    need(BASE=="115dffbf8796d177c614529e079b1bea3e3834e2"
-         and BASE_TREE=="54f94da8ce23b439651b29ad37adb726982eaab7"
-         and BASE_NATIVE_TREE=="1007e93ba0a0b06c2c2b487a5fd2517f80c723c0"
-         and EXPECTED_NATIVE_TREE=="92eb9fdc6cb7960b8f082315c7d2211472250593"
+    need(BASE=="ebfd20c09cdec4808f539c556ce25ee2deb65e69"
+         and BASE_TREE=="b282d7fe4efe222caf19a09f7acf7580f47bc8dc"
+         and BASE_NATIVE_TREE=="92eb9fdc6cb7960b8f082315c7d2211472250593"
+         and EXPECTED_NATIVE_TREE=="3c6aac23fef1d99c5f19acebde5ebc106a179695"
          and WORKFLOW==Path(".github/workflows/shop-first-sale-integration.yml")
          and WORKFLOW_SHA=="44e5578ba445b7065186b1246d8e42fb4b21d23872ea2092e58c0d1aa006252f"
          and NATIVE_WORKFLOW==Path(".github/workflows/shop-native-ci.yml")
          and NATIVE_WORKFLOW_SHA=="62bae14d638491df9ed4cee40428254aa6aa080b43e96a936268da6204c3874f"
          and ALLOWED_CHANGED=={
+           "mobile/shop_pos/lib/main.dart",
+           "mobile/shop_pos/lib/printer_services.dart",
+           "mobile/shop_pos/lib/recent_sales_screen.dart",
+           "mobile/shop_pos/test/visual_capture_test.dart",
            "mobile/shop_pos/test/widget_test_support.dart",
            "tools/run_shop_first_sale_integration.py",
          },"offline_source_admission_contract_invalid")

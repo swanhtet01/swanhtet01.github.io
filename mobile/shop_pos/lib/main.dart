@@ -226,8 +226,14 @@ class _ShopAppState extends State<ShopApp> {
   bool _salesOpened = false;
   bool _stockOpened = false;
   bool _hasCounterDraft = false;
+  bool _counterCompletionVisible = false;
   late final ShopCorrectionAuthorizationService? _correctionAuthorizer;
   late final SavedReceiptPrintCoordinator _savedReceiptPrintCoordinator;
+
+  void _setCounterCompletionVisibility(bool visible) {
+    if (!mounted || _counterCompletionVisible == visible) return;
+    setState(() => _counterCompletionVisible = visible);
+  }
 
   @override
   void initState() {
@@ -748,6 +754,8 @@ class _ShopAppState extends State<ShopApp> {
                                       onSales: () => _selectTask(2),
                                       onSavedReceipt: _openSavedReceipt,
                                       onStock: () => _selectTask(3),
+                                      onSaleCompletionVisibilityChanged:
+                                          _setCounterCompletionVisibility,
                                       embeddedTaskShell: true,
                                       workspaceContentWidth:
                                           constraints.maxWidth,
@@ -793,7 +801,11 @@ class _ShopAppState extends State<ShopApp> {
                         ],
                       ),
                     ),
-                    bottomNavigationBar: desktop
+                    bottomNavigationBar:
+                        desktop ||
+                            (_workspaceTab == 1 &&
+                                width < 1100 &&
+                                _counterCompletionVisible)
                         ? null
                         : ShopTaskBottomBar(
                             myanmar: _myanmar,
@@ -876,6 +888,7 @@ class ShopHome extends StatefulWidget {
     this.onSales,
     this.onSavedReceipt,
     this.onStock,
+    this.onSaleCompletionVisibilityChanged,
     this.embeddedTaskShell = false,
     this.workspaceContentWidth,
     this.addProductRequest = 0,
@@ -910,6 +923,7 @@ class ShopHome extends StatefulWidget {
   final VoidCallback? onSales;
   final ValueChanged<ShopSaleReceipt>? onSavedReceipt;
   final VoidCallback? onStock;
+  final ValueChanged<bool>? onSaleCompletionVisibilityChanged;
   final bool embeddedTaskShell;
   final double? workspaceContentWidth;
   final int addProductRequest;
@@ -939,6 +953,7 @@ enum _ReceiptPrintState {
   pending,
   sent,
   unconfirmed,
+  printerBusy,
   needsPrinterTest,
   deviceOnly,
 }
@@ -952,6 +967,7 @@ class _SaleCompletion {
 
 class _ShopHomeState extends State<ShopHome> {
   static const _minSplitContentWidth = 740.0;
+  static const _initialPrintStatusWait = Duration(seconds: 20);
   late final SavedReceiptPrintCoordinator _savedReceiptPrintCoordinator;
 
   String _mmk(int amount) => shopMmk(amount, myanmar: widget.myanmar);
@@ -1578,6 +1594,30 @@ class _ShopHomeState extends State<ShopHome> {
                       stream: _productsStream,
                       builder: (context, snapshot) {
                         final products = snapshot.data ?? const <ShopProduct>[];
+                        if (_saleCompletion != null) {
+                          return SizedBox.expand(
+                            child: SingleChildScrollView(
+                              key: const ValueKey(
+                                'shop-sale-completion-scroll',
+                              ),
+                              padding: EdgeInsets.fromLTRB(
+                                12,
+                                width < 380 ? 0 : 16,
+                                12,
+                                16,
+                              ),
+                              child: Align(
+                                alignment: Alignment.topCenter,
+                                child: ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    maxWidth: 560,
+                                  ),
+                                  child: _saleCompletionCard(),
+                                ),
+                              ),
+                            ),
+                          );
+                        }
                         if (contentWidth >= _minSplitContentWidth) {
                           // Keep the current sale visible beside the catalog
                           // on tablets and desktop, including before the first
@@ -1593,18 +1633,6 @@ class _ShopHomeState extends State<ShopHome> {
                                 Expanded(
                                   child: Column(
                                     children: [
-                                      if (_saleCompletion != null) ...[
-                                        Flexible(
-                                          fit: FlexFit.loose,
-                                          child: SingleChildScrollView(
-                                            key: const ValueKey(
-                                              'shop-sale-completion-scroll',
-                                            ),
-                                            child: _saleCompletionCard(),
-                                          ),
-                                        ),
-                                        const SizedBox(height: 12),
-                                      ],
                                       if (_recoveredMenuPhoto != null) ...[
                                         const SizedBox(height: 12),
                                         _recoveredMenuPhotoCard(),
@@ -1695,25 +1723,6 @@ class _ShopHomeState extends State<ShopHome> {
                             ),
                           );
                         }
-                        // A completed phone sale is a distinct cashier task.
-                        // Keep its receipt and print outcome in view; the
-                        // catalog returns through New sale or Dismiss.
-                        if (_saleCompletion != null) {
-                          return SizedBox.expand(
-                            child: SingleChildScrollView(
-                              key: const ValueKey(
-                                'shop-sale-completion-scroll',
-                              ),
-                              padding: EdgeInsets.fromLTRB(
-                                12,
-                                width < 380 ? 0 : 10,
-                                12,
-                                12,
-                              ),
-                              child: _saleCompletionCard(),
-                            ),
-                          );
-                        }
                         return Column(
                           children: [
                             if (_recoveredMenuPhoto != null)
@@ -1770,7 +1779,9 @@ class _ShopHomeState extends State<ShopHome> {
           ],
         ),
       ),
-      bottomNavigationBar: inWorkspace && width < 1100
+      bottomNavigationBar: _saleCompletion != null && width < 1100
+          ? null
+          : inWorkspace && width < 1100
           ? widget.embeddedTaskShell
                 ? (_cart.isNotEmpty && contentWidth < _minSplitContentWidth
                       ? cartAction
@@ -1878,10 +1889,66 @@ class _ShopHomeState extends State<ShopHome> {
     );
   }
 
+  void _clearSaleCompletion() {
+    if (_saleCompletion == null) return;
+    setState(() => _saleCompletion = null);
+    widget.onSaleCompletionVisibilityChanged?.call(false);
+  }
+
+  Future<void> _leaveSaleCompletion({required bool startNewSale}) async {
+    final completion = _saleCompletion;
+    if (completion == null) return;
+    if (completion.printState == _ReceiptPrintState.pending) {
+      final continueSelling = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          key: const ValueKey('shop-pending-print-leave-dialog'),
+          title: Text(
+            shopCopy(
+              widget.myanmar,
+              'Printer status pending',
+              'ပရင်တာအခြေအနေ မပြီးသေးပါ',
+            ),
+          ),
+          content: Text(
+            shopCopy(
+              widget.myanmar,
+              'The sale is saved. You can continue, but check the paper before printing this receipt again.',
+              'အရောင်းကို သိမ်းပြီးပါပြီ။ ဆက်လက်ရောင်းနိုင်ပါသည်။ ပြေစာကို ထပ်မပုံနှိပ်မီ စာရွက်ကို စစ်ပါ။',
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: Text(shopCopy(widget.myanmar, 'Stay', 'စောင့်မည်')),
+            ),
+            FilledButton(
+              key: const ValueKey('shop-pending-print-leave-confirm'),
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: Text(shopCopy(widget.myanmar, 'Continue', 'ဆက်မည်')),
+            ),
+          ],
+        ),
+      );
+      if (!mounted ||
+          continueSelling != true ||
+          _saleCompletion?.receipt.id != completion.receipt.id) {
+        return;
+      }
+    }
+    _clearSaleCompletion();
+    if (startNewSale) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _focusScannerIfReady();
+      });
+    }
+  }
+
   Widget _saleCompletionCard() {
     final completion = _saleCompletion!;
     final receipt = completion.receipt;
     final compactPhone = MediaQuery.sizeOf(context).width < 380;
+    final narrowLayout = MediaQuery.sizeOf(context).width < 600;
     final shortId = receipt.id.length <= 8
         ? receipt.id
         : receipt.id.substring(0, 8);
@@ -1900,13 +1967,18 @@ class _ShopHomeState extends State<ShopHome> {
       ),
       _ReceiptPrintState.sent => shopCopy(
         widget.myanmar,
-        'receipt sent to printer; paper still needs checking',
-        'ပရင်တာသို့ ပို့ပြီး၊ စာရွက်ကို စစ်ရန်လိုသေးသည်',
+        'receipt sent; check paper',
+        'ပရင်တာသို့ ပို့ပြီး · စာရွက်စစ်ပါ',
       ),
       _ReceiptPrintState.unconfirmed => shopCopy(
         widget.myanmar,
         'printing unconfirmed · receipt may have printed · check paper before retry',
         'ပုံနှိပ်မှု မသေချာပါ · ပြေစာ ပုံနှိပ်ပြီး ဖြစ်နိုင်သည် · ထပ်မစမ်းမီ စာရွက်ကို စစ်ပါ',
+      ),
+      _ReceiptPrintState.printerBusy => shopCopy(
+        widget.myanmar,
+        'printer busy with another receipt · this one was not sent',
+        'ပရင်တာက အခြားပြေစာကို ပို့နေသည် · ဤပြေစာကို မပို့ရသေးပါ',
       ),
       _ReceiptPrintState.needsPrinterTest => shopCopy(
         widget.myanmar,
@@ -1931,6 +2003,7 @@ class _ShopHomeState extends State<ShopHome> {
         'Print saved receipt',
         'ပြေစာထပ်ပုံနှိပ်',
       ),
+      _ReceiptPrintState.printerBusy => null,
       _ReceiptPrintState.needsPrinterTest => shopCopy(
         widget.myanmar,
         'Test printer',
@@ -1947,6 +2020,55 @@ class _ShopHomeState extends State<ShopHome> {
           '${receipt.cashChangeMmk == null ? '' : 'ပြန်အမ်းငွေ ${_mmk(receipt.cashChangeMmk!)}။ '}'
           'ပုံနှိပ်မှု: $printStatus။',
     );
+    void startNewSale() {
+      unawaited(_leaveSaleCompletion(startNewSale: true));
+    }
+
+    final newSaleAction = Semantics(
+      identifier: 'shop.sale-completion.new-sale',
+      child: narrowLayout
+          ? FilledButton(
+              key: const ValueKey('shop-sale-completion-new-sale'),
+              onPressed: startNewSale,
+              style: FilledButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+              ),
+              child: Text(shopCopy(widget.myanmar, 'New sale', 'အရောင်းအသစ်')),
+            )
+          : FilledButton.icon(
+              key: const ValueKey('shop-sale-completion-new-sale'),
+              onPressed: startNewSale,
+              icon: const Icon(Icons.add_shopping_cart_outlined),
+              label: Text(shopCopy(widget.myanmar, 'New sale', 'အရောင်းအသစ်')),
+            ),
+    );
+    final receiptAction = Semantics(
+      identifier: 'shop.sale-completion.view-receipt',
+      child: narrowLayout
+          ? Tooltip(
+              message: shopCopy(
+                widget.myanmar,
+                'View saved receipt',
+                'သိမ်းထားသောပြေစာ ကြည့်ရန်',
+              ),
+              child: FilledButton.tonal(
+                key: const ValueKey('shop-sale-completion-view'),
+                onPressed: () => _openSavedReceipt(receipt),
+                style: FilledButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                ),
+                child: Text(shopCopy(widget.myanmar, 'Receipt', 'ပြေစာ')),
+              ),
+            )
+          : FilledButton.tonalIcon(
+              key: const ValueKey('shop-sale-completion-view'),
+              onPressed: () => _openSavedReceipt(receipt),
+              icon: const Icon(Icons.receipt_long_outlined),
+              label: Text(
+                shopCopy(widget.myanmar, 'View receipt', 'ပြေစာကြည့်ရန်'),
+              ),
+            ),
+    );
     return Semantics(
       key: ValueKey('shop-sale-completion:${receipt.id}'),
       identifier: 'shop.sale-completion',
@@ -1954,85 +2076,105 @@ class _ShopHomeState extends State<ShopHome> {
       liveRegion: true,
       label: announcement,
       child: Card(
-        color: Theme.of(context).colorScheme.secondaryContainer,
+        color: Theme.of(context).colorScheme.surface,
         child: Padding(
-          padding: EdgeInsets.all(compactPhone ? 10 : 14),
+          padding: EdgeInsets.all(compactPhone ? 10 : 18),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
+                  Icon(
+                    Icons.check_circle_rounded,
+                    color: Theme.of(context).colorScheme.primary,
+                    size: 26,
+                  ),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: Text(
                       shopCopy(
                         widget.myanmar,
-                        'Sale complete · receipt $shortId',
-                        'အရောင်းပြီးပါပြီ · ပြေစာ $shortId',
+                        'Sale complete',
+                        'အရောင်းပြီးပါပြီ',
                       ),
-                      style: Theme.of(context).textTheme.titleMedium,
+                      style: compactPhone
+                          ? Theme.of(context).textTheme.titleMedium
+                          : Theme.of(context).textTheme.titleLarge,
                     ),
                   ),
                   IconButton(
                     tooltip: shopCopy(widget.myanmar, 'Dismiss', 'ပိတ်ရန်'),
-                    onPressed:
-                        completion.printState == _ReceiptPrintState.pending
-                        ? null
-                        : () => setState(() => _saleCompletion = null),
+                    onPressed: () =>
+                        unawaited(_leaveSaleCompletion(startNewSale: false)),
                     icon: const Icon(Icons.close),
                   ),
                 ],
               ),
-              SizedBox(height: compactPhone ? 4 : 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: compactPhone ? 4 : 8,
-                children: [
-                  Semantics(
-                    identifier: 'shop.sale-completion.new-sale',
-                    child: FilledButton.icon(
-                      key: const ValueKey('shop-sale-completion-new-sale'),
-                      onPressed:
-                          completion.printState == _ReceiptPrintState.pending
-                          ? null
-                          : () {
-                              setState(() => _saleCompletion = null);
-                              WidgetsBinding.instance.addPostFrameCallback((_) {
-                                _focusScannerIfReady();
-                              });
-                            },
-                      icon: const Icon(Icons.add_shopping_cart_outlined),
-                      label: Text(
-                        shopCopy(widget.myanmar, 'New sale', 'အရောင်းအသစ်'),
-                      ),
-                    ),
+              if (!narrowLayout) ...[
+                const SizedBox(height: 2),
+                Text(
+                  shopCopy(
+                    widget.myanmar,
+                    'Receipt $shortId',
+                    'ပြေစာ $shortId',
                   ),
-                  Semantics(
-                    identifier: 'shop.sale-completion.view-receipt',
-                    child: FilledButton.tonalIcon(
-                      key: const ValueKey('shop-sale-completion-view'),
-                      onPressed: () => _openSavedReceipt(receipt),
-                      icon: const Icon(Icons.receipt_long_outlined),
-                      label: Text(
-                        shopCopy(
-                          widget.myanmar,
-                          'View saved receipt',
-                          'သိမ်းထားသောပြေစာ ကြည့်ရန်',
-                        ),
-                      ),
-                    ),
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
-                ],
-              ),
-              SizedBox(height: compactPhone ? 4 : 8),
-              Text(
-                shopCopy(
-                  widget.myanmar,
-                  'Sale: Saved · ${_mmk(receipt.totalMmk)}',
-                  'အရောင်း: သိမ်းပြီး · ${_mmk(receipt.totalMmk)}',
                 ),
-                key: const ValueKey('shop-sale-completion-sale-status'),
+              ],
+              SizedBox(height: compactPhone ? 4 : 16),
+              Text(
+                shopCopy(widget.myanmar, 'Sale total', 'အရောင်းစုစုပေါင်း'),
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
               ),
+              Text(
+                _mmk(receipt.totalMmk),
+                key: const ValueKey('shop-sale-completion-sale-status'),
+                style: Theme.of(context).textTheme.headlineMedium
+                    ?.copyWith(fontWeight: FontWeight.w800),
+              ),
+              if (receipt.cashChangeMmk case final change?)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    shopCopy(
+                      widget.myanmar,
+                      'Change: ${_mmk(change)}',
+                      'ပြန်အမ်းငွေ: ${_mmk(change)}',
+                    ),
+                    key: const ValueKey('shop-sale-completion-change'),
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ),
+              SizedBox(height: compactPhone ? 4 : 14),
+              if (compactPhone)
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    newSaleAction,
+                    const SizedBox(height: 8),
+                    receiptAction,
+                  ],
+                )
+              else if (narrowLayout)
+                Row(
+                  children: [
+                    Expanded(child: newSaleAction),
+                    const SizedBox(width: 8),
+                    Expanded(child: receiptAction),
+                  ],
+                )
+              else
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [newSaleAction, receiptAction],
+                ),
+              SizedBox(height: compactPhone ? 4 : 12),
               Text(
                 shopCopy(
                   widget.myanmar,
@@ -2041,15 +2183,7 @@ class _ShopHomeState extends State<ShopHome> {
                 ),
                 key: const ValueKey('shop-sale-completion-payment-status'),
               ),
-              if (receipt.cashChangeMmk case final change?)
-                Text(
-                  shopCopy(
-                    widget.myanmar,
-                    'Change: ${_mmk(change)}',
-                    'ပြန်အမ်းငွေ: ${_mmk(change)}',
-                  ),
-                  key: const ValueKey('shop-sale-completion-change'),
-                ),
+              SizedBox(height: compactPhone ? 0 : 8),
               Text(
                 shopCopy(
                   widget.myanmar,
@@ -2057,6 +2191,7 @@ class _ShopHomeState extends State<ShopHome> {
                   'ပုံနှိပ်မှု: $printStatus',
                 ),
                 key: const ValueKey('shop-sale-completion-print-status'),
+                style: Theme.of(context).textTheme.bodySmall,
               ),
               if (reprintLabel != null) ...[
                 const SizedBox(height: 8),
@@ -2078,6 +2213,7 @@ class _ShopHomeState extends State<ShopHome> {
                                   () => _confirmReceiptResend(receipt),
                                 _ReceiptPrintState.unconfirmed =>
                                   () => _confirmReceiptResend(receipt),
+                                _ReceiptPrintState.printerBusy => null,
                                 _ReceiptPrintState.deviceOnly => null,
                               },
                         child: Text(reprintLabel),
@@ -5303,6 +5439,50 @@ class _ShopHomeState extends State<ShopHome> {
     }
   }
 
+  Future<void> _resolveInitialReceiptPrint(ShopSaleReceipt receipt) async {
+    var printResult = SavedReceiptPrintResult.ambiguous;
+    var printerNeedsTest = false;
+    try {
+      printResult = await _savedReceiptPrintCoordinator
+          .printSavedReceipt(
+            receiptId: receipt.id,
+            purpose: SavedReceiptPrintPurpose.initial,
+            resolveTrustedSender: _resolveCounterTrustedSender,
+            confirmPaper: () => _confirmReceiptPaper(receipt),
+          )
+          // The transport may never answer after dispatch. The sale stays
+          // saved, but the cashier must get a bounded, uncertain result.
+          // timeout does not cancel the send or release its printer lock.
+          .timeout(
+            _initialPrintStatusWait,
+            onTimeout: () => SavedReceiptPrintResult.ambiguous,
+          );
+      if (printResult == SavedReceiptPrintResult.printerUnavailable) {
+        printerNeedsTest = await _printerSettings().readSavedHost() != null;
+      }
+    } catch (_) {
+      printResult = SavedReceiptPrintResult.ambiguous;
+    }
+    if (!mounted || _saleCompletion?.receipt.id != receipt.id) return;
+    setState(() {
+      _saleCompletion = _SaleCompletion(
+        receipt: receipt,
+        printState: printResult == SavedReceiptPrintResult.sent
+            ? _ReceiptPrintState.sent
+            : printResult == SavedReceiptPrintResult.printerBusy
+            ? _ReceiptPrintState.printerBusy
+            : printResult == SavedReceiptPrintResult.ambiguous ||
+                  printResult == SavedReceiptPrintResult.alreadyInFlight ||
+                  printResult == SavedReceiptPrintResult.cancelled ||
+                  printResult == SavedReceiptPrintResult.verificationFailed
+            ? _ReceiptPrintState.unconfirmed
+            : printerNeedsTest
+            ? _ReceiptPrintState.needsPrinterTest
+            : _ReceiptPrintState.deviceOnly,
+      );
+    });
+  }
+
   Future<void> _completeSale({
     required bool closeSheet,
     String paymentMethod = 'cash',
@@ -5355,51 +5535,23 @@ class _ShopHomeState extends State<ShopHome> {
         _saving = false;
       });
       if (closeSheet) Navigator.of(context).pop();
-      if (widget.runtimeCapabilities.networkPrinter) {
-        setState(() {
-          _saleCompletion = _SaleCompletion(
-            receipt: receipt,
-            printState: _ReceiptPrintState.pending,
-          );
-        });
-      }
-      var printResult = SavedReceiptPrintResult.printerUnavailable;
-      var printerNeedsTest = false;
-      if (widget.runtimeCapabilities.networkPrinter) {
-        printResult = await _savedReceiptPrintCoordinator.printSavedReceipt(
-          receiptId: receipt.id,
-          purpose: SavedReceiptPrintPurpose.initial,
-          resolveTrustedSender: _resolveCounterTrustedSender,
-          confirmPaper: () => _confirmReceiptPaper(receipt),
-        );
-        if (printResult == SavedReceiptPrintResult.printerUnavailable) {
-          try {
-            printerNeedsTest = await _printerSettings().readSavedHost() != null;
-          } catch (_) {
-            printResult = SavedReceiptPrintResult.ambiguous;
-          }
-        }
-      }
-      if (!mounted) return;
-      if (widget.runtimeCapabilities.networkPrinter &&
-          _saleCompletion?.receipt.id != receipt.id) {
-        return;
-      }
+      // A notice from an earlier catalog action can cover receipt controls
+      // when checkout finishes while the on-screen keyboard is still open.
+      final messenger = ScaffoldMessenger.of(context);
+      messenger.clearSnackBars();
+      messenger.removeCurrentSnackBar();
       setState(() {
         _saleCompletion = _SaleCompletion(
           receipt: receipt,
-          printState: printResult == SavedReceiptPrintResult.sent
-              ? _ReceiptPrintState.sent
-              : printResult == SavedReceiptPrintResult.ambiguous ||
-                    printResult == SavedReceiptPrintResult.alreadyInFlight ||
-                    printResult == SavedReceiptPrintResult.cancelled ||
-                    printResult == SavedReceiptPrintResult.verificationFailed
-              ? _ReceiptPrintState.unconfirmed
-              : printerNeedsTest
-              ? _ReceiptPrintState.needsPrinterTest
+          printState: widget.runtimeCapabilities.networkPrinter
+              ? _ReceiptPrintState.pending
               : _ReceiptPrintState.deviceOnly,
         );
       });
+      widget.onSaleCompletionVisibilityChanged?.call(true);
+      if (widget.runtimeCapabilities.networkPrinter) {
+        unawaited(_resolveInitialReceiptPrint(receipt));
+      }
     } on ShopCashShiftChangedException {
       if (!mounted) return;
       setState(() => _saving = false);
@@ -5586,8 +5738,17 @@ class _ShopHomeState extends State<ShopHome> {
           ),
         );
         break;
+      case SavedReceiptPrintResult.printerBusy:
+        _message(
+          shopCopy(
+            widget.myanmar,
+            'Printer is busy with another receipt. This one was not sent; check the paper before retrying from Sales.',
+            'ပရင်တာက အခြားပြေစာကို ပို့နေသည်။ ဤပြေစာကို မပို့ရသေးပါ။ အရောင်းစာရင်းမှ ထပ်မပို့မီ စာရွက်ကို စစ်ပါ။',
+          ),
+        );
+        break;
       case SavedReceiptPrintResult.saleReversed:
-        setState(() => _saleCompletion = null);
+        _clearSaleCompletion();
         _message(
           shopCopy(
             widget.myanmar,
@@ -5597,7 +5758,7 @@ class _ShopHomeState extends State<ShopHome> {
         );
         break;
       case SavedReceiptPrintResult.saleUnavailable:
-        setState(() => _saleCompletion = null);
+        _clearSaleCompletion();
         _message(
           shopCopy(
             widget.myanmar,

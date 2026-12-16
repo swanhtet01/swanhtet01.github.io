@@ -6403,7 +6403,9 @@ void registerWidgetTests(WidgetTestPartition partition) {
           await settings.saveAfterTest(candidate);
           final printerReply = Completer<void>();
           var sendStarted = false;
+          var sendCount = 0;
           final database = ShopDatabase(NativeDatabase.memory());
+          final printCoordinator = SavedReceiptPrintCoordinator(database);
           try {
             await database.addProduct(
               id: 'rice-slow-print',
@@ -6422,9 +6424,11 @@ void registerWidgetTests(WidgetTestPartition partition) {
                   onLanguageChanged: (_) {},
                   runtimeCapabilities: ShopRuntimeCapabilities.production,
                   receiptPrinterSettings: settings,
+                  savedReceiptPrintCoordinator: printCoordinator,
                   receiptPrintSender: (host, receipt, language) async {
                     expect(language, myanmar);
                     sendStarted = true;
+                    sendCount++;
                     await printerReply.future;
                   },
                 ),
@@ -6505,7 +6509,7 @@ void registerWidgetTests(WidgetTestPartition partition) {
                     find.byKey(const ValueKey('shop-sale-completion-new-sale')),
                   )
                   .onPressed,
-              isNull,
+              isNotNull,
             );
             expect(
               tester
@@ -6524,7 +6528,7 @@ void registerWidgetTests(WidgetTestPartition partition) {
                     ),
                   )
                   .onPressed,
-              isNull,
+              isNotNull,
             );
             expect(await database.readCounterSaleDraft(), isNull);
             expect(await database.countSales(), 1);
@@ -6533,6 +6537,135 @@ void registerWidgetTests(WidgetTestPartition partition) {
               (await database.readRecentSales()).single.cashChangeMmk,
               6500,
             );
+
+            if (width == 320 && !myanmar) {
+              final nextSale = find.byKey(
+                const ValueKey('shop-sale-completion-new-sale'),
+              );
+              await tester.tap(nextSale);
+              await tester.pumpAndSettle();
+              expect(
+                find.byKey(const ValueKey('shop-pending-print-leave-dialog')),
+                findsOneWidget,
+              );
+              await tester.tap(find.text('Stay'));
+              await tester.pumpAndSettle();
+              expect(
+                find.byKey(const ValueKey('shop-sale-completion-scroll')),
+                findsOneWidget,
+              );
+              await tester.tap(nextSale);
+              await tester.pumpAndSettle();
+              await tester.tap(
+                find.byKey(const ValueKey('shop-pending-print-leave-confirm')),
+              );
+              await tester.pumpAndSettle();
+              expect(
+                find.byKey(const ValueKey('shop-sale-completion-scroll')),
+                findsNothing,
+              );
+              expect(
+                find.byKey(const ValueKey('shop-sale-search-field')),
+                findsOneWidget,
+              );
+              await tester.tap(
+                find.byKey(const ValueKey('shop-catalog-row:rice-slow-print')),
+              );
+              await tester.pumpAndSettle();
+              await tester.tap(find.textContaining('Review sale'));
+              await tester.pumpAndSettle();
+              final nextCash = find.text('Cash sale');
+              await tester.ensureVisible(nextCash);
+              await tester.tap(nextCash);
+              await tester.pumpAndSettle();
+              await tester.enterText(
+                find.byKey(const ValueKey('shop-cash-given')),
+                '20000',
+              );
+              await tester.testTextInput.receiveAction(TextInputAction.done);
+              await tester.pumpAndSettle();
+              expect(
+                find.textContaining('printer busy with another receipt'),
+                findsOneWidget,
+              );
+              expect(
+                sendCount,
+                1,
+                reason: 'the second receipt must not dispatch',
+              );
+              expect(await database.countSales(), 2);
+              expect((await database.readActiveProducts()).single.onHand, 0);
+              printerReply.complete();
+              await tester.pumpAndSettle();
+              expect(
+                find.textContaining('printer busy with another receipt'),
+                findsOneWidget,
+              );
+              expect(sendCount, 1);
+              expect(await database.countSales(), 2);
+              expect((await database.readActiveProducts()).single.onHand, 0);
+              final secondReceipt = (await database.readRecentSales()).first;
+              final cancelledReprint = await printCoordinator.printSavedReceipt(
+                receiptId: secondReceipt.id,
+                purpose: SavedReceiptPrintPurpose.reprint,
+                resolveTrustedSender: () async => (_) async {
+                  sendCount++;
+                },
+                confirmPaper: () async => false,
+              );
+              expect(cancelledReprint, SavedReceiptPrintResult.cancelled);
+              expect(sendCount, 1, reason: 'no reprint without paper check');
+              return;
+            }
+            if (width == 390 && !myanmar) {
+              await tester.pump(const Duration(seconds: 21));
+              await tester.pumpAndSettle();
+              expect(
+                tester.widget<Text>(printStatus).data,
+                contains('printing unconfirmed'),
+              );
+              expect(sendCount, 1);
+              expect(await database.countSales(), 1);
+              expect((await database.readActiveProducts()).single.onHand, 1);
+              printerReply.complete();
+              await tester.pumpAndSettle();
+              expect(
+                tester.widget<Text>(printStatus).data,
+                contains('printing unconfirmed'),
+              );
+              expect(sendCount, 1);
+              await tester.tap(
+                find.byKey(const ValueKey('shop-sale-completion-new-sale')),
+              );
+              await tester.pumpAndSettle();
+              expect(
+                find.byKey(const ValueKey('shop-sale-search-field')),
+                findsOneWidget,
+              );
+              expect(await database.countSales(), 1);
+              expect((await database.readActiveProducts()).single.onHand, 1);
+              return;
+            }
+            if (width == 320 && myanmar) {
+              await tester.tap(find.byTooltip('ပိတ်ရန်'));
+              await tester.pumpAndSettle();
+              expect(
+                find.byKey(const ValueKey('shop-pending-print-leave-dialog')),
+                findsOneWidget,
+              );
+              expect(
+                find
+                    .byKey(const ValueKey('shop-pending-print-leave-confirm'))
+                    .hitTestable(),
+                findsOneWidget,
+              );
+              await tester.tap(find.text('စောင့်မည်'));
+              await tester.pumpAndSettle();
+              expect(
+                find.byKey(const ValueKey('shop-sale-completion-scroll')),
+                findsOneWidget,
+              );
+            }
 
             ScaffoldMessenger.of(tester.element(find.byType(ShopHome)))
               ..hideCurrentSnackBar()
@@ -7230,8 +7363,8 @@ void registerWidgetTests(WidgetTestPartition partition) {
             greaterThanOrEqualTo(48),
           );
           expect(
-            tester.getRect(newSaleAction).bottom,
-            lessThanOrEqualTo(tester.getRect(saleStatus).top),
+            tester.getRect(saleStatus).bottom,
+            lessThanOrEqualTo(tester.getRect(newSaleAction).top),
           );
           final completionViewport = tester.getRect(
             find.byKey(const ValueKey('shop-sale-completion-scroll')),
@@ -10432,8 +10565,13 @@ END
           }
 
           BuildContext appScaffoldContext() {
+            final completion = find.byKey(
+              const ValueKey('shop-sale-completion-scroll'),
+            );
             final appScaffold = find.ancestor(
-              of: find.byKey(const ValueKey('shop-split-catalog')),
+              of: completion.evaluate().isEmpty
+                  ? find.byKey(const ValueKey('shop-split-catalog'))
+                  : completion,
               matching: find.byType(Scaffold),
             );
             expect(appScaffold, findsOneWidget);
@@ -10699,75 +10837,38 @@ END
                 lessThanOrEqualTo(completionViewport.bottom + 0.01),
               );
               expect(
-                receiptActionRect.bottom,
-                lessThanOrEqualTo(tester.getRect(saleStatus).top + 0.01),
+                receiptActionRect.top,
+                greaterThanOrEqualTo(tester.getRect(saleStatus).bottom - 0.01),
               );
               expectControlAboveSimulatedKeyboard(receiptAction);
+              expect(find.byType(SnackBar), findsNothing);
               expect(receiptAction.hitTestable(), findsOneWidget);
               expect(
                 tester.getSize(receiptAction).shortestSide,
                 greaterThanOrEqualTo(48),
               );
-              final shortCatalog = find.byKey(
-                const ValueKey('shop-catalog-short-scroll'),
+              expect(
+                find.byKey(const ValueKey('shop-split-catalog')),
+                findsNothing,
               );
-              if (myanmar) {
-                expect(shortCatalog, findsOneWidget);
-              }
-              if (shortCatalog.evaluate().isNotEmpty) {
-                expect(shortCatalog, findsOneWidget);
-                final searchField = find.byKey(
-                  const ValueKey('shop-sale-search-field'),
-                );
-                final addAffordance = find.byKey(
-                  ValueKey('shop-add-affordance:${product.id}'),
-                );
-                for (final target in [searchField, addAffordance]) {
-                  await checkStage('simulated IME catalog access', () async {
-                    await tester.ensureVisible(target);
-                    await settle();
-                  });
-                  expect(target.hitTestable(), findsOneWidget);
-                  final viewportRect = tester.getRect(shortCatalog);
-                  final targetRect = tester.getRect(target);
-                  expect(viewportRect.height, greaterThanOrEqualTo(48));
-                  expect(
-                    targetRect.left,
-                    greaterThanOrEqualTo(viewportRect.left - 0.01),
-                  );
-                  expect(
-                    targetRect.top,
-                    greaterThanOrEqualTo(viewportRect.top - 0.01),
-                  );
-                  expect(
-                    targetRect.right,
-                    lessThanOrEqualTo(viewportRect.right + 0.01),
-                  );
-                  expect(
-                    targetRect.bottom,
-                    lessThanOrEqualTo(viewportRect.bottom + 0.01),
-                  );
-                  expectControlAboveSimulatedKeyboard(target);
-                }
-                expect(
-                  tester.getSize(addAffordance).shortestSide,
-                  greaterThanOrEqualTo(48),
-                );
-                expect(await database.countSales(), 1);
-                expect((await database.readActiveProducts()).single.onHand, 2);
-                expect(
-                  await database.countStockMovements(),
-                  stockMovementsBeforeSale + 1,
-                );
-                expect(
-                  await database.countOutboxOperations(),
-                  outboxBeforeSale + 1,
-                );
-                expect(
-                  (await database.readRecentSales()).single.id,
-                  savedReceiptId,
-                );
-              }
+              expect(
+                find.byKey(const ValueKey('shop-split-basket')),
+                findsNothing,
+              );
+              expect(await database.countSales(), 1);
+              expect((await database.readActiveProducts()).single.onHand, 2);
+              expect(
+                await database.countStockMovements(),
+                stockMovementsBeforeSale + 1,
+              );
+              expect(
+                await database.countOutboxOperations(),
+                outboxBeforeSale + 1,
+              );
+              expect(
+                (await database.readRecentSales()).single.id,
+                savedReceiptId,
+              );
               expect(
                 find.textContaining(
                   myanmar ? 'ပရင်တာသို့ မပို့ရသေးပါ' : 'not sent to a printer',

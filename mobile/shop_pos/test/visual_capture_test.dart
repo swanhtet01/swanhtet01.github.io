@@ -1308,7 +1308,18 @@ void main() {
           await tester.pumpAndSettle();
           expect(await database.countSales(), 2);
           expect(tester.takeException(), isNull);
-          if (width <= 390) {
+          expect(
+            find.byKey(const ValueKey('shop-split-catalog')),
+            findsNothing,
+          );
+          expect(find.byKey(const ValueKey('shop-split-basket')), findsNothing);
+          if (width <= 820) {
+            expect(
+              find.byType(NavigationBar),
+              findsNothing,
+              reason:
+                  'A completed phone or tablet sale has its own task surface',
+            );
             final viewport = tester.getRect(
               find.byKey(const ValueKey('shop-sale-completion-scroll')),
             );
@@ -1340,6 +1351,18 @@ void main() {
               );
               expect(target.hitTestable(), findsOneWidget, reason: key);
             }
+            if (width == 320) {
+              for (final key in [
+                'shop-sale-completion-new-sale',
+                'shop-sale-completion-view',
+              ]) {
+                expect(
+                  tester.getSize(find.byKey(ValueKey(key))).height,
+                  lessThan(55),
+                  reason: '$key should remain one line on a narrow phone',
+                );
+              }
+            }
           }
           await expectLater(
             find.byKey(_captureKey),
@@ -1348,10 +1371,14 @@ void main() {
             ),
           );
           checkpoint('sale complete golden');
-          if (width <= 390) {
-            await tester.tap(
-              find.byKey(const ValueKey('shop-sale-completion-new-sale')),
-            );
+          if (width <= 1200) {
+            if (width == 390 && language == 'my') {
+              await tester.tap(find.byTooltip('ပိတ်ရန်'));
+            } else {
+              await tester.tap(
+                find.byKey(const ValueKey('shop-sale-completion-new-sale')),
+              );
+            }
             await tester.pumpAndSettle();
             expect(
               find.byKey(const ValueKey('shop-sale-completion-scroll')),
@@ -1360,6 +1387,15 @@ void main() {
             expect(
               find.byKey(const ValueKey('shop-sale-search-field')),
               findsOneWidget,
+            );
+            if (width < 1100) {
+              expect(find.byType(NavigationBar), findsOneWidget);
+            } else {
+              expect(find.byType(NavigationRail), findsOneWidget);
+            }
+            expect(
+              find.byKey(const ValueKey('shop-split-catalog')),
+              width >= 740 ? findsOneWidget : findsNothing,
             );
             expect(await database.countSales(), 2);
           }

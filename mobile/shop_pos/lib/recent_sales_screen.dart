@@ -1050,6 +1050,11 @@ class _RecentSalesScreenState extends State<RecentSalesScreen> {
               'This receipt is already being sent.',
               'ဤပြေစာကို ပို့နေပြီးဖြစ်သည်။',
             ),
+            SavedReceiptPrintResult.printerBusy => shopCopy(
+              widget.myanmar,
+              'Printer is busy with another receipt. This one was not sent. Check the paper before trying again.',
+              'ပရင်တာက အခြားပြေစာကို ပို့နေသည်။ ဤပြေစာကို မပို့ရသေးပါ။ ထပ်မပို့မီ စာရွက်ကို စစ်ပါ။',
+            ),
             SavedReceiptPrintResult.saleReversed => shopCopy(
               widget.myanmar,
               'This sale was corrected. The original receipt was not sent.',

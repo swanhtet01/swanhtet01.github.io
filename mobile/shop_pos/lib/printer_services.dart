@@ -519,6 +519,7 @@ enum SavedReceiptPrintResult {
   sent,
   cancelled,
   printerUnavailable,
+  printerBusy,
   alreadyInFlight,
   saleUnavailable,
   saleReversed,
@@ -528,7 +529,8 @@ enum SavedReceiptPrintResult {
 
 typedef SavedReceiptSender = Future<void> Function(ShopSaleReceipt receipt);
 
-/// Serializes receipt delivery by persisted sale ID across retained screens.
+/// Serializes printer use across retained screens and receipt delivery by
+/// persisted sale ID.
 ///
 /// A saved-receipt reprint always needs explicit paper confirmation. An
 /// initial delivery also needs confirmation if any earlier same-process send
@@ -539,6 +541,7 @@ class SavedReceiptPrintCoordinator {
   final ShopDatabase _database;
   final Set<String> _inFlightReceiptIds = <String>{};
   final Set<String> _dispatchReachedReceiptIds = <String>{};
+  bool _printerOperationInFlight = false;
 
   Future<SavedReceiptPrintResult> printSavedReceipt({
     required String receiptId,
@@ -550,9 +553,16 @@ class SavedReceiptPrintCoordinator {
     if (cleanReceiptId.isEmpty) {
       return SavedReceiptPrintResult.saleUnavailable;
     }
-    if (!_inFlightReceiptIds.add(cleanReceiptId)) {
+    if (_inFlightReceiptIds.contains(cleanReceiptId)) {
       return SavedReceiptPrintResult.alreadyInFlight;
     }
+    // A timed-out UI wait does not cancel its underlying sender. Keep other
+    // receipts off that printer until the original operation really ends.
+    if (_printerOperationInFlight) {
+      return SavedReceiptPrintResult.printerBusy;
+    }
+    _inFlightReceiptIds.add(cleanReceiptId);
+    _printerOperationInFlight = true;
     try {
       try {
         var sender = await resolveTrustedSender();
@@ -601,6 +611,7 @@ class SavedReceiptPrintCoordinator {
       }
     } finally {
       _inFlightReceiptIds.remove(cleanReceiptId);
+      _printerOperationInFlight = false;
     }
   }
 }
