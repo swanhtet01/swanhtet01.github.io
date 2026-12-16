@@ -215,6 +215,9 @@ jobs:
           EOF
           diff -u /tmp/shop-test-files.expected /tmp/shop-test-files.actual
 
+      - name: Verify Android sqlite3 integrity retry decision
+        run: python3 "$GITHUB_WORKSPACE/tools/run_shop_android_debug_integrity_retry_test.py" -q
+
       - name: Run isolated Flutter test shards
         run: |
           overall_started_at="$(date +%s)"
@@ -781,7 +784,7 @@ jobs:
           test -z "$(find build/app/outputs/flutter-apk -maxdepth 1 -name 'app-production-release*.apk' -print -quit 2>/dev/null)"
 
       - name: Build Android debug APK
-        run: flutter build apk --debug --no-pub --flavor production
+        run: python3 "$GITHUB_WORKSPACE/tools/run_shop_android_debug_integrity_retry.py"
 
       - name: Verify compiled Android production backup policy
         working-directory: ${{ github.workspace }}
