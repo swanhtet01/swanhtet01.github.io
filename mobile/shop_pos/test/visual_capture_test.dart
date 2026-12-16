@@ -1308,6 +1308,39 @@ void main() {
           await tester.pumpAndSettle();
           expect(await database.countSales(), 2);
           expect(tester.takeException(), isNull);
+          if (width <= 390) {
+            final viewport = tester.getRect(
+              find.byKey(const ValueKey('shop-sale-completion-scroll')),
+            );
+            expect(viewport.top, lessThanOrEqualTo(120));
+            expect(
+              find.byKey(const ValueKey('shop-sale-search-field')),
+              findsNothing,
+            );
+            for (final key in [
+              'shop-sale-completion-new-sale',
+              'shop-sale-completion-view',
+              'shop-sale-completion-sale-status',
+              'shop-sale-completion-payment-status',
+              'shop-sale-completion-change',
+              'shop-sale-completion-print-status',
+            ]) {
+              final target = find.byKey(ValueKey(key));
+              expect(target, findsOneWidget, reason: key);
+              final bounds = tester.getRect(target);
+              expect(
+                bounds.top,
+                greaterThanOrEqualTo(viewport.top),
+                reason: key,
+              );
+              expect(
+                bounds.bottom,
+                lessThanOrEqualTo(viewport.bottom),
+                reason: key,
+              );
+              expect(target.hitTestable(), findsOneWidget, reason: key);
+            }
+          }
           await expectLater(
             find.byKey(_captureKey),
             matchesGoldenFile(
@@ -1315,6 +1348,21 @@ void main() {
             ),
           );
           checkpoint('sale complete golden');
+          if (width <= 390) {
+            await tester.tap(
+              find.byKey(const ValueKey('shop-sale-completion-new-sale')),
+            );
+            await tester.pumpAndSettle();
+            expect(
+              find.byKey(const ValueKey('shop-sale-completion-scroll')),
+              findsNothing,
+            );
+            expect(
+              find.byKey(const ValueKey('shop-sale-search-field')),
+              findsOneWidget,
+            );
+            expect(await database.countSales(), 2);
+          }
         } finally {
           checkpoint('cleanup start');
           await tester.pumpWidget(const SizedBox.shrink());

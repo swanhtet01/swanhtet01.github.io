@@ -5828,6 +5828,19 @@ void registerWidgetTests(WidgetTestPartition partition) {
           final productFinder = find.byKey(
             const ValueKey('shop-catalog-row:tea-ambiguous-print'),
           );
+          expect(productFinder, findsNothing);
+          expect(
+            tester
+                .widget<FilledButton>(
+                  find.byKey(const ValueKey('shop-sale-completion-new-sale')),
+                )
+                .onPressed,
+            isNotNull,
+          );
+          await tester.tap(
+            find.byKey(const ValueKey('shop-sale-completion-new-sale')),
+          );
+          await tester.pumpAndSettle();
           await tester.ensureVisible(productFinder);
           await tester.tap(productFinder);
           await tester.pumpAndSettle();
@@ -6299,87 +6312,273 @@ void registerWidgetTests(WidgetTestPartition partition) {
       }
     });
 
-    testWidgets('cash change is visible while printer delivery is pending', (
-      tester,
-    ) async {
-      SharedPreferences.setMockInitialValues({});
-      _usePhoneViewport(tester);
-      const range = (ip: '192.168.20.10', mask: '255.255.255.248');
-      final settings = ReceiptPrinterSettings(
-        testOnlyAllowMissingRuntimeScope: true,
-        rangeProvider: () async => range,
-        session: VerifiedPrinterSession(),
-      );
-      final candidate = (await PrinterDiscoveryService(
-        rangeProvider: () async => range,
-        probe: (host, port) async => host == '192.168.20.9',
-        testOnlyAllowMissingRuntimeScope: true,
-      ).scan()).printers.single;
-      await settings.saveAfterTest(candidate);
-      final printerReply = Completer<void>();
-      var sendStarted = false;
-      final database = ShopDatabase(NativeDatabase.memory());
-      try {
-        await database.addProduct(
-          id: 'rice-slow-print',
-          name: 'Rice',
-          priceMmk: 13500,
-          openingStock: 2,
+    testWidgets(
+      'cash change settles without a printer status when unconfigured',
+      (tester) async {
+        SharedPreferences.setMockInitialValues({});
+        _usePhoneViewport(tester);
+        final settings = ReceiptPrinterSettings(
+          testOnlyAllowMissingRuntimeScope: true,
+          rangeProvider: () async =>
+              (ip: '192.168.20.10', mask: '255.255.255.248'),
+          session: VerifiedPrinterSession(),
         );
-        await tester.pumpWidget(
-          MaterialApp(
-            home: ShopHome(
-              testOnlyAllowMissingRuntimeScope: true,
-              database: database,
-              authClient: null,
-              apiBaseUrl: 'https://example.invalid',
-              myanmar: false,
-              onLanguageChanged: (_) {},
-              runtimeCapabilities: ShopRuntimeCapabilities.production,
-              receiptPrinterSettings: settings,
-              receiptPrintSender: (host, receipt, myanmar) async {
-                sendStarted = true;
-                await printerReply.future;
-              },
+        final database = ShopDatabase(NativeDatabase.memory());
+        try {
+          await database.addProduct(
+            id: 'tea-no-printer',
+            name: 'Tea',
+            priceMmk: 2500,
+            openingStock: 2,
+          );
+          await tester.pumpWidget(
+            MaterialApp(
+              home: ShopHome(
+                testOnlyAllowMissingRuntimeScope: true,
+                database: database,
+                authClient: null,
+                apiBaseUrl: 'https://example.invalid',
+                myanmar: false,
+                onLanguageChanged: (_) {},
+                runtimeCapabilities: ShopRuntimeCapabilities.production,
+                receiptPrinterSettings: settings,
+              ),
             ),
-          ),
-        );
-        await tester.pumpAndSettle();
-        await tester.tap(
-          find.byKey(const ValueKey('shop-catalog-row:rice-slow-print')),
-        );
-        await tester.pumpAndSettle();
-        await tester.tap(find.textContaining('Review sale'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Cash sale'));
-        await tester.pumpAndSettle();
-        await tester.enterText(
-          find.byKey(const ValueKey('shop-cash-given')),
-          '20000',
-        );
-        await tester.testTextInput.receiveAction(TextInputAction.done);
-        for (var attempt = 0; attempt < 20 && !sendStarted; attempt++) {
-          await tester.pump(const Duration(milliseconds: 10));
-        }
-        expect(sendStarted, isTrue);
-        expect(find.textContaining('change 6,500 MMK'), findsOneWidget);
-        expect(find.textContaining('checking printer'), findsOneWidget);
-        expect(await database.countSales(), 1);
-        expect((await database.readActiveProducts()).single.onHand, 1);
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(
+            find.byKey(const ValueKey('shop-catalog-row:tea-no-printer')),
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(find.textContaining('Review sale'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Cash sale'));
+          await tester.pumpAndSettle();
+          await tester.enterText(
+            find.byKey(const ValueKey('shop-cash-given')),
+            '3000',
+          );
+          await tester.testTextInput.receiveAction(TextInputAction.done);
+          await tester.pumpAndSettle();
 
-        printerReply.complete();
-        await tester.pumpAndSettle();
-        expect(find.textContaining('change 6,500 MMK'), findsOneWidget);
-        expect(find.textContaining('receipt sent'), findsOneWidget);
-        expect(await database.countSales(), 1);
-        expect((await database.readActiveProducts()).single.onHand, 1);
-      } finally {
-        if (!printerReply.isCompleted) printerReply.complete();
-        await tester.pumpWidget(const SizedBox.shrink());
-        await tester.pump(const Duration(milliseconds: 1));
-        await database.close();
-      }
-    });
+          expect(find.textContaining('checking printer'), findsNothing);
+          expect(find.textContaining('not sent to a printer'), findsOneWidget);
+          expect(await database.countSales(), 1);
+          expect((await database.readActiveProducts()).single.onHand, 1);
+        } finally {
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pump(const Duration(milliseconds: 1));
+          await database.close();
+        }
+      },
+    );
+
+    for (final (width, myanmar, scale) in [
+      (320.0, false, 1.5),
+      (390.0, false, 1.0),
+      (320.0, true, 1.5),
+      (390.0, true, 1.0),
+    ]) {
+      testWidgets(
+        'cash change and printer progress stay visible at ${width.toInt()}px ${myanmar ? 'MY' : 'EN'}',
+        (tester) async {
+          SharedPreferences.setMockInitialValues({});
+          tester.view.physicalSize = Size(width, 800);
+          tester.view.devicePixelRatio = 1;
+          tester.platformDispatcher.textScaleFactorTestValue = scale;
+          addTearDown(tester.view.resetPhysicalSize);
+          addTearDown(tester.view.resetDevicePixelRatio);
+          addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+          const range = (ip: '192.168.20.10', mask: '255.255.255.248');
+          final settings = ReceiptPrinterSettings(
+            testOnlyAllowMissingRuntimeScope: true,
+            rangeProvider: () async => range,
+            session: VerifiedPrinterSession(),
+          );
+          final candidate = (await PrinterDiscoveryService(
+            rangeProvider: () async => range,
+            probe: (host, port) async => host == '192.168.20.9',
+            testOnlyAllowMissingRuntimeScope: true,
+          ).scan()).printers.single;
+          await settings.saveAfterTest(candidate);
+          final printerReply = Completer<void>();
+          var sendStarted = false;
+          final database = ShopDatabase(NativeDatabase.memory());
+          try {
+            await database.addProduct(
+              id: 'rice-slow-print',
+              name: 'Rice',
+              priceMmk: 13500,
+              openingStock: 2,
+            );
+            await tester.pumpWidget(
+              MaterialApp(
+                home: ShopHome(
+                  testOnlyAllowMissingRuntimeScope: true,
+                  database: database,
+                  authClient: null,
+                  apiBaseUrl: 'https://example.invalid',
+                  myanmar: myanmar,
+                  onLanguageChanged: (_) {},
+                  runtimeCapabilities: ShopRuntimeCapabilities.production,
+                  receiptPrinterSettings: settings,
+                  receiptPrintSender: (host, receipt, language) async {
+                    expect(language, myanmar);
+                    sendStarted = true;
+                    await printerReply.future;
+                  },
+                ),
+              ),
+            );
+            await tester.pumpAndSettle();
+            await tester.tap(
+              find.byKey(const ValueKey('shop-catalog-row:rice-slow-print')),
+            );
+            await tester.pumpAndSettle();
+            await tester.tap(
+              find.textContaining(myanmar ? 'အရောင်းစစ်ရန်' : 'Review sale'),
+            );
+            await tester.pumpAndSettle();
+            final cash = find.text(myanmar ? 'ငွေသား' : 'Cash sale');
+            await tester.ensureVisible(cash);
+            await tester.pumpAndSettle();
+            await tester.tap(cash);
+            await tester.pumpAndSettle();
+            await tester.enterText(
+              find.byKey(const ValueKey('shop-cash-given')),
+              myanmar ? '၂၀၀၀၀' : '20000',
+            );
+            await tester.testTextInput.receiveAction(TextInputAction.done);
+            for (var attempt = 0; attempt < 20 && !sendStarted; attempt++) {
+              await tester.pump(const Duration(milliseconds: 10));
+            }
+            expect(sendStarted, isTrue);
+            await tester.pump(const Duration(milliseconds: 500));
+
+            void expectOnCompletion(String key) {
+              final target = find.byKey(ValueKey(key));
+              expect(target, findsOneWidget, reason: key);
+              final viewport = tester.getRect(
+                find.byKey(const ValueKey('shop-sale-completion-scroll')),
+              );
+              expect(viewport.top, lessThanOrEqualTo(120), reason: key);
+              final bounds = tester.getRect(target);
+              expect(
+                bounds.top,
+                greaterThanOrEqualTo(viewport.top),
+                reason: key,
+              );
+              expect(
+                bounds.bottom,
+                lessThanOrEqualTo(viewport.bottom),
+                reason: key,
+              );
+            }
+
+            expect(
+              find.byKey(const ValueKey('shop-sale-search-field')),
+              findsNothing,
+            );
+            for (final key in [
+              'shop-sale-completion-sale-status',
+              'shop-sale-completion-payment-status',
+              'shop-sale-completion-change',
+              'shop-sale-completion-print-status',
+              'shop-sale-completion-new-sale',
+              'shop-sale-completion-view',
+            ]) {
+              expectOnCompletion(key);
+            }
+            final printStatus = find.byKey(
+              const ValueKey('shop-sale-completion-print-status'),
+            );
+            expect(
+              tester.widget<Text>(printStatus).data,
+              myanmar
+                  ? 'ပုံနှိပ်မှု: ပရင်တာကို စစ်နေသည်'
+                  : 'Print: Checking printer',
+            );
+            expect(find.byType(SnackBar), findsNothing);
+            expect(
+              tester
+                  .widget<FilledButton>(
+                    find.byKey(const ValueKey('shop-sale-completion-new-sale')),
+                  )
+                  .onPressed,
+              isNull,
+            );
+            expect(
+              tester
+                  .widget<FilledButton>(
+                    find.byKey(const ValueKey('shop-sale-completion-view')),
+                  )
+                  .onPressed,
+              isNotNull,
+            );
+            expect(
+              tester
+                  .widget<IconButton>(
+                    find.ancestor(
+                      of: find.byTooltip(myanmar ? 'ပိတ်ရန်' : 'Dismiss'),
+                      matching: find.byType(IconButton),
+                    ),
+                  )
+                  .onPressed,
+              isNull,
+            );
+            expect(await database.readCounterSaleDraft(), isNull);
+            expect(await database.countSales(), 1);
+            expect((await database.readActiveProducts()).single.onHand, 1);
+            expect(
+              (await database.readRecentSales()).single.cashChangeMmk,
+              6500,
+            );
+
+            ScaffoldMessenger.of(tester.element(find.byType(ShopHome)))
+              ..hideCurrentSnackBar()
+              ..showSnackBar(
+                const SnackBar(content: Text('Stock adjustment saved')),
+              );
+            await tester.pumpAndSettle();
+            expect(find.text('Stock adjustment saved'), findsOneWidget);
+
+            printerReply.complete();
+            await tester.pumpAndSettle();
+            expectOnCompletion('shop-sale-completion-change');
+            expectOnCompletion('shop-sale-completion-print-status');
+            expect(
+              tester.widget<Text>(printStatus).data,
+              contains(myanmar ? 'ပရင်တာသို့ ပို့ပြီး' : 'receipt sent'),
+            );
+            expect(find.text('Stock adjustment saved'), findsOneWidget);
+            expect(await database.countSales(), 1);
+            expect((await database.readActiveProducts()).single.onHand, 1);
+            if (width == 390 && myanmar) {
+              await tester.tap(find.byTooltip('ပိတ်ရန်'));
+            } else {
+              await tester.tap(
+                find.byKey(const ValueKey('shop-sale-completion-new-sale')),
+              );
+            }
+            await tester.pumpAndSettle();
+            expect(
+              find.byKey(const ValueKey('shop-sale-completion-scroll')),
+              findsNothing,
+            );
+            expect(
+              find.byKey(const ValueKey('shop-sale-search-field')),
+              findsOneWidget,
+            );
+            expect(await database.countSales(), 1);
+          } finally {
+            if (!printerReply.isCompleted) printerReply.complete();
+            await tester.pumpWidget(const SizedBox.shrink());
+            await tester.pump(const Duration(milliseconds: 1));
+            await database.close();
+          }
+        },
+      );
+    }
 
     testWidgets(
       'saved printer does not reprint after restart without a retest',

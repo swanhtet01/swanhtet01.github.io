@@ -935,7 +935,13 @@ class _SelectedMemberCard {
   final ShopMemberCardMatch match;
 }
 
-enum _ReceiptPrintState { sent, unconfirmed, needsPrinterTest, deviceOnly }
+enum _ReceiptPrintState {
+  pending,
+  sent,
+  unconfirmed,
+  needsPrinterTest,
+  deviceOnly,
+}
 
 class _SaleCompletion {
   const _SaleCompletion({required this.receipt, required this.printState});
@@ -1689,24 +1695,27 @@ class _ShopHomeState extends State<ShopHome> {
                             ),
                           );
                         }
+                        // A completed phone sale is a distinct cashier task.
+                        // Keep its receipt and print outcome in view; the
+                        // catalog returns through New sale or Dismiss.
+                        if (_saleCompletion != null) {
+                          return SizedBox.expand(
+                            child: SingleChildScrollView(
+                              key: const ValueKey(
+                                'shop-sale-completion-scroll',
+                              ),
+                              padding: EdgeInsets.fromLTRB(
+                                12,
+                                width < 380 ? 0 : 10,
+                                12,
+                                12,
+                              ),
+                              child: _saleCompletionCard(),
+                            ),
+                          );
+                        }
                         return Column(
                           children: [
-                            if (_saleCompletion != null)
-                              Flexible(
-                                fit: FlexFit.loose,
-                                child: SingleChildScrollView(
-                                  key: const ValueKey(
-                                    'shop-sale-completion-scroll',
-                                  ),
-                                  padding: const EdgeInsets.fromLTRB(
-                                    12,
-                                    10,
-                                    12,
-                                    0,
-                                  ),
-                                  child: _saleCompletionCard(),
-                                ),
-                              ),
                             if (_recoveredMenuPhoto != null)
                               Padding(
                                 padding: const EdgeInsets.fromLTRB(
@@ -1872,6 +1881,7 @@ class _ShopHomeState extends State<ShopHome> {
   Widget _saleCompletionCard() {
     final completion = _saleCompletion!;
     final receipt = completion.receipt;
+    final compactPhone = MediaQuery.sizeOf(context).width < 380;
     final shortId = receipt.id.length <= 8
         ? receipt.id
         : receipt.id.substring(0, 8);
@@ -1883,6 +1893,11 @@ class _ShopHomeState extends State<ShopHome> {
             'မိုဘိုင်းငွေ ဒေသတွင်းမှတ်တမ်း သိမ်းပြီး',
           );
     final printStatus = switch (completion.printState) {
+      _ReceiptPrintState.pending => shopCopy(
+        widget.myanmar,
+        'Checking printer',
+        'ပရင်တာကို စစ်နေသည်',
+      ),
       _ReceiptPrintState.sent => shopCopy(
         widget.myanmar,
         'receipt sent to printer; paper still needs checking',
@@ -1905,6 +1920,7 @@ class _ShopHomeState extends State<ShopHome> {
       ),
     };
     final reprintLabel = switch (completion.printState) {
+      _ReceiptPrintState.pending => null,
       _ReceiptPrintState.sent => shopCopy(
         widget.myanmar,
         'Send again',
@@ -1940,7 +1956,7 @@ class _ShopHomeState extends State<ShopHome> {
       child: Card(
         color: Theme.of(context).colorScheme.secondaryContainer,
         child: Padding(
-          padding: const EdgeInsets.all(14),
+          padding: EdgeInsets.all(compactPhone ? 10 : 14),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -1959,26 +1975,32 @@ class _ShopHomeState extends State<ShopHome> {
                   ),
                   IconButton(
                     tooltip: shopCopy(widget.myanmar, 'Dismiss', 'ပိတ်ရန်'),
-                    onPressed: () => setState(() => _saleCompletion = null),
+                    onPressed:
+                        completion.printState == _ReceiptPrintState.pending
+                        ? null
+                        : () => setState(() => _saleCompletion = null),
                     icon: const Icon(Icons.close),
                   ),
                 ],
               ),
-              const SizedBox(height: 8),
+              SizedBox(height: compactPhone ? 4 : 8),
               Wrap(
                 spacing: 8,
-                runSpacing: 8,
+                runSpacing: compactPhone ? 4 : 8,
                 children: [
                   Semantics(
                     identifier: 'shop.sale-completion.new-sale',
                     child: FilledButton.icon(
                       key: const ValueKey('shop-sale-completion-new-sale'),
-                      onPressed: () {
-                        setState(() => _saleCompletion = null);
-                        WidgetsBinding.instance.addPostFrameCallback((_) {
-                          _focusScannerIfReady();
-                        });
-                      },
+                      onPressed:
+                          completion.printState == _ReceiptPrintState.pending
+                          ? null
+                          : () {
+                              setState(() => _saleCompletion = null);
+                              WidgetsBinding.instance.addPostFrameCallback((_) {
+                                _focusScannerIfReady();
+                              });
+                            },
                       icon: const Icon(Icons.add_shopping_cart_outlined),
                       label: Text(
                         shopCopy(widget.myanmar, 'New sale', 'အရောင်းအသစ်'),
@@ -2002,7 +2024,7 @@ class _ShopHomeState extends State<ShopHome> {
                   ),
                 ],
               ),
-              const SizedBox(height: 8),
+              SizedBox(height: compactPhone ? 4 : 8),
               Text(
                 shopCopy(
                   widget.myanmar,
@@ -2049,6 +2071,7 @@ class _ShopHomeState extends State<ShopHome> {
                         onPressed: _receiptPrintActionPending
                             ? null
                             : switch (completion.printState) {
+                                _ReceiptPrintState.pending => null,
                                 _ReceiptPrintState.needsPrinterTest =>
                                   () => _testPrinterThenPrint(receipt),
                                 _ReceiptPrintState.sent =>
@@ -5332,21 +5355,13 @@ class _ShopHomeState extends State<ShopHome> {
         _saving = false;
       });
       if (closeSheet) Navigator.of(context).pop();
-      final cashChangeMmk = receipt.cashChangeMmk;
-      final changeEnglish = cashChangeMmk == null
-          ? ''
-          : ' · change ${_mmk(cashChangeMmk)}';
-      final changeMyanmar = cashChangeMmk == null
-          ? ''
-          : ' · ပြန်အမ်းငွေ ${_mmk(cashChangeMmk)}';
-      if (cashChangeMmk != null) {
-        _message(
-          shopCopy(
-            widget.myanmar,
-            'Sale saved · ${_mmk(receipt.totalMmk)}$changeEnglish · checking printer',
-            'အရောင်းသိမ်းပြီး · ${_mmk(receipt.totalMmk)}$changeMyanmar · ပရင်တာကို စစ်နေသည်',
-          ),
-        );
+      if (widget.runtimeCapabilities.networkPrinter) {
+        setState(() {
+          _saleCompletion = _SaleCompletion(
+            receipt: receipt,
+            printState: _ReceiptPrintState.pending,
+          );
+        });
       }
       var printResult = SavedReceiptPrintResult.printerUnavailable;
       var printerNeedsTest = false;
@@ -5366,6 +5381,10 @@ class _ShopHomeState extends State<ShopHome> {
         }
       }
       if (!mounted) return;
+      if (widget.runtimeCapabilities.networkPrinter &&
+          _saleCompletion?.receipt.id != receipt.id) {
+        return;
+      }
       setState(() {
         _saleCompletion = _SaleCompletion(
           receipt: receipt,
