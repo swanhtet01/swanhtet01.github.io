@@ -5728,7 +5728,14 @@ class _ShopHomeState extends State<ShopHome> {
                     // The optional member control shares the totals row but
                     // retains a 48px touch target. Budget that real control so
                     // checkout actions stay reachable on a short phone.
-                    (_pendingWalletCheckout == null ? 48 : 160)) *
+                    (_pendingWalletCheckout == null ? 48 : 160) +
+                    // Restored sale context and variable line height can push
+                    // the tender row to the sheet edge. Keep Cash fully inside
+                    // a standard phone sheet without enlarging empty or
+                    // pending wallet views.
+                    (_cart.isNotEmpty && _pendingWalletCheckout == null
+                        ? 68
+                        : 0)) *
                 textScale;
             final height = phone
                 ? contentHeight.clamp(320.0, maxHeight).toDouble()

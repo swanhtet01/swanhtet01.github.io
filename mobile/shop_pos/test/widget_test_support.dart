@@ -9228,6 +9228,7 @@ END
             find.byKey(const ValueKey('shop-selected-member-card')),
             findsNothing,
           );
+          expect(find.text('Cash sale').hitTestable(), findsOneWidget);
           await tester.tap(find.text('Cash sale'));
           await tester.pumpAndSettle();
           await tester.tap(find.text('Complete sale'));
@@ -9321,9 +9322,12 @@ END
         await tester.pumpAndSettle();
         await tester.tap(find.textContaining('Review sale'));
         await tester.pumpAndSettle();
+        expect(find.text('Cash sale').hitTestable(), findsOneWidget);
         await tester.tap(find.text('Cash sale'));
         await tester.pumpAndSettle();
         if (find.text('Complete sale').evaluate().isEmpty) {
+          expect(find.textContaining('An item changed'), findsOneWidget);
+          expect(find.text('Cash sale').hitTestable(), findsOneWidget);
           await tester.tap(find.text('Cash sale'));
           await tester.pumpAndSettle();
         }

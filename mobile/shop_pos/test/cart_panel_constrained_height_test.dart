@@ -64,7 +64,8 @@ Future<void> _loadBundledShopFonts(WidgetTester tester) async {
 }
 
 Future<String> _seedMemberCard(ShopDatabase database) async {
-  const token = 'SMC1.AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA';
+  final token =
+      'SMC1.${base64Url.encode(List<int>.generate(32, (index) => index + 1)).replaceAll('=', '')}';
   final digest = await Sha256().hash(
     utf8.encode('supermega.shop.member-card.lookup.v1\u0000$token'),
   );
