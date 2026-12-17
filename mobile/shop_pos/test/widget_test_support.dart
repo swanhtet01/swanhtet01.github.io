@@ -8439,16 +8439,20 @@ void registerWidgetTests(WidgetTestPartition partition) {
             );
             await tester.pumpAndSettle();
 
-            if (width == 320) {
+            if (width <= 390) {
               final newProductLabel = myanmar
                   ? 'ကုန်ပစ္စည်းအသစ်'
                   : 'New product';
-              expect(find.text(newProductLabel), findsNothing);
-              await tester.tap(
-                find.byKey(const ValueKey('shop-product-actions')),
+              final newProduct = find.byKey(
+                const ValueKey('shop-new-product-phone'),
               );
-              await tester.pumpAndSettle();
-              await tester.tap(find.text(newProductLabel));
+              expect(find.text(newProductLabel), findsOneWidget);
+              expect(newProduct, findsOneWidget);
+              expect(
+                tester.getSize(newProduct).height,
+                greaterThanOrEqualTo(48),
+              );
+              await tester.tap(newProduct);
               await tester.pumpAndSettle();
               expect(
                 find.byKey(const ValueKey('shop-product-name')),

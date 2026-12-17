@@ -2504,9 +2504,7 @@ class _ShopHomeState extends State<ShopHome> {
         ),
         icon: const Icon(Icons.more_horiz),
         onSelected: (action) {
-          if (action == 'new') {
-            _showAddProduct();
-          } else if (action == 'import') {
+          if (action == 'import') {
             _openMenuImport();
           } else if (action == 'photos') {
             unawaited(_showProductPhotoManager(products));
@@ -2521,13 +2519,6 @@ class _ShopHomeState extends State<ShopHome> {
               shopCopy(widget.myanmar, 'Cafe orders', 'ကော်ဖီဆိုင် မှာစာများ'),
             ),
           ),
-          if (compactHeader && !compactTabletHeader)
-            PopupMenuItem(
-              value: 'new',
-              child: Text(
-                shopCopy(widget.myanmar, 'New product', 'ကုန်ပစ္စည်းအသစ်'),
-              ),
-            ),
           PopupMenuItem(
             value: 'import',
             child: Text(
@@ -2551,11 +2542,41 @@ class _ShopHomeState extends State<ShopHome> {
         ],
       );
       if (compactHeader) {
+        if (!compactTabletHeader) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(child: title),
+                  ?cameraButton,
+                  productActions,
+                ],
+              ),
+              const SizedBox(height: 4),
+              OutlinedButton.icon(
+                key: const ValueKey('shop-new-product-phone'),
+                onPressed: _showAddProduct,
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(0, 48),
+                ),
+                icon: const Icon(Icons.add),
+                label: Text(
+                  shopCopy(
+                    widget.myanmar,
+                    'New product',
+                    'ကုန်ပစ္စည်းအသစ်',
+                  ),
+                ),
+              ).withInstalledQaIdentifier('shop.product.new.phone'),
+            ],
+          );
+        }
         return Row(
           children: [
             Expanded(child: title),
             ?cameraButton,
-            if (compactTabletHeader) compactAddButton,
+            compactAddButton,
             productActions,
           ],
         );
