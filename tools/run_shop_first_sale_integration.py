@@ -5815,6 +5815,8 @@ def run_self_tests():
         fixture_head,["94d5f66ac163e49824ce93a51ad9971d485670a3"],
         fixture_head,EXPECTED_NATIVE_TREE,non_native_paths)
     cases+=1
+    # The final runner admission is a source-only child of the frozen native
+    # candidate. UI and widget-test edits belong in its parent, never here.
     admission_failures=(
       (fixture_head,[],fixture_head,EXPECTED_NATIVE_TREE,exact_paths,
        "source_binding_invalid"),
@@ -5828,6 +5830,12 @@ def run_self_tests():
        "changed_paths_invalid"),
       (fixture_head,[BASE],fixture_head,EXPECTED_NATIVE_TREE,
        exact_paths+["mobile/shop_pos/lib/main.dart"],
+       "changed_paths_invalid"),
+      (fixture_head,[BASE],fixture_head,EXPECTED_NATIVE_TREE,
+       exact_paths+["mobile/shop_pos/test/widget_test_support.dart"],
+       "changed_paths_invalid"),
+      (fixture_head,[BASE],fixture_head,EXPECTED_NATIVE_TREE,
+       exact_paths+["mobile/shop_pos/test/visual_capture_test.dart"],
        "changed_paths_invalid"),
       (fixture_head,[BASE],fixture_head,EXPECTED_NATIVE_TREE,
        exact_paths+[".github/workflows/shop-first-sale-integration.yml"],
