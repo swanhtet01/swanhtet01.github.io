@@ -2342,7 +2342,9 @@ class _ShopHomeState extends State<ShopHome> {
     final emptyHeight = controlsHeight + rowHeight * textScale;
     final desiredHeight = matchingCount == 0
         ? (emptyHeight > 360 ? emptyHeight : 360.0)
-        : controlsHeight + matchingCount * rowHeight * textScale;
+        : controlsHeight +
+              matchingCount * rowHeight * textScale +
+              (_showQuickPicks(products) ? _quickPickRailHeight() : 0.0);
     return desiredHeight.clamp(0.0, maxHeight).toDouble();
   }
 
@@ -2964,6 +2966,145 @@ class _ShopHomeState extends State<ShopHome> {
     );
   }
 
+  bool _canAddProduct(ShopProduct product) =>
+      _checkoutReady &&
+      !_saving &&
+      !_walletStarting &&
+      !_cashConfirming &&
+      !_clearingDraft &&
+      product.onHand > 0 &&
+      _pendingWalletCheckout == null;
+
+  bool _showQuickPicks(List<ShopProduct> products) =>
+      MediaQuery.sizeOf(context).width >= 600 &&
+      _search.text.trim().isEmpty &&
+      !_favoritesOnly &&
+      _selectedCategory == null &&
+      products.any((product) => _favoriteProductIds.contains(product.id));
+
+  double _quickPickRailHeight() =>
+      116.0 * MediaQuery.textScalerOf(context).scale(1.0);
+
+  Widget _quickPickRail(List<ShopProduct> products) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+    return SizedBox(
+      key: const ValueKey('shop-quick-picks'),
+      height: _quickPickRailHeight(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+            child: Text(
+              shopCopy(widget.myanmar, 'Quick picks', 'အမြန်ရွေးရန်'),
+              style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          Expanded(
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              itemCount: products.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 8),
+              itemBuilder: (context, index) {
+                final product = products[index];
+                final canAdd = _canAddProduct(product);
+                return Tooltip(
+                  message: product.onHand == 0
+                      ? shopCopy(widget.myanmar, 'Out of stock', 'လက်ကျန်ကုန်ပါပြီ')
+                      : shopCopy(widget.myanmar, 'Add to sale', 'အရောင်းထဲထည့်ရန်'),
+                  child: Material(
+                    color: colorScheme.surface,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      side: BorderSide(color: colorScheme.outlineVariant),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      key: ValueKey('shop-quick-pick:${product.id}'),
+                      onTap: canAdd ? () => _add(product) : null,
+                      child: SizedBox(
+                        width: 188.0 * textScale,
+                        child: Padding(
+                          padding: const EdgeInsets.all(8),
+                          child: FutureBuilder<Uint8List?>(
+                            future: _thumbnailFor(product.id),
+                            builder: (context, snapshot) => Row(
+                              children: [
+                                if (snapshot.data != null) ...[
+                                  ClipRRect(
+                                    borderRadius: BorderRadius.circular(8),
+                                    child: Image.memory(
+                                      snapshot.data!,
+                                      width: 48.0 * textScale,
+                                      height: 48.0 * textScale,
+                                      fit: BoxFit.contain,
+                                      errorBuilder: (_, error, stackTrace) =>
+                                          const SizedBox.shrink(),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                ],
+                                Expanded(
+                                  child: Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        product.name,
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodyMedium
+                                            ?.copyWith(
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        product.onHand == 0
+                                            ? shopCopy(
+                                                widget.myanmar,
+                                                'Out of stock',
+                                                'လက်ကျန်ကုန်ပါပြီ',
+                                              )
+                                            : _mmk(product.priceMmk),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .labelMedium
+                                            ?.copyWith(
+                                              color: product.onHand == 0
+                                                  ? colorScheme.error
+                                                  : colorScheme.onSurfaceVariant,
+                                            ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+          const SizedBox(height: 8),
+        ],
+      ),
+    );
+  }
+
   Widget _productList(
     List<ShopProduct> products, {
     required double catalogWidth,
@@ -2987,6 +3128,9 @@ class _ShopHomeState extends State<ShopHome> {
     );
     final text = _search.text.trim().toLowerCase();
     final visible = _visibleProducts(products).toList();
+    final quickPicks = _showQuickPicks(products)
+        ? visible.where((product) => _favoriteProductIds.contains(product.id)).toList()
+        : <ShopProduct>[];
     final hiddenMatches = text.isEmpty
         ? const <ShopProduct>[]
         : _catalogSearch.search(products, _search.text).toList();
@@ -3123,11 +3267,15 @@ class _ShopHomeState extends State<ShopHome> {
           : emptyList;
     }
     final productList = ListView.separated(
-      itemCount: visible.length,
-      separatorBuilder: (_, _) =>
-          const Divider(height: 1, indent: 16, endIndent: 16),
+      itemCount: visible.length + (quickPicks.isEmpty ? 0 : 1),
+      separatorBuilder: (_, index) => index == 0 && quickPicks.isNotEmpty
+          ? const SizedBox(height: 4)
+          : const Divider(height: 1, indent: 16, endIndent: 16),
       itemBuilder: (context, index) {
-        final item = visible[index];
+        if (quickPicks.isNotEmpty && index == 0) {
+          return _quickPickRail(quickPicks);
+        }
+        final item = visible[index - (quickPicks.isEmpty ? 0 : 1)];
         final stockStyle = Theme.of(context).textTheme.bodySmall?.copyWith(
           fontWeight: item.onHand == 0 ? FontWeight.w600 : FontWeight.w500,
           color: item.onHand == 0
@@ -3141,14 +3289,7 @@ class _ShopHomeState extends State<ShopHome> {
                 '${item.onHand} left',
                 '${shopNumber(item.onHand, myanmar: true)} ကျန်',
               );
-        final canAdd =
-            _checkoutReady &&
-            !_saving &&
-            !_walletStarting &&
-            !_cashConfirming &&
-            !_clearingDraft &&
-            item.onHand > 0 &&
-            _pendingWalletCheckout == null;
+        final canAdd = _canAddProduct(item);
         final addAffordance = ExcludeSemantics(
           child: Container(
             key: ValueKey('shop-add-affordance:${item.id}'),

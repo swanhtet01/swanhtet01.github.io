@@ -1112,6 +1112,102 @@ void registerWidgetTests(WidgetTestPartition partition) {
       );
     }
 
+    for (final myanmar in [false, true]) {
+      testWidgets(
+        'tablet quick picks add a pinned product through the guarded sale path in ${myanmar ? 'MY' : 'EN'}',
+        (tester) async {
+          tester.view.physicalSize = const Size(820, 800);
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.resetPhysicalSize);
+          addTearDown(tester.view.resetDevicePixelRatio);
+          SharedPreferences.setMockInitialValues({});
+          final preferences = await SharedPreferences.getInstance();
+          final scopedPreferences = ShopScopedPreferences(
+            preferences,
+            ShopPreferenceKeys.production,
+          );
+          final database = ShopDatabase(NativeDatabase.memory());
+          try {
+            await database.addProduct(
+              id: 'tea',
+              name: 'Tea',
+              category: 'Drink',
+              priceMmk: 2500,
+              openingStock: 4,
+            );
+            await database.addProduct(
+              id: 'rice',
+              name: 'Rice',
+              category: 'Food',
+              priceMmk: 12000,
+              openingStock: 5,
+            );
+            await tester.pumpWidget(
+              ShopApp(
+                testOnlyAllowMissingRuntimeScope: true,
+                initialCounter: true,
+                database: database,
+                authClient: null,
+                apiBaseUrl: 'https://app.supermega.dev',
+                initialMyanmar: myanmar,
+                scopedPreferences: scopedPreferences,
+              ),
+            );
+            await tester.pumpAndSettle();
+            expect(
+              find.byKey(const ValueKey('shop-quick-picks')),
+              findsNothing,
+            );
+            await tester.tap(
+              find.byKey(const ValueKey('shop-catalog-favorite:tea')),
+            );
+            await tester.pumpAndSettle();
+            expect(
+              find.text(myanmar ? 'အမြန်ရွေးရန်' : 'Quick picks'),
+              findsOneWidget,
+            );
+            final quickPick = find.byKey(
+              const ValueKey('shop-quick-pick:tea'),
+            );
+            expect(quickPick, findsOneWidget);
+            expect(tester.getSize(quickPick).height, greaterThanOrEqualTo(48));
+            await tester.tap(quickPick);
+            await tester.pumpAndSettle();
+            expect((await database.readCounterSaleDraft())?.quantities, const {
+              'tea': 1,
+            });
+            expect(await database.countSales(), 0);
+            expect(
+              (await database.readActiveProducts())
+                  .singleWhere((product) => product.id == 'tea')
+                  .onHand,
+              4,
+            );
+
+            final search = find.byKey(
+              const ValueKey('shop-sale-search-field'),
+            );
+            await tester.enterText(search, 'rice');
+            await tester.pump();
+            expect(find.byKey(const ValueKey('shop-quick-picks')), findsNothing);
+            await tester.enterText(search, '');
+            await tester.pump();
+            expect(find.byKey(const ValueKey('shop-quick-picks')), findsOneWidget);
+            await tester.tap(
+              find.byKey(const ValueKey('shop-category-filter:favorites')),
+            );
+            await tester.pump();
+            expect(find.byKey(const ValueKey('shop-quick-picks')), findsNothing);
+            expect(tester.takeException(), isNull);
+          } finally {
+            await tester.pumpWidget(const SizedBox.shrink());
+            await tester.pump(const Duration(milliseconds: 1));
+            await database.close();
+          }
+        },
+      );
+    }
+
     testWidgets('catalog favorite write failure reverts without mutation', (
       tester,
     ) async {
