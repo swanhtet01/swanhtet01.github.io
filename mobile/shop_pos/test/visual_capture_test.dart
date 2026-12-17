@@ -1194,6 +1194,23 @@ void main() {
             expect(bounds.height, greaterThanOrEqualTo(48));
             expect(tester.widget<IconButton>(camera).onPressed, isNotNull);
           }
+          // Show the real favorite-driven rail in the existing tablet design
+          // capture. Restore the fixture afterward so the sale below retains
+          // its original products, quantities, and receipt assertions.
+          if (width == 820) {
+            final favorite = find.byKey(
+              const ValueKey('shop-catalog-favorite:banana'),
+            );
+            await tester.ensureVisible(favorite);
+            await tester.tap(favorite);
+            await tester.pumpAndSettle();
+            final quickPick = find.byKey(
+              const ValueKey('shop-quick-pick:banana'),
+            );
+            expect(quickPick, findsOneWidget);
+            expect(tester.getSize(quickPick).height, greaterThanOrEqualTo(48));
+            await _resolveVisibleProductPhotos(tester);
+          }
           await expectLater(
             find.byKey(_captureKey),
             matchesGoldenFile(
@@ -1201,6 +1218,15 @@ void main() {
             ),
           );
           checkpoint('sell golden complete');
+          if (width == 820) {
+            final favorite = find.byKey(
+              const ValueKey('shop-catalog-favorite:banana'),
+            );
+            await tester.ensureVisible(favorite);
+            await tester.tap(favorite);
+            await tester.pumpAndSettle();
+            expect(find.byKey(const ValueKey('shop-quick-picks')), findsNothing);
+          }
 
           final product = find
               .byTooltip(language == 'my' ? 'အရောင်းထဲထည့်ရန်' : 'Add to sale')
