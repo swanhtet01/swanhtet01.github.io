@@ -5,8 +5,8 @@ import errno
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
-BASE="43168cf5814edb90267955f44218c0924b254699"
-BASE_TREE="b052f619c591f2735d8a34aeae413850637d4bb3"
+BASE="dce2a7faf252df2c315e94abc60bf146a6467148"
+BASE_TREE="d59d269e0fe547042edf576eba39920841a85ea0"
 BASE_NATIVE_TREE="fd15dbd1ad786a3487d2f326b4745595b3f99cc6"
 EXPECTED_NATIVE_TREE="fd15dbd1ad786a3487d2f326b4745595b3f99cc6"
 DIAGNOSTIC_PREDECESSOR="07a6cf28b8489a1b91b653c95e918a5115c4ef3d"
@@ -48,7 +48,7 @@ SHOP_DATABASE_SHA="4ea7fde0e31dd72cfd16861202a5a969b8b4d4d6923a2492f24b2654c5f5d
 WORKFLOW=Path(".github/workflows/shop-first-sale-integration.yml")
 WORKFLOW_SHA="44e5578ba445b7065186b1246d8e42fb4b21d23872ea2092e58c0d1aa006252f"
 NATIVE_WORKFLOW=Path(".github/workflows/shop-native-ci.yml")
-NATIVE_WORKFLOW_SHA="62bae14d638491df9ed4cee40428254aa6aa080b43e96a936268da6204c3874f"
+NATIVE_WORKFLOW_SHA="5db877314a06b735c5aa293e6be2736e01c7e786c4b2cd5ac38c0975ab335b4b"
 ANDROID_QA_RETRY_HELPER=Path("tools/retry_shop_android_qa_build.py")
 ANDROID_QA_RETRY_HELPER_SHA="7129b8a7441c86804dfca21eb5fda494011f688c6d2dd07c55cfd1b7806bc77b"
 CURRENT_STATUS=Path("CURRENT.md")
@@ -5733,14 +5733,14 @@ def run_self_tests():
     finally:
         globals()["git"]=saved_git
         os.environ.clear(); os.environ.update(saved_environment)
-    need(BASE=="43168cf5814edb90267955f44218c0924b254699"
-         and BASE_TREE=="b052f619c591f2735d8a34aeae413850637d4bb3"
+    need(BASE=="dce2a7faf252df2c315e94abc60bf146a6467148"
+         and BASE_TREE=="d59d269e0fe547042edf576eba39920841a85ea0"
          and BASE_NATIVE_TREE=="fd15dbd1ad786a3487d2f326b4745595b3f99cc6"
          and EXPECTED_NATIVE_TREE=="fd15dbd1ad786a3487d2f326b4745595b3f99cc6"
          and WORKFLOW==Path(".github/workflows/shop-first-sale-integration.yml")
          and WORKFLOW_SHA=="44e5578ba445b7065186b1246d8e42fb4b21d23872ea2092e58c0d1aa006252f"
          and NATIVE_WORKFLOW==Path(".github/workflows/shop-native-ci.yml")
-         and NATIVE_WORKFLOW_SHA=="62bae14d638491df9ed4cee40428254aa6aa080b43e96a936268da6204c3874f"
+         and NATIVE_WORKFLOW_SHA=="5db877314a06b735c5aa293e6be2736e01c7e786c4b2cd5ac38c0975ab335b4b"
          and ALLOWED_CHANGED=={"tools/run_shop_first_sale_integration.py"},
          "offline_source_admission_contract_invalid")
     cases+=1
