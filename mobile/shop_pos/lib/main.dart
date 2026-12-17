@@ -2330,7 +2330,13 @@ class _ShopHomeState extends State<ShopHome> {
     required double catalogWidth,
   }) {
     if (products.isEmpty) return maxHeight;
-    final matchingCount = _visibleProducts(products).length;
+    final hasQuickPicks = _showQuickPicks(products);
+    var matchingCount = 0;
+    for (final product in _visibleProducts(products)) {
+      if (!hasQuickPicks || !_favoriteProductIds.contains(product.id)) {
+        matchingCount++;
+      }
+    }
     final textScale = MediaQuery.textScalerOf(context).scale(1.0);
     // A short catalog should end near its final row. Larger catalogs retain
     // the available scroll area, and text scaling may grow the rows freely.
@@ -2339,12 +2345,13 @@ class _ShopHomeState extends State<ShopHome> {
     const rowHeight = 96.0;
     final controlsHeight =
         _catalogControlsBudget(products, catalogWidth: catalogWidth) + 32;
-    final emptyHeight = controlsHeight + rowHeight * textScale;
+    final emptyHeight = controlsHeight +
+        (hasQuickPicks ? _quickPickRailHeight() : rowHeight * textScale);
     final desiredHeight = matchingCount == 0
         ? (emptyHeight > 360 ? emptyHeight : 360.0)
         : controlsHeight +
               matchingCount * rowHeight * textScale +
-              (_showQuickPicks(products) ? _quickPickRailHeight() : 0.0);
+              (hasQuickPicks ? _quickPickRailHeight() : 0.0);
     return desiredHeight.clamp(0.0, maxHeight).toDouble();
   }
 
@@ -2998,7 +3005,7 @@ class _ShopHomeState extends State<ShopHome> {
       products.any((product) => _favoriteProductIds.contains(product.id));
 
   double _quickPickRailHeight() =>
-      116.0 * MediaQuery.textScalerOf(context).scale(1.0);
+      152.0 * MediaQuery.textScalerOf(context).scale(1.0);
 
   Widget _quickPickRail(List<ShopProduct> products) {
     final colorScheme = Theme.of(context).colorScheme;
@@ -3051,7 +3058,7 @@ class _ShopHomeState extends State<ShopHome> {
                       key: ValueKey('shop-quick-pick:${product.id}'),
                       onTap: canAdd ? () => _add(product) : null,
                       child: SizedBox(
-                        width: 188.0 * textScale,
+                        width: 272.0 * textScale,
                         child: Padding(
                           padding: const EdgeInsets.all(8),
                           child: FutureBuilder<Uint8List?>(
@@ -3063,8 +3070,8 @@ class _ShopHomeState extends State<ShopHome> {
                                     borderRadius: BorderRadius.circular(8),
                                     child: Image.memory(
                                       snapshot.data!,
-                                      width: 48.0 * textScale,
-                                      height: 48.0 * textScale,
+                                      width: 64.0 * textScale,
+                                      height: 64.0 * textScale,
                                       fit: BoxFit.contain,
                                       errorBuilder: (_, error, stackTrace) =>
                                           const SizedBox.shrink(),
@@ -3091,18 +3098,35 @@ class _ShopHomeState extends State<ShopHome> {
                                       ),
                                       const SizedBox(height: 2),
                                       Text(
+                                        _mmk(product.priceMmk),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .labelMedium
+                                            ?.copyWith(
+                                              color: colorScheme
+                                                  .onSurfaceVariant,
+                                            ),
+                                      ),
+                                      Text(
                                         product.onHand == 0
                                             ? shopCopy(
                                                 widget.myanmar,
                                                 'Out of stock',
                                                 'လက်ကျန်ကုန်ပါပြီ',
                                               )
-                                            : _mmk(product.priceMmk),
+                                            : shopCopy(
+                                                widget.myanmar,
+                                                '${product.onHand} left',
+                                                '${shopNumber(product.onHand, myanmar: true)} '
+                                                'ကျန်',
+                                              ),
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: Theme.of(context)
                                             .textTheme
-                                            .labelMedium
+                                            .labelSmall
                                             ?.copyWith(
                                               color: product.onHand == 0
                                                   ? colorScheme.error
@@ -3112,6 +3136,22 @@ class _ShopHomeState extends State<ShopHome> {
                                       ),
                                     ],
                                   ),
+                                ),
+                                IconButton(
+                                  key: ValueKey(
+                                    'shop-quick-pick-unfavorite:${product.id}',
+                                  ),
+                                  tooltip: shopCopy(
+                                    widget.myanmar,
+                                    'Remove ${product.name} from favorites',
+                                    '${product.name} ကို အကြိုက်ဆုံးမှ ဖယ်ရန်',
+                                  ),
+                                  onPressed: () {
+                                    unawaited(
+                                      _toggleFavoriteProduct(product.id),
+                                    );
+                                  },
+                                  icon: const Icon(Icons.star_rounded),
                                 ),
                               ],
                             ),
@@ -3158,6 +3198,11 @@ class _ShopHomeState extends State<ShopHome> {
               .where((product) => _favoriteProductIds.contains(product.id))
               .toList()
         : <ShopProduct>[];
+    final listProducts = quickPicks.isEmpty
+        ? visible
+        : visible
+              .where((product) => !_favoriteProductIds.contains(product.id))
+              .toList();
     final hiddenMatches = text.isEmpty
         ? const <ShopProduct>[]
         : _catalogSearch.search(products, _search.text).toList();
@@ -3294,7 +3339,7 @@ class _ShopHomeState extends State<ShopHome> {
           : emptyList;
     }
     final productList = ListView.separated(
-      itemCount: visible.length + (quickPicks.isEmpty ? 0 : 1),
+      itemCount: listProducts.length + (quickPicks.isEmpty ? 0 : 1),
       separatorBuilder: (_, index) => index == 0 && quickPicks.isNotEmpty
           ? const SizedBox(height: 4)
           : const Divider(height: 1, indent: 16, endIndent: 16),
@@ -3302,7 +3347,7 @@ class _ShopHomeState extends State<ShopHome> {
         if (quickPicks.isNotEmpty && index == 0) {
           return _quickPickRail(quickPicks);
         }
-        final item = visible[index - (quickPicks.isEmpty ? 0 : 1)];
+        final item = listProducts[index - (quickPicks.isEmpty ? 0 : 1)];
         final stockStyle = Theme.of(context).textTheme.bodySmall?.copyWith(
           fontWeight: item.onHand == 0 ? FontWeight.w600 : FontWeight.w500,
           color: item.onHand == 0

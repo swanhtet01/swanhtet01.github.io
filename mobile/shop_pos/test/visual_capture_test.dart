@@ -1168,9 +1168,16 @@ void main() {
           await tester.pumpAndSettle();
           checkpoint('sell settled');
           expect(tester.takeException(), isNull);
+          // The 320px enlarged-text viewport only builds its visible rows.
+          // Require a real catalog photo on the first screen; the Stock
+          // capture above verifies the apple photo independently.
           expect(
-            find.byKey(const ValueKey('shop-product-photo:apple')),
-            findsOneWidget,
+            find.byWidgetPredicate((widget) {
+              final key = widget.key;
+              return key is ValueKey<String> &&
+                  key.value.startsWith('shop-product-photo:');
+            }),
+            findsWidgets,
           );
           await _resolveVisibleProductPhotos(tester);
           checkpoint('sell photos decoded');
@@ -1209,7 +1216,12 @@ void main() {
             );
             expect(quickPick, findsOneWidget);
             expect(tester.getSize(quickPick).height, greaterThanOrEqualTo(48));
+            expect(
+              find.byKey(const ValueKey('shop-catalog-row:banana')),
+              findsNothing,
+            );
             await _resolveVisibleProductPhotos(tester);
+            expect(tester.takeException(), isNull);
           }
           await expectLater(
             find.byKey(_captureKey),
@@ -1219,15 +1231,17 @@ void main() {
           );
           checkpoint('sell golden complete');
           if (width == 820) {
-            final favorite = find.byKey(
-              const ValueKey('shop-catalog-favorite:banana'),
+            await tester.tap(
+              find.byKey(const ValueKey('shop-quick-pick-unfavorite:banana')),
             );
-            await tester.ensureVisible(favorite);
-            await tester.tap(favorite);
             await tester.pumpAndSettle();
             expect(
               find.byKey(const ValueKey('shop-quick-picks')),
               findsNothing,
+            );
+            expect(
+              find.byKey(const ValueKey('shop-catalog-row:banana')),
+              findsOneWidget,
             );
           }
 

@@ -1168,7 +1168,12 @@ void registerWidgetTests(WidgetTestPartition partition) {
             );
             final quickPick = find.byKey(const ValueKey('shop-quick-pick:tea'));
             expect(quickPick, findsOneWidget);
+            expect(
+              find.byKey(const ValueKey('shop-catalog-row:tea')),
+              findsNothing,
+            );
             expect(tester.getSize(quickPick).height, greaterThanOrEqualTo(48));
+            expect(tester.takeException(), isNull);
             await tester.tap(quickPick);
             await tester.pumpAndSettle();
             expect((await database.readCounterSaleDraft())?.quantities, const {
@@ -1195,6 +1200,25 @@ void registerWidgetTests(WidgetTestPartition partition) {
               find.byKey(const ValueKey('shop-quick-picks')),
               findsOneWidget,
             );
+            await tester.tap(
+              find.byKey(const ValueKey('shop-quick-pick-unfavorite:tea')),
+            );
+            await tester.pumpAndSettle();
+            expect(
+              find.byKey(const ValueKey('shop-quick-picks')),
+              findsNothing,
+            );
+            expect(
+              find.byKey(const ValueKey('shop-catalog-row:tea')),
+              findsOneWidget,
+            );
+            expect((await database.readCounterSaleDraft())?.quantities, const {
+              'tea': 1,
+            });
+            await tester.tap(
+              find.byKey(const ValueKey('shop-catalog-favorite:tea')),
+            );
+            await tester.pumpAndSettle();
             await tester.tap(
               find.byKey(const ValueKey('shop-category-filter:favorites')),
             );
