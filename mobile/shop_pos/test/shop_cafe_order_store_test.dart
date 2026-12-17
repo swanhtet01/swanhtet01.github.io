@@ -12,6 +12,8 @@ import 'package:supermega_shop/shop_cafe_order_store.dart';
 import 'package:supermega_shop/shop_database.dart';
 import 'package:supermega_shop/shop_models.dart';
 
+import 'historical_shop_fixture_support.dart';
+
 const _soy = CafeModifierSnapshot(
   id: 'soy',
   version: 1,
@@ -1111,6 +1113,13 @@ void main() {
           .read('concurrent-order');
       expect(reopened?.state, 'completed');
       expect(reopened?.completedSaleId, 'concurrent-cafe-sale');
+      final legacyPresentation = await ShopCafeOrderStore(database)
+          .readSavedReceiptPresentation('concurrent-cafe-sale', myanmar: true);
+      expect(legacyPresentation?.verifiedCafeBinding, isFalse);
+      expect(
+        legacyPresentation?.lines.first.productName,
+        'Coffee — Soy milk/ပဲနို့',
+      );
       final effects = await database
           .customSelect(
             "SELECT "
@@ -1135,6 +1144,96 @@ void main() {
       await root.delete(recursive: true);
     }
   });
+
+  test(
+    'saved cafe receipt localizes immutable modifier snapshots after reopen',
+    () async {
+      final root = await Directory.systemTemp.createTemp(
+        'shop-cafe-localized-receipt-',
+      );
+      final file = File('${root.path}/shop.sqlite');
+      var database = ShopDatabase(NativeDatabase(file));
+      try {
+        await database.addProduct(
+          id: 'tea',
+          name: 'Tea',
+          priceMmk: 2500,
+          openingStock: 3,
+        );
+        var store = ShopCafeOrderStore(database, clock: () => _clock);
+        final order = await store.applyCommand(
+          CafeOrderCommand(
+            id: 'localized-receipt-create',
+            ticketId: 'localized-receipt-order',
+            expectedVersion: 0,
+            lines: [
+              CafeOrderLine.local(
+                id: 'tea-line',
+                productId: 'tea',
+                productName: 'Tea',
+                quantity: 1,
+                baseUnitPriceMmk: 2500,
+                remark: '',
+                modifiers: const [
+                  CafeModifierSnapshot(
+                    id: 'no-sugar',
+                    version: 1,
+                    labelEn: 'No sugar',
+                    labelMy: 'သကြားမထည့်',
+                    priceDeltaMmk: 0,
+                  ),
+                ],
+              ),
+            ],
+          ),
+          const {
+            'no-sugar@1': CafeModifierSnapshot(
+              id: 'no-sugar',
+              version: 1,
+              labelEn: 'No sugar',
+              labelMy: 'သကြားမထည့်',
+              priceDeltaMmk: 0,
+            ),
+          },
+        );
+        final receipt = await store.completeCash(
+          orderId: order.ticket.id,
+          operationId: 'localized-receipt-sale',
+          expectedTicketVersion: order.ticket.version,
+          expectedStateRevision: order.stateRevision,
+          cashTenderedMmk: 3000,
+        );
+        expect(receipt.lines.single.productName, 'Tea — No sugar/သကြားမထည့်');
+        await database.close();
+
+        database = ShopDatabase(NativeDatabase(file));
+        store = ShopCafeOrderStore(database);
+        final english = await store.readSavedReceiptPresentation(
+          receipt.id,
+          myanmar: false,
+        );
+        final myanmar = await store.readSavedReceiptPresentation(
+          receipt.id,
+          myanmar: true,
+        );
+        expect(english?.verifiedCafeBinding, isTrue);
+        expect(english?.lines.single.productName, 'Tea — No sugar');
+        expect(myanmar?.verifiedCafeBinding, isTrue);
+        expect(myanmar?.lines.single.productName, 'Tea — သကြားမထည့်');
+        expect(english?.receipt.id, receipt.id);
+        expect(myanmar?.receipt.id, receipt.id);
+        expect(
+          await store.readSavedReceiptPresentation('missing', myanmar: false),
+          isNull,
+        );
+        expect(await database.countSales(), 1);
+        expect((await database.readActiveProducts()).single.onHand, 2);
+      } finally {
+        await database.close();
+        await root.delete(recursive: true);
+      }
+    },
+  );
 
   test('readiness and backup reject quantity split audit tampering', () async {
     final root = await Directory.systemTemp.createTemp(
@@ -1967,7 +2066,7 @@ void main() {
           } on Object catch (error, stack) {
             fail('v$origin migration failed: $error\n$stack');
           }
-          expect(database.schemaVersion, 22);
+          expect(database.schemaVersion, 42);
           expect(await database.countSales(), origin == 18 ? 1 : 0);
           final products = await database.readActiveProducts();
           expect(products, origin == 18 ? hasLength(1) : isEmpty);
@@ -2404,6 +2503,62 @@ CafeOrderCommand _command(
 void _downgradeV19(File file, int target) {
   final connection = sqlite.sqlite3.open(file.path);
   try {
+    dropHistoricalShopSchemaDefinitionGroup(
+      connection,
+      shopConnectedTrustedTimeIssuerSchemaDefinitionsV38(),
+    );
+    for (final definition
+        in shopConnectedTrustedTimeSchemaDefinitionsV37().entries
+            .toList()
+            .reversed) {
+      _dropDefinition(connection, definition.key, definition.value);
+    }
+    for (final definition
+        in shopConnectedAuthorityCheckpointSchemaDefinitionsV36().entries
+            .toList()
+            .reversed) {
+      _dropDefinition(connection, definition.key, definition.value);
+    }
+    for (final definition
+        in shopConnectedCloudProofSchemaDefinitionsV35().entries
+            .toList()
+            .reversed) {
+      _dropDefinition(connection, definition.key, definition.value);
+    }
+    for (final definition
+        in shopConnectedReplicaSchemaDefinitionsV33().entries
+            .toList()
+            .reversed) {
+      _dropDefinition(connection, definition.key, definition.value);
+    }
+    for (final definition
+        in shopConnectedReplicaSchemaDefinitionsV32().entries
+            .toList()
+            .reversed) {
+      _dropDefinition(connection, definition.key, definition.value);
+    }
+    for (final definition
+        in shopConnectedReservationSessionSchemaDefinitionsV31().entries
+            .toList()
+            .reversed) {
+      _dropDefinition(connection, definition.key, definition.value);
+    }
+    for (final definition
+        in shopConnectedAuthorityPayloadSchemaDefinitionsV30().entries
+            .toList()
+            .reversed) {
+      _dropDefinition(connection, definition.key, definition.value);
+    }
+    for (final definition
+        in shopConnectedEnvelopeSchemaDefinitionsV29().entries
+            .toList()
+            .reversed) {
+      _dropDefinition(connection, definition.key, definition.value);
+    }
+    for (final definition
+        in shopConnectedSiteSchemaDefinitionsV28().entries.toList().reversed) {
+      _dropDefinition(connection, definition.key, definition.value);
+    }
     connection.execute('ALTER TABLE shop_sales DROP COLUMN cash_tendered_mmk');
     for (final definition
         in shopPendingCashCheckoutSchemaDefinitionsV21().entries

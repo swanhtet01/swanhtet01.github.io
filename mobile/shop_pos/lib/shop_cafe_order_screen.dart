@@ -27,6 +27,8 @@ const shopCafePreparationModifiers = <CafeModifierSnapshot>[
   ),
 ];
 
+enum _CafeSaleCompletionAction { newOrder, viewReceipt }
+
 class ShopCafeOrderScreen extends StatefulWidget {
   const ShopCafeOrderScreen({
     required this.database,
@@ -199,7 +201,7 @@ class _ShopCafeOrderScreenState extends State<ShopCafeOrderScreen> {
           );
         });
       }
-    } on ShopCafeInsufficientStockException catch (error) {
+    } on ShopStockUnavailableException catch (error) {
       if (mounted) {
         setState(() {
           final available = shopNumber(
@@ -211,8 +213,8 @@ class _ShopCafeOrderScreenState extends State<ShopCafeOrderScreen> {
             myanmar: widget.myanmar,
           );
           _error = _copy(
-            '${error.productName} has $available in stock, but this order needs $required. Edit or remove the item before taking cash.',
-            '${error.productName} လက်ကျန် $available ခုသာရှိပြီး ဤမှာစာတွင် $required ခုလိုပါသည်။ ငွေသားမယူမီ ပစ္စည်းကို ပြင်ပါ သို့မဟုတ် ဖယ်ပါ။',
+            '${error.productName} has $available available for this order, but it needs $required. Edit or remove the item before taking cash.',
+            'ဤမှာစာအတွက် ${error.productName} $available ခုသာ ရနိုင်ပြီး $required ခုလိုပါသည်။ ငွေသားမယူမီ ပစ္စည်းကို ပြင်ပါ သို့မဟုတ် ဖယ်ပါ။',
           );
         });
       }
@@ -1079,8 +1081,163 @@ class _ShopCafeOrderScreenState extends State<ShopCafeOrderScreen> {
     });
   }
 
+  Future<_CafeSaleCompletionAction?> _showSaleCompletion(
+    CafeSavedReceiptPresentation presentation,
+  ) => showDialog<_CafeSaleCompletionAction>(
+    context: context,
+    builder: (dialogContext) {
+      final receipt = presentation.receipt;
+      return AlertDialog(
+        key: const ValueKey('cafe-sale-completion'),
+        scrollable: true,
+        title: Text(_copy('Sale complete', 'အရောင်းပြီးပါပြီ')),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              _copy('Cash payment recorded', 'ငွေသားပေးချေမှု မှတ်တမ်းတင်ပြီး'),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              shopMmk(receipt.totalMmk, myanmar: widget.myanmar),
+              style: Theme.of(dialogContext).textTheme.titleLarge,
+            ),
+            if (receipt.cashChangeMmk case final change?) ...[
+              const SizedBox(height: 4),
+              Text(
+                '${_copy('Change', 'ပြန်အမ်းငွေ')}: '
+                '${shopMmk(change, myanmar: widget.myanmar)}',
+              ),
+            ],
+            const Divider(height: 24),
+            Text(_copy('Saved receipt', 'သိမ်းထားသော ပြေစာ')),
+            const SizedBox(height: 4),
+            SelectableText(receipt.id),
+          ],
+        ),
+        actions: [
+          TextButton.icon(
+            key: const ValueKey('cafe-completion-view-receipt'),
+            onPressed: () => Navigator.pop(
+              dialogContext,
+              _CafeSaleCompletionAction.viewReceipt,
+            ),
+            icon: const Icon(Icons.receipt_long_outlined),
+            label: Text(
+              _copy('View saved receipt', 'သိမ်းထားသောပြေစာ ကြည့်ရန်'),
+            ),
+          ),
+          FilledButton.icon(
+            key: const ValueKey('cafe-completion-new-order'),
+            onPressed: () => Navigator.pop(
+              dialogContext,
+              _CafeSaleCompletionAction.newOrder,
+            ),
+            icon: const Icon(Icons.add),
+            label: Text(_copy('New order', 'မှာစာသစ်')),
+          ),
+        ],
+      );
+    },
+  );
+
+  Future<void> _showSavedReceipt(
+    CafeSavedReceiptPresentation presentation,
+  ) => showDialog<void>(
+    context: context,
+    builder: (dialogContext) {
+      final receipt = presentation.receipt;
+      return AlertDialog(
+        key: const ValueKey('cafe-saved-receipt'),
+        title: Text(
+          _copy('Saved digital receipt', 'သိမ်းထားသော ဒစ်ဂျစ်တယ်ပြေစာ'),
+        ),
+        content: SizedBox(
+          width: 480,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SelectableText(receipt.id),
+                const Divider(height: 24),
+                for (final line in presentation.lines)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          '${line.productName} × '
+                          '${shopNumber(line.receiptLine.quantity, myanmar: widget.myanmar)}',
+                        ),
+                        const SizedBox(height: 4),
+                        Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          spacing: 12,
+                          runSpacing: 4,
+                          children: [
+                            Text(
+                              '${_copy('Unit price', 'တစ်ခုဈေး')}: '
+                              '${shopMmk(line.receiptLine.unitPriceMmk, myanmar: widget.myanmar)}',
+                            ),
+                            Text(
+                              '${_copy('Line total', 'ပစ္စည်းစုစုပေါင်း')}: '
+                              '${shopMmk(line.receiptLine.lineTotalMmk, myanmar: widget.myanmar)}',
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                const Divider(height: 24),
+                Row(
+                  children: [
+                    Expanded(child: Text(_copy('Total', 'စုစုပေါင်း'))),
+                    Flexible(
+                      child: Text(
+                        shopMmk(receipt.totalMmk, myanmar: widget.myanmar),
+                        textAlign: TextAlign.end,
+                        style: Theme.of(dialogContext).textTheme.titleMedium,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  '${_copy('Payment', 'ငွေပေးချေမှု')}: '
+                  '${_copy('Cash', 'ငွေသား')}',
+                ),
+                if (receipt.cashTenderedMmk case final tendered?) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    '${_copy('Cash received', 'ပေးငွေ')}: '
+                    '${shopMmk(tendered, myanmar: widget.myanmar)}',
+                  ),
+                  Text(
+                    '${_copy('Change', 'ပြန်အမ်းငွေ')}: '
+                    '${shopMmk(receipt.cashChangeMmk!, myanmar: widget.myanmar)}',
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          FilledButton(
+            key: const ValueKey('cafe-saved-receipt-done'),
+            onPressed: () => Navigator.pop(dialogContext),
+            child: Text(_copy('Done', 'ပြီးပြီ')),
+          ),
+        ],
+      );
+    },
+  );
+
   Future<void> _complete(StoredCafeOrder order) async {
     if (_cashConfirming || _busy) return;
+    var startNewOrder = false;
     setState(() => _cashConfirming = true);
     try {
       final recoveredCash = await widget.database.readPendingCashCheckout(
@@ -1250,23 +1407,20 @@ class _ShopCafeOrderScreenState extends State<ShopCafeOrderScreen> {
           );
           await _reload();
           if (!mounted) return;
-          await showDialog<void>(
-            context: context,
-            builder: (context) => AlertDialog(
-              title: Text(_copy('Sale saved', 'အရောင်းသိမ်းပြီး')),
-              content: Text(
-                '${_copy('Receipt', 'ပြေစာ')} ${receipt.id}\n'
-                '${shopMmk(receipt.totalMmk, myanmar: widget.myanmar)}'
-                '${receipt.cashChangeMmk == null ? '' : '\n${_copy('Change', 'ပြန်အမ်းငွေ')} ${shopMmk(receipt.cashChangeMmk!, myanmar: widget.myanmar)}'}',
-              ),
-              actions: [
-                FilledButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: Text(_copy('Done', 'ပြီးပြီ')),
-                ),
-              ],
-            ),
-          );
+          final presentation =
+              await _store.readSavedReceiptPresentation(
+                receipt.id,
+                myanmar: widget.myanmar,
+              ) ??
+              CafeSavedReceiptPresentation.persisted(receipt);
+          if (!mounted) return;
+          final action = await _showSaleCompletion(presentation);
+          if (!mounted) return;
+          if (action == _CafeSaleCompletionAction.viewReceipt) {
+            await _showSavedReceipt(presentation);
+          } else if (action == _CafeSaleCompletionAction.newOrder) {
+            startNewOrder = true;
+          }
         },
         onCashShiftChanged: () async {
           final activePending = pending;
@@ -1278,6 +1432,7 @@ class _ShopCafeOrderScreenState extends State<ShopCafeOrderScreen> {
     } finally {
       if (mounted) setState(() => _cashConfirming = false);
     }
+    if (startNewOrder && mounted) await _chooseProduct();
   }
 
   Future<void> _resolveChangedCashCheckout(
@@ -1347,12 +1502,16 @@ class _ShopCafeOrderScreenState extends State<ShopCafeOrderScreen> {
         ),
       ],
     ),
-    floatingActionButton: FloatingActionButton.extended(
-      key: const ValueKey('cafe-new-order'),
-      onPressed: _busy || _choosingProduct ? null : () => _chooseProduct(),
-      icon: const Icon(Icons.add),
-      label: Text(_copy('New order', 'မှာစာသစ်')),
-    ),
+    floatingActionButton: _cashConfirming
+        ? null
+        : FloatingActionButton.extended(
+            key: const ValueKey('cafe-new-order'),
+            onPressed: _busy || _choosingProduct
+                ? null
+                : () => _chooseProduct(),
+            icon: const Icon(Icons.add),
+            label: Text(_copy('New order', 'မှာစာသစ်')),
+          ),
     body: SafeArea(
       child: Column(
         children: [

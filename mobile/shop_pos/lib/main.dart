@@ -25,8 +25,11 @@ import 'shop_cafe_order_screen.dart';
 import 'shop_catalog_search.dart';
 import 'shop_copy.dart';
 import 'shop_correction_authorization_service.dart';
+import 'shop_connected_application_boundary.dart';
 import 'shop_database.dart';
+import 'shop_installed_qa_selectors.dart';
 import 'shop_models.dart';
+import 'shop_qa_evidence_store.dart';
 import 'shop_runtime_profile.dart';
 import 'shop_runtime_scope.dart';
 import 'shop_staff_authorization.dart';
@@ -40,6 +43,9 @@ const _connectedOrdersEnabled = bool.fromEnvironment(
   'SHOP_CONNECTED_ORDERS_ENABLED',
   defaultValue: false,
 );
+
+const _cartPanelPadding = 18.0;
+const _cartPanelMinimumUnscrolledContentHeight = 380.0;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -102,6 +108,10 @@ Future<void> main() async {
   }
   final runtimeConfiguration = runtimeScope.configuration;
   final preferences = runtimeScope.preferences;
+  final connectedApplicationBoundary = ShopConnectedApplicationBoundary(
+    capabilities: runtimeConfiguration.capabilities,
+  );
+  await connectedApplicationBoundary.initialize();
   final supabaseUrl = const String.fromEnvironment('SUPABASE_URL');
   final publishableKey = const String.fromEnvironment(
     'SUPABASE_PUBLISHABLE_KEY',
@@ -122,6 +132,7 @@ Future<void> main() async {
       importScratchRoot: runtimeScope.temporaryRoot,
       runtimeScope: runtimeScope,
       scopedPreferences: preferences,
+      beforeCloseDatabase: connectedApplicationBoundary.close,
       initialMyanmar:
           preferences.instance.getBool(preferences.keys.localeMyanmar) ?? false,
       buildShop: (database, myanmar) => ShopApp(
@@ -137,6 +148,7 @@ Future<void> main() async {
         runtimeCapabilities: runtimeConfiguration.capabilities,
         runtimeScope: runtimeScope,
         scopedPreferences: preferences,
+        connectedApplicationBoundary: connectedApplicationBoundary,
       ),
     ),
   );
@@ -166,8 +178,13 @@ class ShopApp extends StatefulWidget {
     this.scopedPreferences,
     this.initialCounter = false,
     this.staffContext = const ShopStaffCommandContext.unavailable(),
+    ShopConnectedApplicationBoundary? connectedApplicationBoundary,
     super.key,
-  }) : runtimeScope = requireShopRuntimeScopeOrTestSeam(
+  }) : connectedApplicationBoundary = resolveShopConnectedApplicationBoundary(
+         capabilities: runtimeCapabilities,
+         boundary: connectedApplicationBoundary,
+       ),
+       runtimeScope = requireShopRuntimeScopeOrTestSeam(
          runtimeScope,
          testOnlyAllowMissingRuntimeScope: testOnlyAllowMissingRuntimeScope,
        ) {
@@ -186,6 +203,7 @@ class ShopApp extends StatefulWidget {
   final bool testOnlyAllowMissingRuntimeScope;
   final ShopScopedPreferences? scopedPreferences;
   final ShopStaffCommandContext staffContext;
+  final ShopConnectedApplicationBoundary connectedApplicationBoundary;
 
   /// Opens Counter directly for a focused cashier journey or widget test.
   final bool initialCounter;
@@ -201,16 +219,28 @@ class _ShopAppState extends State<ShopApp> {
   int _workspaceTab = 0;
   int _todayRefreshToken = 0;
   int _salesRefreshToken = 0;
+  int _savedReceiptRequest = 0;
+  ShopSaleReceipt? _savedReceiptToOpen;
   int _addProductRequest = 0;
   bool _counterOpened = false;
   bool _salesOpened = false;
   bool _stockOpened = false;
   bool _hasCounterDraft = false;
+  bool _counterCompletionVisible = false;
   late final ShopCorrectionAuthorizationService? _correctionAuthorizer;
+  late final SavedReceiptPrintCoordinator _savedReceiptPrintCoordinator;
+
+  void _setCounterCompletionVisibility(bool visible) {
+    if (!mounted || _counterCompletionVisible == visible) return;
+    setState(() => _counterCompletionVisible = visible);
+  }
 
   @override
   void initState() {
     super.initState();
+    _savedReceiptPrintCoordinator = SavedReceiptPrintCoordinator(
+      widget.database,
+    );
     final endpoint = shopCorrectionAuthorizationEndpoint(widget.apiBaseUrl);
     final authClient = widget.authClient;
     _correctionAuthorizer = endpoint != null && authClient != null
@@ -314,6 +344,7 @@ class _ShopAppState extends State<ShopApp> {
     if (index != 1) FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
       _workspaceTab = index;
+      _savedReceiptToOpen = null;
       if (index == 0) _todayRefreshToken++;
       if (index == 1) _counterOpened = true;
       if (index == 2) {
@@ -328,7 +359,32 @@ class _ShopAppState extends State<ShopApp> {
 
   Future<void> _openSales(BuildContext context) async => _selectTask(2);
 
+  void _openSavedReceipt(ShopSaleReceipt receipt) {
+    _selectTask(2);
+    setState(() {
+      _savedReceiptToOpen = receipt;
+      _savedReceiptRequest++;
+    });
+  }
+
   Future<void> _openStock(BuildContext context) async => _selectTask(3);
+
+  Future<void> _openCashShift(BuildContext context) async {
+    await (Navigator.maybeOf(context) ?? _navigatorKey.currentState!)
+        .push<void>(
+          MaterialPageRoute<void>(
+            builder: (_) => ShopCashShiftScreen(
+              database: widget.database,
+              myanmar: _myanmar,
+              runtimeScope: widget.runtimeScope,
+              cashMovementAuthorizer: _correctionAuthorizer,
+              staffContext: widget.staffContext,
+              testOnlyAllowMissingRuntimeScope:
+                  widget.testOnlyAllowMissingRuntimeScope,
+            ),
+          ),
+        );
+  }
 
   Future<void> _openSettings(BuildContext context) async {
     await (Navigator.maybeOf(context) ?? _navigatorKey.currentState!)
@@ -362,8 +418,9 @@ class _ShopAppState extends State<ShopApp> {
         ? const ['NotoSansMyanmar', 'Inter']
         : const ['NotoSansMyanmarUI', 'NotoSansMyanmar'];
     final tracking = _myanmar ? 0.0 : -0.4;
-    const ink = Color(0xff171b2c);
-    const border = Color(0xffdce2ed);
+    const canvas = Color(0xfff7f3ec);
+    const ink = Color(0xff111318);
+    const border = Color(0xffded8cf);
     const accent = Color(0xff2563eb);
     return MaterialApp(
       navigatorKey: _navigatorKey,
@@ -379,30 +436,50 @@ class _ShopAppState extends State<ShopApp> {
       builder: (context, child) {
         final content = child ?? const SizedBox.shrink();
         if (!widget.runtimeCapabilities.syntheticEvidence) return content;
+        final bannerText = shopCopy(
+          _myanmar,
+          'Synthetic QA data · not a customer store',
+          'စမ်းသပ်ဒေတာသာ · ဖောက်သည်ဆိုင် မဟုတ်ပါ',
+        );
+        final bannerSemantics = shopCopy(
+          _myanmar,
+          'Synthetic QA data. Not a customer store.',
+          'စမ်းသပ်ဒေတာသာ ဖြစ်သည်။ ဖောက်သည်ဆိုင် မဟုတ်ပါ။',
+        );
+        final bannerTheme = Theme.of(context);
+        final bannerStyle = bannerTheme.textTheme.labelMedium?.copyWith(
+          color: bannerTheme.colorScheme.onSurface,
+          fontFamily: fontFamily,
+          fontFamilyFallback: fontFallback,
+          fontSize: _myanmar ? 13 : 12,
+          fontWeight: FontWeight.w700,
+          height: _myanmar ? 1.35 : 1.25,
+          letterSpacing: 0,
+          decoration: TextDecoration.none,
+        );
         return Column(
           children: [
+            Expanded(child: content),
             Semantics(
+              key: const ValueKey('shop-synthetic-qa-banner'),
               container: true,
-              label: 'Synthetic QA data. Not a customer store.',
+              excludeSemantics: true,
+              label: bannerSemantics,
+              textDirection: TextDirection.ltr,
               child: Container(
                 width: double.infinity,
                 color: const Color(0xfffff3cd),
                 padding: const EdgeInsets.symmetric(
                   horizontal: 12,
-                  vertical: 8,
+                  vertical: 6,
                 ),
                 child: Text(
-                  shopCopy(
-                    _myanmar,
-                    'Synthetic QA data · not a customer store',
-                    'စမ်းသပ်ဒေတာသာ · ဖောက်သည်ဆိုင် မဟုတ်ပါ',
-                  ),
+                  bannerText,
                   textAlign: TextAlign.center,
-                  style: const TextStyle(fontWeight: FontWeight.w700),
+                  style: bannerStyle,
                 ),
               ),
             ),
-            Expanded(child: content),
           ],
         );
       },
@@ -426,7 +503,9 @@ class _ShopAppState extends State<ShopApp> {
               onSurface: ink,
               outline: border,
             ),
-        scaffoldBackgroundColor: const Color(0xfff5f7fb),
+        scaffoldBackgroundColor: canvas,
+        materialTapTargetSize: MaterialTapTargetSize.padded,
+        visualDensity: VisualDensity.standard,
         textTheme:
             TextTheme(
               headlineMedium: TextStyle(
@@ -557,6 +636,18 @@ class _ShopAppState extends State<ShopApp> {
             ),
           ),
         ),
+        textButtonTheme: TextButtonThemeData(
+          style: TextButton.styleFrom(
+            minimumSize: const Size(48, 48),
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+          ),
+        ),
+        iconButtonTheme: const IconButtonThemeData(
+          style: ButtonStyle(
+            minimumSize: WidgetStatePropertyAll(Size.square(48)),
+            tapTargetSize: MaterialTapTargetSize.padded,
+          ),
+        ),
         inputDecorationTheme: const InputDecorationTheme(
           contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 15),
           border: OutlineInputBorder(
@@ -579,6 +670,7 @@ class _ShopAppState extends State<ShopApp> {
                   widget.testOnlyAllowMissingRuntimeScope,
               scopedPreferences: widget.scopedPreferences,
               staffContext: widget.staffContext,
+              savedReceiptPrintCoordinator: _savedReceiptPrintCoordinator,
               myanmar: _myanmar,
               onLanguageChanged: _setLanguage,
             )
@@ -635,6 +727,7 @@ class _ShopAppState extends State<ShopApp> {
                                     onAddFirstProduct: _openFirstProduct,
                                     onSales: _openSales,
                                     onStock: _openStock,
+                                    onCashShift: _openCashShift,
                                     onSettings: _openSettings,
                                   ),
                                   if (_counterOpened)
@@ -653,11 +746,16 @@ class _ShopAppState extends State<ShopApp> {
                                       scopedPreferences:
                                           widget.scopedPreferences,
                                       staffContext: widget.staffContext,
+                                      savedReceiptPrintCoordinator:
+                                          _savedReceiptPrintCoordinator,
                                       myanmar: _myanmar,
                                       onLanguageChanged: _setLanguage,
                                       onToday: _showToday,
                                       onSales: () => _selectTask(2),
+                                      onSavedReceipt: _openSavedReceipt,
                                       onStock: () => _selectTask(3),
+                                      onSaleCompletionVisibilityChanged:
+                                          _setCounterCompletionVisibility,
                                       embeddedTaskShell: true,
                                       workspaceContentWidth:
                                           constraints.maxWidth,
@@ -674,8 +772,12 @@ class _ShopAppState extends State<ShopApp> {
                                           .testOnlyAllowMissingRuntimeScope,
                                       correctionAuthorizer:
                                           _correctionAuthorizer,
+                                      savedReceiptPrintCoordinator:
+                                          _savedReceiptPrintCoordinator,
                                       embeddedTaskShell: true,
                                       refreshToken: _salesRefreshToken,
+                                      savedReceiptToOpen: _savedReceiptToOpen,
+                                      savedReceiptRequest: _savedReceiptRequest,
                                     )
                                   else
                                     const SizedBox.shrink(),
@@ -699,7 +801,11 @@ class _ShopAppState extends State<ShopApp> {
                         ],
                       ),
                     ),
-                    bottomNavigationBar: desktop
+                    bottomNavigationBar:
+                        desktop ||
+                            (_workspaceTab == 1 &&
+                                width < 1100 &&
+                                _counterCompletionVisible)
                         ? null
                         : ShopTaskBottomBar(
                             myanmar: _myanmar,
@@ -780,7 +886,9 @@ class ShopHome extends StatefulWidget {
     this.correctionAuthorizer,
     this.onToday,
     this.onSales,
+    this.onSavedReceipt,
     this.onStock,
+    this.onSaleCompletionVisibilityChanged,
     this.embeddedTaskShell = false,
     this.workspaceContentWidth,
     this.addProductRequest = 0,
@@ -788,6 +896,7 @@ class ShopHome extends StatefulWidget {
     this.cameraViewBuilder,
     this.receiptPrinterSettings,
     this.receiptPrintSender,
+    this.savedReceiptPrintCoordinator,
     this.runtimeCapabilities = ShopRuntimeCapabilities.failClosed,
     ShopRuntimeScope? runtimeScope,
     this.testOnlyAllowMissingRuntimeScope = false,
@@ -812,7 +921,9 @@ class ShopHome extends StatefulWidget {
   final ShopCorrectionAuthorizer? correctionAuthorizer;
   final VoidCallback? onToday;
   final VoidCallback? onSales;
+  final ValueChanged<ShopSaleReceipt>? onSavedReceipt;
   final VoidCallback? onStock;
+  final ValueChanged<bool>? onSaleCompletionVisibilityChanged;
   final bool embeddedTaskShell;
   final double? workspaceContentWidth;
   final int addProductRequest;
@@ -820,6 +931,7 @@ class ShopHome extends StatefulWidget {
   final ShopCameraViewBuilder? cameraViewBuilder;
   final ReceiptPrinterSettings? receiptPrinterSettings;
   final ReceiptPrintSender? receiptPrintSender;
+  final SavedReceiptPrintCoordinator? savedReceiptPrintCoordinator;
   final ShopRuntimeCapabilities runtimeCapabilities;
   final ShopRuntimeScope? runtimeScope;
   final bool testOnlyAllowMissingRuntimeScope;
@@ -837,8 +949,26 @@ class _SelectedMemberCard {
   final ShopMemberCardMatch match;
 }
 
+enum _ReceiptPrintState {
+  pending,
+  sent,
+  unconfirmed,
+  printerBusy,
+  needsPrinterTest,
+  deviceOnly,
+}
+
+class _SaleCompletion {
+  const _SaleCompletion({required this.receipt, required this.printState});
+
+  final ShopSaleReceipt receipt;
+  final _ReceiptPrintState printState;
+}
+
 class _ShopHomeState extends State<ShopHome> {
   static const _minSplitContentWidth = 740.0;
+  static const _initialPrintStatusWait = Duration(seconds: 20);
+  late final SavedReceiptPrintCoordinator _savedReceiptPrintCoordinator;
 
   String _mmk(int amount) => shopMmk(amount, myanmar: widget.myanmar);
 
@@ -892,6 +1022,12 @@ class _ShopHomeState extends State<ShopHome> {
   Future<void> _favoriteWrites = Future<void>.value();
   PendingWalletCheckout? _pendingWalletCheckout;
   _SelectedMemberCard? _selectedMemberCard;
+  _SaleCompletion? _saleCompletion;
+  bool _receiptPrintActionPending = false;
+  final GlobalKey _catalogControlsKey = GlobalKey();
+  int? _catalogControlsSignature;
+  int? _activeCatalogControlsSignature;
+  double? _catalogControlsHeight;
   List<HeldSaleTicket> _heldTickets = const [];
   XFile? _recoveredMenuPhoto;
   final _thumbnailFutures = <String, Future<Uint8List?>>{};
@@ -899,6 +1035,9 @@ class _ShopHomeState extends State<ShopHome> {
   @override
   void initState() {
     super.initState();
+    _savedReceiptPrintCoordinator =
+        widget.savedReceiptPrintCoordinator ??
+        SavedReceiptPrintCoordinator(widget.database);
     _loadCheckoutState();
     _loadFavoriteProductIds();
     _recoverMenuPhoto();
@@ -1301,7 +1440,7 @@ class _ShopHomeState extends State<ShopHome> {
                     : 'အရောင်းစစ်ရန် · ${shopNumber(count, myanmar: true)} ခု · ${_mmk(_cartTotal(products))}',
               ),
             ),
-          );
+          ).withInstalledQaIdentifier('shop.cart.review');
         },
       ),
     );
@@ -1362,6 +1501,7 @@ class _ShopHomeState extends State<ShopHome> {
                   ),
                 ] else if (!inWorkspace)
                   PopupMenuButton<String>(
+                    key: const ValueKey('shop-open-more'),
                     tooltip: shopCopy(widget.myanmar, 'More', 'နောက်ထပ်'),
                     icon: const Icon(Icons.menu_rounded),
                     onSelected: (value) {
@@ -1380,11 +1520,14 @@ class _ShopHomeState extends State<ShopHome> {
                     itemBuilder: (context) => [
                       PopupMenuItem(
                         value: 'sales',
-                        child: Text(
-                          shopCopy(
-                            widget.myanmar,
-                            'Recent sales',
-                            'မကြာသေးမီက အရောင်းများ',
+                        child: Semantics(
+                          identifier: 'shop.open-recent-sales',
+                          child: Text(
+                            shopCopy(
+                              widget.myanmar,
+                              'Recent sales',
+                              'မကြာသေးမီက အရောင်းများ',
+                            ),
                           ),
                         ),
                       ),
@@ -1451,6 +1594,30 @@ class _ShopHomeState extends State<ShopHome> {
                       stream: _productsStream,
                       builder: (context, snapshot) {
                         final products = snapshot.data ?? const <ShopProduct>[];
+                        if (_saleCompletion != null) {
+                          return SizedBox.expand(
+                            child: SingleChildScrollView(
+                              key: const ValueKey(
+                                'shop-sale-completion-scroll',
+                              ),
+                              padding: EdgeInsets.fromLTRB(
+                                12,
+                                width < 380 ? 0 : 16,
+                                12,
+                                16,
+                              ),
+                              child: Align(
+                                alignment: Alignment.topCenter,
+                                child: ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    maxWidth: 560,
+                                  ),
+                                  child: _saleCompletionCard(),
+                                ),
+                              ),
+                            ),
+                          );
+                        }
                         if (contentWidth >= _minSplitContentWidth) {
                           // Keep the current sale visible beside the catalog
                           // on tablets and desktop, including before the first
@@ -1492,7 +1659,11 @@ class _ShopHomeState extends State<ShopHome> {
                                                     catalogWidth:
                                                         constraints.maxWidth,
                                                   ),
-                                                  child: _catalog(products),
+                                                  child: _catalog(
+                                                    products,
+                                                    catalogWidth:
+                                                        constraints.maxWidth,
+                                                  ),
                                                 ),
                                               ),
                                         ),
@@ -1506,20 +1677,46 @@ class _ShopHomeState extends State<ShopHome> {
                                   SizedBox(
                                     key: const ValueKey('shop-split-basket'),
                                     width: cartWidth,
-                                    child:
-                                        _cart.isEmpty &&
+                                    child: LayoutBuilder(
+                                      builder: (context, basketConstraints) {
+                                        if (_cart.isEmpty &&
                                             !_recoveredDraft &&
-                                            _pendingWalletCheckout == null
-                                        ? _emptyCartPanel()
-                                        : cartWidth < 320
-                                        ? Align(
-                                            alignment: Alignment.topCenter,
-                                            child: _cartPanel(
-                                              products,
-                                              narrowPane: true,
-                                            ),
-                                          )
-                                        : _cartPanel(products),
+                                            _pendingWalletCheckout == null) {
+                                          return _emptyCartPanel();
+                                        }
+                                        final constrainedPane =
+                                            basketConstraints
+                                                .hasBoundedHeight &&
+                                            basketConstraints.maxHeight -
+                                                    (2 * _cartPanelPadding) <
+                                                _cartPanelMinimumUnscrolledContentHeight;
+                                        final panel = _cartPanel(
+                                          products,
+                                          narrowPane:
+                                              cartWidth < 320 ||
+                                              constrainedPane,
+                                          // A fixed footer needs space for the
+                                          // basket and both payment actions.
+                                          // The smaller, enlarged-text and
+                                          // member variants keep the original
+                                          // whole-panel scroll instead.
+                                          pinTenderFooter:
+                                              constrainedPane &&
+                                              basketConstraints.maxHeight >=
+                                                  380 &&
+                                              MediaQuery.textScalerOf(context)
+                                                      .scale(1) <=
+                                                  1.31 &&
+                                              _selectedMemberCard == null,
+                                        );
+                                        return cartWidth < 320
+                                            ? Align(
+                                                alignment: Alignment.topCenter,
+                                                child: panel,
+                                              )
+                                            : panel;
+                                      },
+                                    ),
                                   ),
                                 ],
                               ],
@@ -1582,7 +1779,9 @@ class _ShopHomeState extends State<ShopHome> {
           ],
         ),
       ),
-      bottomNavigationBar: inWorkspace && width < 1100
+      bottomNavigationBar: _saleCompletion != null && width < 1100
+          ? null
+          : inWorkspace && width < 1100
           ? widget.embeddedTaskShell
                 ? (_cart.isNotEmpty && contentWidth < _minSplitContentWidth
                       ? cartAction
@@ -1690,6 +1889,346 @@ class _ShopHomeState extends State<ShopHome> {
     );
   }
 
+  void _clearSaleCompletion() {
+    if (_saleCompletion == null) return;
+    setState(() => _saleCompletion = null);
+    widget.onSaleCompletionVisibilityChanged?.call(false);
+  }
+
+  Future<void> _leaveSaleCompletion({required bool startNewSale}) async {
+    final completion = _saleCompletion;
+    if (completion == null) return;
+    if (completion.printState == _ReceiptPrintState.pending) {
+      final continueSelling = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          key: const ValueKey('shop-pending-print-leave-dialog'),
+          title: Text(
+            shopCopy(
+              widget.myanmar,
+              'Printer status pending',
+              'ပရင်တာအခြေအနေ မပြီးသေးပါ',
+            ),
+          ),
+          content: Text(
+            shopCopy(
+              widget.myanmar,
+              'The sale is saved. You can continue, but check the paper before printing this receipt again.',
+              'အရောင်းကို သိမ်းပြီးပါပြီ။ ဆက်လက်ရောင်းနိုင်ပါသည်။ ပြေစာကို ထပ်မပုံနှိပ်မီ စာရွက်ကို စစ်ပါ။',
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: Text(shopCopy(widget.myanmar, 'Stay', 'စောင့်မည်')),
+            ),
+            FilledButton(
+              key: const ValueKey('shop-pending-print-leave-confirm'),
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: Text(shopCopy(widget.myanmar, 'Continue', 'ဆက်မည်')),
+            ),
+          ],
+        ),
+      );
+      if (!mounted ||
+          continueSelling != true ||
+          _saleCompletion?.receipt.id != completion.receipt.id) {
+        return;
+      }
+    }
+    _clearSaleCompletion();
+    if (startNewSale) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _focusScannerIfReady();
+      });
+    }
+  }
+
+  Widget _saleCompletionCard() {
+    final completion = _saleCompletion!;
+    final receipt = completion.receipt;
+    final compactPhone = MediaQuery.sizeOf(context).width < 380;
+    final narrowLayout = MediaQuery.sizeOf(context).width < 600;
+    final shortId = receipt.id.length <= 8
+        ? receipt.id
+        : receipt.id.substring(0, 8);
+    final paymentStatus = receipt.paymentMethod == 'cash'
+        ? shopCopy(widget.myanmar, 'Cash received', 'ငွေသား လက်ခံပြီး')
+        : shopCopy(
+            widget.myanmar,
+            'Local wallet record saved',
+            'မိုဘိုင်းငွေ ဒေသတွင်းမှတ်တမ်း သိမ်းပြီး',
+          );
+    final printStatus = switch (completion.printState) {
+      _ReceiptPrintState.pending => shopCopy(
+        widget.myanmar,
+        'Checking printer',
+        'ပရင်တာကို စစ်နေသည်',
+      ),
+      _ReceiptPrintState.sent => shopCopy(
+        widget.myanmar,
+        'receipt sent; check paper',
+        'ပရင်တာသို့ ပို့ပြီး · စာရွက်စစ်ပါ',
+      ),
+      _ReceiptPrintState.unconfirmed => shopCopy(
+        widget.myanmar,
+        'printing unconfirmed · receipt may have printed · check paper before retry',
+        'ပုံနှိပ်မှု မသေချာပါ · ပြေစာ ပုံနှိပ်ပြီး ဖြစ်နိုင်သည် · ထပ်မစမ်းမီ စာရွက်ကို စစ်ပါ',
+      ),
+      _ReceiptPrintState.printerBusy => shopCopy(
+        widget.myanmar,
+        'printer busy with another receipt · this one was not sent',
+        'ပရင်တာက အခြားပြေစာကို ပို့နေသည် · ဤပြေစာကို မပို့ရသေးပါ',
+      ),
+      _ReceiptPrintState.needsPrinterTest => shopCopy(
+        widget.myanmar,
+        'Test printer before printing',
+        'မပုံနှိပ်မီ ပရင်တာကို စမ်းသပ်ပါ',
+      ),
+      _ReceiptPrintState.deviceOnly => shopCopy(
+        widget.myanmar,
+        'Saved on this device; not sent to a printer',
+        'ဤစက်တွင် သိမ်းပြီး၊ ပရင်တာသို့ မပို့ရသေးပါ',
+      ),
+    };
+    final reprintLabel = switch (completion.printState) {
+      _ReceiptPrintState.pending => null,
+      _ReceiptPrintState.sent => shopCopy(
+        widget.myanmar,
+        'Send again',
+        'ထပ်ပို့ရန်',
+      ),
+      _ReceiptPrintState.unconfirmed => shopCopy(
+        widget.myanmar,
+        'Print saved receipt',
+        'ပြေစာထပ်ပုံနှိပ်',
+      ),
+      _ReceiptPrintState.printerBusy => null,
+      _ReceiptPrintState.needsPrinterTest => shopCopy(
+        widget.myanmar,
+        'Test printer',
+        'ပရင်တာစမ်းရန်',
+      ),
+      _ReceiptPrintState.deviceOnly => null,
+    };
+    final announcement = shopCopy(
+      widget.myanmar,
+      'Sale saved. Payment: $paymentStatus. '
+          '${receipt.cashChangeMmk == null ? '' : 'Change ${_mmk(receipt.cashChangeMmk!)}. '}'
+          'Print: $printStatus.',
+      'အရောင်းသိမ်းပြီးပါပြီ။ ငွေပေးချေမှု: $paymentStatus။ '
+          '${receipt.cashChangeMmk == null ? '' : 'ပြန်အမ်းငွေ ${_mmk(receipt.cashChangeMmk!)}။ '}'
+          'ပုံနှိပ်မှု: $printStatus။',
+    );
+    void startNewSale() {
+      unawaited(_leaveSaleCompletion(startNewSale: true));
+    }
+
+    final newSaleAction = Semantics(
+      identifier: 'shop.sale-completion.new-sale',
+      child: narrowLayout
+          ? FilledButton(
+              key: const ValueKey('shop-sale-completion-new-sale'),
+              onPressed: startNewSale,
+              style: FilledButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+              ),
+              child: Text(shopCopy(widget.myanmar, 'New sale', 'အရောင်းအသစ်')),
+            )
+          : FilledButton.icon(
+              key: const ValueKey('shop-sale-completion-new-sale'),
+              onPressed: startNewSale,
+              icon: const Icon(Icons.add_shopping_cart_outlined),
+              label: Text(shopCopy(widget.myanmar, 'New sale', 'အရောင်းအသစ်')),
+            ),
+    );
+    final receiptAction = Semantics(
+      identifier: 'shop.sale-completion.view-receipt',
+      child: narrowLayout
+          ? Tooltip(
+              message: shopCopy(
+                widget.myanmar,
+                'View saved receipt',
+                'သိမ်းထားသောပြေစာ ကြည့်ရန်',
+              ),
+              child: FilledButton.tonal(
+                key: const ValueKey('shop-sale-completion-view'),
+                onPressed: () => _openSavedReceipt(receipt),
+                style: FilledButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                ),
+                child: Text(shopCopy(widget.myanmar, 'Receipt', 'ပြေစာ')),
+              ),
+            )
+          : FilledButton.tonalIcon(
+              key: const ValueKey('shop-sale-completion-view'),
+              onPressed: () => _openSavedReceipt(receipt),
+              icon: const Icon(Icons.receipt_long_outlined),
+              label: Text(
+                shopCopy(widget.myanmar, 'View receipt', 'ပြေစာကြည့်ရန်'),
+              ),
+            ),
+    );
+    return Semantics(
+      key: ValueKey('shop-sale-completion:${receipt.id}'),
+      identifier: 'shop.sale-completion',
+      container: true,
+      liveRegion: true,
+      label: announcement,
+      child: Card(
+        color: Theme.of(context).colorScheme.surface,
+        child: Padding(
+          padding: EdgeInsets.all(compactPhone ? 10 : 18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Icon(
+                    Icons.check_circle_rounded,
+                    color: Theme.of(context).colorScheme.primary,
+                    size: 26,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      shopCopy(
+                        widget.myanmar,
+                        'Sale complete',
+                        'အရောင်းပြီးပါပြီ',
+                      ),
+                      style: compactPhone
+                          ? Theme.of(context).textTheme.titleMedium
+                          : Theme.of(context).textTheme.titleLarge,
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: shopCopy(widget.myanmar, 'Dismiss', 'ပိတ်ရန်'),
+                    onPressed: () =>
+                        unawaited(_leaveSaleCompletion(startNewSale: false)),
+                    icon: const Icon(Icons.close),
+                  ),
+                ],
+              ),
+              if (!narrowLayout) ...[
+                const SizedBox(height: 2),
+                Text(
+                  shopCopy(
+                    widget.myanmar,
+                    'Receipt $shortId',
+                    'ပြေစာ $shortId',
+                  ),
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+              SizedBox(height: compactPhone ? 4 : 16),
+              Text(
+                shopCopy(widget.myanmar, 'Sale total', 'အရောင်းစုစုပေါင်း'),
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+              Text(
+                _mmk(receipt.totalMmk),
+                key: const ValueKey('shop-sale-completion-sale-status'),
+                style: Theme.of(context).textTheme.headlineMedium
+                    ?.copyWith(fontWeight: FontWeight.w800),
+              ),
+              if (receipt.cashChangeMmk case final change?)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    shopCopy(
+                      widget.myanmar,
+                      'Change: ${_mmk(change)}',
+                      'ပြန်အမ်းငွေ: ${_mmk(change)}',
+                    ),
+                    key: const ValueKey('shop-sale-completion-change'),
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ),
+              SizedBox(height: compactPhone ? 4 : 14),
+              if (compactPhone)
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    newSaleAction,
+                    const SizedBox(height: 8),
+                    receiptAction,
+                  ],
+                )
+              else if (narrowLayout)
+                Row(
+                  children: [
+                    Expanded(child: newSaleAction),
+                    const SizedBox(width: 8),
+                    Expanded(child: receiptAction),
+                  ],
+                )
+              else
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [newSaleAction, receiptAction],
+                ),
+              SizedBox(height: compactPhone ? 4 : 12),
+              Text(
+                shopCopy(
+                  widget.myanmar,
+                  'Payment: $paymentStatus',
+                  'ငွေပေးချေမှု: $paymentStatus',
+                ),
+                key: const ValueKey('shop-sale-completion-payment-status'),
+              ),
+              SizedBox(height: compactPhone ? 0 : 8),
+              Text(
+                shopCopy(
+                  widget.myanmar,
+                  'Print: $printStatus',
+                  'ပုံနှိပ်မှု: $printStatus',
+                ),
+                key: const ValueKey('shop-sale-completion-print-status'),
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              if (reprintLabel != null) ...[
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: [
+                    Semantics(
+                      identifier: 'shop.sale-completion.reprint',
+                      child: FilledButton.tonal(
+                        key: const ValueKey('shop-sale-completion-reprint'),
+                        onPressed: _receiptPrintActionPending
+                            ? null
+                            : switch (completion.printState) {
+                                _ReceiptPrintState.pending => null,
+                                _ReceiptPrintState.needsPrinterTest =>
+                                  () => _testPrinterThenPrint(receipt),
+                                _ReceiptPrintState.sent =>
+                                  () => _confirmReceiptResend(receipt),
+                                _ReceiptPrintState.unconfirmed =>
+                                  () => _confirmReceiptResend(receipt),
+                                _ReceiptPrintState.printerBusy => null,
+                                _ReceiptPrintState.deviceOnly => null,
+                              },
+                        child: Text(reprintLabel),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _recoveredMenuPhotoCard() => Card(
     child: Padding(
       padding: const EdgeInsets.all(14),
@@ -1733,49 +2272,149 @@ class _ShopHomeState extends State<ShopHome> {
     ),
   );
 
+  int _catalogControlsLayoutSignature(
+    List<ShopProduct> products,
+    double catalogWidth,
+  ) => Object.hash(
+    catalogWidth,
+    widget.myanmar,
+    MediaQuery.textScalerOf(context).scale(1),
+    products.isEmpty,
+    _heldTickets.length,
+    _catalogCategories(products).isNotEmpty,
+    products.any((product) => _favoriteProductIds.contains(product.id)),
+    _favoritesOnly,
+  );
+
+  void _measureCatalogControls(int signature) {
+    _activeCatalogControlsSignature = signature;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _activeCatalogControlsSignature != signature) return;
+      final box = _catalogControlsKey.currentContext?.findRenderObject();
+      if (box is! RenderBox || !box.hasSize) return;
+      final height = box.size.height;
+      if (_catalogControlsSignature == signature &&
+          _catalogControlsHeight != null &&
+          (_catalogControlsHeight! - height).abs() < 0.5) {
+        return;
+      }
+      setState(() {
+        _catalogControlsSignature = signature;
+        _catalogControlsHeight = height;
+      });
+    });
+  }
+
+  double _catalogControlsBudget(
+    List<ShopProduct> products, {
+    required double catalogWidth,
+  }) {
+    // Return inner controls only; each caller owns its outer padding.
+    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+    final signature = _catalogControlsLayoutSignature(products, catalogWidth);
+    final hasFilters =
+        _catalogCategories(products).isNotEmpty ||
+        _favoritesOnly ||
+        products.any((product) => _favoriteProductIds.contains(product.id));
+    return _catalogControlsSignature == signature &&
+            _catalogControlsHeight != null
+        ? _catalogControlsHeight!
+        : (catalogWidth < 500 ? 324.0 : 148.0) * textScale +
+              (hasFilters ? 60.0 : 0.0) +
+              (_heldTickets.isNotEmpty ? 56.0 * textScale : 0.0);
+  }
+
   double _catalogHeight(
     List<ShopProduct> products,
     double maxHeight, {
     required double catalogWidth,
   }) {
     if (products.isEmpty) return maxHeight;
-    final matchingCount = _visibleProducts(products).length;
+    final hasQuickPicks = _showQuickPicks(products);
+    var matchingCount = 0;
+    for (final product in _visibleProducts(products)) {
+      if (!hasQuickPicks || !_favoriteProductIds.contains(product.id)) {
+        matchingCount++;
+      }
+    }
     final textScale = MediaQuery.textScalerOf(context).scale(1.0);
     // A short catalog should end near its final row. Larger catalogs retain
     // the available scroll area, and text scaling may grow the rows freely.
     // Burmese's three-line product rows need the same vertical budget as EN.
     // A shorter estimate clips the last row while empty tablet space remains.
     const rowHeight = 96.0;
-    // Compact tablet headers wrap product actions into a second line. Give
-    // that header its own height before allocating the scrollable product row.
-    final headerHeight = catalogWidth < 500 ? 324.0 : 148.0;
+    final controlsHeight =
+        _catalogControlsBudget(products, catalogWidth: catalogWidth) + 32;
+    final emptyHeight =
+        controlsHeight +
+        (hasQuickPicks ? _quickPickRailHeight() : rowHeight * textScale);
     final desiredHeight = matchingCount == 0
-        ? 360.0
-        : headerHeight + matchingCount * rowHeight * textScale;
+        ? (emptyHeight > 360 ? emptyHeight : 360.0)
+        : controlsHeight +
+              matchingCount * rowHeight * textScale +
+              (hasQuickPicks ? _quickPickRailHeight() : 0.0);
     return desiredHeight.clamp(0.0, maxHeight).toDouble();
   }
 
-  Widget _catalog(List<ShopProduct> products) => Card(
-    child: Padding(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        children: [
-          _catalogHeader(products),
-          const SizedBox(height: 12),
-          _searchField(products),
-          _categoryFilters(products),
-          if (_heldTickets.isNotEmpty) _heldSalesAction(),
-          const SizedBox(height: 8),
-          Expanded(
-            child: LayoutBuilder(
-              builder: (context, constraints) =>
-                  _productList(products, catalogWidth: constraints.maxWidth),
-            ),
-          ),
-        ],
+  Widget _catalog(List<ShopProduct> products, {required double catalogWidth}) {
+    _measureCatalogControls(
+      _catalogControlsLayoutSignature(products, catalogWidth),
+    );
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final controlsHeight = _catalogControlsBudget(
+              products,
+              catalogWidth: catalogWidth,
+            );
+            final useShortScroll =
+                constraints.hasBoundedHeight &&
+                constraints.maxHeight < controlsHeight + 48.0;
+            final controls = Column(
+              key: _catalogControlsKey,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _catalogHeader(products),
+                const SizedBox(height: 12),
+                _searchField(products),
+                _categoryFilters(products),
+                if (_heldTickets.isNotEmpty) _heldSalesAction(),
+                const SizedBox(height: 8),
+              ],
+            );
+            if (useShortScroll) {
+              return CustomScrollView(
+                key: const ValueKey('shop-catalog-short-scroll'),
+                slivers: [
+                  SliverToBoxAdapter(child: controls),
+                  _productList(
+                    products,
+                    catalogWidth: constraints.maxWidth,
+                    asSliver: true,
+                  ),
+                ],
+              );
+            }
+            return Column(
+              children: [
+                controls,
+                Expanded(
+                  child: LayoutBuilder(
+                    builder: (context, constraints) => _productList(
+                      products,
+                      catalogWidth: constraints.maxWidth,
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
       ),
-    ),
-  );
+    );
+  }
 
   Widget _heldSalesAction() => Align(
     alignment: Alignment.centerLeft,
@@ -1844,12 +2483,13 @@ class _ShopHomeState extends State<ShopHome> {
         onPressed: _showAddProduct,
         icon: const Icon(Icons.add),
         label: Text(shopCopy(widget.myanmar, 'New product', 'ကုန်ပစ္စည်းအသစ်')),
-      );
+      ).withInstalledQaIdentifier('shop.product.new.full');
       // A portrait tablet has a split basket but only a narrow catalog header.
       // Keep product creation visible without adding a second header row.
+      final compactHeader = constraints.maxWidth < 500;
       final compactTabletHeader =
           MediaQuery.sizeOf(context).width >= _minSplitContentWidth &&
-          constraints.maxWidth < 420;
+          compactHeader;
       final compactAddButton = Tooltip(
         message: shopCopy(widget.myanmar, 'New product', 'ကုန်ပစ္စည်းအသစ်'),
         child: TextButton.icon(
@@ -1862,7 +2502,7 @@ class _ShopHomeState extends State<ShopHome> {
           icon: const Icon(Icons.add, size: 18),
           label: Text(shopCopy(widget.myanmar, 'New', 'အသစ်')),
         ),
-      );
+      ).withInstalledQaIdentifier('shop.product.new.compact');
       final productActions = PopupMenuButton<String>(
         key: const ValueKey('shop-product-actions'),
         tooltip: shopCopy(
@@ -1872,9 +2512,7 @@ class _ShopHomeState extends State<ShopHome> {
         ),
         icon: const Icon(Icons.more_horiz),
         onSelected: (action) {
-          if (action == 'new') {
-            _showAddProduct();
-          } else if (action == 'import') {
+          if (action == 'import') {
             _openMenuImport();
           } else if (action == 'photos') {
             unawaited(_showProductPhotoManager(products));
@@ -1889,13 +2527,6 @@ class _ShopHomeState extends State<ShopHome> {
               shopCopy(widget.myanmar, 'Cafe orders', 'ကော်ဖီဆိုင် မှာစာများ'),
             ),
           ),
-          if (constraints.maxWidth < 420 && !compactTabletHeader)
-            PopupMenuItem(
-              value: 'new',
-              child: Text(
-                shopCopy(widget.myanmar, 'New product', 'ကုန်ပစ္စည်းအသစ်'),
-              ),
-            ),
           PopupMenuItem(
             value: 'import',
             child: Text(
@@ -1918,12 +2549,36 @@ class _ShopHomeState extends State<ShopHome> {
           ),
         ],
       );
-      if (constraints.maxWidth < 420) {
+      if (compactHeader) {
+        if (!compactTabletHeader) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(child: title),
+                  ?cameraButton,
+                  productActions,
+                ],
+              ),
+              const SizedBox(height: 4),
+              OutlinedButton.icon(
+                key: const ValueKey('shop-new-product-phone'),
+                onPressed: _showAddProduct,
+                style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
+                icon: const Icon(Icons.add),
+                label: Text(
+                  shopCopy(widget.myanmar, 'New product', 'ကုန်ပစ္စည်းအသစ်'),
+                ),
+              ).withInstalledQaIdentifier('shop.product.new.phone'),
+            ],
+          );
+        }
         return Row(
           children: [
             Expanded(child: title),
             ?cameraButton,
-            if (compactTabletHeader) compactAddButton,
+            compactAddButton,
             productActions,
           ],
         );
@@ -1991,6 +2646,13 @@ class _ShopHomeState extends State<ShopHome> {
       widget.receiptPrinterSettings ??
       ReceiptPrinterSettings(runtimeScope: widget.runtimeScope);
 
+  Future<SavedReceiptSender?> _resolveCounterTrustedSender() async {
+    if (!widget.runtimeCapabilities.networkPrinter) return null;
+    final host = await _printerSettings().readHost();
+    if (host == null) return null;
+    return (receipt) => _sendReceipt(host, receipt);
+  }
+
   Future<void> _sendReceipt(String host, ShopSaleReceipt receipt) async {
     final sender = widget.receiptPrintSender;
     if (sender != null) {
@@ -2043,10 +2705,15 @@ class _ShopHomeState extends State<ShopHome> {
     bool fromCamera = false,
   }) {
     if (!_canAcceptScan) return;
-    final code = value.trim();
+    final code = normalizeShopCodeDigits(value.trim());
     if (code.isEmpty) return;
     final matches = products
-        .where((item) => item.barcode == code || item.sku == code)
+        .where(
+          (item) =>
+              (item.barcode != null &&
+                  normalizeShopCodeDigits(item.barcode!) == code) ||
+              (item.sku != null && normalizeShopCodeDigits(item.sku!) == code),
+        )
         .toList();
     if (matches.length == 1) {
       final keepSearchFocus = !fromCamera && _searchFocus.hasFocus;
@@ -2058,7 +2725,10 @@ class _ShopHomeState extends State<ShopHome> {
         matches.single,
         afterSaved: () {
           if (!mounted) return;
-          if (!fromCamera && _search.text.trim() == code) _search.clear();
+          if (!fromCamera &&
+              normalizeShopCodeDigits(_search.text.trim()) == code) {
+            _search.clear();
+          }
           setState(() {});
           if (keepSearchFocus) {
             WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -2104,11 +2774,14 @@ class _ShopHomeState extends State<ShopHome> {
     }
   }
 
-  String _searchHint(List<ShopProduct> products) {
+  String _searchHint(List<ShopProduct> products, double fieldWidth) {
     if (products.isEmpty) {
       return shopCopy(widget.myanmar, 'Scan a barcode', 'ဘားကုဒ် ဖတ်ပါ');
     }
-    if (MediaQuery.sizeOf(context).width < 420) {
+    final compactField = widget.myanmar ? fieldWidth < 560 : fieldWidth < 400;
+    if (MediaQuery.sizeOf(context).width < 420 ||
+        MediaQuery.textScalerOf(context).scale(1) > 1.3 ||
+        compactField) {
       return shopCopy(widget.myanmar, 'Search or scan', 'ရှာ / စကင်ဖတ်');
     }
     return shopCopy(
@@ -2125,9 +2798,12 @@ class _ShopHomeState extends State<ShopHome> {
       // Many keyboard-wedge scanners can be configured to terminate with Tab
       // instead of Enter. Consume that key only for an exact known code or a
       // numeric barcode candidate; ordinary text searches keep Tab traversal.
-      final code = _search.text.trim();
+      final code = normalizeShopCodeDigits(_search.text.trim());
       final exactCode = products.any(
-        (item) => item.barcode == code || item.sku == code,
+        (item) =>
+            (item.barcode != null &&
+                normalizeShopCodeDigits(item.barcode!) == code) ||
+            (item.sku != null && normalizeShopCodeDigits(item.sku!) == code),
       );
       if (event is KeyDownEvent &&
           event.logicalKey == LogicalKeyboardKey.tab &&
@@ -2138,37 +2814,39 @@ class _ShopHomeState extends State<ShopHome> {
       }
       return KeyEventResult.ignored;
     },
-    child: TextField(
-      key: const ValueKey('shop-sale-search-field'),
-      controller: _search,
-      focusNode: _searchFocus,
-      autofocus: defaultTargetPlatform == TargetPlatform.windows,
-      onChanged: (_) => setState(() {}),
-      // Keyboard scanners submit with Enter. Keep an already active scan field
-      // ready for the next item without opening a keyboard on an idle tablet.
-      onEditingComplete: () {},
-      onSubmitted: (value) => _acceptScannedCode(value, products),
-      decoration: InputDecoration(
-        isDense: MediaQuery.sizeOf(context).width < 380,
-        contentPadding: MediaQuery.sizeOf(context).width < 380
-            ? const EdgeInsets.symmetric(horizontal: 12, vertical: 8)
-            : null,
-        prefixIcon: const Icon(Icons.search),
-        hintText: _searchHint(products),
-        suffixIcon: _search.text.isEmpty
-            ? null
-            : IconButton(
-                tooltip: shopCopy(
-                  widget.myanmar,
-                  'Clear search',
-                  'ရှာဖွေမှုဖျက်ရန်',
+    child: LayoutBuilder(
+      builder: (context, constraints) => TextField(
+        key: const ValueKey('shop-sale-search-field'),
+        controller: _search,
+        focusNode: _searchFocus,
+        autofocus: defaultTargetPlatform == TargetPlatform.windows,
+        onChanged: (_) => setState(() {}),
+        // Keyboard scanners submit with Enter. Keep an already active scan field
+        // ready for the next item without opening a keyboard on an idle tablet.
+        onEditingComplete: () {},
+        onSubmitted: (value) => _acceptScannedCode(value, products),
+        decoration: InputDecoration(
+          isDense: MediaQuery.sizeOf(context).width < 380,
+          contentPadding: MediaQuery.sizeOf(context).width < 380
+              ? const EdgeInsets.symmetric(horizontal: 12, vertical: 8)
+              : null,
+          prefixIcon: const Icon(Icons.search),
+          hintText: _searchHint(products, constraints.maxWidth),
+          suffixIcon: _search.text.isEmpty
+              ? null
+              : IconButton(
+                  tooltip: shopCopy(
+                    widget.myanmar,
+                    'Clear search',
+                    'ရှာဖွေမှုဖျက်ရန်',
+                  ),
+                  onPressed: () {
+                    _search.clear();
+                    setState(() {});
+                  },
+                  icon: const Icon(Icons.close),
                 ),
-                onPressed: () {
-                  _search.clear();
-                  setState(() {});
-                },
-                icon: const Icon(Icons.close),
-              ),
+        ),
       ),
     ),
   );
@@ -2311,9 +2989,192 @@ class _ShopHomeState extends State<ShopHome> {
     );
   }
 
+  bool _canAddProduct(ShopProduct product) =>
+      _checkoutReady &&
+      !_saving &&
+      !_walletStarting &&
+      !_cashConfirming &&
+      !_clearingDraft &&
+      product.onHand > 0 &&
+      _pendingWalletCheckout == null;
+
+  bool _showQuickPicks(List<ShopProduct> products) =>
+      MediaQuery.sizeOf(context).width >= 600 &&
+      _search.text.trim().isEmpty &&
+      !_favoritesOnly &&
+      _selectedCategory == null &&
+      products.any((product) => _favoriteProductIds.contains(product.id));
+
+  double _quickPickRailHeight() =>
+      152.0 * MediaQuery.textScalerOf(context).scale(1.0);
+
+  Widget _quickPickRail(List<ShopProduct> products) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+    return SizedBox(
+      key: const ValueKey('shop-quick-picks'),
+      height: _quickPickRailHeight(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+            child: Text(
+              shopCopy(widget.myanmar, 'Quick picks', 'အမြန်ရွေးရန်'),
+              style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          Expanded(
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              itemCount: products.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 8),
+              itemBuilder: (context, index) {
+                final product = products[index];
+                final canAdd = _canAddProduct(product);
+                return Tooltip(
+                  message: product.onHand == 0
+                      ? shopCopy(
+                          widget.myanmar,
+                          'Out of stock',
+                          'လက်ကျန်ကုန်ပါပြီ',
+                        )
+                      : shopCopy(
+                          widget.myanmar,
+                          'Add to sale',
+                          'အရောင်းထဲထည့်ရန်',
+                        ),
+                  child: Material(
+                    color: colorScheme.surface,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      side: BorderSide(color: colorScheme.outlineVariant),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      key: ValueKey('shop-quick-pick:${product.id}'),
+                      onTap: canAdd ? () => _add(product) : null,
+                      child: SizedBox(
+                        width: 272.0 * textScale,
+                        child: Padding(
+                          padding: const EdgeInsets.all(8),
+                          child: FutureBuilder<Uint8List?>(
+                            future: _thumbnailFor(product.id),
+                            builder: (context, snapshot) => Row(
+                              children: [
+                                if (snapshot.data != null) ...[
+                                  ClipRRect(
+                                    borderRadius: BorderRadius.circular(8),
+                                    child: Image.memory(
+                                      snapshot.data!,
+                                      width: 64.0 * textScale,
+                                      height: 64.0 * textScale,
+                                      fit: BoxFit.contain,
+                                      errorBuilder: (_, error, stackTrace) =>
+                                          const SizedBox.shrink(),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                ],
+                                Expanded(
+                                  child: Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        product.name,
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodyMedium
+                                            ?.copyWith(
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        _mmk(product.priceMmk),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .labelMedium
+                                            ?.copyWith(
+                                              color:
+                                                  colorScheme.onSurfaceVariant,
+                                            ),
+                                      ),
+                                      Text(
+                                        product.onHand == 0
+                                            ? shopCopy(
+                                                widget.myanmar,
+                                                'Out of stock',
+                                                'လက်ကျန်ကုန်ပါပြီ',
+                                              )
+                                            : shopCopy(
+                                                widget.myanmar,
+                                                '${product.onHand} left',
+                                                '${shopNumber(product.onHand, myanmar: true)} '
+                                                    'ကျန်',
+                                              ),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .labelSmall
+                                            ?.copyWith(
+                                              color: product.onHand == 0
+                                                  ? colorScheme.error
+                                                  : colorScheme
+                                                        .onSurfaceVariant,
+                                            ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                IconButton(
+                                  key: ValueKey(
+                                    'shop-quick-pick-unfavorite:${product.id}',
+                                  ),
+                                  tooltip: shopCopy(
+                                    widget.myanmar,
+                                    'Remove ${product.name} from favorites',
+                                    '${product.name} ကို အကြိုက်ဆုံးမှ ဖယ်ရန်',
+                                  ),
+                                  onPressed: () {
+                                    unawaited(
+                                      _toggleFavoriteProduct(product.id),
+                                    );
+                                  },
+                                  icon: const Icon(Icons.star_rounded),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+          const SizedBox(height: 8),
+        ],
+      ),
+    );
+  }
+
   Widget _productList(
     List<ShopProduct> products, {
     required double catalogWidth,
+    bool asSliver = false,
   }) {
     // The product pane, not the full window, determines row density. Keep
     // product details in one column when the basket narrows that pane.
@@ -2321,7 +3182,11 @@ class _ShopHomeState extends State<ShopHome> {
     final narrowProductRow = catalogWidth < 380;
     final enlargedNarrowRow =
         narrowProductRow && MediaQuery.textScalerOf(context).scale(1) > 1.2;
-    final photoExtent = narrowProductRow ? 48.0 : 58.0;
+    final photoExtent = narrowProductRow
+        ? 56.0
+        : compactProductRow
+        ? 64.0
+        : 72.0;
     final catalogPriceStyle = Theme.of(context).textTheme.bodySmall?.copyWith(
       color: Theme.of(context).colorScheme.onSurface,
       fontWeight: FontWeight.w600,
@@ -2329,8 +3194,23 @@ class _ShopHomeState extends State<ShopHome> {
     );
     final text = _search.text.trim().toLowerCase();
     final visible = _visibleProducts(products).toList();
+    final quickPicks = _showQuickPicks(products)
+        ? visible
+              .where((product) => _favoriteProductIds.contains(product.id))
+              .toList()
+        : <ShopProduct>[];
+    final listProducts = quickPicks.isEmpty
+        ? visible
+        : visible
+              .where((product) => !_favoriteProductIds.contains(product.id))
+              .toList();
+    final hiddenMatches = text.isEmpty
+        ? const <ShopProduct>[]
+        : _catalogSearch.search(products, _search.text).toList();
+    final hasMatchesHiddenByFilter =
+        visible.isEmpty && hiddenMatches.isNotEmpty;
     if (visible.isEmpty) {
-      return ListView(
+      final emptyList = ListView(
         padding: const EdgeInsets.all(24),
         children: [
           Column(
@@ -2348,6 +3228,12 @@ class _ShopHomeState extends State<ShopHome> {
                         'Your catalog is empty',
                         'ကုန်ပစ္စည်းစာရင်း မရှိသေးပါ',
                       )
+                    : hasMatchesHiddenByFilter
+                    ? shopCopy(
+                        widget.myanmar,
+                        'Matches hidden by filter',
+                        'စစ်ထုတ်မှုကြောင့် ကိုက်ညီမှုများ ဖျောက်ထားပါသည်',
+                      )
                     : shopCopy(
                         widget.myanmar,
                         'No matching products',
@@ -2356,25 +3242,57 @@ class _ShopHomeState extends State<ShopHome> {
               ),
               if (text.isNotEmpty) ...[
                 const SizedBox(height: 12),
-                FilledButton.icon(
-                  key: const ValueKey('shop-add-search-result'),
-                  onPressed: () {
-                    final query = _search.text.trim();
-                    final isBarcode = RegExp(r'^[0-9]{6,64}$').hasMatch(query);
-                    _showAddProduct(
-                      initialBarcode: isBarcode ? query : '',
-                      initialName: isBarcode ? '' : query,
-                    );
-                  },
-                  icon: const Icon(Icons.add),
-                  label: Text(
+                if (hasMatchesHiddenByFilter) ...[
+                  Text(
                     shopCopy(
                       widget.myanmar,
-                      'Add product',
-                      'ကုန်ပစ္စည်းထည့်ရန်',
+                      'A matching product is hidden by the current filter.',
+                      'ကိုက်ညီသောပစ္စည်းကို လက်ရှိစစ်ထုတ်မှုက ဖျောက်ထားပါသည်။',
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 12),
+                  FilledButton.icon(
+                    key: const ValueKey('shop-show-all-search-matches'),
+                    onPressed: () {
+                      setState(() {
+                        _favoritesOnly = false;
+                        _selectedCategory = null;
+                      });
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        _focusScannerIfReady();
+                      });
+                    },
+                    icon: const Icon(Icons.filter_alt_off_outlined),
+                    label: Text(
+                      shopCopy(
+                        widget.myanmar,
+                        'Show all matches',
+                        'ကိုက်ညီမှုအားလုံး ပြရန်',
+                      ),
                     ),
                   ),
-                ),
+                ] else
+                  FilledButton.icon(
+                    key: const ValueKey('shop-add-search-result'),
+                    onPressed: () {
+                      final query = _search.text.trim();
+                      final isBarcode = RegExp(r'^[0-9]{6,64}$')
+                          .hasMatch(query);
+                      _showAddProduct(
+                        initialBarcode: isBarcode ? query : '',
+                        initialName: isBarcode ? '' : query,
+                      );
+                    },
+                    icon: const Icon(Icons.add),
+                    label: Text(
+                      shopCopy(
+                        widget.myanmar,
+                        'Add product',
+                        'ကုန်ပစ္စည်းထည့်ရန်',
+                      ),
+                    ),
+                  ),
               ] else ...[
                 const SizedBox(height: 6),
                 Text(
@@ -2396,7 +3314,7 @@ class _ShopHomeState extends State<ShopHome> {
                       'ပထမကုန်ပစ္စည်းထည့်ရန်',
                     ),
                   ),
-                ),
+                ).withInstalledQaIdentifier('shop.product.empty.add'),
                 const SizedBox(height: 8),
                 OutlinedButton.icon(
                   onPressed: _openMenuImport,
@@ -2414,13 +3332,23 @@ class _ShopHomeState extends State<ShopHome> {
           ),
         ],
       );
+      return asSliver
+          ? SliverPadding(
+              padding: const EdgeInsets.all(24),
+              sliver: SliverList(delegate: emptyList.childrenDelegate),
+            )
+          : emptyList;
     }
-    return ListView.separated(
-      itemCount: visible.length,
-      separatorBuilder: (_, _) =>
-          const Divider(height: 1, indent: 16, endIndent: 16),
+    final productList = ListView.separated(
+      itemCount: listProducts.length + (quickPicks.isEmpty ? 0 : 1),
+      separatorBuilder: (_, index) => index == 0 && quickPicks.isNotEmpty
+          ? const SizedBox(height: 4)
+          : const Divider(height: 1, indent: 16, endIndent: 16),
       itemBuilder: (context, index) {
-        final item = visible[index];
+        if (quickPicks.isNotEmpty && index == 0) {
+          return _quickPickRail(quickPicks);
+        }
+        final item = listProducts[index - (quickPicks.isEmpty ? 0 : 1)];
         final stockStyle = Theme.of(context).textTheme.bodySmall?.copyWith(
           fontWeight: item.onHand == 0 ? FontWeight.w600 : FontWeight.w500,
           color: item.onHand == 0
@@ -2434,14 +3362,7 @@ class _ShopHomeState extends State<ShopHome> {
                 '${item.onHand} left',
                 '${shopNumber(item.onHand, myanmar: true)} ကျန်',
               );
-        final canAdd =
-            _checkoutReady &&
-            !_saving &&
-            !_walletStarting &&
-            !_cashConfirming &&
-            !_clearingDraft &&
-            item.onHand > 0 &&
-            _pendingWalletCheckout == null;
+        final canAdd = _canAddProduct(item);
         final addAffordance = ExcludeSemantics(
           child: Container(
             key: ValueKey('shop-add-affordance:${item.id}'),
@@ -2605,11 +3526,14 @@ class _ShopHomeState extends State<ShopHome> {
                   ],
                 ),
               ),
-            ),
+            ).withInstalledQaIdentifier('shop.catalog.product.${item.id}'),
           ),
         );
       },
     );
+    return asSliver
+        ? SliverList(delegate: productList.childrenDelegate)
+        : productList;
   }
 
   Widget _emptyCartPanel() => Align(
@@ -2657,6 +3581,7 @@ class _ShopHomeState extends State<ShopHome> {
     List<ShopProduct> products, {
     StateSetter? refresh,
     bool narrowPane = false,
+    bool pinTenderFooter = false,
   }) {
     final compactCart = narrowPane || MediaQuery.sizeOf(context).width < 520;
     final byId = {for (final item in products) item.id: item};
@@ -2695,285 +3620,317 @@ class _ShopHomeState extends State<ShopHome> {
             : _cartLine(product, entry.value, refresh: refresh);
       },
     );
-    final content = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          runSpacing: 4,
-          children: [
-            Text(
-              shopCopy(widget.myanmar, 'Current sale', 'လက်ရှိအရောင်း'),
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-            if (_cart.isNotEmpty)
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (!compactCart && _pendingWalletCheckout == null)
-                    TextButton.icon(
-                      key: const ValueKey('shop-hold-sale'),
-                      onPressed:
-                          !_checkoutReady ||
-                              _walletStarting ||
-                              _cashConfirming ||
-                              _clearingDraft ||
-                              _saving
-                          ? null
-                          : () => _holdCurrentSale(refresh: refresh),
-                      icon: const Icon(Icons.bookmark_add_outlined),
-                      label: Text(shopCopy(widget.myanmar, 'Hold', 'ခဏသိမ်း')),
-                    ),
-                  TextButton(
-                    key: const ValueKey('shop-clear-sale'),
+    final bodyWidgets = <Widget>[
+      Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        runSpacing: 4,
+        children: [
+          Text(
+            shopCopy(widget.myanmar, 'Current sale', 'လက်ရှိအရောင်း'),
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          if (_cart.isNotEmpty)
+            Wrap(
+              key: const ValueKey('shop-cart-actions'),
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 4,
+              runSpacing: 4,
+              children: [
+                if (!compactCart && _pendingWalletCheckout == null)
+                  TextButton.icon(
+                    key: const ValueKey('shop-hold-sale'),
                     onPressed:
                         !_checkoutReady ||
                             _walletStarting ||
                             _cashConfirming ||
                             _clearingDraft ||
-                            _saving ||
-                            _pendingWalletCheckout != null
+                            _saving
                         ? null
-                        : () => _confirmDiscardCounterDraft(refresh: refresh),
-                    child: Text(shopCopy(widget.myanmar, 'Clear', 'ဖျက်ရန်')),
+                        : () => _holdCurrentSale(refresh: refresh),
+                    icon: const Icon(Icons.bookmark_add_outlined),
+                    label: Text(shopCopy(widget.myanmar, 'Hold', 'ခဏသိမ်း')),
                   ),
-                ],
-              ),
-          ],
-        ),
-        const Divider(height: 24),
-        if (_recoveredDraft &&
-            !(hasUnavailableProducts && entries.isNotEmpty)) ...[
-          Text(
-            shopCopy(
-              widget.myanmar,
-              _recoveredDraftNeedsReview
-                  ? 'Sale restored. Review changed items before checkout.'
-                  : 'Unfinished sale restored on this device.',
-              _recoveredDraftNeedsReview
-                  ? 'အရောင်းကို ပြန်ဖတ်ထားပါသည်။ ငွေမရှင်းမီ ပစ္စည်းပြောင်းလဲမှုကို စစ်ပါ။'
-                  : 'မပြီးသေးသော အရောင်းကို ဤစက်တွင် ပြန်ဖတ်ထားပါသည်။',
-            ),
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-          const SizedBox(height: 8),
-        ],
-        if (_pendingWalletCheckout != null) ...[
-          _pendingWalletCheckoutCard(refresh: refresh),
-          const SizedBox(height: 8),
-        ],
-        if (hasUnavailableProducts && entries.isNotEmpty) ...[
-          Text(
-            shopCopy(
-              widget.myanmar,
-              hasMissingProducts
-                  ? 'An item is no longer available. Remove unavailable items and match the remaining quantities before payment.'
-                  : 'Stock changed. Match this sale to available quantities before payment.',
-              hasMissingProducts
-                  ? 'ပစ္စည်းတစ်ခု မရနိုင်တော့ပါ။ ငွေမရှင်းမီ မရနိုင်သောပစ္စည်းများကို ဖယ်ရှားပြီး ကျန်ပစ္စည်းအရေအတွက်ကို လက်ကျန်နှင့် ကိုက်ညီအောင်ပြင်ပါ။'
-                  : 'လက်ကျန်ပြောင်းသွားပါသည်။ ငွေမရှင်းမီ ရနိုင်သည့်အရေအတွက်နှင့် အရောင်းကို ကိုက်ညီအောင်ပြင်ပါ။',
-            ),
-            style: Theme.of(context).textTheme.bodyMedium,
-          ),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton(
-              key: const ValueKey('shop-match-available-stock'),
-              autofocus: true,
-              onPressed:
-                  _checkoutReady &&
-                      !_saving &&
-                      !_walletStarting &&
-                      !_cashConfirming &&
-                      _pendingWalletCheckout == null
-                  ? () => _matchCartToAvailableStock(products, refresh: refresh)
-                  : null,
-              child: Text(
-                shopCopy(
-                  widget.myanmar,
-                  hasMissingProducts
-                      ? 'Remove unavailable items'
-                      : 'Match available stock',
-                  hasMissingProducts
-                      ? 'မရနိုင်သောပစ္စည်းများကို ဖယ်ရှားရန်'
-                      : 'ရနိုင်သည့်လက်ကျန်နှင့်ကိုက်ညီစေရန်',
+                TextButton(
+                  key: const ValueKey('shop-clear-sale'),
+                  onPressed:
+                      !_checkoutReady ||
+                          _walletStarting ||
+                          _cashConfirming ||
+                          _clearingDraft ||
+                          _saving ||
+                          _pendingWalletCheckout != null
+                      ? null
+                      : () => _confirmDiscardCounterDraft(refresh: refresh),
+                  child: Text(shopCopy(widget.myanmar, 'Clear', 'ဖျက်ရန်')),
                 ),
+              ],
+            ),
+        ],
+      ),
+      const Divider(height: 24),
+      if (_recoveredDraft &&
+          !(hasUnavailableProducts && entries.isNotEmpty)) ...[
+        Text(
+          shopCopy(
+            widget.myanmar,
+            _recoveredDraftNeedsReview
+                ? 'Sale restored. Review changed items before checkout.'
+                : 'Unfinished sale restored on this device.',
+            _recoveredDraftNeedsReview
+                ? 'အရောင်းကို ပြန်ဖတ်ထားပါသည်။ ငွေမရှင်းမီ ပစ္စည်းပြောင်းလဲမှုကို စစ်ပါ။'
+                : 'မပြီးသေးသော အရောင်းကို ဤစက်တွင် ပြန်ဖတ်ထားပါသည်။',
+          ),
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+        const SizedBox(height: 8),
+      ],
+      if (_pendingWalletCheckout != null) ...[
+        _pendingWalletCheckoutCard(refresh: refresh),
+        const SizedBox(height: 8),
+      ],
+      if (hasUnavailableProducts && entries.isNotEmpty) ...[
+        Text(
+          shopCopy(
+            widget.myanmar,
+            hasMissingProducts
+                ? 'An item is no longer available. Remove unavailable items and match the remaining quantities before payment.'
+                : 'Stock changed. Match this sale to available quantities before payment.',
+            hasMissingProducts
+                ? 'ပစ္စည်းတစ်ခု မရနိုင်တော့ပါ။ ငွေမရှင်းမီ မရနိုင်သောပစ္စည်းများကို ဖယ်ရှားပြီး ကျန်ပစ္စည်းအရေအတွက်ကို လက်ကျန်နှင့် ကိုက်ညီအောင်ပြင်ပါ။'
+                : 'လက်ကျန်ပြောင်းသွားပါသည်။ ငွေမရှင်းမီ ရနိုင်သည့်အရေအတွက်နှင့် အရောင်းကို ကိုက်ညီအောင်ပြင်ပါ။',
+          ),
+          style: Theme.of(context).textTheme.bodyMedium,
+        ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton(
+            key: const ValueKey('shop-match-available-stock'),
+            autofocus: true,
+            onPressed:
+                _checkoutReady &&
+                    !_saving &&
+                    !_walletStarting &&
+                    !_cashConfirming &&
+                    _pendingWalletCheckout == null
+                ? () => _matchCartToAvailableStock(products, refresh: refresh)
+                : null,
+            child: Text(
+              shopCopy(
+                widget.myanmar,
+                hasMissingProducts
+                    ? 'Remove unavailable items'
+                    : 'Match available stock',
+                hasMissingProducts
+                    ? 'မရနိုင်သောပစ္စည်းများကို ဖယ်ရှားရန်'
+                    : 'ရနိုင်သည့်လက်ကျန်နှင့်ကိုက်ညီစေရန်',
               ),
             ),
           ),
-        ],
-        if (entries.isEmpty)
-          compactCart ? emptyMessage : Expanded(child: emptyMessage)
-        else ...[
-          compactCart ? cartLines : Expanded(child: cartLines),
-          const Divider(height: 20),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final label = Text(
-                shopCopy(widget.myanmar, 'Total', 'စုစုပေါင်း'),
-              );
-              final amount = Text(
-                hasUnavailableProducts
-                    ? shopCopy(widget.myanmar, 'Check items', 'ပစ္စည်းစစ်ရန်')
-                    : _mmk(
-                        _pendingWalletCheckout?.totalMmk ??
-                            _cartTotal(products),
-                      ),
-                style: _shopMoneyStyle(context, total: true),
-                textAlign: TextAlign.right,
-              );
-              if (_pendingWalletCheckout == null &&
-                  _selectedMemberCard != null) {
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (constraints.maxWidth < 420) ...[
-                      label,
-                      const SizedBox(height: 4),
-                      Align(alignment: Alignment.centerRight, child: amount),
-                    ] else
-                      Row(
-                        children: [
-                          Expanded(child: label),
-                          amount,
-                        ],
-                      ),
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: _memberCardSelector(refresh: refresh),
+        ),
+      ],
+      if (entries.isEmpty)
+        compactCart ? emptyMessage : Expanded(child: emptyMessage)
+      else
+        compactCart ? cartLines : Expanded(child: cartLines),
+    ];
+    final footerWidgets = <Widget>[
+      if (entries.isNotEmpty) ...[
+        const Divider(height: 20),
+        LayoutBuilder(
+          key: const ValueKey('shop-checkout-summary'),
+          builder: (context, constraints) {
+            final label = Text(
+              shopCopy(widget.myanmar, 'Total', 'စုစုပေါင်း'),
+              style: Theme.of(context).textTheme.titleMedium,
+            );
+            final amount = Text(
+              hasUnavailableProducts
+                  ? shopCopy(widget.myanmar, 'Check items', 'ပစ္စည်းစစ်ရန်')
+                  : _mmk(
+                      _pendingWalletCheckout?.totalMmk ?? _cartTotal(products),
                     ),
-                  ],
-                );
-              }
-              if (constraints.maxWidth < 320) {
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
+              style: _shopMoneyStyle(context, total: true),
+              textAlign: TextAlign.right,
+            );
+            if (_pendingWalletCheckout == null && _selectedMemberCard != null) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (constraints.maxWidth < 420) ...[
+                    label,
+                    const SizedBox(height: 4),
+                    Align(alignment: Alignment.centerRight, child: amount),
+                  ] else
                     Row(
                       children: [
                         Expanded(child: label),
-                        if (_pendingWalletCheckout == null)
-                          _memberCardSelector(refresh: refresh),
+                        amount,
                       ],
                     ),
-                    const SizedBox(height: 4),
-                    amount,
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: _memberCardSelector(refresh: refresh),
+                  ),
+                ],
+              );
+            }
+            // The member action and the full amount need separate lines in
+            // a narrow basket, especially with enlarged Burmese text.
+            if (constraints.maxWidth < 420) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(child: label),
+                      if (_pendingWalletCheckout == null)
+                        _memberCardSelector(refresh: refresh),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  amount,
+                ],
+              );
+            }
+            return Row(
+              children: [
+                if (_pendingWalletCheckout == null) ...[
+                  _memberCardSelector(refresh: refresh),
+                  const SizedBox(width: 4),
+                ],
+                Expanded(child: label),
+                amount,
+              ],
+            );
+          },
+        ),
+        const SizedBox(height: 12),
+        if (_pendingWalletCheckout == null)
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final cash = FilledButton.icon(
+                style: FilledButton.styleFrom(minimumSize: const Size(0, 56)),
+                onPressed:
+                    !_checkoutReady ||
+                        hasUnavailableProducts ||
+                        _walletStarting ||
+                        _saving ||
+                        _cashConfirming ||
+                        _clearingDraft ||
+                        _pendingWalletCheckout != null
+                    ? null
+                    : () => _confirmCashSale(
+                        products: products,
+                        closeSheet: refresh != null,
+                      ),
+                icon: _saving
+                    ? const SizedBox.square(
+                        dimension: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.check),
+                label: Text(shopCopy(widget.myanmar, 'Cash sale', 'ငွေသား')),
+              ).withInstalledQaIdentifier('shop.checkout.cash');
+              final wallet = OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(minimumSize: const Size(0, 56)),
+                onPressed:
+                    !_checkoutReady ||
+                        hasUnavailableProducts ||
+                        _walletStarting ||
+                        _saving ||
+                        _cashConfirming ||
+                        _clearingDraft
+                    ? null
+                    : () => _startWalletSale(
+                        products: products,
+                        closeSheet: refresh != null,
+                        refresh: refresh,
+                      ),
+                icon: const Icon(Icons.qr_code_2),
+                label: Text(
+                  shopCopy(
+                    widget.myanmar,
+                    'Mobile money',
+                    'မိုဘိုင်းငွေပေးချေမှု',
+                  ),
+                ),
+              );
+              if (constraints.maxWidth < 520) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    cash,
+                    const SizedBox(height: 8),
+                    wallet,
+                    if (compactCart && _cart.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: TextButton.icon(
+                          key: const ValueKey('shop-hold-sale'),
+                          onPressed:
+                              !_checkoutReady ||
+                                  _walletStarting ||
+                                  _cashConfirming ||
+                                  _clearingDraft ||
+                                  _saving
+                              ? null
+                              : () => _holdCurrentSale(refresh: refresh),
+                          icon: const Icon(Icons.bookmark_add_outlined),
+                          label: Text(
+                            shopCopy(
+                              widget.myanmar,
+                              'Hold sale',
+                              'အရောင်း ခဏသိမ်း',
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ],
                 );
               }
               return Row(
                 children: [
-                  if (_pendingWalletCheckout == null) ...[
-                    _memberCardSelector(refresh: refresh),
-                    const SizedBox(width: 4),
-                  ],
-                  Expanded(child: label),
-                  amount,
+                  Expanded(child: cash),
+                  const SizedBox(width: 8),
+                  Flexible(child: wallet),
                 ],
               );
             },
           ),
-          const SizedBox(height: 12),
-          if (_pendingWalletCheckout == null)
-            LayoutBuilder(
-              builder: (context, constraints) {
-                final cash = FilledButton.icon(
-                  onPressed:
-                      !_checkoutReady ||
-                          hasUnavailableProducts ||
-                          _walletStarting ||
-                          _saving ||
-                          _cashConfirming ||
-                          _clearingDraft ||
-                          _pendingWalletCheckout != null
-                      ? null
-                      : () => _confirmCashSale(
-                          products: products,
-                          closeSheet: refresh != null,
-                        ),
-                  icon: _saving
-                      ? const SizedBox.square(
-                          dimension: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.check),
-                  label: Text(shopCopy(widget.myanmar, 'Cash sale', 'ငွေသား')),
-                );
-                final wallet = OutlinedButton.icon(
-                  onPressed:
-                      !_checkoutReady ||
-                          hasUnavailableProducts ||
-                          _walletStarting ||
-                          _saving ||
-                          _cashConfirming ||
-                          _clearingDraft
-                      ? null
-                      : () => _startWalletSale(
-                          products: products,
-                          closeSheet: refresh != null,
-                          refresh: refresh,
-                        ),
-                  icon: const Icon(Icons.qr_code_2),
-                  label: Text(
-                    shopCopy(
-                      widget.myanmar,
-                      'Mobile money',
-                      'မိုဘိုင်းငွေပေးချေမှု',
-                    ),
-                  ),
-                );
-                if (constraints.maxWidth < 520) {
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      cash,
-                      const SizedBox(height: 8),
-                      wallet,
-                      if (compactCart && _cart.isNotEmpty) ...[
-                        const SizedBox(height: 4),
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: TextButton.icon(
-                            key: const ValueKey('shop-hold-sale'),
-                            onPressed:
-                                !_checkoutReady ||
-                                    _walletStarting ||
-                                    _cashConfirming ||
-                                    _clearingDraft ||
-                                    _saving
-                                ? null
-                                : () => _holdCurrentSale(refresh: refresh),
-                            icon: const Icon(Icons.bookmark_add_outlined),
-                            label: Text(
-                              shopCopy(
-                                widget.myanmar,
-                                'Hold sale',
-                                'အရောင်း ခဏသိမ်း',
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
-                  );
-                }
-                return Row(
-                  children: [
-                    Expanded(child: cash),
-                    const SizedBox(width: 8),
-                    Flexible(child: wallet),
-                  ],
-                );
-              },
-            ),
-        ],
       ],
+    ];
+    final content = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [...bodyWidgets, ...footerWidgets],
     );
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(18),
-        child: compactCart ? SingleChildScrollView(child: content) : content,
+        padding: const EdgeInsets.all(_cartPanelPadding),
+        child: pinTenderFooter && entries.isNotEmpty
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    child: SingleChildScrollView(
+                      key: const ValueKey('shop-cart-constrained-scroll'),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: bodyWidgets,
+                      ),
+                    ),
+                  ),
+                  ...footerWidgets,
+                ],
+              )
+            : compactCart
+            ? SingleChildScrollView(
+                key: const ValueKey('shop-cart-constrained-scroll'),
+                child: content,
+              )
+            : content,
       ),
     );
   }
@@ -2990,39 +3947,21 @@ class _ShopHomeState extends State<ShopHome> {
     }
     final unitPriceMmk = snapshot?.unitPriceMmk ?? item.priceMmk;
     final lineTotalMmk = snapshot?.lineTotalMmk ?? unitPriceMmk * quantity;
-    final details = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          snapshot?.productName ?? item.name,
-          style: Theme.of(context).textTheme.bodyMedium
-              ?.copyWith(fontWeight: FontWeight.w600),
-        ),
-        if (quantity > 1)
-          Text(
-            _mmk(lineTotalMmk),
-            key: ValueKey('shop-cart-line-total:${item.id}'),
-            style: _shopMoneyStyle(context),
-          ),
-        Text(
-          '${_mmk(unitPriceMmk)} × ${shopNumber(quantity, myanmar: widget.myanmar)}',
-          style: quantity > 1
-              ? Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                )
-              : _shopMoneyStyle(context),
-        ),
-        if (snapshot == null && quantity > item.onHand)
-          Text(
-            shopCopy(
-              widget.myanmar,
-              'Only ${item.onHand} available',
-              '${shopNumber(item.onHand, myanmar: true)} ခုသာ ရနိုင်သည်',
-            ),
-            style: Theme.of(context).textTheme.bodySmall
-                ?.copyWith(color: Theme.of(context).colorScheme.error),
-          ),
-      ],
+    final name = Text(
+      snapshot?.productName ?? item.name,
+      style: Theme.of(context).textTheme.bodyMedium
+          ?.copyWith(fontWeight: FontWeight.w600),
+    );
+    final amount = Text(
+      _mmk(lineTotalMmk),
+      key: ValueKey('shop-cart-line-total:${item.id}'),
+      textAlign: TextAlign.right,
+      style: _shopMoneyStyle(context),
+    );
+    final unitMath = Text(
+      '${_mmk(unitPriceMmk)} × ${shopNumber(quantity, myanmar: widget.myanmar)}',
+      style: Theme.of(context).textTheme.bodySmall
+          ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
     );
     final controls = Row(
       mainAxisSize: MainAxisSize.min,
@@ -3059,19 +3998,40 @@ class _ShopHomeState extends State<ShopHome> {
     );
     return LayoutBuilder(
       builder: (context, constraints) {
-        if (constraints.maxWidth < 320) {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              details,
-              Align(alignment: Alignment.centerRight, child: controls),
-            ],
-          );
-        }
-        return Row(
+        return Column(
+          key: ValueKey('shop-cart-line:${item.id}'),
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Expanded(child: details),
-            controls,
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: name),
+                const SizedBox(width: 8),
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: constraints.maxWidth * 0.47,
+                  ),
+                  child: amount,
+                ),
+              ],
+            ),
+            if (snapshot == null && quantity > item.onHand)
+              Text(
+                shopCopy(
+                  widget.myanmar,
+                  'Only ${item.onHand} available',
+                  '${shopNumber(item.onHand, myanmar: true)} ခုသာ ရနိုင်သည်',
+                ),
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: Theme.of(context).colorScheme.error),
+              ),
+            const SizedBox(height: 4),
+            Row(
+              children: [
+                Expanded(child: unitMath),
+                controls,
+              ],
+            ),
           ],
         );
       },
@@ -3837,14 +4797,17 @@ class _ShopHomeState extends State<ShopHome> {
   Widget _memberCardSelector({StateSetter? refresh}) {
     final selected = _selectedMemberCard;
     if (selected == null) {
-      return IconButton(
-        key: const ValueKey('shop-select-member-card'),
-        tooltip: shopCopy(widget.myanmar, 'Add member', 'အသင်းဝင်ထည့်ရန်'),
-        onPressed:
-            _saving || _walletStarting || _cashConfirming || _clearingDraft
-            ? null
-            : () => _selectMemberCard(refresh: refresh),
-        icon: const Icon(Icons.badge_outlined),
+      return Tooltip(
+        message: shopCopy(widget.myanmar, 'Add member', 'အသင်းဝင်ထည့်ရန်'),
+        child: TextButton.icon(
+          key: const ValueKey('shop-select-member-card'),
+          onPressed:
+              _saving || _walletStarting || _cashConfirming || _clearingDraft
+              ? null
+              : () => _selectMemberCard(refresh: refresh),
+          icon: const Icon(Icons.badge_outlined),
+          label: Text(shopCopy(widget.myanmar, 'Member', 'အသင်းဝင်')),
+        ),
       );
     }
     return InputChip(
@@ -3997,128 +4960,213 @@ class _ShopHomeState extends State<ShopHome> {
         return;
       }
       var cashGiven = '';
-      final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (dialogContext) => StatefulBuilder(
-          builder: (context, setDialogState) {
-            final entered = cashGiven.trim();
-            final tenderedMmk = entered.isEmpty
-                ? null
-                : parseShopMmkInput(entered);
-            final isShort = tenderedMmk != null && tenderedMmk < totalMmk;
-            final invalid = entered.isNotEmpty && tenderedMmk == null;
-            return AlertDialog(
-              scrollable: true,
-              insetPadding: const EdgeInsets.symmetric(
-                horizontal: 16,
-                vertical: 24,
-              ),
-              titlePadding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
-              contentPadding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
-              actionsPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-              actionsOverflowDirection: VerticalDirection.down,
-              title: Text(
-                shopCopy(widget.myanmar, 'Cash received?', 'ငွေသားရပြီလား။'),
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    shopCopy(
-                      widget.myanmar,
-                      'Amount to receive',
-                      'လက်ခံရမည့်ငွေ',
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    _mmk(totalMmk),
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    key: const ValueKey('shop-cash-given'),
-                    autofocus: true,
-                    keyboardType: TextInputType.number,
-                    textInputAction: TextInputAction.done,
-                    onChanged: (value) =>
-                        setDialogState(() => cashGiven = value),
-                    onSubmitted: (_) {
-                      if (!isShort && !invalid) {
-                        Navigator.of(dialogContext).pop(true);
-                      }
-                    },
-                    decoration: InputDecoration(
-                      labelText: shopCopy(
-                        widget.myanmar,
-                        'Cash given (optional)',
-                        'ပေးငွေ',
-                      ),
-                      helperText: widget.myanmar ? 'မထည့်လည်းရ' : null,
-                    ),
-                  ),
-                  if (tenderedMmk != null && !isShort) ...[
-                    const SizedBox(height: 12),
-                    Text(shopCopy(widget.myanmar, 'Change', 'ပြန်အမ်းငွေ')),
-                    Semantics(
-                      liveRegion: true,
-                      excludeSemantics: true,
-                      label: shopCopy(
-                        widget.myanmar,
-                        'Change ${_mmk(tenderedMmk - totalMmk)}',
-                        'ပြန်အမ်းငွေ ${_mmk(tenderedMmk - totalMmk)}',
-                      ),
-                      child: Text(
-                        _mmk(tenderedMmk - totalMmk),
-                        key: const ValueKey('shop-cash-change'),
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
-                    ),
-                  ],
-                  if (isShort || invalid) ...[
-                    const SizedBox(height: 8),
-                    Semantics(
-                      liveRegion: true,
-                      child: Text(
-                        shopCopy(
-                          widget.myanmar,
-                          isShort
-                              ? 'Cash given is less than the amount due.'
-                              : 'Enter a valid amount.',
-                          isShort
-                              ? 'ပေးထားသော ငွေသားမှာ ကျသင့်ငွေထက် နည်းပါသည်။'
-                              : 'မှန်ကန်သော ငွေပမာဏကို ထည့်ပါ။',
-                        ),
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.error,
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.of(dialogContext).pop(false),
-                  child: Text(shopCopy(widget.myanmar, 'Back', 'ပြန်သွားရန်')),
+      final cashDialogScrollController = ScrollController();
+      var cashDialogClosed = false;
+      bool? confirmed;
+      try {
+        confirmed = await showDialog<bool>(
+          context: context,
+          builder: (dialogContext) => StatefulBuilder(
+            builder: (context, setDialogState) {
+              final entered = cashGiven.trim();
+              final tenderedMmk = entered.isEmpty
+                  ? null
+                  : parseShopMmkInput(entered);
+              final isShort = tenderedMmk != null && tenderedMmk < totalMmk;
+              final invalid = entered.isNotEmpty && tenderedMmk == null;
+              final dialogTitle = shopCopy(
+                widget.myanmar,
+                'Cash received?',
+                'ငွေသားရပြီလား။',
+              );
+              final viewInsetsBottom = MediaQuery.viewInsetsOf(context).bottom;
+              if (entered.isNotEmpty && viewInsetsBottom > 0) {
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (cashDialogClosed ||
+                      !cashDialogScrollController.hasClients) {
+                    return;
+                  }
+                  final position = cashDialogScrollController.position;
+                  if (position.pixels < position.maxScrollExtent) {
+                    cashDialogScrollController.jumpTo(position.maxScrollExtent);
+                  }
+                });
+              }
+              return AlertDialog(
+                insetPadding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 24,
                 ),
-                FilledButton(
-                  onPressed: isShort || invalid
-                      ? null
-                      : () => Navigator.of(dialogContext).pop(true),
-                  child: Text(
-                    shopCopy(widget.myanmar, 'Complete sale', 'အတည်ပြုရန်'),
+                semanticLabel: dialogTitle,
+                contentPadding: EdgeInsets.zero,
+                content: SingleChildScrollView(
+                  controller: cashDialogScrollController,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          dialogTitle,
+                          style: Theme.of(context).textTheme.titleLarge,
+                        ),
+                        const SizedBox(height: 12),
+                        Text(
+                          shopCopy(
+                            widget.myanmar,
+                            'Amount to receive',
+                            'လက်ခံရမည့်ငွေ',
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          _mmk(totalMmk),
+                          style: Theme.of(context).textTheme.titleLarge
+                              ?.copyWith(
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                        ),
+                        const SizedBox(height: 12),
+                        TextField(
+                          key: const ValueKey('shop-cash-given'),
+                          autofocus: true,
+                          keyboardType: TextInputType.number,
+                          textInputAction: TextInputAction.done,
+                          onChanged: (value) {
+                            setDialogState(() => cashGiven = value);
+                            final nextText = value.trim();
+                            final nextTenderedMmk = nextText.isEmpty
+                                ? null
+                                : parseShopMmkInput(nextText);
+                            if (MediaQuery.viewInsetsOf(context).bottom > 0 &&
+                                nextTenderedMmk != null &&
+                                nextTenderedMmk >= totalMmk) {
+                              final cashInputFocus =
+                                  FocusManager.instance.primaryFocus;
+                              WidgetsBinding.instance.addPostFrameCallback((_) {
+                                if (cashDialogClosed ||
+                                    cashInputFocus == null ||
+                                    !cashInputFocus.hasFocus ||
+                                    !identical(
+                                      FocusManager.instance.primaryFocus,
+                                      cashInputFocus,
+                                    )) {
+                                  return;
+                                }
+                                final currentText = cashGiven.trim();
+                                final currentTenderedMmk = currentText.isEmpty
+                                    ? null
+                                    : parseShopMmkInput(currentText);
+                                if (currentTenderedMmk != null &&
+                                    currentTenderedMmk >= totalMmk) {
+                                  unawaited(
+                                    SystemChannels.textInput.invokeMethod<void>(
+                                      'TextInput.hide',
+                                    ),
+                                  );
+                                }
+                              });
+                            }
+                          },
+                          onSubmitted: (_) {
+                            if (!isShort && !invalid) {
+                              Navigator.of(dialogContext).pop(true);
+                            }
+                          },
+                          decoration: InputDecoration(
+                            labelText: shopCopy(
+                              widget.myanmar,
+                              'Cash given (optional)',
+                              'ပေးငွေ',
+                            ),
+                            helperText: widget.myanmar ? 'မထည့်လည်းရ' : null,
+                          ),
+                        ).withInstalledQaIdentifier('shop.checkout.cash.given'),
+                        if (tenderedMmk != null && !isShort) ...[
+                          const SizedBox(height: 12),
+                          Text(
+                            shopCopy(widget.myanmar, 'Change', 'ပြန်အမ်းငွေ'),
+                          ),
+                          Semantics(
+                            liveRegion: true,
+                            excludeSemantics: true,
+                            label: shopCopy(
+                              widget.myanmar,
+                              'Change ${_mmk(tenderedMmk - totalMmk)}',
+                              'ပြန်အမ်းငွေ ${_mmk(tenderedMmk - totalMmk)}',
+                            ),
+                            child: Text(
+                              _mmk(tenderedMmk - totalMmk),
+                              key: const ValueKey('shop-cash-change'),
+                              style: Theme.of(context).textTheme.titleLarge,
+                            ),
+                          ),
+                        ],
+                        if (isShort || invalid) ...[
+                          const SizedBox(height: 8),
+                          Semantics(
+                            liveRegion: true,
+                            child: Text(
+                              shopCopy(
+                                widget.myanmar,
+                                isShort
+                                    ? 'Cash given is less than the amount due.'
+                                    : 'Enter a valid amount.',
+                                isShort
+                                    ? 'ပေးထားသော ငွေသားမှာ ကျသင့်ငွေထက် နည်းပါသည်။'
+                                    : 'မှန်ကန်သော ငွေပမာဏကို ထည့်ပါ။',
+                              ),
+                              style: TextStyle(
+                                color: Theme.of(context).colorScheme.error,
+                              ),
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 12),
+                        OverflowBar(
+                          alignment: MainAxisAlignment.end,
+                          spacing: 8,
+                          overflowAlignment: OverflowBarAlignment.end,
+                          overflowDirection: VerticalDirection.down,
+                          children: [
+                            TextButton(
+                              onPressed: () =>
+                                  Navigator.of(dialogContext).pop(false),
+                              child: Text(
+                                shopCopy(widget.myanmar, 'Back', 'ပြန်သွားရန်'),
+                              ),
+                            ),
+                            FilledButton(
+                              onPressed: isShort || invalid
+                                  ? null
+                                  : () => Navigator.of(dialogContext).pop(true),
+                              child: Text(
+                                shopCopy(
+                                  widget.myanmar,
+                                  'Complete sale',
+                                  'အတည်ပြုရန်',
+                                ),
+                              ),
+                            ).withInstalledQaIdentifier(
+                              'shop.checkout.cash.confirm',
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-              ],
-            );
-          },
-        ),
-      );
+              );
+            },
+          ),
+        );
+      } finally {
+        cashDialogClosed = true;
+        cashDialogScrollController.dispose();
+      }
       await _draftWrites;
       if (confirmed != true ||
           !mounted ||
@@ -4605,6 +5653,50 @@ class _ShopHomeState extends State<ShopHome> {
     }
   }
 
+  Future<void> _resolveInitialReceiptPrint(ShopSaleReceipt receipt) async {
+    var printResult = SavedReceiptPrintResult.ambiguous;
+    var printerNeedsTest = false;
+    try {
+      printResult = await _savedReceiptPrintCoordinator
+          .printSavedReceipt(
+            receiptId: receipt.id,
+            purpose: SavedReceiptPrintPurpose.initial,
+            resolveTrustedSender: _resolveCounterTrustedSender,
+            confirmPaper: () => _confirmReceiptPaper(receipt),
+          )
+          // The transport may never answer after dispatch. The sale stays
+          // saved, but the cashier must get a bounded, uncertain result.
+          // timeout does not cancel the send or release its printer lock.
+          .timeout(
+            _initialPrintStatusWait,
+            onTimeout: () => SavedReceiptPrintResult.ambiguous,
+          );
+      if (printResult == SavedReceiptPrintResult.printerUnavailable) {
+        printerNeedsTest = await _printerSettings().readSavedHost() != null;
+      }
+    } catch (_) {
+      printResult = SavedReceiptPrintResult.ambiguous;
+    }
+    if (!mounted || _saleCompletion?.receipt.id != receipt.id) return;
+    setState(() {
+      _saleCompletion = _SaleCompletion(
+        receipt: receipt,
+        printState: printResult == SavedReceiptPrintResult.sent
+            ? _ReceiptPrintState.sent
+            : printResult == SavedReceiptPrintResult.printerBusy
+            ? _ReceiptPrintState.printerBusy
+            : printResult == SavedReceiptPrintResult.ambiguous ||
+                  printResult == SavedReceiptPrintResult.alreadyInFlight ||
+                  printResult == SavedReceiptPrintResult.cancelled ||
+                  printResult == SavedReceiptPrintResult.verificationFailed
+            ? _ReceiptPrintState.unconfirmed
+            : printerNeedsTest
+            ? _ReceiptPrintState.needsPrinterTest
+            : _ReceiptPrintState.deviceOnly,
+      );
+    });
+  }
+
   Future<void> _completeSale({
     required bool closeSheet,
     String paymentMethod = 'cash',
@@ -4657,91 +5749,23 @@ class _ShopHomeState extends State<ShopHome> {
         _saving = false;
       });
       if (closeSheet) Navigator.of(context).pop();
-      final cashChangeMmk = receipt.cashChangeMmk;
-      final changeEnglish = cashChangeMmk == null
-          ? ''
-          : ' · change ${_mmk(cashChangeMmk)}';
-      final changeMyanmar = cashChangeMmk == null
-          ? ''
-          : ' · ပြန်အမ်းငွေ ${_mmk(cashChangeMmk)}';
-      if (cashChangeMmk != null) {
-        _message(
-          shopCopy(
-            widget.myanmar,
-            'Sale saved · ${_mmk(receipt.totalMmk)}$changeEnglish · checking printer',
-            'အရောင်းသိမ်းပြီး · ${_mmk(receipt.totalMmk)}$changeMyanmar · ပရင်တာကို စစ်နေသည်',
-          ),
+      // A notice from an earlier catalog action can cover receipt controls
+      // when checkout finishes while the on-screen keyboard is still open.
+      final messenger = ScaffoldMessenger.of(context);
+      messenger.clearSnackBars();
+      messenger.removeCurrentSnackBar();
+      setState(() {
+        _saleCompletion = _SaleCompletion(
+          receipt: receipt,
+          printState: widget.runtimeCapabilities.networkPrinter
+              ? _ReceiptPrintState.pending
+              : _ReceiptPrintState.deviceOnly,
         );
-      }
-      var printed = false;
-      var printFailed = false;
-      var printerNeedsTest = false;
+      });
+      widget.onSaleCompletionVisibilityChanged?.call(true);
       if (widget.runtimeCapabilities.networkPrinter) {
-        try {
-          final printerSettings = _printerSettings();
-          final host = await printerSettings.readHost();
-          if (host != null) {
-            await _sendReceipt(host, receipt);
-            printed = true;
-          } else {
-            printerNeedsTest = await printerSettings.readSavedHost() != null;
-          }
-        } catch (_) {
-          // The local sale is committed before printing; printer errors never
-          // turn a completed sale into a failed checkout.
-          printFailed = true;
-        }
+        unawaited(_resolveInitialReceiptPrint(receipt));
       }
-      if (!mounted) return;
-      _message(
-        printed
-            ? shopCopy(
-                widget.myanmar,
-                'Sale saved · ${_mmk(receipt.totalMmk)}$changeEnglish · receipt sent',
-                'အရောင်းသိမ်းပြီး · ${_mmk(receipt.totalMmk)}$changeMyanmar · ပြေစာပို့ပြီး',
-              )
-            : printFailed
-            ? shopCopy(
-                widget.myanmar,
-                'Sale saved · ${_mmk(receipt.totalMmk)}$changeEnglish · printing unconfirmed · receipt may have printed · check paper before retry',
-                'အရောင်းသိမ်းပြီး · ${_mmk(receipt.totalMmk)}$changeMyanmar · ပုံနှိပ်မှု မသေချာပါ · ပြေစာ ပုံနှိပ်ပြီး ဖြစ်နိုင်သည် · ထပ်မစမ်းမီ စာရွက်ကို စစ်ပါ',
-              )
-            : printerNeedsTest
-            ? shopCopy(
-                widget.myanmar,
-                'Sale saved · ${_mmk(receipt.totalMmk)}$changeEnglish · test printer to print',
-                'အရောင်းသိမ်းပြီး · ${_mmk(receipt.totalMmk)}$changeMyanmar · ပရင်တာစမ်းသပ်ပြီးမှ ပုံနှိပ်ပါ',
-              )
-            : shopCopy(
-                widget.myanmar,
-                'Sale saved · ${_mmk(receipt.totalMmk)}$changeEnglish · this device',
-                'အရောင်းသိမ်းပြီး · ${_mmk(receipt.totalMmk)}$changeMyanmar · ဤစက်တွင်',
-              ),
-        action: (printed || printFailed || printerNeedsTest)
-            ? SnackBarAction(
-                label: shopCopy(
-                  widget.myanmar,
-                  printerNeedsTest
-                      ? 'Test printer'
-                      : printed
-                      ? 'Send again'
-                      : 'Print saved receipt',
-                  printerNeedsTest
-                      ? 'ပရင်တာစမ်းရန်'
-                      : printed
-                      ? 'ထပ်ပို့ရန်'
-                      : 'ပြေစာထပ်ပုံနှိပ်',
-                ),
-                onPressed: () {
-                  if (printerNeedsTest) {
-                    _testPrinterThenPrint(receipt);
-                  } else {
-                    _printReceipt(receipt);
-                  }
-                },
-              )
-            : null,
-      );
     } on ShopCashShiftChangedException {
       if (!mounted) return;
       setState(() => _saving = false);
@@ -4845,16 +5869,53 @@ class _ShopHomeState extends State<ShopHome> {
     }
   }
 
-  Future<void> _printReceipt(ShopSaleReceipt receipt) async {
-    if (!widget.runtimeCapabilities.networkPrinter) return;
+  bool _isCurrentReceiptForResend(ShopSaleReceipt receipt) =>
+      mounted &&
+      _saleCompletion?.receipt.id == receipt.id &&
+      (_saleCompletion?.printState == _ReceiptPrintState.sent ||
+          _saleCompletion?.printState == _ReceiptPrintState.unconfirmed);
+
+  bool _isCurrentReceiptNeedingPrinterTest(ShopSaleReceipt receipt) =>
+      mounted &&
+      _saleCompletion?.receipt.id == receipt.id &&
+      _saleCompletion?.printState == _ReceiptPrintState.needsPrinterTest;
+
+  Future<void> _confirmReceiptResend(ShopSaleReceipt receipt) async {
+    if (_receiptPrintActionPending || !_isCurrentReceiptForResend(receipt)) {
+      return;
+    }
+    setState(() => _receiptPrintActionPending = true);
     try {
-      final host = await _printerSettings().readHost();
-      if (host == null) {
-        _openPrinter();
-        return;
-      }
-      await _sendReceipt(host, receipt);
-      if (mounted) {
+      await _printSavedReceipt(
+        receipt,
+        purpose: SavedReceiptPrintPurpose.reprint,
+        stillCurrent: () => _isCurrentReceiptForResend(receipt),
+      );
+    } finally {
+      if (mounted) setState(() => _receiptPrintActionPending = false);
+    }
+  }
+
+  Future<void> _printSavedReceipt(
+    ShopSaleReceipt receipt, {
+    required SavedReceiptPrintPurpose purpose,
+    required bool Function() stillCurrent,
+  }) async {
+    if (!widget.runtimeCapabilities.networkPrinter || !stillCurrent()) return;
+    final result = await _savedReceiptPrintCoordinator.printSavedReceipt(
+      receiptId: receipt.id,
+      purpose: purpose,
+      resolveTrustedSender: () async {
+        if (!stillCurrent()) return null;
+        return _resolveCounterTrustedSender();
+      },
+      confirmPaper: () async =>
+          stillCurrent() && await _confirmReceiptPaper(receipt),
+    );
+    if (!stillCurrent()) return;
+    switch (result) {
+      case SavedReceiptPrintResult.sent:
+        _updateSaleCompletionPrintState(receipt, _ReceiptPrintState.sent);
         _message(
           shopCopy(
             widget.myanmar,
@@ -4862,48 +5923,18 @@ class _ShopHomeState extends State<ShopHome> {
             'ပြေစာကို ပရင်တာသို့ ပို့ပြီးပါပြီ။',
           ),
         );
-      }
-    } catch (_) {
-      if (mounted) {
-        _message(
-          shopCopy(
-            widget.myanmar,
-            'Sale is saved. Printing could not be confirmed; the receipt may have printed. Check the paper before retrying.',
-            'အရောင်းသိမ်းပြီးပါပြီ။ ပုံနှိပ်မှုကို အတည်မပြုနိုင်ပါ။ ပြေစာ ပုံနှိပ်ပြီး ဖြစ်နိုင်သည်။ ထပ်မစမ်းမီ စာရွက်ကို စစ်ပါ။',
-          ),
-          action: SnackBarAction(
-            label: shopCopy(
-              widget.myanmar,
-              'Print saved receipt',
-              'ပြေစာထပ်ပုံနှိပ်',
-            ),
-            onPressed: () => _printReceipt(receipt),
-          ),
+        break;
+      case SavedReceiptPrintResult.ambiguous:
+        _updateSaleCompletionPrintState(
+          receipt,
+          _ReceiptPrintState.unconfirmed,
         );
-      }
-    }
-  }
-
-  Future<void> _testPrinterThenPrint(ShopSaleReceipt receipt) async {
-    final runtimeScope = widget.runtimeScope;
-    if (!widget.runtimeCapabilities.networkPrinter || runtimeScope == null) {
-      return;
-    }
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
-        builder: (_) => PrinterSetupScreen(
-          myanmar: widget.myanmar,
-          runtimeScope: runtimeScope,
-          testOnlyAllowMissingRuntimeScope:
-              widget.testOnlyAllowMissingRuntimeScope,
-        ),
-      ),
-    );
-    if (!mounted) return;
-    try {
-      if (await _printerSettings().readHost() != null) {
-        await _printReceipt(receipt);
-      } else if (mounted) {
+        break;
+      case SavedReceiptPrintResult.printerUnavailable:
+        _updateSaleCompletionPrintState(
+          receipt,
+          _ReceiptPrintState.needsPrinterTest,
+        );
         _message(
           shopCopy(
             widget.myanmar,
@@ -4911,18 +5942,155 @@ class _ShopHomeState extends State<ShopHome> {
             'အရောင်းသိမ်းပြီးပါပြီ။ ဤပြေစာမပုံနှိပ်မီ ပရင်တာကို စမ်းသပ်ပါ။',
           ),
         );
-      }
-    } catch (_) {
-      if (mounted) {
+        break;
+      case SavedReceiptPrintResult.alreadyInFlight:
         _message(
           shopCopy(
             widget.myanmar,
-            'Sale is saved. Printer setup is unavailable; try again later.',
-            'အရောင်းသိမ်းပြီးပါပြီ။ ပရင်တာဆက်တင်မရနိုင်သေးပါ။ နောက်မှထပ်စမ်းပါ။',
+            'This receipt is already being sent.',
+            'ဤပြေစာကို ပို့နေပြီးဖြစ်သည်။',
           ),
         );
-      }
+        break;
+      case SavedReceiptPrintResult.printerBusy:
+        _message(
+          shopCopy(
+            widget.myanmar,
+            'Printer is busy with another receipt. This one was not sent; check the paper before retrying from Sales.',
+            'ပရင်တာက အခြားပြေစာကို ပို့နေသည်။ ဤပြေစာကို မပို့ရသေးပါ။ အရောင်းစာရင်းမှ ထပ်မပို့မီ စာရွက်ကို စစ်ပါ။',
+          ),
+        );
+        break;
+      case SavedReceiptPrintResult.saleReversed:
+        _clearSaleCompletion();
+        _message(
+          shopCopy(
+            widget.myanmar,
+            'This sale was corrected. The original receipt was not sent.',
+            'ဤအရောင်းကို ပြင်ဆင်ပြီးဖြစ်သည်။ မူလပြေစာကို မပို့ခဲ့ပါ။',
+          ),
+        );
+        break;
+      case SavedReceiptPrintResult.saleUnavailable:
+        _clearSaleCompletion();
+        _message(
+          shopCopy(
+            widget.myanmar,
+            'The saved sale could not be verified. The receipt was not sent.',
+            'သိမ်းထားသောအရောင်းကို အတည်မပြုနိုင်ပါ။ ပြေစာကို မပို့ခဲ့ပါ။',
+          ),
+        );
+        break;
+      case SavedReceiptPrintResult.verificationFailed:
+        _message(
+          shopCopy(
+            widget.myanmar,
+            'The saved sale could not be verified. The receipt was not sent.',
+            'သိမ်းထားသောအရောင်းကို အတည်မပြုနိုင်ပါ။ ပြေစာကို မပို့ခဲ့ပါ။',
+          ),
+        );
+        break;
+      case SavedReceiptPrintResult.cancelled:
+        break;
     }
+  }
+
+  Future<bool> _confirmReceiptPaper(ShopSaleReceipt receipt) async {
+    if (!mounted) return false;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        scrollable: true,
+        title: Text(
+          shopCopy(
+            widget.myanmar,
+            'Check the paper before resending',
+            'ပြေစာကို ထပ်မပို့မီ စာရွက်ကို စစ်ပါ',
+          ),
+        ),
+        content: Text(
+          shopCopy(
+            widget.myanmar,
+            'Receipt ${receipt.id} may already have printed. Check the paper. Send the saved receipt again only if you still need it.',
+            'ပြေစာ ${receipt.id} ပုံနှိပ်ပြီး ဖြစ်နိုင်သည်။ စာရွက်ကို စစ်ပါ။ လိုအပ်သေးမှသာ သိမ်းထားသောပြေစာကို ထပ်ပို့ပါ။',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(shopCopy(widget.myanmar, 'Back', 'ပြန်သွားရန်')),
+          ),
+          FilledButton(
+            key: const ValueKey('shop-reprint-paper-checked-confirm'),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(
+              shopCopy(
+                widget.myanmar,
+                'Paper checked · send again',
+                'စာရွက်စစ်ပြီး · ထပ်ပို့ရန်',
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+    return confirmed == true && mounted;
+  }
+
+  Future<void> _testPrinterThenPrint(ShopSaleReceipt receipt) async {
+    final runtimeScope = widget.runtimeScope;
+    if (!widget.runtimeCapabilities.networkPrinter ||
+        runtimeScope == null ||
+        _receiptPrintActionPending ||
+        !_isCurrentReceiptNeedingPrinterTest(receipt)) {
+      return;
+    }
+    setState(() => _receiptPrintActionPending = true);
+    try {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => PrinterSetupScreen(
+            myanmar: widget.myanmar,
+            runtimeScope: runtimeScope,
+            testOnlyAllowMissingRuntimeScope:
+                widget.testOnlyAllowMissingRuntimeScope,
+          ),
+        ),
+      );
+      if (!_isCurrentReceiptNeedingPrinterTest(receipt)) return;
+      try {
+        await _printSavedReceipt(
+          receipt,
+          purpose: SavedReceiptPrintPurpose.initial,
+          stillCurrent: () => _isCurrentReceiptNeedingPrinterTest(receipt),
+        );
+      } catch (_) {
+        if (_isCurrentReceiptNeedingPrinterTest(receipt)) {
+          _message(
+            shopCopy(
+              widget.myanmar,
+              'Sale is saved. Printer setup is unavailable; try again later.',
+              'အရောင်းသိမ်းပြီးပါပြီ။ ပရင်တာဆက်တင်မရနိုင်သေးပါ။ နောက်မှထပ်စမ်းပါ။',
+            ),
+          );
+        }
+      }
+    } finally {
+      if (mounted) setState(() => _receiptPrintActionPending = false);
+    }
+  }
+
+  void _updateSaleCompletionPrintState(
+    ShopSaleReceipt receipt,
+    _ReceiptPrintState printState,
+  ) {
+    if (!mounted || _saleCompletion?.receipt.id != receipt.id) return;
+    setState(() {
+      _saleCompletion = _SaleCompletion(
+        receipt: receipt,
+        printState: printState,
+      );
+    });
   }
 
   Future<void> _showCart(List<ShopProduct> products) async {
@@ -4944,7 +6112,7 @@ class _ShopHomeState extends State<ShopHome> {
             // Keep a short sale near its content. Long baskets retain the
             // available height and scroll inside the existing list.
             final contentHeight =
-                (300 +
+                (348 +
                     76 * _cart.length.clamp(0, 4) +
                     (_cartHasUnavailableProducts(
                           snapshot.data ?? const <ShopProduct>[],
@@ -4954,7 +6122,14 @@ class _ShopHomeState extends State<ShopHome> {
                     // The optional member control shares the totals row but
                     // retains a 48px touch target. Budget that real control so
                     // checkout actions stay reachable on a short phone.
-                    (_pendingWalletCheckout == null ? 48 : 160)) *
+                    (_pendingWalletCheckout == null ? 48 : 160) +
+                    // Restored sale context and variable line height can push
+                    // the tender row to the sheet edge. Keep Cash fully inside
+                    // a standard phone sheet without enlarging empty or
+                    // pending wallet views.
+                    (_cart.isNotEmpty && _pendingWalletCheckout == null
+                        ? 68
+                        : 0)) *
                 textScale;
             final height = phone
                 ? contentHeight.clamp(320.0, maxHeight).toDouble()
@@ -4965,11 +6140,31 @@ class _ShopHomeState extends State<ShopHome> {
                 height: height,
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-                  child: _cartPanel(
-                    snapshot.data ?? const <ShopProduct>[],
-                    refresh: (callback) {
-                      if (sheetContext.mounted) refresh(callback);
-                    },
+                  child: Column(
+                    children: [
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: TextButton.icon(
+                          key: const ValueKey('shop-close-cart-sheet'),
+                          onPressed: () => Navigator.of(sheetContext).pop(),
+                          icon: const Icon(Icons.close),
+                          label: Text(
+                            shopCopy(widget.myanmar, 'Close', 'ပိတ်ရန်'),
+                          ),
+                          style: TextButton.styleFrom(
+                            minimumSize: const Size(88, 48),
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        child: _cartPanel(
+                          snapshot.data ?? const <ShopProduct>[],
+                          refresh: (callback) {
+                            if (sheetContext.mounted) refresh(callback);
+                          },
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -5051,23 +6246,6 @@ class _ShopHomeState extends State<ShopHome> {
     );
   }
 
-  void _openPrinter() {
-    final runtimeScope = widget.runtimeScope;
-    if (!widget.runtimeCapabilities.networkPrinter || runtimeScope == null) {
-      return;
-    }
-    Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
-        builder: (_) => PrinterSetupScreen(
-          myanmar: widget.myanmar,
-          runtimeScope: runtimeScope,
-          testOnlyAllowMissingRuntimeScope:
-              widget.testOnlyAllowMissingRuntimeScope,
-        ),
-      ),
-    );
-  }
-
   void _openRecentSales() {
     if (widget.onSales != null) {
       widget.onSales!();
@@ -5078,10 +6256,33 @@ class _ShopHomeState extends State<ShopHome> {
         builder: (_) => RecentSalesScreen(
           database: widget.database,
           myanmar: widget.myanmar,
+          savedReceiptPrintCoordinator: _savedReceiptPrintCoordinator,
           runtimeScope: widget.runtimeScope,
           testOnlyAllowMissingRuntimeScope:
               widget.testOnlyAllowMissingRuntimeScope,
           correctionAuthorizer: widget.correctionAuthorizer,
+        ),
+      ),
+    );
+  }
+
+  void _openSavedReceipt(ShopSaleReceipt receipt) {
+    if (widget.onSavedReceipt case final open?) {
+      open(receipt);
+      return;
+    }
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => RecentSalesScreen(
+          database: widget.database,
+          myanmar: widget.myanmar,
+          savedReceiptPrintCoordinator: _savedReceiptPrintCoordinator,
+          runtimeScope: widget.runtimeScope,
+          testOnlyAllowMissingRuntimeScope:
+              widget.testOnlyAllowMissingRuntimeScope,
+          correctionAuthorizer: widget.correctionAuthorizer,
+          savedReceiptToOpen: receipt,
+          savedReceiptRequest: 1,
         ),
       ),
     );
@@ -5175,6 +6376,17 @@ String _productSaveError(Object error, bool myanmar) {
 }
 
 String _saleSaveError(Object error, bool myanmar) {
+  if (error is ShopStockUnavailableException) {
+    final available = shopNumber(error.available, myanmar: myanmar);
+    final required = shopNumber(error.requiredQuantity, myanmar: myanmar);
+    return shopCopy(
+      myanmar,
+      '${error.productName} has $available available for this sale, but it '
+          'needs $required. Review the basket.',
+      'ဤအရောင်းအတွက် ${error.productName} $available ခုသာ ရနိုင်ပြီး '
+          '$required ခုလိုပါသည်။ အရောင်းစာရင်းကို ပြန်စစ်ပါ။',
+    );
+  }
   if (error is StateError) {
     final detail = error.message.toString();
     if (detail.startsWith('Not enough stock for ')) {
@@ -5415,7 +6627,7 @@ class _NewShopProductDialogState extends State<_NewShopProductDialog> {
     decoration: InputDecoration(
       labelText: shopCopy(widget.myanmar, 'Barcode', 'ဘားကုဒ်'),
     ),
-  );
+  ).withInstalledQaIdentifier('shop.product.barcode');
 
   Future<void> _saveProduct() async {
     if (_saving || !(_formKey.currentState?.validate() ?? false)) return;
@@ -5501,7 +6713,7 @@ class _NewShopProductDialogState extends State<_NewShopProductDialog> {
                             'အမည်ထည့်ပါ။',
                           )
                         : null,
-                  ),
+                  ).withInstalledQaIdentifier('shop.product.name'),
                   const SizedBox(height: 10),
                   TextFormField(
                     key: const ValueKey('shop-product-category'),
@@ -5522,7 +6734,7 @@ class _NewShopProductDialogState extends State<_NewShopProductDialog> {
                             'အမျိုးအစားအမည် ရှည်လွန်းပါသည်။',
                           )
                         : null,
-                  ),
+                  ).withInstalledQaIdentifier('shop.product.category'),
                   // A scanned code stays visible near the name so the cashier can
                   // verify it. During manual entry, keep the three required fields
                   // together before asking for an optional barcode.
@@ -5555,7 +6767,7 @@ class _NewShopProductDialogState extends State<_NewShopProductDialog> {
                             )
                           : null;
                     },
-                  ),
+                  ).withInstalledQaIdentifier('shop.product.price'),
                   const SizedBox(height: 10),
                   TextFormField(
                     key: const ValueKey('shop-product-stock'),
@@ -5578,28 +6790,32 @@ class _NewShopProductDialogState extends State<_NewShopProductDialog> {
                             )
                           : null;
                     },
-                  ),
+                  ).withInstalledQaIdentifier('shop.product.stock'),
                   if (widget.initialBarcode.trim().isEmpty &&
                       !_showManualBarcode) ...[
                     const SizedBox(height: 10),
                     Align(
                       alignment: Alignment.centerLeft,
-                      child: TextButton(
-                        key: const ValueKey('shop-product-add-barcode'),
-                        style: TextButton.styleFrom(
-                          minimumSize: const Size(0, 48),
-                        ),
-                        onPressed: _saving
-                            ? null
-                            : () => setState(() => _showManualBarcode = true),
-                        child: Text(
-                          shopCopy(
-                            widget.myanmar,
-                            'Add barcode',
-                            'ဘားကုဒ်ထည့်ရန်',
+                      child:
+                          TextButton(
+                            key: const ValueKey('shop-product-add-barcode'),
+                            style: TextButton.styleFrom(
+                              minimumSize: const Size(0, 48),
+                            ),
+                            onPressed: _saving
+                                ? null
+                                : () =>
+                                      setState(() => _showManualBarcode = true),
+                            child: Text(
+                              shopCopy(
+                                widget.myanmar,
+                                'Add barcode',
+                                'ဘားကုဒ်ထည့်ရန်',
+                              ),
+                            ),
+                          ).withInstalledQaIdentifier(
+                            'shop.product.barcode.reveal',
                           ),
-                        ),
-                      ),
                     ),
                   ] else if (widget.initialBarcode.trim().isEmpty) ...[
                     const SizedBox(height: 10),
@@ -5634,7 +6850,7 @@ class _NewShopProductDialogState extends State<_NewShopProductDialog> {
                               'သိမ်းရန်',
                             ),
                           ),
-                        ),
+                        ).withInstalledQaIdentifier('shop.product.save'),
                       ),
                       TextButton(
                         onPressed: _saving
@@ -5660,7 +6876,7 @@ class _NewShopProductDialogState extends State<_NewShopProductDialog> {
                   child: Text(
                     shopCopy(widget.myanmar, 'Save product', 'သိမ်းရန်'),
                   ),
-                ),
+                ).withInstalledQaIdentifier('shop.product.save'),
               ],
       ),
     );
@@ -5898,8 +7114,11 @@ class _ShopSettingsScreenState extends State<ShopSettingsScreen> {
                   ),
                   const Divider(height: 1),
                   if (_runtimeCapabilities.externalFileSaving ||
-                      (_runtimeCapabilities.syntheticEvidence &&
-                          Platform.isAndroid))
+                      ShopQaEvidenceStore.availableForRuntime(
+                        widget.runtimeScope,
+                        isAndroid: Platform.isAndroid,
+                        isWindows: Platform.isWindows,
+                      ))
                     _SetupTile(
                       icon: Icons.file_download_outlined,
                       title: shopCopy(

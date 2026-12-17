@@ -1,11 +1,22 @@
 #!/usr/bin/env node
 
+import { createHash } from 'node:crypto'
 import { readdir, readFile } from 'node:fs/promises'
 import { resolve, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = resolve(import.meta.dirname, '..')
 const libRoot = 'mobile/shop_pos/lib'
+const androidQaRetryHelper = 'tools/retry_shop_android_qa_build.py'
+const androidQaRetryHelperSha256 = '7129b8a7441c86804dfca21eb5fda494011f688c6d2dd07c55cfd1b7806bc77b'
+const androidQaRetrySelfTest = 'python3 ../../tools/retry_shop_android_qa_build.py --self-test'
+const androidQaRetryBuild = 'python3 ../../tools/retry_shop_android_qa_build.py --build'
+const androidProductionRetryHelper = 'tools/run_shop_android_debug_integrity_retry.py'
+const androidProductionRetryHelperSha256 = 'ce12cbc19c62982988389cea4d9bd949f867357116a5adc1d17cc4ebeccc6ccf'
+const androidProductionRetryTest = 'tools/run_shop_android_debug_integrity_retry_test.py'
+const androidProductionRetryTestSha256 = '799ae522208285905133b78fe8fbf460f15de2a7a2d360135e3a3fceb8a4f7ea'
+const androidProductionRetrySelfTest = 'python3 "$GITHUB_WORKSPACE/tools/run_shop_android_debug_integrity_retry_test.py" -q'
+const androidProductionRetryBuild = 'python3 "$GITHUB_WORKSPACE/tools/run_shop_android_debug_integrity_retry.py"'
 
 const requiredExisting = [
   'mobile/shop_pos/android/app/build.gradle.kts',
@@ -271,7 +282,7 @@ function workflowDefaultRunShells(workflow) {
 
 const workflowTuples = Object.freeze([
   { platform: 'android', profile: 'production', build: 'flutter build apk --debug --no-pub --flavor production' },
-  { platform: 'android', profile: 'synthetic_qa_v1', build: 'flutter build apk --debug --no-pub --flavor qa --dart-define=SHOP_RUNTIME_PROFILE=synthetic_qa_v1 --dart-define=SHOP_QA_PROFILE_ID=synthetic-qa-v1', artifact: 'app-qa-debug.apk', inspection: ['android_sdk_root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"', 'test "$(readlink -f "$ANDROID_SDK_ROOT")" = "$(readlink -f "$ANDROID_HOME")"', 'analyzer="$android_sdk_root/cmdline-tools/latest/bin/apkanalyzer"', 'test -x "$analyzer"', 'manifest application-id app-qa-debug.apk', 'dev.supermega.supermega_shop.qa', 'manifest print app-qa-debug.apk', 'xml.etree.ElementTree', 'findall("application")', 'android + "label"', 'Shop QA', '"dev.supermega.shop.qa.capabilityContract": "supermega.shop.android-qa-capabilities.v1"', '"dev.supermega.shop.qa.evidenceContract": "supermega.shop.synthetic-qa-evidence.v1"', '"dev.supermega.shop.qa.scopedEncryptedRestore": "true"', '"dev.supermega.shop.qa.scopedSyntheticExport": "true"', '"dev.supermega.shop.qa.generalExternalFileAccess": "false"', 'len(metadata) == len(items)', 'all(metadata.get(key) == value for key, value in expected.items())', 'shop_android_qa_identity_or_capability_mismatch'] },
+  { platform: 'android', profile: 'synthetic_qa_v1', build: 'flutter build apk --debug --no-pub --flavor qa --dart-define=SHOP_RUNTIME_PROFILE=synthetic_qa_v1 --dart-define=SHOP_QA_PROFILE_ID=synthetic-qa-v1', artifact: 'app-qa-debug.apk', inspection: ['android_sdk_root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"', 'test "$(readlink -f "$ANDROID_SDK_ROOT")" = "$(readlink -f "$ANDROID_HOME")"', 'analyzer="$android_sdk_root/cmdline-tools/latest/bin/apkanalyzer"', 'test -x "$analyzer"', 'manifest application-id app-qa-debug.apk', 'dev.supermega.supermega_shop.qa', 'manifest print app-qa-debug.apk', 'xml.etree.ElementTree', 'findall("application")', 'android + "label"', 'Shop QA', '"dev.supermega.shop.qa.capabilityContract": "supermega.shop.android-qa-capabilities.v1"', '"dev.supermega.shop.qa.evidenceContract": "supermega.shop.synthetic-qa-evidence.v1"', '"dev.supermega.shop.qa.scopedEncryptedRestore": "true"', '"dev.supermega.shop.qa.scopedSyntheticExport": "true"', '"dev.supermega.shop.qa.generalExternalFileAccess": "false"', 'len(metadata) == len(items)', 'all(metadata.get(key) == value for key, value in expected.items())', 'shop_android_qa_identity_or_capability_mismatch', 'app-qa-debug.apk.identity.json'], signingInspection: ['apksigner" verify --verbose --print-certs app-qa-debug.apk', 'certificate SHA-256 digest:', 'app-qa-debug.apk.signing.json'], toolchain: 'flutter --version --machine > app-qa-debug.apk.toolchain.json' },
   { platform: 'ios', profile: 'production', build: 'flutter build ios --debug --no-codesign --no-pub' },
   { platform: 'ios', profile: 'synthetic_qa_v1', build: 'flutter build ios --debug --no-codesign --no-pub --flavor qa --dart-define=SHOP_RUNTIME_PROFILE=synthetic_qa_v1 --dart-define=SHOP_QA_PROFILE_ID=synthetic-qa-v1', artifact: 'Runner.app.zip', inspection: ["info='build/ios/iphoneos/Runner.app/Info.plist'", 'Print :CFBundleIdentifier', 'dev.supermega.supermegaShop.qa', 'Print :CFBundleDisplayName', 'Print :CFBundleName', 'Shop QA'], signingInspection: ['codesign -dv --verbose=4', 'code object is not signed at all', 'shop_ios_qa_unexpected_signature', 'Runner.app.zip.signing.json'], package: 'ditto -c -k --sequesterRsrc --keepParent build/ios/iphoneos/Runner.app "${{ github.workspace }}/Runner.app.zip"', toolchain: 'flutter --version --machine > Runner.app.zip.toolchain.json' },
   { platform: 'windows', profile: 'production', build: 'flutter build windows --release --no-pub' },
@@ -300,9 +311,49 @@ function escapedPattern(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
-function qaWorkflowBlockers(workflow) {
+function qaWorkflowBlockers(workflow, sources) {
   const steps = workflowSteps(workflow)
   const missing = []
+  const helper = sources[androidQaRetryHelper]
+  const reviewedRetryHelper = typeof helper === 'string'
+    && createHash('sha256').update(helper.replace(/\r\n/g, '\n'), 'utf8').digest('hex') === androidQaRetryHelperSha256
+  const productionHelper = sources[androidProductionRetryHelper]
+  const productionTest = sources[androidProductionRetryTest]
+  const reviewedProductionRetry = typeof productionHelper === 'string' && typeof productionTest === 'string'
+    && createHash('sha256').update(productionHelper.replace(/\r\n/g, '\n'), 'utf8').digest('hex') === androidProductionRetryHelperSha256
+    && createHash('sha256').update(productionTest.replace(/\r\n/g, '\n'), 'utf8').digest('hex') === androidProductionRetryTestSha256
+  for (const step of steps) {
+    const commands = executableCommands(step.run)
+    for (const command of commands) {
+      if (command.includes('run_shop_android_debug_integrity_retry')) {
+        if (!reviewedProductionRetry) missing.push('android:production:unreviewed_integrity_retry')
+        if (!jobTargetsPlatform(step.job, 'android') || !requiredStepIsUnconditional(step)
+          || commands.length !== 1
+          || (command !== androidProductionRetrySelfTest && command !== androidProductionRetryBuild)) {
+          missing.push('android:production:integrity_retry_invocation_invalid')
+        }
+        if (command === androidProductionRetryBuild && !steps.some(prior => prior.job === step.job
+          && prior.index < step.index && requiredStepIsUnconditional(prior)
+          && executableCommands(prior.run).length === 1
+          && executableCommands(prior.run)[0] === androidProductionRetrySelfTest)) {
+          missing.push('android:production:integrity_retry_test_missing')
+        }
+      }
+      if (!command.includes('retry_shop_android_qa_build.py')) continue
+      if (!reviewedRetryHelper) missing.push('android:synthetic_qa_v1:unreviewed_retry_helper')
+      if (!jobTargetsPlatform(step.job, 'android') || !requiredStepIsUnconditional(step)
+        || commands.length !== 1
+        || (command !== androidQaRetrySelfTest && command !== androidQaRetryBuild)) {
+        missing.push('android:synthetic_qa_v1:retry_invocation_invalid')
+      }
+      if (command === androidQaRetryBuild && !steps.some(prior => prior.job === step.job
+        && prior.index < step.index && requiredStepIsUnconditional(prior)
+        && executableCommands(prior.run).length === 1
+        && executableCommands(prior.run)[0] === androidQaRetrySelfTest)) {
+        missing.push('android:synthetic_qa_v1:retry_self_test_missing')
+      }
+    }
+  }
   const invalidDefaultShells = workflowDefaultRunShells(workflow).filter(shell => !/^(?:bash|pwsh|powershell)$/.test(shell))
   if (invalidDefaultShells.length) missing.push('workflow:non_executing_default_shell')
   const tupleJobs = new Map()
@@ -316,7 +367,20 @@ function qaWorkflowBlockers(workflow) {
       })
       const generator = `node tools/generate_shop_build_identity.mjs --platform ${tuple.platform} --profile ${tuple.profile}`
       const generatorIndex = commands.findIndex(entry => entry.safe && entry.exactStep && entry.command === generator)
-      const buildIndex = commands.findIndex((entry, index) => index > generatorIndex && entry.safe && entry.exactStep && entry.command === tuple.build)
+      const buildIndex = commands.findIndex((entry, index) => {
+        if (index <= generatorIndex || !entry.safe || !entry.exactStep) return false
+        if (entry.command === tuple.build) return true
+        if (tuple.platform === 'android' && tuple.profile === 'production'
+          && entry.command === androidProductionRetryBuild && reviewedProductionRetry) {
+          return commands.some((prior, priorIndex) => priorIndex < index && prior.safe && prior.exactStep
+            && prior.command === androidProductionRetrySelfTest)
+        }
+        if (tuple.platform !== 'android' || tuple.profile !== 'synthetic_qa_v1'
+          || entry.command !== androidQaRetryBuild || !reviewedRetryHelper) return false
+        return commands.some((prior, priorIndex) => priorIndex > generatorIndex
+          && priorIndex < index && prior.safe && prior.exactStep
+          && prior.command === androidQaRetrySelfTest)
+      })
       if (generatorIndex < 0 || buildIndex < 0) continue
       if (tuple.configure) {
         const configurationIndex = commands.findIndex((entry, index) => index > generatorIndex && index < buildIndex && entry.safe && /^(?:pwsh(?:\.exe)?\s+-File\s+)?(?:\.\\|\.\/)?(?:mobile[\\/]shop_pos[\\/])?scripts[\\/]configure_windows_qa_runner\.ps1$/i.test(entry.command))
@@ -357,22 +421,15 @@ function qaWorkflowBlockers(workflow) {
     const inspectedBeforeChecksum = Boolean(inspectionStep && packageStep && checksumStep
       && signingInspectionStep
       && inspectionStep.index <= packageStep.index
-      && signingInspectionStep.index <= packageStep.index
-      && packageStep.index < checksumStep.index)
+      && packageStep.index < checksumStep.index
+      && signingInspectionStep.index < checksumStep.index)
     const windowsCanonicalChecksum = tuple.platform !== 'windows' || laterSteps.some(step => requiredStepIsUnconditional(step)
       && step.run.includes(`$artifact = '${tuple.artifact}'`)
       && step.run.includes('"$digest  $artifact"')
       && step.run.includes('if ($recorded -cne $expected)'))
-    const manifestCommand = `node tools/write_shop_qa_artifact_manifest.mjs --platform ${tuple.platform} --artifact ${tuple.artifact} --checksum ${tuple.artifact}.sha256 --toolchain ${tuple.artifact}.toolchain.json --signing ${tuple.artifact}.signing.json --output ${tuple.artifact}.manifest`
-    const metadataStep = tuple.platform === 'android'
-      ? laterSteps.find(step => requiredStepIsUnconditional(step) && executableCommands(step.run).some(command => (
-        command.includes('source-sha=${{ github.sha }}')
-          && /promotion-ineligible/i.test(command)
-          && new RegExp(`(?:cat|Get-Content)\\s+${artifact}\\.sha256`, 'i').test(command)
-          && new RegExp(`(?:>\\s*|Out-File\\s+)${artifact}\\.manifest$`, 'i').test(command)
-      )))
-      : laterSteps.find(step => requiredStepIsUnconditional(step)
-        && executableCommands(step.run).some(command => command === manifestCommand))
+    const manifestCommand = `node tools/write_shop_qa_artifact_manifest.mjs --platform ${tuple.platform} --artifact ${tuple.artifact} --checksum ${tuple.artifact}.sha256 --toolchain ${tuple.artifact}.toolchain.json --signing ${tuple.artifact}.signing.json${tuple.platform === 'android' ? ` --identity ${tuple.artifact}.identity.json` : ''} --output ${tuple.artifact}.manifest`
+    const metadataStep = laterSteps.find(step => requiredStepIsUnconditional(step)
+      && executableCommands(step.run).some(command => command === manifestCommand))
     const metadata = Boolean(metadataStep)
     const upload = laterSteps.find(step => /^actions\/upload-artifact@(?:v4(?:\.\d+\.\d+)?|[0-9a-f]{40})$/.test(step.uses)
       && requiredStepIsUnconditional(step)
@@ -383,11 +440,11 @@ function qaWorkflowBlockers(workflow) {
       && exactArtifactEntries(step.artifactPath).has(tuple.artifact)
       && exactArtifactEntries(step.artifactPath).has(`${tuple.artifact}.sha256`)
       && exactArtifactEntries(step.artifactPath).has(`${tuple.artifact}.manifest`)
-      && (tuple.platform === 'android' || (
-        exactArtifactEntries(step.artifactPath).has(`${tuple.artifact}.toolchain.json`)
-        && exactArtifactEntries(step.artifactPath).has(`${tuple.artifact}.signing.json`)
-      )))
-    const orderedBinding = tuple.platform === 'android' || Boolean(
+      && exactArtifactEntries(step.artifactPath).has(`${tuple.artifact}.toolchain.json`)
+      && exactArtifactEntries(step.artifactPath).has(`${tuple.artifact}.signing.json`)
+      && (tuple.platform !== 'android'
+        || exactArtifactEntries(step.artifactPath).has(`${tuple.artifact}.identity.json`)))
+    const orderedBinding = Boolean(
       checksumStep && toolchainStep && metadataStep && upload
       && checksumStep.index < toolchainStep.index
       && toolchainStep.index < metadataStep.index
@@ -401,6 +458,13 @@ function qaWorkflowBlockers(workflow) {
     const productionJob = tupleJobs.get(`${platform}:production`)
     const qaJob = tupleJobs.get(`${platform}:synthetic_qa_v1`)
     if (productionJob && qaJob && productionJob === qaJob) missing.push(`${platform}:production_qa_workspace_not_separate`)
+  }
+  const androidProductionJob = tupleJobs.get('android:production')
+  for (const step of steps) {
+    if (executableCommands(step.run).some(command => command.includes('run_shop_android_debug_integrity_retry'))
+      && step.job !== androidProductionJob) {
+      missing.push('android:production:integrity_retry_wrong_job')
+    }
   }
   return missing
 }
@@ -663,6 +727,7 @@ export function assessShopQaIsolationContract({ sources }) {
     'HEAD:mobile/shop_pos',
     'shop_qa_manifest_checksum_invalid',
     'shop_qa_manifest_github_sha_mismatch',
+    'android_debug',
     'ios_no_codesign',
     'windows_unsigned',
     'signingEvidence.productionSigned !== false',
@@ -671,7 +736,7 @@ export function assessShopQaIsolationContract({ sources }) {
     if (!artifactManifestWriter.includes(token)) add(blockers, 'qa_artifact_manifest_writer_invalid', token)
   }
   if (!windows.includes('supermega_shop_qa.exe') || !windows.includes('Shop QA')) add(blockers, 'windows_qa_identity_missing', 'QA executable and product identity')
-  const workflowBlockers = qaWorkflowBlockers(workflow)
+  const workflowBlockers = qaWorkflowBlockers(workflow, sources)
   if (workflowBlockers.length) add(blockers, 'qa_build_contract_missing', workflowBlockers.join(','))
   if (workflowHasProviderValue(workflow)) add(fatal, 'qa_build_provider_value_forbidden', 'provider value in native workflow')
 
@@ -699,7 +764,7 @@ async function collectSources(base = root) {
     }
   }
   await walk(libRoot)
-  for (const path of [...requiredExisting, ...implementationFiles]) {
+  for (const path of [...requiredExisting, ...implementationFiles, androidQaRetryHelper, androidProductionRetryHelper, androidProductionRetryTest]) {
     if (sources[path] !== undefined) continue
     try { sources[path] = await readFile(resolve(base, path), 'utf8') } catch (error) {
       if (error?.code !== 'ENOENT') throw error
