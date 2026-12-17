@@ -1166,9 +1166,7 @@ void registerWidgetTests(WidgetTestPartition partition) {
               find.text(myanmar ? 'အမြန်ရွေးရန်' : 'Quick picks'),
               findsOneWidget,
             );
-            final quickPick = find.byKey(
-              const ValueKey('shop-quick-pick:tea'),
-            );
+            final quickPick = find.byKey(const ValueKey('shop-quick-pick:tea'));
             expect(quickPick, findsOneWidget);
             expect(tester.getSize(quickPick).height, greaterThanOrEqualTo(48));
             await tester.tap(quickPick);
@@ -1184,20 +1182,27 @@ void registerWidgetTests(WidgetTestPartition partition) {
               4,
             );
 
-            final search = find.byKey(
-              const ValueKey('shop-sale-search-field'),
-            );
+            final search = find.byKey(const ValueKey('shop-sale-search-field'));
             await tester.enterText(search, 'rice');
             await tester.pump();
-            expect(find.byKey(const ValueKey('shop-quick-picks')), findsNothing);
+            expect(
+              find.byKey(const ValueKey('shop-quick-picks')),
+              findsNothing,
+            );
             await tester.enterText(search, '');
             await tester.pump();
-            expect(find.byKey(const ValueKey('shop-quick-picks')), findsOneWidget);
+            expect(
+              find.byKey(const ValueKey('shop-quick-picks')),
+              findsOneWidget,
+            );
             await tester.tap(
               find.byKey(const ValueKey('shop-category-filter:favorites')),
             );
             await tester.pump();
-            expect(find.byKey(const ValueKey('shop-quick-picks')), findsNothing);
+            expect(
+              find.byKey(const ValueKey('shop-quick-picks')),
+              findsNothing,
+            );
             expect(tester.takeException(), isNull);
           } finally {
             await tester.pumpWidget(const SizedBox.shrink());

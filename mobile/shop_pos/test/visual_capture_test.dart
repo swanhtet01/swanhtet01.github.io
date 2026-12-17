@@ -1225,7 +1225,10 @@ void main() {
             await tester.ensureVisible(favorite);
             await tester.tap(favorite);
             await tester.pumpAndSettle();
-            expect(find.byKey(const ValueKey('shop-quick-picks')), findsNothing);
+            expect(
+              find.byKey(const ValueKey('shop-quick-picks')),
+              findsNothing,
+            );
           }
 
           final product = find

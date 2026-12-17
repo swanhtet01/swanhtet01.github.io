@@ -2557,16 +2557,10 @@ class _ShopHomeState extends State<ShopHome> {
               OutlinedButton.icon(
                 key: const ValueKey('shop-new-product-phone'),
                 onPressed: _showAddProduct,
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size(0, 48),
-                ),
+                style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
                 icon: const Icon(Icons.add),
                 label: Text(
-                  shopCopy(
-                    widget.myanmar,
-                    'New product',
-                    'ကုန်ပစ္စည်းအသစ်',
-                  ),
+                  shopCopy(widget.myanmar, 'New product', 'ကုန်ပစ္စည်းအသစ်'),
                 ),
               ).withInstalledQaIdentifier('shop.product.new.phone'),
             ],
@@ -3036,8 +3030,16 @@ class _ShopHomeState extends State<ShopHome> {
                 final canAdd = _canAddProduct(product);
                 return Tooltip(
                   message: product.onHand == 0
-                      ? shopCopy(widget.myanmar, 'Out of stock', 'လက်ကျန်ကုန်ပါပြီ')
-                      : shopCopy(widget.myanmar, 'Add to sale', 'အရောင်းထဲထည့်ရန်'),
+                      ? shopCopy(
+                          widget.myanmar,
+                          'Out of stock',
+                          'လက်ကျန်ကုန်ပါပြီ',
+                        )
+                      : shopCopy(
+                          widget.myanmar,
+                          'Add to sale',
+                          'အရောင်းထဲထည့်ရန်',
+                        ),
                   child: Material(
                     color: colorScheme.surface,
                     shape: RoundedRectangleBorder(
@@ -3073,7 +3075,8 @@ class _ShopHomeState extends State<ShopHome> {
                                 Expanded(
                                   child: Column(
                                     mainAxisAlignment: MainAxisAlignment.center,
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
                                       Text(
                                         product.name,
@@ -3103,7 +3106,8 @@ class _ShopHomeState extends State<ShopHome> {
                                             ?.copyWith(
                                               color: product.onHand == 0
                                                   ? colorScheme.error
-                                                  : colorScheme.onSurfaceVariant,
+                                                  : colorScheme
+                                                        .onSurfaceVariant,
                                             ),
                                       ),
                                     ],
@@ -3150,7 +3154,9 @@ class _ShopHomeState extends State<ShopHome> {
     final text = _search.text.trim().toLowerCase();
     final visible = _visibleProducts(products).toList();
     final quickPicks = _showQuickPicks(products)
-        ? visible.where((product) => _favoriteProductIds.contains(product.id)).toList()
+        ? visible
+              .where((product) => _favoriteProductIds.contains(product.id))
+              .toList()
         : <ShopProduct>[];
     final hiddenMatches = text.isEmpty
         ? const <ShopProduct>[]
