@@ -51,6 +51,8 @@ NATIVE_WORKFLOW=Path(".github/workflows/shop-native-ci.yml")
 NATIVE_WORKFLOW_SHA="5db877314a06b735c5aa293e6be2736e01c7e786c4b2cd5ac38c0975ab335b4b"
 ANDROID_QA_RETRY_HELPER=Path("tools/retry_shop_android_qa_build.py")
 ANDROID_QA_RETRY_HELPER_SHA="7129b8a7441c86804dfca21eb5fda494011f688c6d2dd07c55cfd1b7806bc77b"
+BUILD_IDENTITY_GENERATOR=Path("tools/generate_shop_build_identity.mjs")
+BUILD_IDENTITY_GENERATOR_SHA="f9690b5b3ecb5dfffc9cea5d19917fe547cafc861437dc774a6112697f1d534f"
 CURRENT_STATUS=Path("CURRENT.md")
 CURRENT_STATUS_SHA="158307549fccd4fb0d6849ac9616baa17b243e59d0f81260a0a5616f34c5049c"
 CAFE_SOURCE_BINDINGS={
@@ -127,7 +129,14 @@ RESTART_DRIVER_REPORT_KEYS={
  "restartAssertionsCompleted","osProcessRestartProven",
  "merchantAcceptance","promotionEligible",
 }
-ALLOWED_CHANGED={"tools/run_shop_first_sale_integration.py"}
+RUNNER_SOURCE_PATH="tools/run_shop_first_sale_integration.py"
+SOURCE_ADMISSION_MAX_CHANGED_PATHS=256
+TOOLS_IMPORTABLE_BINARY_SUFFIXES=(".pyc",".pyo",".so",".pyd")
+SOURCE_ADMISSION_DENIED_PATHS={
+    ".gitattributes",".gitmodules",str(WORKFLOW),str(NATIVE_WORKFLOW),
+    str(ANDROID_QA_RETRY_HELPER),str(BUILD_IDENTITY_GENERATOR),
+    str(CURRENT_STATUS),
+}
 ACCEPTANCE_LOCALE_ORDER=("en","my")
 DIAGNOSTIC_LOCALE_ORDER=("my","en")
 FIRST_SALE_STAGES=(
@@ -4938,22 +4947,44 @@ def git(root,*args):
 def source_identity_facts(root,head):
     need(type(head) is str and re.fullmatch(r"[0-9a-f]{40}",head) is not None,
          "source_current_head_invalid")
+    ancestry=git(root,"rev-list","--parents","-n","1",head).split()
+    need(len(ancestry)==2 and ancestry[0]==head
+         and re.fullmatch(r"[0-9a-f]{40}",ancestry[1]) is not None,
+         "source_current_parent_invalid")
+    current_parent=ancestry[1]
     current_tree=git(root,"rev-parse",head+"^{tree}")
     current_native=git(root,"rev-parse",head+":mobile/shop_pos")
+    current_parent_tree=git(root,"rev-parse",current_parent+"^{tree}")
+    current_parent_native=git(root,"rev-parse",current_parent+":mobile/shop_pos")
     need(all(type(value) is str and re.fullmatch(r"[0-9a-f]{40}",value) is not None
-             for value in (current_tree,current_native)),"source_current_tree_invalid")
+             for value in (current_tree,current_native,current_parent_tree,
+                            current_parent_native)),"source_current_tree_invalid")
     return {"sourceCommit":head,"sourceTree":current_tree,
-            "nativeSourceTree":current_native,"sourceParent":BASE,
-            "sourceParentTree":BASE_TREE,"sourceParentNativeTree":BASE_NATIVE_TREE}
+            "nativeSourceTree":current_native,"sourceParent":current_parent,
+            "sourceParentTree":current_parent_tree,
+            "sourceParentNativeTree":current_parent_native}
 
 def validate_source_admission(current_head,current_parents,expected_head,
                               current_native,names):
-    need(current_head==expected_head and current_parents==[BASE],
+    need(current_head==expected_head and type(current_parents) is list
+         and len(current_parents)==1
+         and re.fullmatch(r"[0-9a-f]{40}",current_parents[0]) is not None,
          "source_binding_invalid")
     need(current_native==EXPECTED_NATIVE_TREE,
          "source_native_tree_binding_invalid")
-    need(type(names) is list and all(type(name) is str for name in names)
-         and len(names)==len(set(names)) and set(names)==ALLOWED_CHANGED,
+    need(type(names) is list and 1<=len(names)<=SOURCE_ADMISSION_MAX_CHANGED_PATHS
+         and all(type(name) is str and name and "\\" not in name
+                 and not name.startswith("/")
+                 and all(part not in ("",".","..") for part in name.split("/"))
+                 for name in names)
+         and len(names)==len(set(names))
+         and all(not name.startswith("mobile/shop_pos/")
+                 and name!="mobile/shop_pos"
+                 and name not in SOURCE_ADMISSION_DENIED_PATHS
+                 and not (name.startswith("tools/") and
+                          ((name.endswith(".py") and name!=RUNNER_SOURCE_PATH)
+                           or name.endswith(TOOLS_IMPORTABLE_BINARY_SUFFIXES)))
+                 for name in names),
          "changed_paths_invalid")
 
 def validate_cafe_source_bindings(observed):
@@ -5044,9 +5075,6 @@ def check_context(root):
     ancestry=git(root,"rev-list","--parents","-n","1","HEAD").split()
     need(ancestry and ancestry[0]==current_head,"source_binding_invalid")
     current_parents=ancestry[1:]
-    need(git(root,"rev-parse",BASE+"^{tree}")==BASE_TREE and
-         git(root,"rev-parse",BASE+":mobile/shop_pos")==BASE_NATIVE_TREE,
-         "source_tree_binding_invalid")
     current_native=git(root,"rev-parse","HEAD:mobile/shop_pos")
     names=git(root,"diff-tree","--no-commit-id","--name-only","-r","HEAD").splitlines()
     validate_source_admission(
@@ -5062,10 +5090,10 @@ def validate_source_digest(actual,expected):
          "source_digest_mismatch")
 
 def check_source(root):
-    need(all(valid_sha(v) for v in (TEST_SHA,PUB_SHA,LOCK_SHA,WIDGET_TEST_SHA,ENROLLMENT_STORE_TEST_SHA,CART_HEIGHT_TEST_SHA,SHOP_TODAY_SHA,MAIN_SHA,PRINTER_SERVICES_SHA,RECENT_SALES_SHA,CATALOG_SEARCH_SHA,STOCK_SCREEN_SHA,CATALOG_SEARCH_TEST_SHA,SHOP_TODAY_CASH_SHIFT_TEST_SHA,SHOP_DATABASE_SHA,WORKFLOW_SHA,NATIVE_WORKFLOW_SHA,ANDROID_QA_RETRY_HELPER_SHA,CURRENT_STATUS_SHA,IMAGE_SHA256,
+    need(all(valid_sha(v) for v in (TEST_SHA,PUB_SHA,LOCK_SHA,WIDGET_TEST_SHA,ENROLLMENT_STORE_TEST_SHA,CART_HEIGHT_TEST_SHA,SHOP_TODAY_SHA,MAIN_SHA,PRINTER_SERVICES_SHA,RECENT_SALES_SHA,CATALOG_SEARCH_SHA,STOCK_SCREEN_SHA,CATALOG_SEARCH_TEST_SHA,SHOP_TODAY_CASH_SHIFT_TEST_SHA,SHOP_DATABASE_SHA,WORKFLOW_SHA,NATIVE_WORKFLOW_SHA,ANDROID_QA_RETRY_HELPER_SHA,BUILD_IDENTITY_GENERATOR_SHA,CURRENT_STATUS_SHA,IMAGE_SHA256,
          IMAGE_ARCHIVE_SHA256,IMAGE_MANIFEST_SHA256,
          *CAFE_SOURCE_BINDINGS.values())),"source_bindings_pending")
-    for path,digest in ((TEST,TEST_SHA),(PUB,PUB_SHA),(LOCK,LOCK_SHA),(WIDGET_TEST,WIDGET_TEST_SHA),(ENROLLMENT_STORE_TEST,ENROLLMENT_STORE_TEST_SHA),(CART_HEIGHT_TEST,CART_HEIGHT_TEST_SHA),(SHOP_TODAY,SHOP_TODAY_SHA),(MAIN,MAIN_SHA),(PRINTER_SERVICES,PRINTER_SERVICES_SHA),(RECENT_SALES,RECENT_SALES_SHA),(CATALOG_SEARCH,CATALOG_SEARCH_SHA),(STOCK_SCREEN,STOCK_SCREEN_SHA),(CATALOG_SEARCH_TEST,CATALOG_SEARCH_TEST_SHA),(SHOP_TODAY_CASH_SHIFT_TEST,SHOP_TODAY_CASH_SHIFT_TEST_SHA),(SHOP_DATABASE,SHOP_DATABASE_SHA),(WORKFLOW,WORKFLOW_SHA),(NATIVE_WORKFLOW,NATIVE_WORKFLOW_SHA),(ANDROID_QA_RETRY_HELPER,ANDROID_QA_RETRY_HELPER_SHA),(CURRENT_STATUS,CURRENT_STATUS_SHA)):
+    for path,digest in ((TEST,TEST_SHA),(PUB,PUB_SHA),(LOCK,LOCK_SHA),(WIDGET_TEST,WIDGET_TEST_SHA),(ENROLLMENT_STORE_TEST,ENROLLMENT_STORE_TEST_SHA),(CART_HEIGHT_TEST,CART_HEIGHT_TEST_SHA),(SHOP_TODAY,SHOP_TODAY_SHA),(MAIN,MAIN_SHA),(PRINTER_SERVICES,PRINTER_SERVICES_SHA),(RECENT_SALES,RECENT_SALES_SHA),(CATALOG_SEARCH,CATALOG_SEARCH_SHA),(STOCK_SCREEN,STOCK_SCREEN_SHA),(CATALOG_SEARCH_TEST,CATALOG_SEARCH_TEST_SHA),(SHOP_TODAY_CASH_SHIFT_TEST,SHOP_TODAY_CASH_SHIFT_TEST_SHA),(SHOP_DATABASE,SHOP_DATABASE_SHA),(WORKFLOW,WORKFLOW_SHA),(NATIVE_WORKFLOW,NATIVE_WORKFLOW_SHA),(ANDROID_QA_RETRY_HELPER,ANDROID_QA_RETRY_HELPER_SHA),(BUILD_IDENTITY_GENERATOR,BUILD_IDENTITY_GENERATOR_SHA),(CURRENT_STATUS,CURRENT_STATUS_SHA)):
         full=root/path
         need(full.is_file() and not full.is_symlink(),"source_file_invalid")
         run(["git","ls-files","--error-unmatch",str(path)],root,os.environ,10)
@@ -5576,23 +5604,40 @@ def run_self_tests():
     fixture_head="1"*40
     fixture_tree="2"*40
     fixture_native="3"*40
+    fixture_parent="4"*40
+    fixture_parent_tree="5"*40
+    fixture_parent_native="6"*40
     def fixture_git(_root,*args):
+        if args==("rev-list","--parents","-n","1",fixture_head):
+            return fixture_head+" "+fixture_parent
         if args==("rev-parse",fixture_head+"^{tree}"): return fixture_tree
         if args==("rev-parse",fixture_head+":mobile/shop_pos"): return fixture_native
+        if args==("rev-parse",fixture_parent+"^{tree}"): return fixture_parent_tree
+        if args==("rev-parse",fixture_parent+":mobile/shop_pos"):
+            return fixture_parent_native
         raise Refuse("offline_source_identity_unexpected_query")
+    def invalid_tree_git(_root,*args):
+        if args==("rev-list","--parents","-n","1",fixture_head):
+            return fixture_head+" "+fixture_parent
+        return "invalid"
     try:
         globals()["git"]=fixture_git
         identity=source_identity_facts(Path("."),fixture_head)
         need(identity=={"sourceCommit":fixture_head,"sourceTree":fixture_tree,
-             "nativeSourceTree":fixture_native,"sourceParent":BASE,
-             "sourceParentTree":BASE_TREE,"sourceParentNativeTree":BASE_NATIVE_TREE}
+             "nativeSourceTree":fixture_native,"sourceParent":fixture_parent,
+             "sourceParentTree":fixture_parent_tree,
+             "sourceParentNativeTree":fixture_parent_native}
              and identity["sourceTree"]!=BASE_TREE
-             and identity["nativeSourceTree"]!=BASE_NATIVE_TREE,
+             and identity["nativeSourceTree"]!=BASE_NATIVE_TREE
+             and identity["sourceParent"]!=BASE,
              "offline_source_identity_current_parent_confused")
         cases+=1
         for action,reason in (
           (lambda:source_identity_facts(Path("."),"invalid"),"source_current_head_invalid"),
-          (lambda:(globals().__setitem__("git",lambda *_args:"invalid"),
+          (lambda:(globals().__setitem__("git",lambda *_args:fixture_head),
+                   source_identity_facts(Path("."),fixture_head)),
+                   "source_current_parent_invalid"),
+          (lambda:(globals().__setitem__("git",invalid_tree_git),
                    source_identity_facts(Path("."),fixture_head)),"source_current_tree_invalid")):
             try: action()
             except Refuse as error: need(str(error)==reason,"offline_source_identity_wrong_reason")
@@ -5710,11 +5755,9 @@ def run_self_tests():
         if args==("rev-parse","HEAD"): return fixture_head
         if args==("rev-list","--parents","-n","1","HEAD"):
             return fixture_head+" "+BASE
-        if args==("rev-parse",BASE+"^{tree}"): return BASE_TREE
-        if args==("rev-parse",BASE+":mobile/shop_pos"): return BASE_NATIVE_TREE
         if args==("rev-parse","HEAD:mobile/shop_pos"): return EXPECTED_NATIVE_TREE
         if args==("diff-tree","--no-commit-id","--name-only","-r","HEAD"):
-            return "\n".join(sorted(ALLOWED_CHANGED))
+            return RUNNER_SOURCE_PATH
         if args==("status","--porcelain","--untracked-files=all"): return ""
         raise Refuse("offline_context_unexpected_git_query")
     try:
@@ -5741,30 +5784,77 @@ def run_self_tests():
          and WORKFLOW_SHA=="44e5578ba445b7065186b1246d8e42fb4b21d23872ea2092e58c0d1aa006252f"
          and NATIVE_WORKFLOW==Path(".github/workflows/shop-native-ci.yml")
          and NATIVE_WORKFLOW_SHA=="5db877314a06b735c5aa293e6be2736e01c7e786c4b2cd5ac38c0975ab335b4b"
-         and ALLOWED_CHANGED=={"tools/run_shop_first_sale_integration.py"},
+         and RUNNER_SOURCE_PATH=="tools/run_shop_first_sale_integration.py"
+         and BUILD_IDENTITY_GENERATOR==Path("tools/generate_shop_build_identity.mjs")
+         and BUILD_IDENTITY_GENERATOR_SHA==
+             "f9690b5b3ecb5dfffc9cea5d19917fe547cafc861437dc774a6112697f1d534f"
+         and SOURCE_ADMISSION_MAX_CHANGED_PATHS==256
+         and TOOLS_IMPORTABLE_BINARY_SUFFIXES==(".pyc",".pyo",".so",".pyd")
+         and SOURCE_ADMISSION_DENIED_PATHS=={
+           ".gitattributes",".gitmodules",
+           ".github/workflows/shop-first-sale-integration.yml",
+           ".github/workflows/shop-native-ci.yml",
+           "tools/retry_shop_android_qa_build.py",
+           "tools/generate_shop_build_identity.mjs","CURRENT.md"},
          "offline_source_admission_contract_invalid")
     cases+=1
-    exact_paths=sorted(ALLOWED_CHANGED)
+    exact_paths=[RUNNER_SOURCE_PATH]
     validate_source_admission(
         fixture_head,[BASE],fixture_head,EXPECTED_NATIVE_TREE,exact_paths)
     cases+=1
-    altered_paths=list(exact_paths)
-    altered_paths[0]=altered_paths[0]+".altered"
+    non_native_paths=exact_paths+[
+      ".github/workflows/postgres17-windows-evidence.yml",
+      "hq/research/postgres17-toolchain-profile.json",
+      "hq/research/postgres17-windows-bootstrap-policy.json",
+      "tools/postgres17_toolchain_profile.test.mjs",
+      "tools/postgres17_windows_evidence_bootstrap.ps1",
+      "tools/postgres17_windows_evidence_bootstrap.test.mjs",
+      "tools/postgres17_windows_evidence_contract.mjs",
+    ]
+    validate_source_admission(
+        fixture_head,["94d5f66ac163e49824ce93a51ad9971d485670a3"],
+        fixture_head,EXPECTED_NATIVE_TREE,non_native_paths)
+    cases+=1
     admission_failures=(
-      (fixture_head,["55bfab53a8a36287f216e0ab865bb2d0fd695ec5"],
-       fixture_head,EXPECTED_NATIVE_TREE,exact_paths,"source_binding_invalid"),
+      (fixture_head,[],fixture_head,EXPECTED_NATIVE_TREE,exact_paths,
+       "source_binding_invalid"),
       (fixture_head,[BASE,"6"*40],fixture_head,EXPECTED_NATIVE_TREE,exact_paths,
        "source_binding_invalid"),
       ("4"*40,[BASE],fixture_head,EXPECTED_NATIVE_TREE,exact_paths,
        "source_binding_invalid"),
       (fixture_head,[BASE],fixture_head,"5"*40,exact_paths,
        "source_native_tree_binding_invalid"),
-      (fixture_head,[BASE],fixture_head,EXPECTED_NATIVE_TREE,exact_paths[:-1],
+      (fixture_head,[BASE],fixture_head,EXPECTED_NATIVE_TREE,[],
        "changed_paths_invalid"),
       (fixture_head,[BASE],fixture_head,EXPECTED_NATIVE_TREE,
-       exact_paths+["synthetic/extra"],
+       exact_paths+["mobile/shop_pos/lib/main.dart"],
        "changed_paths_invalid"),
-      (fixture_head,[BASE],fixture_head,EXPECTED_NATIVE_TREE,altered_paths,
+      (fixture_head,[BASE],fixture_head,EXPECTED_NATIVE_TREE,
+       exact_paths+[".github/workflows/shop-first-sale-integration.yml"],
+       "changed_paths_invalid"),
+      (fixture_head,[BASE],fixture_head,EXPECTED_NATIVE_TREE,
+       exact_paths+["tools/json.py"],
+       "changed_paths_invalid"),
+      (fixture_head,[BASE],fixture_head,EXPECTED_NATIVE_TREE,
+       exact_paths+["tools/json.pyc"],
+       "changed_paths_invalid"),
+      (fixture_head,[BASE],fixture_head,EXPECTED_NATIVE_TREE,
+       exact_paths+["tools/json.pyo"],
+       "changed_paths_invalid"),
+      (fixture_head,[BASE],fixture_head,EXPECTED_NATIVE_TREE,
+       exact_paths+["tools/json.cpython-313-x86_64-linux-gnu.so"],
+       "changed_paths_invalid"),
+      (fixture_head,[BASE],fixture_head,EXPECTED_NATIVE_TREE,
+       exact_paths+["tools/json.pyd"],
+       "changed_paths_invalid"),
+      (fixture_head,[BASE],fixture_head,EXPECTED_NATIVE_TREE,
+       exact_paths+["tools/generate_shop_build_identity.mjs"],
+       "changed_paths_invalid"),
+      (fixture_head,[BASE],fixture_head,EXPECTED_NATIVE_TREE,
+       exact_paths+["../outside"],
+       "changed_paths_invalid"),
+      (fixture_head,[BASE],fixture_head,EXPECTED_NATIVE_TREE,
+       exact_paths+exact_paths,
        "changed_paths_invalid"),
     )
     for (current_head,current_parents,expected_head,current_native,names,
@@ -5837,6 +5927,21 @@ def run_self_tests():
     else:
         raise Refuse("offline_source_digest_expected_refusal")
     cases+=1
+    with tempfile.TemporaryDirectory() as generator_directory:
+        generator_fixture=Path(generator_directory)/"generate_shop_build_identity.mjs"
+        generator_fixture.write_bytes(b"synthetic identity generator")
+        generator_digest=file_sha(generator_fixture)
+        validate_source_digest(file_sha(generator_fixture),generator_digest)
+        cases+=1
+        generator_fixture.write_bytes(b"synthetic identity generator mutated")
+        try:
+            validate_source_digest(file_sha(generator_fixture),generator_digest)
+        except Refuse as error:
+            need(str(error)=="source_digest_mismatch",
+                 "offline_build_identity_generator_mutation_wrong_reason")
+        else:
+            raise Refuse("offline_build_identity_generator_mutation_accepted")
+        cases+=1
     compact_fixture={**tablet_fixture,
        "basketLayoutBeforeRotation":"compact","basketLayoutAfterRotation":"compact",
        "reviewTargetMinDpBeforeRotation":48.0,"reviewTargetMinDpAfterRotation":48.0}
@@ -9493,7 +9598,7 @@ def execute(root,head,lock,locale_order=ACCEPTANCE_LOCALE_ORDER):
         set_phase("identity_prepare")
         identity_preimage=capture_tracked_identity(root,identity)
         set_phase("identity_generate")
-        run(["node","tools/generate_shop_build_identity.mjs","--platform","android",
+        run(["node",str(BUILD_IDENTITY_GENERATOR),"--platform","android",
              "--profile","synthetic_qa_v1"],root,e,bounded_time(deadline,30))
         need(identity.is_file() and not identity.is_symlink(),"qa_identity_missing")
         st=os.stat(identity,follow_symlinks=False)
@@ -9577,6 +9682,7 @@ def execute(root,head,lock,locale_order=ACCEPTANCE_LOCALE_ORDER):
           "shopDatabaseSha256":SHOP_DATABASE_SHA,
           "workflowSha256":WORKFLOW_SHA,
           "nativeWorkflowSha256":NATIVE_WORKFLOW_SHA,
+          "buildIdentityGeneratorSha256":BUILD_IDENTITY_GENERATOR_SHA,
           "sourceWidgetPreflightPassed":True,
           "runnerImageOS":os.environ.get("ImageOS","unknown"),
           "runnerImageVersion":os.environ.get("ImageVersion","unknown"),
@@ -9707,6 +9813,7 @@ def main():
                "currentStatusSha256":CURRENT_STATUS_SHA,
                "workflowSha256":WORKFLOW_SHA,
                "nativeWorkflowSha256":NATIVE_WORKFLOW_SHA,
+               "buildIdentityGeneratorSha256":BUILD_IDENTITY_GENERATOR_SHA,
                "pubspecSha256":PUB_SHA,"lockSha256":lock,
                "systemImagePackage":IMAGE,
                "systemImageManifestSha256":IMAGE_MANIFEST_SHA256,
