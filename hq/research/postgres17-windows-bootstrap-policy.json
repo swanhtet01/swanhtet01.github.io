@@ -1,14 +1,14 @@
 {
   "contract": "supermega.postgres17-windows-bootstrap-policy.v1",
-  "policyId": "github-windows-2025-postgres17-bootstrap-v1",
+  "policyId": "github-windows-2022-postgres17-bootstrap-v1",
   "status": "pending-closure-observer",
-  "platform": { "os": "windows", "arch": "x64", "runner": "windows-2025" },
+  "platform": { "os": "windows", "arch": "x64", "runner": "windows-2022" },
   "installer": {
-    "sourceId": "edb-postgresql-17.11-5-windows-x64",
-    "url": "https://get.enterprisedb.com/postgresql/postgresql-17.11-5-windows-x64.exe",
-    "fileName": "postgresql-17.11-5-windows-x64.exe",
-    "bytes": 413001200,
-    "sha256": "612c7f5400a003aaffa0372cb273eed52278f93c680ab911eb9cb2229e329072",
+    "sourceId": "edb-postgresql-17.12-4-windows-x64",
+    "url": "https://get.enterprisedb.com/postgresql/postgresql-17.12-4-windows-x64.exe",
+    "fileName": "postgresql-17.12-4-windows-x64.exe",
+    "bytes": 416766016,
+    "sha256": "26f260324a9e78330f8d7b2d5cac2e2aab32c6662cf38a9f11bb78f1e20315e2",
     "publisherPolicyPath": "hq/research/postgres17-publisher-policy.json"
   },
   "execution": {
@@ -26,6 +26,14 @@
     "serviceInstallationAllowed": false,
     "systemPathMutationAllowed": false,
     "interactiveUiAllowed": false
+  },
+  "captureAdmission": {
+    "mode": "capture-only",
+    "defaultEnabled": false,
+    "selectedRef": "refs/heads/codex/postgres17-provenance-integration-20261031",
+    "installerExecutionAllowed": false,
+    "databaseStartAllowed": false,
+    "rehearsalReceiptAllowed": false
   },
   "closureObserver": {
     "status": "pending",
@@ -77,7 +85,7 @@
   "approval": { "status": "pending", "reviewedBy": null, "reviewedAt": null },
   "blockers": [
     "The service-free extract-only flags are bound to the retained authoritative EDB documentation digest, but the policy is not independently approved.",
-    "A dependency-free WPR/tracerpt capability probe is source-controlled but has not run on windows-2025 or received independent evidence review; installer execution therefore remains disabled.",
+    "A dependency-free WPR/tracerpt capability probe is source-controlled but has not run on windows-2022 or received independent evidence review; installer execution therefore remains disabled.",
     "Stage 2 remains disabled until a complete reviewed profile, source policies and retained evidence are committed at the exact rehearsal SHA."
   ]
 }

@@ -1,10 +1,10 @@
 {
   "contract": "supermega.postgres17-toolchain-provenance.v2",
-  "profileId": "windows-x64-postgresql-17.11-5-multisource-pending",
+  "profileId": "windows-x64-postgresql-17.12-4-multisource-pending",
   "status": "pending",
   "testOnly": false,
   "platform": { "os": "windows", "arch": "x64" },
-  "postgres": { "version": "17.11-5" },
+  "postgres": { "version": "17.12-4" },
   "runtimeRootName": "supermega-postgres17-reviewed-runtime",
   "trustedBoundary": {
     "method": "isolated-single-purpose-windows-x64-v1",
@@ -15,19 +15,19 @@
   },
   "sources": [
     {
-      "sourceId": "edb-postgresql-17.11-5-windows-x64",
+      "sourceId": "edb-postgresql-17.12-4-windows-x64",
       "component": "postgresql",
-      "fileName": "postgresql-17.11-5-windows-x64.exe",
-      "bytes": 413001200,
-      "sha256": "612c7f5400a003aaffa0372cb273eed52278f93c680ab911eb9cb2229e329072",
+      "fileName": "postgresql-17.12-4-windows-x64.exe",
+      "bytes": 416766016,
+      "sha256": "26f260324a9e78330f8d7b2d5cac2e2aab32c6662cf38a9f11bb78f1e20315e2",
       "authentication": {
-        "status": "observed-retained-pending-review",
+        "status": "pending-capture",
         "method": "windows-authenticode-v1",
-        "reference": "https://get.enterprisedb.com/postgresql/postgresql-17.11-5-windows-x64.exe",
+        "reference": "https://get.enterprisedb.com/postgresql/postgresql-17.12-4-windows-x64.exe",
         "policyId": "edb-postgresql-windows-authenticode-v1-pending-review",
-        "evidencePath": "postgres17-edb-source-authenticode-observation.json",
-        "evidenceBytes": 876,
-        "evidenceSha256": "1ff57d5e9252bcba1cf31c2eb8466f35adb3315174c4f4cc05c1394dfd9e6437"
+        "evidencePath": null,
+        "evidenceBytes": null,
+        "evidenceSha256": null
       }
     }
   ],
@@ -44,7 +44,7 @@
   },
   "approval": { "status": "pending", "reviewedBy": null, "reviewedAt": null },
   "blockers": [
-    "The retained canonical EDB 17.11-5 signature observation matches the pinned installer, signer, timestamp and code-signing EKU; publisher-policy approval, isolated-host re-observation and complete runtime closure remain pending.",
+    "The EDB 17.12-4 source packet identity is pinned; isolated-host Authenticode capture, publisher-policy approval and complete runtime closure remain pending.",
     "Authenticated Python, Psycopg/native-extension, OpenSSL, Node and Git artifacts are not retained or bound.",
     "The isolated runtime bindings and complete executed, imported and loaded non-system closure are not recorded.",
     "Independent profile and publisher-policy approvals are absent.",

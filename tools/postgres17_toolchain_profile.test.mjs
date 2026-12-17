@@ -170,9 +170,9 @@ test('pending source-controlled profile pins EDB bytes but stays fail-closed', a
   const profile = JSON.parse(await readFile(new URL('../hq/research/postgres17-toolchain-profile.json', import.meta.url)))
   const result = inspectPostgres17ToolchainProfile(profile)
   assert.equal(result.ready, false)
-  assert.equal(profile.sources[0].fileName, 'postgresql-17.11-5-windows-x64.exe')
-  assert.equal(profile.sources[0].bytes, 413001200)
-  assert.equal(profile.sources[0].sha256, '612c7f5400a003aaffa0372cb273eed52278f93c680ab911eb9cb2229e329072')
+  assert.equal(profile.sources[0].fileName, 'postgresql-17.12-4-windows-x64.exe')
+  assert.equal(profile.sources[0].bytes, 416766016)
+  assert.equal(profile.sources[0].sha256, '26f260324a9e78330f8d7b2d5cac2e2aab32c6662cf38a9f11bb78f1e20315e2')
   const pendingSourceId = profile.sources[0].sourceId
   for (const blocker of ['profile_not_reviewed', 'load_closure_incomplete',
     'source_component_missing:python', 'source_component_missing:psycopg',

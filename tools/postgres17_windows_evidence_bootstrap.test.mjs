@@ -119,31 +119,35 @@ function registryFixture() {
   return { artifact, policy, source, authentication, evidence }
 }
 
-test('manual workflow is exact-SHA, read-only, pinned, credential-free, and never automatic', async () => {
+test('manual workflow admits only selected-ref Windows 2022 Capture and is never automatic', async () => {
   const workflow = await readFile(new URL('../.github/workflows/postgres17-windows-evidence.yml', import.meta.url), 'utf8')
   assert.match(workflow, /^on:\n  workflow_dispatch:/m)
   assert.doesNotMatch(workflow, /^  (push|pull_request|schedule):/m)
   assert.match(workflow, /^permissions:\n  contents: read$/m)
-  assert.match(workflow, /runs-on: windows-2025/)
+  assert.match(workflow, /runs-on: windows-2022/)
   assert.match(workflow, /persist-credentials: false/)
+  assert.match(workflow, /dispatch_ref_not_selected_shop_ref/)
   assert.match(workflow, /dispatch_ref_not_exact_sha/)
   assert.match(workflow, /checkout_not_clean/)
   assert.match(workflow, /retention-days: 7/)
   assert.match(workflow, /if: success\(\)/)
   assert.match(workflow, /postgres17-stage1-candidate\.json/)
-  assert.match(workflow, /postgres17-stage2-cleanup\.json/)
-  assert.match(workflow, /postgres17-stage2-closure\.json/)
-  assert.match(workflow, /postgres17-rehearsal\.json/)
-  assert.match(workflow, /postgres17-rehearsal\.json\.raw\.json/)
+  assert.doesNotMatch(workflow, /postgres17-(?:stage2|rehearsal|observer-probe)/)
+  assert.match(workflow, /-Stage Capture/)
+  assert.match(workflow, /-SelectedRef \$env:DISPATCH_REF/)
+  assert.doesNotMatch(workflow, /-Stage Rehearsal/)
+  assert.doesNotMatch(workflow, /inputs\.stage/)
   assert.doesNotMatch(workflow, /secrets\./)
   assert.doesNotMatch(workflow, /permissions:[\s\S]*id-token:\s*write/)
   for (const uses of workflow.matchAll(/^\s*uses:\s*([^\s]+)$/gm)) {
     assert.match(uses[1], /@[0-9a-f]{40}$/)
   }
   assert.equal(workflow.includes('record_postgres17_rehearsal.mjs'), false,
-    'stage 1/2 selection stays inside the guarded bootstrap script')
+    'Capture cannot call the rehearsal recorder')
   assert.doesNotMatch(workflow, /run:\s*\|[\s\S]*'\$\{\{\s*inputs\./)
   assert.match(workflow, /EXACT_SHA: \$\{\{ inputs\.exact_sha \}\}/)
+  assert.match(workflow,
+    /EXPECTED_SHOP_REF: refs\/heads\/codex\/postgres17-provenance-integration-20261031/)
 })
 
 test('bootstrap inspector obeys host script policy and retains refusal and cleanup', async () => {
@@ -158,9 +162,10 @@ test('bootstrap inspector obeys host script policy and retains refusal and clean
 test('bootstrap policy pins exact installer and documented service-free flags but remains disabled', async () => {
   const policy = JSON.parse(await readFile(new URL('../hq/research/postgres17-windows-bootstrap-policy.json', import.meta.url)))
   assert.equal(policy.status, 'pending-closure-observer')
-  assert.equal(policy.installer.bytes, 413001200)
+  assert.equal(policy.installer.fileName, 'postgresql-17.12-4-windows-x64.exe')
+  assert.equal(policy.installer.bytes, 416766016)
   assert.equal(policy.installer.sha256,
-    '612c7f5400a003aaffa0372cb273eed52278f93c680ab911eb9cb2229e329072')
+    '26f260324a9e78330f8d7b2d5cac2e2aab32c6662cf38a9f11bb78f1e20315e2')
   assert.equal(policy.execution.authoritativeDocumentationSha256,
     '6b60234851ac72ff5d2447058d4d2826d0aef8652b9ba31da6c05e02c12133e0')
   assert.deepEqual(policy.execution.arguments, [
@@ -168,6 +173,13 @@ test('bootstrap policy pins exact installer and documented service-free flags bu
     '--prefix', '{runtimeRoot}', '--install_runtimes', '0', '--create_shortcuts', '0',
   ])
   assert.equal(policy.execution.serviceInstallationAllowed, false)
+  assert.equal(policy.platform.runner, 'windows-2022')
+  assert.deepEqual(policy.captureAdmission, {
+    mode: 'capture-only', defaultEnabled: false,
+    selectedRef: 'refs/heads/codex/postgres17-provenance-integration-20261031',
+    installerExecutionAllowed: false, databaseStartAllowed: false,
+    rehearsalReceiptAllowed: false,
+  })
   assert.equal(policy.closureObserver.status, 'pending')
   assert.equal(policy.closureObserver.contract, 'supermega.windows-process-image-observer.v2')
   assert.equal(policy.closureObserver.launcherKind, 'native-executable-v1')
@@ -884,6 +896,11 @@ test('retained evidence verifier requires exact stage schemas and cross-file dig
     const candidate = {
       contract: 'supermega.postgres17-stage1-candidate.v1', authoritative: false,
       exactSha,
+      platform: { os: 'windows', arch: 'x64', runner: 'windows-2022' },
+      admission: { mode: 'capture-only', defaultEnabled: false,
+        selectedRef: 'refs/heads/codex/postgres17-provenance-integration-20261031',
+        installerExecutionAllowed: false, databaseStartAllowed: false,
+        rehearsalReceiptAllowed: false },
       installer: {
         contract: 'supermega.windows-authenticode-observation.v1',
         artifactFileName: bootstrapPolicy.installer.fileName,
@@ -905,9 +922,16 @@ test('retained evidence verifier requires exact stage schemas and cross-file dig
     const candidatePath = join(directory, 'postgres17-stage1-candidate.json')
     await writeFile(candidatePath, JSON.stringify(candidate))
     assert.deepEqual(await verifyEvidenceDirectory(directory, 'capture', exactSha),
-      { stage: 'capture', exactSha })
+      { stage: 'capture', exactSha, runner: 'windows-2022',
+        selectedRef: 'refs/heads/codex/postgres17-provenance-integration-20261031' })
     for (const mutate of [
       (value) => { value.unexpected = true },
+      (value) => { value.platform.runner = 'windows-2025' },
+      (value) => { value.admission.defaultEnabled = true },
+      (value) => { value.admission.selectedRef = 'refs/heads/main' },
+      (value) => { value.admission.installerExecutionAllowed = true },
+      (value) => { value.admission.databaseStartAllowed = true },
+      (value) => { value.admission.rehearsalReceiptAllowed = true },
       (value) => { value.installer.artifactFileName = 'another-postgresql.exe' },
       (value) => { value.installer.artifactBytes++ },
       (value) => { value.installer.artifactSha256 = 'a'.repeat(64) },

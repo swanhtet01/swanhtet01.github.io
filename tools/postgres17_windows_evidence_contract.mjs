@@ -285,14 +285,34 @@ export async function verifyEvidenceDirectory(directory, stage, expectedSha) {
     const observationKeys = ['contract', 'artifactFileName', 'artifactBytes', 'artifactSha256',
       'signatureStatus', 'signatureType', 'signerCertificateSha256', 'signerSubject',
       'signerIssuer', 'timestampCertificateSha256', 'timestampSubject', 'ekuOids']
-    if (!exact(candidate, ['contract', 'authoritative', 'exactSha', 'installer', 'documentation',
+    if (!exact(candidate, ['contract', 'authoritative', 'exactSha', 'platform', 'admission',
+      'installer', 'documentation',
       'executionPerformed', 'databaseRehearsalReceiptCreated', 'cleanup', 'secretValuesExposed'])
+      || !exact(candidate.platform, ['os', 'arch', 'runner'])
+      || !exact(candidate.admission, ['mode', 'defaultEnabled', 'selectedRef',
+        'installerExecutionAllowed', 'databaseStartAllowed', 'rehearsalReceiptAllowed'])
       || !exact(candidate.installer, observationKeys)
       || !exact(candidate.documentation, ['url', 'sha256'])
       || !exact(candidate.cleanup,
         ['serviceInventoryUnchanged', 'temporaryDataRemoved', 'processOrPortCheckApplicable'])
       || candidate.contract !== 'supermega.postgres17-stage1-candidate.v1'
       || candidate.authoritative !== false || candidate.exactSha !== expectedSha
+      || candidate.platform.os !== 'windows' || candidate.platform.arch !== 'x64'
+      || candidate.platform.runner !== 'windows-2022'
+      || candidate.platform.runner !== bootstrapPolicy.platform?.runner
+      || candidate.admission.mode !== 'capture-only'
+      || candidate.admission.defaultEnabled !== false
+      || candidate.admission.selectedRef
+        !== 'refs/heads/codex/postgres17-provenance-integration-20261031'
+      || candidate.admission.selectedRef !== bootstrapPolicy.captureAdmission?.selectedRef
+      || candidate.admission.installerExecutionAllowed !== false
+      || candidate.admission.databaseStartAllowed !== false
+      || candidate.admission.rehearsalReceiptAllowed !== false
+      || bootstrapPolicy.captureAdmission?.mode !== 'capture-only'
+      || bootstrapPolicy.captureAdmission?.defaultEnabled !== false
+      || bootstrapPolicy.captureAdmission?.installerExecutionAllowed !== false
+      || bootstrapPolicy.captureAdmission?.databaseStartAllowed !== false
+      || bootstrapPolicy.captureAdmission?.rehearsalReceiptAllowed !== false
       || candidate.executionPerformed !== false
       || candidate.databaseRehearsalReceiptCreated !== false
       || candidate.secretValuesExposed !== false
@@ -334,7 +354,8 @@ export async function verifyEvidenceDirectory(directory, stage, expectedSha) {
       || candidate.documentation.sha256 !== bootstrapPolicy.execution?.authoritativeDocumentationSha256) {
       fail('bootstrap_stage1_candidate_invalid')
     }
-    return { stage, exactSha: expectedSha }
+    return { stage, exactSha: expectedSha, runner: candidate.platform.runner,
+      selectedRef: candidate.admission.selectedRef }
   }
   const closure = values['postgres17-stage2-closure.json']
   validateSanitizedClosure(closure, expectedSha)

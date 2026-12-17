@@ -1,6 +1,9 @@
 [CmdletBinding()]
 param(
   [Parameter(Mandatory = $true)][ValidateSet('Capture', 'Rehearsal')][string]$Stage,
+  [Parameter(Mandatory = $true)]
+  [ValidateSet('refs/heads/codex/postgres17-provenance-integration-20261031')]
+  [string]$SelectedRef,
   [Parameter(Mandatory = $true)][ValidatePattern('^[0-9a-f]{40}$')][string]$ExactSha,
   [Parameter(Mandatory = $true)][string]$RepositoryRoot,
   [Parameter(Mandatory = $true)][string]$OutputDirectory
@@ -30,8 +33,8 @@ function Download-Exact([Uri]$Uri, [string]$Path, [int64]$Bytes, [string]$Sha256
   try { [System.IO.File]::WriteAllBytes($Path, $client.GetByteArrayAsync($Uri).GetAwaiter().GetResult()) }
   finally { $client.Dispose() }
   $item = Get-Item -LiteralPath $Path -Force
-  if ($item.LinkType -or $item.PSIsContainer -or $item.Length -ne $Bytes
-    -or (Get-Sha256 $Path) -ne $Sha256) { Fail 'bootstrap_source_identity_mismatch' }
+  if ($item.LinkType -or $item.PSIsContainer -or $item.Length -ne $Bytes -or
+    (Get-Sha256 $Path) -ne $Sha256) { Fail 'bootstrap_source_identity_mismatch' }
 }
 function Assert-NoAmbientOverrides {
   foreach ($name in @('PYTHONPATH', 'PYTHONHOME', 'NODE_PATH', 'GIT_CONFIG', 'GIT_CONFIG_COUNT',
@@ -59,21 +62,27 @@ function Assert-ExactRepository([string]$Root, [string]$ExpectedSha) {
   return [pscustomobject]@{ Head = $head; Tree = $tree }
 }
 function Assert-BootstrapPolicy($Policy) {
-  if ($Policy.contract -ne 'supermega.postgres17-windows-bootstrap-policy.v1'
-    -or $Policy.platform.os -ne 'windows' -or $Policy.platform.arch -ne 'x64'
-    -or $Policy.platform.runner -ne 'windows-2025'
-    -or $Policy.installer.url -ne 'https://get.enterprisedb.com/postgresql/postgresql-17.11-5-windows-x64.exe'
-    -or $Policy.installer.fileName -ne 'postgresql-17.11-5-windows-x64.exe'
-    -or $Policy.installer.bytes -ne 413001200
-    -or $Policy.installer.sha256 -ne '612c7f5400a003aaffa0372cb273eed52278f93c680ab911eb9cb2229e329072'
-    -or $Policy.execution.mode -ne 'extract-only'
-    -or $Policy.execution.serviceInstallationAllowed -ne $false
-    -or $Policy.execution.systemPathMutationAllowed -ne $false
-    -or $Policy.execution.interactiveUiAllowed -ne $false
-    -or $Policy.trustedBoundary.singlePurposeEphemeralRunner -ne $true
-    -or $Policy.trustedBoundary.concurrentSameUserWorkloadsAllowed -ne $false
-    -or $Policy.trustedBoundary.interactiveUsersAllowed -ne $false
-    -or $Policy.trustedBoundary.hostileSameUserMutationInScope -ne $false) { Fail 'bootstrap_policy_invalid' }
+  if ($Policy.contract -ne 'supermega.postgres17-windows-bootstrap-policy.v1' -or
+    $Policy.platform.os -ne 'windows' -or $Policy.platform.arch -ne 'x64' -or
+    $Policy.platform.runner -ne 'windows-2022' -or
+    $Policy.installer.url -ne 'https://get.enterprisedb.com/postgresql/postgresql-17.12-4-windows-x64.exe' -or
+    $Policy.installer.fileName -ne 'postgresql-17.12-4-windows-x64.exe' -or
+    $Policy.installer.bytes -ne 416766016 -or
+    $Policy.installer.sha256 -ne '26f260324a9e78330f8d7b2d5cac2e2aab32c6662cf38a9f11bb78f1e20315e2' -or
+    $Policy.execution.mode -ne 'extract-only' -or
+    $Policy.execution.serviceInstallationAllowed -ne $false -or
+    $Policy.execution.systemPathMutationAllowed -ne $false -or
+    $Policy.execution.interactiveUiAllowed -ne $false -or
+    $Policy.captureAdmission.mode -ne 'capture-only' -or
+    $Policy.captureAdmission.defaultEnabled -ne $false -or
+    $Policy.captureAdmission.selectedRef -ne 'refs/heads/codex/postgres17-provenance-integration-20261031' -or
+    $Policy.captureAdmission.installerExecutionAllowed -ne $false -or
+    $Policy.captureAdmission.databaseStartAllowed -ne $false -or
+    $Policy.captureAdmission.rehearsalReceiptAllowed -ne $false -or
+    $Policy.trustedBoundary.singlePurposeEphemeralRunner -ne $true -or
+    $Policy.trustedBoundary.concurrentSameUserWorkloadsAllowed -ne $false -or
+    $Policy.trustedBoundary.interactiveUsersAllowed -ne $false -or
+    $Policy.trustedBoundary.hostileSameUserMutationInScope -ne $false) { Fail 'bootstrap_policy_invalid' }
   $expected = @('--extract-only', '1', '--mode', 'unattended', '--unattendedmodeui', 'none',
     '--prefix', '{runtimeRoot}', '--install_runtimes', '0', '--create_shortcuts', '0')
   if ((ConvertTo-Json @($Policy.execution.arguments) -Compress) -ne
@@ -107,11 +116,11 @@ function Assert-Integer($Value, [long]$Minimum, [long]$Maximum) {
 }
 function Assert-SafeRelativePath($Value, [string]$Code) {
   if ($Value -isnot [string] -or [string]::IsNullOrWhiteSpace($Value)) { Fail $Code }
-  if ([System.IO.Path]::IsPathFullyQualified($Value)
-    -or $Value.StartsWith('/') -or $Value.StartsWith('\') -or $Value.Contains(':')
-    -or @($Value -split '[\\/]' | Where-Object {
-        $_ -in @('', '.', '..') -or $_ -match '[. ]$' -or $_ -match '[\x00-\x1f\x7f]'
-        -or $_ -match '^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)'
+  if ([System.IO.Path]::IsPathFullyQualified($Value) -or
+    $Value.StartsWith('/') -or $Value.StartsWith('\') -or $Value.Contains(':') -or
+    @($Value -split '[\\/]' | Where-Object {
+        $_ -in @('', '.', '..') -or $_ -match '[. ]$' -or $_ -match '[\x00-\x1f\x7f]' -or
+        $_ -match '^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)'
       }).Count -ne 0) { Fail $Code }
 }
 function Get-ReviewedBinding($Profile, [string]$Role) {
@@ -121,8 +130,8 @@ function Get-ReviewedBinding($Profile, [string]$Role) {
   Assert-BoundedId $binding.bindingId
   Assert-BoundedId $binding.sourceId
   Assert-SafeRelativePath $binding.relativePath "bootstrap_runtime_binding_invalid_$Role"
-  if ($binding.bytes -lt 1 -or $binding.sha256 -notmatch '^[0-9a-f]{64}$'
-    -or @($binding.uses) -notcontains 'executed') {
+  if ($binding.bytes -lt 1 -or $binding.sha256 -notmatch '^[0-9a-f]{64}$' -or
+    @($binding.uses) -notcontains 'executed') {
     Fail "bootstrap_runtime_binding_invalid_$Role"
   }
   return $binding
@@ -155,17 +164,17 @@ function Assert-MaterializedBinding([string]$RuntimeRoot, $Binding) {
   if (-not [System.IO.File]::Exists($path)) { Fail 'bootstrap_runtime_binding_not_materialized' }
   Assert-NoReparsePath $RuntimeRoot $path
   $item = Get-Item -LiteralPath $path -Force
-  if ($item.LinkType -or $item.PSIsContainer -or $item.Length -ne [int64]$Binding.bytes
-    -or (Get-Sha256 $path) -ne $Binding.sha256) { Fail 'bootstrap_runtime_binding_identity_mismatch' }
+  if ($item.LinkType -or $item.PSIsContainer -or $item.Length -ne [int64]$Binding.bytes -or
+    (Get-Sha256 $path) -ne $Binding.sha256) { Fail 'bootstrap_runtime_binding_identity_mismatch' }
   return $path
 }
 function Assert-AuthorityRuntimeBinding($Closure, $Binding) {
   $files = @($Closure.runtimeFiles | Where-Object {
     $_.bindingId -eq $Binding.bindingId -and $_.sourceId -eq $Binding.sourceId
   })
-  if ($files.Count -ne 1 -or $files[0].relativePath -ne $Binding.relativePath
-    -or $files[0].bytes -ne [int64]$Binding.bytes -or $files[0].sha256 -ne $Binding.sha256
-    -or @($files[0].uses) -notcontains 'executed') {
+  if ($files.Count -ne 1 -or $files[0].relativePath -ne $Binding.relativePath -or
+    $files[0].bytes -ne [int64]$Binding.bytes -or $files[0].sha256 -ne $Binding.sha256 -or
+    @($files[0].uses) -notcontains 'executed') {
     Fail 'bootstrap_authority_runtime_file_unobserved'
   }
   $processes = @($Closure.processes | Where-Object {
@@ -186,28 +195,28 @@ $publisherPolicy = Read-Json (Join-Path $root $policy.installer.publisherPolicyP
 $profile = Read-Json (Join-Path $root 'hq\research\postgres17-toolchain-profile.json')
 $registryPolicyPath = Join-Path $root 'hq\research\postgres17-official-source-policy.json'
 $registryPolicy = Read-Json $registryPolicyPath
-if ($profile.runtimeRootName -ne [System.IO.Path]::GetFileName($profile.runtimeRootName)
-  -or [string]::IsNullOrWhiteSpace($profile.runtimeRootName)) { Fail 'bootstrap_runtime_root_name_invalid' }
+if ($profile.runtimeRootName -ne [System.IO.Path]::GetFileName($profile.runtimeRootName) -or
+  [string]::IsNullOrWhiteSpace($profile.runtimeRootName)) { Fail 'bootstrap_runtime_root_name_invalid' }
 if ($Stage -eq 'Rehearsal') {
   # Reject a pending authority before creating a workspace or downloading the
   # installer. Capture remains the separate, non-executing evidence stage.
-  if ($policy.status -ne 'reviewed' -or $policy.approval.status -ne 'reviewed'
-    -or $publisherPolicy.status -ne 'reviewed' -or $publisherPolicy.approval.status -ne 'reviewed'
-    -or $registryPolicy.status -ne 'reviewed' -or $registryPolicy.approval.status -ne 'reviewed'
-    -or $profile.status -ne 'reviewed' -or $profile.approval.status -ne 'reviewed'
-    -or $profile.loadClosureComplete -ne $true -or $profile.loadClosure.status -ne 'reviewed') {
+  if ($policy.status -ne 'reviewed' -or $policy.approval.status -ne 'reviewed' -or
+    $publisherPolicy.status -ne 'reviewed' -or $publisherPolicy.approval.status -ne 'reviewed' -or
+    $registryPolicy.status -ne 'reviewed' -or $registryPolicy.approval.status -ne 'reviewed' -or
+    $profile.status -ne 'reviewed' -or $profile.approval.status -ne 'reviewed' -or
+    $profile.loadClosureComplete -ne $true -or $profile.loadClosure.status -ne 'reviewed') {
     Fail 'bootstrap_stage2_authority_unapproved'
   }
-  if ($policy.closureObserver.status -ne 'reviewed'
-    -or $policy.closureObserver.contract -ne 'supermega.windows-process-image-observer.v2'
-    -or $policy.closureObserver.captureMethod -ne 'windows-kernel-process-image-events-v1'
-    -or $policy.closureObserver.launcherKind -ne 'native-executable-v1'
-    -or $policy.closureObserver.requiresCaptureBeforeSpawn -ne $true
-    -or $policy.closureObserver.requiresDroppedEvents -ne 0
-    -or $policy.closureObserver.requiresDroppedBuffers -ne 0
-    -or $policy.closureObserver.requiresCompleteDescendantCorrelation -ne $true
-    -or [string]::IsNullOrWhiteSpace($policy.closureObserver.command)
-    -or $policy.closureObserver.sha256 -notmatch '^[0-9a-f]{64}$') {
+  if ($policy.closureObserver.status -ne 'reviewed' -or
+    $policy.closureObserver.contract -ne 'supermega.windows-process-image-observer.v2' -or
+    $policy.closureObserver.captureMethod -ne 'windows-kernel-process-image-events-v1' -or
+    $policy.closureObserver.launcherKind -ne 'native-executable-v1' -or
+    $policy.closureObserver.requiresCaptureBeforeSpawn -ne $true -or
+    $policy.closureObserver.requiresDroppedEvents -ne 0 -or
+    $policy.closureObserver.requiresDroppedBuffers -ne 0 -or
+    $policy.closureObserver.requiresCompleteDescendantCorrelation -ne $true -or
+    [string]::IsNullOrWhiteSpace($policy.closureObserver.command) -or
+    $policy.closureObserver.sha256 -notmatch '^[0-9a-f]{64}$') {
     Fail 'bootstrap_closure_observer_unapproved'
   }
   Assert-SafeRelativePath $policy.closureObserver.command 'bootstrap_closure_observer_launcher_invalid'
@@ -247,24 +256,24 @@ try {
     -NoLogo -NoProfile -NonInteractive -File $inspector
   if ($LASTEXITCODE -ne 0) { Fail 'bootstrap_authenticode_inspection_failed' }
   $observation = $observationText | ConvertFrom-Json
-  if ($observation.artifactBytes -ne $policy.installer.bytes
-    -or $observation.artifactSha256 -ne $policy.installer.sha256
-    -or $observation.signatureStatus -ne 'Valid' -or $observation.signatureType -ne 'Authenticode'
-    -or $observation.signerCertificateSha256 -ne '558b34d97944a53cefc13c031ea46845be00f0b9bb87f47dc3110eaee07f82d3'
-    -or $observation.timestampCertificateSha256 -ne '2da09da7f4131f9fe72db6c5e6e9c9656755af043f1ea742cc0d2120e141ebfc'
-    -or @($observation.ekuOids) -notcontains '1.3.6.1.5.5.7.3.3') {
+  if ($observation.artifactBytes -ne $policy.installer.bytes -or
+    $observation.artifactSha256 -ne $policy.installer.sha256 -or
+    $observation.signatureStatus -ne 'Valid' -or $observation.signatureType -ne 'Authenticode' -or
+    $observation.signerCertificateSha256 -ne '558b34d97944a53cefc13c031ea46845be00f0b9bb87f47dc3110eaee07f82d3' -or
+    $observation.timestampCertificateSha256 -ne '2da09da7f4131f9fe72db6c5e6e9c9656755af043f1ea742cc0d2120e141ebfc' -or
+    @($observation.ekuOids) -notcontains '1.3.6.1.5.5.7.3.3') {
     Fail 'bootstrap_authenticode_identity_mismatch'
   }
   if ($Stage -eq 'Rehearsal') {
-    if (@($publisherPolicy.approvedSigners.certificateSha256) -notcontains $observation.signerCertificateSha256
-      -or @($publisherPolicy.approvedTimestampCertificateSha256) -notcontains $observation.timestampCertificateSha256
-      -or @($publisherPolicy.requiredEkuOids) -notcontains '1.3.6.1.5.5.7.3.3') {
+    if (@($publisherPolicy.approvedSigners.certificateSha256) -notcontains $observation.signerCertificateSha256 -or
+      @($publisherPolicy.approvedTimestampCertificateSha256) -notcontains $observation.timestampCertificateSha256 -or
+      @($publisherPolicy.requiredEkuOids) -notcontains '1.3.6.1.5.5.7.3.3') {
       Fail 'bootstrap_publisher_identity_unapproved'
     }
     foreach ($artifact in @($registryPolicy.artifacts)) {
       $artifactUri = [Uri]$artifact.artifactUrl; $metadataUri = [Uri]$artifact.metadataUrl
-      if ($artifactUri.Host -ne $artifact.artifactHost -or $metadataUri.Host -ne $artifact.metadataHost
-        -or $artifact.fileName -ne [System.IO.Path]::GetFileName($artifact.fileName)) {
+      if ($artifactUri.Host -ne $artifact.artifactHost -or $metadataUri.Host -ne $artifact.metadataHost -or
+        $artifact.fileName -ne [System.IO.Path]::GetFileName($artifact.fileName)) {
         Fail 'bootstrap_registry_source_invalid'
       }
       if ($artifact.authenticationMethod -ne 'authenticated-bundle-member-v1') {
@@ -281,8 +290,8 @@ try {
     $gitBinding = Get-ReviewedBinding $profile 'git'
     $nodePath = Resolve-RuntimeBindingPath $runtimeRoot $nodeBinding
     $gitPath = Resolve-RuntimeBindingPath $runtimeRoot $gitBinding
-    if (-not $downloadedArtifacts.ContainsKey($nodeBinding.sourceId)
-      -or -not $downloadedArtifacts.ContainsKey($gitBinding.sourceId)) {
+    if (-not $downloadedArtifacts.ContainsKey($nodeBinding.sourceId) -or
+      -not $downloadedArtifacts.ContainsKey($gitBinding.sourceId)) {
       Fail 'bootstrap_authority_runtime_artifact_missing'
     }
     $observer = [System.IO.Path]::GetFullPath((Join-Path $root $policy.closureObserver.command))
@@ -293,8 +302,8 @@ try {
     }
     Assert-NoReparsePath $root $observer
     $observerItem = Get-Item -LiteralPath $observer -Force
-    if ($observerItem.LinkType -or $observerItem.PSIsContainer
-      -or (Get-Sha256 $observer) -ne $policy.closureObserver.sha256) {
+    if ($observerItem.LinkType -or $observerItem.PSIsContainer -or
+      (Get-Sha256 $observer) -ne $policy.closureObserver.sha256) {
       Fail 'bootstrap_closure_observer_identity_mismatch'
     }
     $process = [System.Diagnostics.Process]::new()
@@ -327,49 +336,49 @@ try {
     $closure = Read-Json $observerEvidencePath
     $receipt = Read-Json $receiptPath
     $closureEvidenceSha256 = Get-Sha256 $observerEvidencePath
-    if ($closure.contract -ne 'supermega.windows-process-image-observer.v2'
-      -or $closure.exactSha -ne $ExactSha
-      -or $closure.captureStartedBeforeSpawn -ne $true -or $closure.rehearsalObserved -ne $true
-      -or $closure.droppedEvents -ne 0 -or $closure.droppedBuffers -ne 0
-      -or $closure.importCaptureStartedBeforeSpawn -ne $true
-      -or $closure.importCaptureDrainedAfterExit -ne $true
-      -or $closure.droppedImportEvents -ne 0 -or $closure.lateImportEvents -ne 0
-      -or $closure.descendantCorrelationComplete -ne $true
-      -or $closure.runtimeModulesComplete -ne $true -or $closure.processTreeComplete -ne $true
-      -or $closure.allProcessesExited -ne $true -or $closure.serviceInventoryUnchanged -ne $true
-      -or $closure.allSelectedPortsClosed -ne $true -or @($closure.selectedPorts).Count -lt 1
-      -or $closure.temporaryDataRemoved -ne $true
-      -or -not [System.IO.File]::Exists($receiptPath)
-      -or -not [System.IO.File]::Exists($rawReceiptPath)
-      -or $closure.profileId -ne $receipt.engine.toolchain.profileId
-      -or $closure.runtimeClosureEvidenceSha256 -ne $receipt.engine.toolchain.loadClosureEvidenceSha256
-      -or $closure.sourceDigest -ne $receipt.engine.toolchain.sourceDigest
-      -or $closure.bindingDigest -ne $receipt.engine.toolchain.bindingDigest
-      -or $closure.receiptSha256 -ne (Get-Sha256 $receiptPath)
-      -or $closure.rawReceiptSha256 -ne (Get-Sha256 $rawReceiptPath)) {
+    if ($closure.contract -ne 'supermega.windows-process-image-observer.v2' -or
+      $closure.exactSha -ne $ExactSha -or
+      $closure.captureStartedBeforeSpawn -ne $true -or $closure.rehearsalObserved -ne $true -or
+      $closure.droppedEvents -ne 0 -or $closure.droppedBuffers -ne 0 -or
+      $closure.importCaptureStartedBeforeSpawn -ne $true -or
+      $closure.importCaptureDrainedAfterExit -ne $true -or
+      $closure.droppedImportEvents -ne 0 -or $closure.lateImportEvents -ne 0 -or
+      $closure.descendantCorrelationComplete -ne $true -or
+      $closure.runtimeModulesComplete -ne $true -or $closure.processTreeComplete -ne $true -or
+      $closure.allProcessesExited -ne $true -or $closure.serviceInventoryUnchanged -ne $true -or
+      $closure.allSelectedPortsClosed -ne $true -or @($closure.selectedPorts).Count -lt 1 -or
+      $closure.temporaryDataRemoved -ne $true -or
+      -not [System.IO.File]::Exists($receiptPath) -or
+      -not [System.IO.File]::Exists($rawReceiptPath) -or
+      $closure.profileId -ne $receipt.engine.toolchain.profileId -or
+      $closure.runtimeClosureEvidenceSha256 -ne $receipt.engine.toolchain.loadClosureEvidenceSha256 -or
+      $closure.sourceDigest -ne $receipt.engine.toolchain.sourceDigest -or
+      $closure.bindingDigest -ne $receipt.engine.toolchain.bindingDigest -or
+      $closure.receiptSha256 -ne (Get-Sha256 $receiptPath) -or
+      $closure.rawReceiptSha256 -ne (Get-Sha256 $rawReceiptPath)) {
       Fail 'bootstrap_closure_evidence_incomplete'
     }
-    if ($closure.sourceIdentity.head -ne $ExactSha
-      -or $closure.sourceIdentity.tree -ne $controlPlaneSource.Tree
-      -or $closure.sourceIdentity.clean -ne $true
-      -or $closure.sourceIdentity.gitBindingId -ne $gitBinding.bindingId
-      -or $closure.sourceIdentity.gitSourceId -ne $gitBinding.sourceId
-      -or $closure.sourceIdentity.headEvidenceSha256 -notmatch '^[0-9a-f]{64}$'
-      -or $closure.sourceIdentity.treeEvidenceSha256 -notmatch '^[0-9a-f]{64}$'
-      -or $closure.sourceIdentity.statusEvidenceSha256 -notmatch '^[0-9a-f]{64}$') {
+    if ($closure.sourceIdentity.head -ne $ExactSha -or
+      $closure.sourceIdentity.tree -ne $controlPlaneSource.Tree -or
+      $closure.sourceIdentity.clean -ne $true -or
+      $closure.sourceIdentity.gitBindingId -ne $gitBinding.bindingId -or
+      $closure.sourceIdentity.gitSourceId -ne $gitBinding.sourceId -or
+      $closure.sourceIdentity.headEvidenceSha256 -notmatch '^[0-9a-f]{64}$' -or
+      $closure.sourceIdentity.treeEvidenceSha256 -notmatch '^[0-9a-f]{64}$' -or
+      $closure.sourceIdentity.statusEvidenceSha256 -notmatch '^[0-9a-f]{64}$') {
       Fail 'bootstrap_observed_source_identity_invalid'
     }
-    if (@($closure.processes).Count -lt 1 -or @($closure.runtimeFiles).Count -lt 1
-      -or @($closure.systemModules).Count -lt 1
-      -or @($closure.processes).Count -ne [int]$closure.processCount
-      -or @($closure.runtimeFiles).Count -ne [int]$closure.runtimeFileCount
-      -or @($closure.systemModules).Count -ne [int]$closure.systemModuleCount
-      -or @($closure.imports).Count -ne [int]$closure.importCount) {
+    if (@($closure.processes).Count -lt 1 -or @($closure.runtimeFiles).Count -lt 1 -or
+      @($closure.systemModules).Count -lt 1 -or
+      @($closure.processes).Count -ne [int]$closure.processCount -or
+      @($closure.runtimeFiles).Count -ne [int]$closure.runtimeFileCount -or
+      @($closure.systemModules).Count -ne [int]$closure.systemModuleCount -or
+      @($closure.imports).Count -ne [int]$closure.importCount) {
       Fail 'bootstrap_closure_inventory_incomplete'
     }
     $ports = @($closure.selectedPorts)
-    if (@($ports | Where-Object { -not ($_ -is [int] -or $_ -is [long]) -or $_ -lt 1 -or $_ -gt 65535 }).Count -ne 0
-      -or @($ports | Sort-Object -Unique).Count -ne $ports.Count) {
+    if (@($ports | Where-Object { -not ($_ -is [int] -or $_ -is [long]) -or $_ -lt 1 -or $_ -gt 65535 }).Count -ne 0 -or
+      @($ports | Sort-Object -Unique).Count -ne $ports.Count) {
       Fail 'bootstrap_closure_inventory_invalid'
     }
     $allowedClosureKeys = @('contract', 'exactSha', 'captureStartedBeforeSpawn',
@@ -421,10 +430,10 @@ try {
       Assert-BoundedId $file.sourceId
       Assert-Integer $file.bytes 1 1099511627776
       Assert-SafeRelativePath $file.relativePath 'bootstrap_closure_inventory_invalid'
-      if ($file.sha256 -notmatch '^[0-9a-f]{64}$'
-        -or @($file.uses).Count -lt 1
-        -or @($file.uses | Sort-Object -Unique).Count -ne @($file.uses).Count
-        -or @($file.uses | Where-Object { $_ -notin @('executed', 'imported', 'loaded') }).Count -ne 0) {
+      if ($file.sha256 -notmatch '^[0-9a-f]{64}$' -or
+        @($file.uses).Count -lt 1 -or
+        @($file.uses | Sort-Object -Unique).Count -ne @($file.uses).Count -or
+        @($file.uses | Where-Object { $_ -notin @('executed', 'imported', 'loaded') }).Count -ne 0) {
         Fail 'bootstrap_closure_inventory_invalid'
       }
     }
@@ -432,10 +441,10 @@ try {
       $allowedSystemKeys = @('fileName', 'bytes', 'sha256')
       Assert-ExactProperties $module $allowedSystemKeys
       Assert-Integer $module.bytes 1 1099511627776
-      if ($module.fileName -isnot [string]
-        -or $module.fileName -notmatch '^[A-Za-z0-9][A-Za-z0-9._+-]{0,255}$'
-        -or $module.fileName -ne [System.IO.Path]::GetFileName($module.fileName)
-        -or $module.sha256 -notmatch '^[0-9a-f]{64}$') {
+      if ($module.fileName -isnot [string] -or
+        $module.fileName -notmatch '^[A-Za-z0-9][A-Za-z0-9._+-]{0,255}$' -or
+        $module.fileName -ne [System.IO.Path]::GetFileName($module.fileName) -or
+        $module.sha256 -notmatch '^[0-9a-f]{64}$') {
         Fail 'bootstrap_closure_inventory_invalid'
       }
     }
@@ -458,7 +467,14 @@ try {
 if ($Stage -eq 'Capture') {
   [ordered]@{
     contract = 'supermega.postgres17-stage1-candidate.v1'; authoritative = $false
-    exactSha = $ExactSha; installer = $observation
+    exactSha = $ExactSha
+    platform = [ordered]@{ os = 'windows'; arch = 'x64'; runner = 'windows-2022' }
+    admission = [ordered]@{
+      mode = 'capture-only'; defaultEnabled = $false; selectedRef = $SelectedRef
+      installerExecutionAllowed = $false; databaseStartAllowed = $false
+      rehearsalReceiptAllowed = $false
+    }
+    installer = $observation
     documentation = [ordered]@{ url = $policy.execution.authoritativeDocumentationUrl; sha256 = $policy.execution.authoritativeDocumentationSha256 }
     executionPerformed = $false; databaseRehearsalReceiptCreated = $false
     cleanup = [ordered]@{ serviceInventoryUnchanged = $true; temporaryDataRemoved = $true; processOrPortCheckApplicable = $false }
