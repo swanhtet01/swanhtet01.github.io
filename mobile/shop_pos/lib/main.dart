@@ -2345,7 +2345,8 @@ class _ShopHomeState extends State<ShopHome> {
     const rowHeight = 96.0;
     final controlsHeight =
         _catalogControlsBudget(products, catalogWidth: catalogWidth) + 32;
-    final emptyHeight = controlsHeight +
+    final emptyHeight =
+        controlsHeight +
         (hasQuickPicks ? _quickPickRailHeight() : rowHeight * textScale);
     final desiredHeight = matchingCount == 0
         ? (emptyHeight > 360 ? emptyHeight : 360.0)
@@ -3105,8 +3106,8 @@ class _ShopHomeState extends State<ShopHome> {
                                             .textTheme
                                             .labelMedium
                                             ?.copyWith(
-                                              color: colorScheme
-                                                  .onSurfaceVariant,
+                                              color:
+                                                  colorScheme.onSurfaceVariant,
                                             ),
                                       ),
                                       Text(
@@ -3120,7 +3121,7 @@ class _ShopHomeState extends State<ShopHome> {
                                                 widget.myanmar,
                                                 '${product.onHand} left',
                                                 '${shopNumber(product.onHand, myanmar: true)} '
-                                                'ကျန်',
+                                                    'ကျန်',
                                               ),
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,

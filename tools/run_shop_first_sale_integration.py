@@ -8,7 +8,7 @@ import xml.etree.ElementTree as ET
 BASE="dce2a7faf252df2c315e94abc60bf146a6467148"
 BASE_TREE="d59d269e0fe547042edf576eba39920841a85ea0"
 BASE_NATIVE_TREE="fd15dbd1ad786a3487d2f326b4745595b3f99cc6"
-EXPECTED_NATIVE_TREE="f20fe5148db57a57e8550d458d6da547604057ed"
+EXPECTED_NATIVE_TREE="0056333838edb94f6bc4c515b810a4a1ed95d742"
 DIAGNOSTIC_PREDECESSOR="07a6cf28b8489a1b91b653c95e918a5115c4ef3d"
 BASE_REF="codex/shop-main-integration-20261022"
 BASE_SHA="4977d4caafa6921e83c97c950a154d3bd8aaf584"
@@ -22,7 +22,7 @@ LOCK_SHA="772540b8f7fee17c0e7a9f0185c0366775ce5d61f7c94a5ab894beeb69605ccb"
 # The guarded runner executes the passing source widget regression before AVD setup.
 SOURCE_WIDGET_ONLY=False
 WIDGET_TEST=APP/"test/widget_test_support.dart"
-WIDGET_TEST_SHA="044b4e86ff6b24bc95cbfb7b8b72f7561ff62f33a259faaa7dab6135f4263b2b"
+WIDGET_TEST_SHA="a62dfe89b751ab025582305ddc3dc32acdd1d8a33e16212cc419662e01acbf35"
 ENROLLMENT_STORE_TEST=APP/"test/shop_connected_site_enrollment_store_test.dart"
 ENROLLMENT_STORE_TEST_SHA="c2e6e8070dabb4702f68e078b26a17838013f7c66a94badbc98e6a3f84f2eaf6"
 CART_HEIGHT_TEST=APP/"test/cart_panel_constrained_height_test.dart"
@@ -30,7 +30,7 @@ CART_HEIGHT_TEST_SHA="d4266dbb27df67650d87fba02d18ee11729df27f64fdd0e6cdbbbce388
 SHOP_TODAY=APP/"lib/shop_today_screen.dart"
 SHOP_TODAY_SHA="e8ff3d78b9be4d525d3b2dd73d1bc336c3b38a36b1defaecaf9b54a21d280601"
 MAIN=APP/"lib/main.dart"
-MAIN_SHA="9f668b6b63890b829978fe7a3f8ce7c3df9c4534f4155b84fd4a3e4b5f70fe0c"
+MAIN_SHA="1c076b2235a4373745f3b1959338319ce626d26d61ecf20d10d688cbc432495c"
 PRINTER_SERVICES=APP/"lib/printer_services.dart"
 PRINTER_SERVICES_SHA="f07a50b866529d608b52f81c230e477547c21f4a844a94500464486e8e649916"
 RECENT_SALES=APP/"lib/recent_sales_screen.dart"
@@ -65,7 +65,7 @@ CAFE_SOURCE_BINDINGS={
     "mobile/shop_pos/test/shop_cafe_order_store_test.dart":
         "109a9b7b14b1bc02300738a3dce613ccb3b436adc59bfa6f532f1260deef250e",
     "mobile/shop_pos/test/visual_capture_test.dart":
-        "4fa3daef7e378b833701fa77cbdb094ab548504d2bc90e4c6822361223d88f4d",
+        "9eb2f3f6e3bd4571b7965ffc13ef1a02a75077f41266cfc5b8e8bdd80a4ec1e8",
 }
 IMAGE="system-images;android-35;default;x86_64"
 TABLET_DEVICE_ID="medium_tablet"
@@ -5779,7 +5779,7 @@ def run_self_tests():
     need(BASE=="dce2a7faf252df2c315e94abc60bf146a6467148"
          and BASE_TREE=="d59d269e0fe547042edf576eba39920841a85ea0"
          and BASE_NATIVE_TREE=="fd15dbd1ad786a3487d2f326b4745595b3f99cc6"
-         and EXPECTED_NATIVE_TREE=="f20fe5148db57a57e8550d458d6da547604057ed"
+         and EXPECTED_NATIVE_TREE=="0056333838edb94f6bc4c515b810a4a1ed95d742"
          and WORKFLOW==Path(".github/workflows/shop-first-sale-integration.yml")
          and WORKFLOW_SHA=="44e5578ba445b7065186b1246d8e42fb4b21d23872ea2092e58c0d1aa006252f"
          and NATIVE_WORKFLOW==Path(".github/workflows/shop-native-ci.yml")
