@@ -15,6 +15,8 @@ const PUBLIC_GALLERY_CAPTURE_PATHS = Object.freeze([
   'mobile/shop_pos/test/goldens/shop_checkout_820_my.png',
   'mobile/shop_pos/test/goldens/shop_sell_390_en.png',
   'mobile/shop_pos/test/goldens/shop_sell_390_my.png',
+  'mobile/shop_pos/test/goldens/shop_sell_820_en.png',
+  'mobile/shop_pos/test/goldens/shop_sell_820_my.png',
   'mobile/shop_pos/test/goldens/shop_stock_1200_en.png',
   'mobile/shop_pos/test/goldens/shop_stock_390_en.png',
   'mobile/shop_pos/test/goldens/shop_stock_390_my.png',

@@ -438,10 +438,11 @@ test('Windows sealed-state filenames are digest-only and collision resistant', (
   assert.equal(windowsMaterialFileName('alias', 'm'.repeat(129)), null)
 })
 
-test('native CI retains exactly the contracted 18-file public gallery artifact', () => {
+test('native CI retains exactly the contracted 20-file public gallery artifact', () => {
   const lastGalleryPath = 'mobile/shop_pos/test/goldens/shop_today_820_my.png'
   for (const changed of [
     workflow.replace('mobile/shop_pos/test/goldens/shop_checkout_1200_en.png\n', ''),
+    workflow.replace('mobile/shop_pos/test/goldens/shop_sell_820_en.png\n', ''),
     workflow.replace(
       'mobile/shop_pos/test/goldens/shop_checkout_1200_en.png',
       'mobile/shop_pos/test/goldens/shop_checkout_1200_en.png\n            mobile/shop_pos/test/goldens/shop_checkout_1200_en.png',
