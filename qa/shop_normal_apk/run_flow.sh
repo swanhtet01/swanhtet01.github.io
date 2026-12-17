@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
+export MAESTRO_CLI_NO_ANALYTICS=true
+export MAESTRO_DISABLE_UPDATE_CHECK=true
 
 test "$(cat "$RUNNER_TEMP/shop-avd-capacity-ok")" = capacity-preflight-v1
 test "$(adb devices | awk '$2 == "device" {n++} END {print n+0}')" = 1
@@ -51,7 +53,15 @@ curl --fail --location --silent --show-error --max-time 300 \
 echo 'ccc536679ed35e3a84b7e9e5c364f2371204c291fb331fec8c00e3e496dda5ff  '"$RUNNER_TEMP"'/maestro.zip' | sha256sum -c -
 mkdir -p "$RUNNER_TEMP/maestro-cli"
 unzip -q "$RUNNER_TEMP/maestro.zip" -d "$RUNNER_TEMP/maestro-cli"
-timeout 600 "$RUNNER_TEMP/maestro-cli/maestro/bin/maestro" test exact/flow.yaml
+if ! timeout 600 "$RUNNER_TEMP/maestro-cli/maestro/bin/maestro" test exact/flow.yaml; then
+  # The ephemeral QA profile has only fictional data. Capture the actual
+  # foreground screen before the emulator action tears it down; never turn a
+  # failed sale into a passing result because a diagnostic was collected.
+  timeout 15 adb exec-out screencap -p > exact/failure-screen.png || :
+  timeout 20 adb shell uiautomator dump /sdcard/shop-qa-failure.xml >/dev/null 2>&1 || :
+  timeout 10 adb pull /sdcard/shop-qa-failure.xml exact/failure-ui.xml >/dev/null 2>&1 || :
+  exit 1
+fi
 shop_require_offline() {
   test "$(adb shell settings get global airplane_mode_on | tr -d '\r')" = 1
   shop_route_snapshot

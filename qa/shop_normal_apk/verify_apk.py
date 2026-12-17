@@ -16,12 +16,8 @@ SOURCE_TREE = os.environ.get("SHOP_SOURCE_TREE", "")
 NATIVE_TREE = "0056333838edb94f6bc4c515b810a4a1ed95d742"
 EXPECTED_CHANGED_PATHS = (
     ".github/workflows/shop-normal-apk-qa.yml",
-    "qa/shop_normal_apk/first_sales.yaml",
-    "qa/shop_normal_apk/prepare_avd.sh",
-    "qa/shop_normal_apk/recovery.yaml",
     "qa/shop_normal_apk/run_flow.sh",
     "qa/shop_normal_apk/verify_apk.py",
-    "qa/shop_normal_apk/verify_state.py",
 )
 APP_ID = "dev.supermega.supermega_shop.qa"
 RESOURCE_PACKAGES = {APP_ID, "dev.supermega.supermega_shop"}
@@ -47,10 +43,10 @@ def require(ok, reason):
 
 
 def admit_source_delta(names, statuses, entries):
-    """Only these seven regular files may differ from the reviewed parent."""
+    """Only the diagnostic and its admission may differ from the reviewed parent."""
     require(tuple(names) == EXPECTED_CHANGED_PATHS,
             "normal_apk_changed_paths_invalid")
-    require(tuple(statuses) == tuple("A\t" + name for name in EXPECTED_CHANGED_PATHS),
+    require(tuple(statuses) == tuple("M\t" + name for name in EXPECTED_CHANGED_PATHS),
             "normal_apk_changed_status_invalid")
     require(tuple(entries) == tuple("100644 blob\t" + name
                                     for name in EXPECTED_CHANGED_PATHS),
@@ -118,7 +114,7 @@ def check_context(env, report):
             and bool(re.fullmatch(r"[0-9a-f]{40}", workflow))
             and bool(re.fullmatch(r"[0-9a-f]{40}", SOURCE_TREE))
             and env.get("SHOP_SOURCE_PARENT_SHA") ==
-            "7bc66a596d0bd4424b16874e99f8a81b72cf3151",
+            "7c56496214646ca985713a6cccd5183ef95f0cd3",
             "workflow_identity_invalid")
     require(bool(re.fullmatch(r"[1-9][0-9]{0,18}", run_id)), "run_identity_invalid")
     require(type(report) is dict and set(report) == {
