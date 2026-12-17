@@ -1,0 +1,104 @@
+# Black-box journey against the exact admitted debug APK. No Flutter rebuild.
+# Each language starts from a new synthetic QA profile on the ephemeral AVD.
+appId: dev.supermega.supermega_shop.qa
+name: Shop offline first sales in English and Myanmar
+---
+- setAirplaneMode: enabled
+- launchApp:
+    clearState: true
+- assertVisible:
+    id: shop.setup.start-new
+- tapOn:
+    id: shop.setup.start-new
+- tapOn:
+    id: shop.setup.start-new.confirm
+- tapOn: Sell
+- tapOn:
+    id: shop.product.empty.add
+- tapOn:
+    id: shop.product.name
+- inputText: Tea
+- tapOn:
+    id: shop.product.price
+- inputText: '2500'
+- tapOn:
+    id: shop.product.stock
+- inputText: '3'
+- hideKeyboard
+- tapOn:
+    id: shop.product.save
+- tapOn: Tea
+- runFlow:
+    when:
+      visible:
+        id: shop.cart.review
+    commands:
+      - tapOn:
+          id: shop.cart.review
+- tapOn:
+    id: shop.checkout.cash
+- assertVisible: Cash received?
+- tapOn:
+    id: shop.checkout.cash.given
+- inputText: '2500'
+- hideKeyboard
+- tapOn:
+    id: shop.checkout.cash.confirm
+- assertVisible:
+    id: shop.sale-completion
+- tapOn:
+    id: shop.sale-completion.view-receipt
+- assertVisible:
+    id: shop.saved-receipt
+- assertVisible: Tea
+- assertVisible: '2,500 MMK'
+
+- launchApp:
+    clearState: true
+- assertVisible:
+    id: shop.setup.start-new
+- tapOn: မြန်မာ
+- tapOn:
+    id: shop.setup.start-new
+- tapOn:
+    id: shop.setup.start-new.confirm
+- tapOn: ရောင်းရန်
+- tapOn:
+    id: shop.product.empty.add
+- tapOn:
+    id: shop.product.name
+- inputText: Tea
+- tapOn:
+    id: shop.product.price
+- inputText: '2500'
+- tapOn:
+    id: shop.product.stock
+- inputText: '3'
+- hideKeyboard
+- tapOn:
+    id: shop.product.save
+- tapOn: Tea
+- runFlow:
+    when:
+      visible:
+        id: shop.cart.review
+    commands:
+      - tapOn:
+          id: shop.cart.review
+- tapOn:
+    id: shop.checkout.cash
+- assertVisible: ငွေသားရပြီလား။
+- tapOn:
+    id: shop.checkout.cash.given
+- inputText: '2500'
+- hideKeyboard
+- tapOn:
+    id: shop.checkout.cash.confirm
+- assertVisible:
+    id: shop.sale-completion
+- tapOn:
+    id: shop.sale-completion.view-receipt
+- assertVisible:
+    id: shop.saved-receipt
+- assertVisible: Tea
+- assertVisible: '၂,၅၀၀ ကျပ်'

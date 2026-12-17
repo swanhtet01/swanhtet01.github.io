@@ -1,0 +1,280 @@
+name: Shop normal APK installed QA (opt-in)
+
+on:
+  pull_request:
+    types: [synchronize]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: shop-normal-apk-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  installed-normal-apk:
+    # A label must already exist before one exact successor to the reviewed
+    # parent is pushed. This job is not a required check or a release gate.
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.action == 'synchronize' &&
+      contains(github.event.pull_request.labels.*.name, 'shop-normal-apk-qa') &&
+      github.event.before == '7bc66a596d0bd4424b16874e99f8a81b72cf3151' &&
+      github.event.after == github.event.pull_request.head.sha &&
+      github.repository == 'swanhtet01/swanhtet01.github.io' &&
+      github.repository_id == '1034056731' &&
+      github.event.pull_request.number == 752 &&
+      github.event.pull_request.draft == true &&
+      github.event.pull_request.base.repo.id == 1034056731 &&
+      github.event.pull_request.head.repo.id == 1034056731 &&
+      github.event.pull_request.base.ref == 'codex/shop-main-integration-20261022' &&
+      github.event.pull_request.base.sha == '4977d4caafa6921e83c97c950a154d3bd8aaf584' &&
+      github.event.pull_request.head.ref == 'codex/postgres17-provenance-integration-20261031' &&
+      github.actor_id == '98728123' &&
+      github.event.sender.id == 98728123 &&
+      github.event.sender.type == 'User' &&
+      github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    env:
+      SHOP_SOURCE_SHA: ${{ github.event.pull_request.head.sha }}
+      SHOP_SOURCE_PARENT_SHA: '7bc66a596d0bd4424b16874e99f8a81b72cf3151'
+      SHOP_WORKFLOW_SHA: ${{ github.workflow_sha }}
+      SHOP_REPOSITORY_ID: ${{ github.repository_id }}
+      SHOP_REPOSITORY_PRIVATE: ${{ github.event.repository.private }}
+      SHOP_ACTOR_ID: ${{ github.actor_id }}
+      SHOP_SENDER_ID: ${{ github.event.sender.id }}
+      SHOP_SENDER_TYPE: ${{ github.event.sender.type }}
+      SHOP_OPT_IN: 'true'
+      SUPABASE_URL: ''
+      SUPABASE_PUBLISHABLE_KEY: ''
+      SHOP_API_BASE_URL: ''
+      SHOP_CONNECTED_ORDERS_ENABLED: ''
+    steps:
+      - name: Check out the exact draft head without credentials
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+          submodules: false
+
+      - name: Bind source, unchanged app tree, runner and capacity
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SHOP_SOURCE_SHA"
+          test "$(git rev-parse HEAD^)" = "$SHOP_SOURCE_PARENT_SHA"
+          test "$(git rev-parse HEAD:mobile/shop_pos)" = '0056333838edb94f6bc4c515b810a4a1ed95d742'
+          test -z "$(git status --porcelain=v1)"
+          python3 - <<'PY'
+          from pathlib import Path
+          import runpy
+          runpy.run_path('qa/shop_normal_apk/verify_apk.py')['check_source_delta'](Path('.'))
+          PY
+          test "$(df -Pk . | awk 'NR == 2 {print $4}')" -ge 6291456
+          printf 'SHOP_SOURCE_TREE=%s\n' "$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_ENV"
+          bash -n qa/shop_normal_apk/prepare_avd.sh qa/shop_normal_apk/run_flow.sh
+          python3 - <<'PY'
+          import ast
+          from pathlib import Path
+          for path in (Path('qa/shop_normal_apk/verify_apk.py'), Path('qa/shop_normal_apk/verify_state.py')):
+              ast.parse(path.read_text(encoding='utf-8'), filename=str(path))
+          PY
+
+      - name: Set up pinned Flutter SDK
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          flutter-version: '3.47.8'
+          cache: false
+
+      - name: Build ordinary synthetic QA launcher APK
+        timeout-minutes: 22
+        shell: bash
+        env:
+          ORG_GRADLE_PROJECT_SHOP_ANDROID_KEYSTORE_PATH: ''
+          ORG_GRADLE_PROJECT_SHOP_ANDROID_KEY_ALIAS: ''
+          ORG_GRADLE_PROJECT_SHOP_ANDROID_STORE_PASSWORD: ''
+          ORG_GRADLE_PROJECT_SHOP_ANDROID_KEY_PASSWORD: ''
+        run: |
+          set -euo pipefail
+          cd mobile/shop_pos
+          flutter pub get --enforce-lockfile
+          cd ../..
+          test -z "$(git diff --name-only)"
+          test -z "$(git ls-files --others --exclude-standard)"
+          node tools/generate_shop_build_identity.mjs --platform android --profile synthetic_qa_v1
+          cd mobile/shop_pos
+          flutter build apk --debug --no-pub --flavor qa \
+            --dart-define=SHOP_RUNTIME_PROFILE=synthetic_qa_v1 \
+            --dart-define=SHOP_QA_PROFILE_ID=synthetic-qa-v1
+          cd ../..
+          test "$(git rev-parse HEAD)" = "$SHOP_SOURCE_SHA"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$SHOP_SOURCE_TREE"
+          test "$(git rev-parse HEAD:mobile/shop_pos)" = '0056333838edb94f6bc4c515b810a4a1ed95d742'
+          test -z "$(git diff --cached --name-only)"
+          changed="$(git diff --name-only)"
+          test -z "$changed" || test "$changed" = 'mobile/shop_pos/lib/shop_build_identity.g.dart'
+
+      - name: Verify compiled QA artifact and seal same-run binding
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir exact
+          cp mobile/shop_pos/build/app/outputs/flutter-apk/app-qa-debug.apk exact/app-qa-debug.apk
+          python3 tools/verify_shop_android_apk_backup.py --profile qa --apk exact/app-qa-debug.apk
+          flutter --version --machine > exact/flutter-toolchain.json
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib
+          apk = pathlib.Path('exact/app-qa-debug.apk')
+          record = {
+              'schema': 'supermega.shop_normal_apk_build.v1',
+              'workflowSha': os.environ['SHOP_WORKFLOW_SHA'],
+              'sourceCommitSha': os.environ['SHOP_SOURCE_SHA'],
+              'sourceTree': os.environ['SHOP_SOURCE_TREE'],
+              'nativeTree': '0056333838edb94f6bc4c515b810a4a1ed95d742',
+              'runId': os.environ['GITHUB_RUN_ID'],
+              'runAttempt': int(os.environ['GITHUB_RUN_ATTEMPT']),
+              'apkSha256': hashlib.sha256(apk.read_bytes()).hexdigest(),
+              'flutterToolchain': json.loads(pathlib.Path('exact/flutter-toolchain.json').read_text()),
+              'internalOnly': True, 'promotionEligible': False, 'installedQa': False,
+          }
+          pathlib.Path('exact/build-context.json').write_text(
+              json.dumps(record, sort_keys=True, separators=(',', ':')) + '\n')
+          PY
+          sdk_root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+          test -n "$sdk_root"
+          python3 qa/shop_normal_apk/verify_apk.py \
+            --apk exact/app-qa-debug.apk \
+            --build-context exact/build-context.json \
+            --sdk-root "$sdk_root" --output exact/admission.json
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib
+          apk = pathlib.Path('exact/app-qa-debug.apk')
+          receipt = json.loads(pathlib.Path('exact/admission.json').read_text())
+          context = json.loads(pathlib.Path('exact/build-context.json').read_text())
+          assert receipt['status'] == 'PASS'
+          assert receipt['sourceSha'] == context['sourceCommitSha'] == os.environ['SHOP_SOURCE_SHA']
+          assert receipt['sourceTree'] == context['sourceTree'] == os.environ['SHOP_SOURCE_TREE']
+          assert receipt['nativeTree'] == context['nativeTree']
+          assert receipt['apkSha256'] == context['apkSha256'] == hashlib.sha256(apk.read_bytes()).hexdigest()
+          assert receipt['signing']['signatureVerified'] is True
+          assert receipt['signing']['productionSigned'] is False
+          assert receipt['identity']['applicationId'] == 'dev.supermega.supermega_shop.qa'
+          binding = {
+              'schema': 'supermega.shop_normal_apk_binding.v1',
+              'status': 'PASS', 'sourceSha': receipt['sourceSha'],
+              'sourceTree': receipt['sourceTree'], 'nativeTree': receipt['nativeTree'],
+              'runId': receipt['runId'], 'applicationId': receipt['identity']['applicationId'],
+              'apkSha256': receipt['apkSha256'],
+              'signerCertificateSha256': receipt['signing']['certificateSha256'],
+              'internalOnly': True, 'promotionEligible': False, 'merchantQa': False,
+          }
+          pathlib.Path('exact/same-run-binding.json').write_text(
+              json.dumps(binding, sort_keys=True, separators=(',', ':')) + '\n')
+          PY
+          cp qa/shop_normal_apk/verify_state.py exact/state_probe.py
+          cp qa/shop_normal_apk/first_sales.yaml exact/flow.yaml
+          cp qa/shop_normal_apk/recovery.yaml exact/recovery.yaml
+          cp qa/shop_normal_apk/prepare_avd.sh exact/prepare_avd.sh
+          cp qa/shop_normal_apk/run_flow.sh exact/run_flow.sh
+
+      - name: Give this ephemeral runner KVM access and preserve ACL
+        shell: bash
+        run: |
+          set -euo pipefail
+          for tool in getfacl setfacl sudo python3 cmp; do command -v "$tool" >/dev/null; done
+          test -c /dev/kvm && test ! -L /dev/kvm
+          getfacl -p /dev/kvm > "$RUNNER_TEMP/shop-kvm-before.acl"
+          if test ! -r /dev/kvm || test ! -w /dev/kvm; then
+            sudo -n true
+            : > "$RUNNER_TEMP/shop-kvm-changed"
+            sudo -n setfacl -m "u:$(id -u):rw" /dev/kvm
+          fi
+          test -r /dev/kvm && test -w /dev/kvm
+          python3 - <<'PY'
+          import fcntl, os
+          fd = os.open('/dev/kvm', os.O_RDWR | os.O_CLOEXEC)
+          try:
+              assert fcntl.ioctl(fd, 0xAE00, 0) == 12
+          finally:
+              os.close(fd)
+          PY
+
+      - name: Drive ordinary launcher on one fresh tablet AVD
+        id: tablet_flow
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: medium_tablet
+          avd-name: shop-normal-apk-${{ github.run_id }}
+          disk-size: 6144M
+          force-avd-creation: true
+          disable-animations: true
+          emulator-boot-timeout: 300
+          pre-emulator-launch-script: bash exact/prepare_avd.sh
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash exact/run_flow.sh
+
+      - name: Restore exact KVM ACL on all outcomes
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          if test -f "$RUNNER_TEMP/shop-kvm-before.acl"; then
+            test -s "$RUNNER_TEMP/shop-kvm-before.acl"
+            if test -f "$RUNNER_TEMP/shop-kvm-changed"; then
+              sudo -n setfacl --restore="$RUNNER_TEMP/shop-kvm-before.acl"
+            fi
+            cmp -s "$RUNNER_TEMP/shop-kvm-before.acl" <(getfacl -p /dev/kvm)
+          else
+            test ! -f "$RUNNER_TEMP/shop-kvm-changed"
+          fi
+
+      - name: Seal scoped result only after KVM ACL proof
+        if: success()
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s "$RUNNER_TEMP/shop-kvm-before.acl"
+          cmp -s "$RUNNER_TEMP/shop-kvm-before.acl" <(getfacl -p /dev/kvm)
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          stage = json.loads(Path('exact/journey-stage.json').read_text(encoding='utf-8'))
+          assert stage['schema'] == 'supermega.shop_normal_apk_journey_stage.v1'
+          assert stage['status'] == 'PASS_PRE_CLEANUP'
+          assert stage['promotionEligible'] is False
+          assert stage['kvmAclRestored'] is False
+          assert stage['avdDirectoryCleanup'] == 'NOT_RUN'
+          result = {**stage,
+                    'schema': 'supermega.shop_normal_apk_installed_qa.v1',
+                    'status': 'PASS',
+                    'scope': 'synthetic_installed_journey_and_kvm_acl_only',
+                    'kvmAclRestored': True}
+          Path('exact/installed-result.json').write_text(
+              json.dumps(result, sort_keys=True, separators=(',', ':')) + '\n',
+              encoding='utf-8')
+          PY
+
+      - name: Retain redacted internal QA receipt for one day
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: shop-normal-apk-result-${{ github.run_id }}
+          path: |
+            exact/build-context.json
+            exact/admission.json
+            exact/same-run-binding.json
+            exact/journey-stage.json
+            exact/installed-result.json
+            exact/first-sale-state.json
+            exact/reopened-state.json
+            exact/restore-stage.json
+            exact/restored-state.json
+          if-no-files-found: warn
+          retention-days: 1
