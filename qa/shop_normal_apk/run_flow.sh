@@ -90,8 +90,17 @@ shop_require_offline
 timeout 90 python3 exact/state_probe.py snapshot \
   --output exact/first-sale-state.json
 restore_password="$(python3 -c 'import secrets; print(secrets.token_hex(16))')"
-timeout 300 "$RUNNER_TEMP/maestro-cli/maestro/bin/maestro" test \
-  -e PHASE=reopen -e "RESTORE_PASSWORD=$restore_password" exact/recovery.yaml
+capture_recovery_failure() {
+  # Only this ephemeral synthetic QA profile is visible here. Retain no raw logs.
+  timeout 15 adb exec-out screencap -p > exact/failure-screen.png || :
+  timeout 20 adb shell uiautomator dump /sdcard/shop-qa-failure.xml >/dev/null 2>&1 || :
+  timeout 10 adb pull /sdcard/shop-qa-failure.xml exact/failure-ui.xml >/dev/null 2>&1 || :
+}
+if ! timeout 300 "$RUNNER_TEMP/maestro-cli/maestro/bin/maestro" test \
+  -e PHASE=reopen -e "RESTORE_PASSWORD=$restore_password" exact/recovery.yaml; then
+  capture_recovery_failure
+  exit 1
+fi
 shop_require_offline
 timeout 90 python3 exact/state_probe.py snapshot \
   --output exact/reopened-state.json \
@@ -102,8 +111,11 @@ timeout 90 python3 exact/state_probe.py snapshot \
 # it; no database file is injected into the target.
 timeout 120 python3 exact/state_probe.py stage-restore \
   --output exact/restore-stage.json
-timeout 300 "$RUNNER_TEMP/maestro-cli/maestro/bin/maestro" test \
-  -e PHASE=restore -e "RESTORE_PASSWORD=$restore_password" exact/recovery.yaml
+if ! timeout 300 "$RUNNER_TEMP/maestro-cli/maestro/bin/maestro" test \
+  -e PHASE=restore -e "RESTORE_PASSWORD=$restore_password" exact/recovery.yaml; then
+  capture_recovery_failure
+  exit 1
+fi
 shop_require_offline
 timeout 90 python3 exact/state_probe.py snapshot \
   --output exact/restored-state.json \

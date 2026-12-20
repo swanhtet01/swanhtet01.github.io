@@ -25,6 +25,10 @@ name: Shop saved receipt and fresh-target recovery
       - back
       - back
       - tapOn: '(?s)^ဆက်တင်များ\s+တဘ်\s+(?:5|၅)\s+အနက်\s+(?:5|၅)\s+ခု$'
+      - scrollUntilVisible:
+          element: အရန်ကူးဖိုင် ထုတ်ရန်
+          direction: DOWN
+          timeout: 15000
       - tapOn: အရန်ကူးဖိုင် ထုတ်ရန်
       - tapOn:
           id: shop.backup.password
