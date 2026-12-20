@@ -421,8 +421,10 @@ abstract final class ShopBackup {
         await _requireEmptyRestoreDestination(target);
         await marker.writeAsString(_committingMarker, flush: true);
         if (beforePublishForTest != null) await beforePublishForTest();
+        reportStage('restore_publication_started');
         _publishVerifiedFileNoReplace(stagedFile, target);
         published = true;
+        reportStage('restore_file_linked');
         if (afterPublishForTest != null) await afterPublishForTest();
         await _requireNoSidecars(target);
         if (!await _sameFileBytes(target, migratedBytes)) {

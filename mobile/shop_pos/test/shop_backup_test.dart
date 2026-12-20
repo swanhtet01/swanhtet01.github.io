@@ -2056,6 +2056,8 @@ void main() {
         'restore_decryption_complete',
         'restore_snapshot_verified',
         'restore_migration_verified',
+        'restore_publication_started',
+        'restore_file_linked',
         'restore_publication_verified',
       ]);
       expect(await restoredTarget.exists(), isTrue);
@@ -3758,11 +3760,13 @@ void main() {
   test('late database and WAL creator wins without being replaced', () async {
     final target = File('${directory.path}/late.sqlite');
     final wal = File('${target.path}-wal');
+    final observed = <String>[];
     await expectLater(
       ShopBackup.restoreIntoEmptyDatabase(
         archive: archive,
         target: target,
         password: _password,
+        onStage: observed.add,
         beforePublishForTest: () async {
           await target.writeAsString('another Shop instance');
           await wal.writeAsString('its WAL');
@@ -3770,6 +3774,7 @@ void main() {
       ),
       throwsA(isA<FileSystemException>()),
     );
+    expect(observed.last, 'restore_publication_started');
     expect(await target.readAsString(), 'another Shop instance');
     expect(await wal.readAsString(), 'its WAL');
     expect(await ShopBackup.restoreMarkerFor(target).exists(), isTrue);
@@ -3786,6 +3791,7 @@ void main() {
             '${suffix.substring(1)}.sqlite',
           );
           final sidecar = File('${target.path}$suffix');
+          final observed = <String>[];
           Future<void> createSidecar() async {
             await sidecar.writeAsString('other writer');
           }
@@ -3795,11 +3801,13 @@ void main() {
               archive: archive,
               target: target,
               password: _password,
+              onStage: observed.add,
               beforePublishForTest: timing == 'before' ? createSidecar : null,
               afterPublishForTest: timing == 'after' ? createSidecar : null,
             ),
             throwsStateError,
           );
+          expect(observed.last, 'restore_file_linked');
           expect(await sidecar.readAsString(), 'other writer');
           expect(await target.exists(), isTrue);
           expect(await ShopBackup.restoreMarkerFor(target).exists(), isTrue);

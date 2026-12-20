@@ -209,6 +209,8 @@ class _ShopStartupState extends State<ShopStartup> {
       'restore_decryption_complete',
       'restore_snapshot_verified',
       'restore_migration_verified',
+      'restore_publication_started',
+      'restore_file_linked',
       'restore_publication_verified',
     };
     final stage = stages.contains(lastStage) ? lastStage! : 'restore_precheck';
