@@ -157,6 +157,11 @@ const clientCsvProductByName: Readonly<Record<string, ClientSolutionId>> = {
 const ClientDataOnboarding = lazy(() => import('./ClientDataOnboarding').then((module) => ({ default: module.ClientDataOnboarding })))
 const ManagedActivationRunbook = lazy(() => import('./ManagedActivationRunbook').then((module) => ({ default: module.ManagedActivationRunbook })))
 const CompanyBackupPanel = lazy(() => import('./CompanyBackupPanel').then((module) => ({ default: module.CompanyBackupPanel })))
+const localSetupPacketCopy = {
+  en: 'Local setup packet',
+  my: 'စက်အတွင်း စီစဉ်မှုဖိုင်',
+} as const
+const localSetupPacketLabel = `${localSetupPacketCopy.en} · ${localSetupPacketCopy.my}`
 
 function loadClientDemoWorkspace() {
   if (typeof window === 'undefined') return null
@@ -2258,8 +2263,8 @@ export function SettingsPage() {
                 <div><span className="core-eyebrow">Scheduler go-live</span><h3>Automation stays blocked until proof passes</h3><p>Hosted workers can run only after signed evidence, protected secrets, worker allowlist, budget grants, and no-redirect checks are ready.</p></div>
                 <div className="managed-request-rows">{schedulerActivationRows.map(([label, value]) => <span key={label}><small>{label}</small><strong>{value}</strong></span>)}</div>
               </div>
-              <div aria-label="Managed trial request packet" className="learning-plan-agent managed-request-panel">
-                <div><span className="core-eyebrow">Managed trial request</span><h3>What support needs</h3><p>This local activation packet includes the exact owner-approved context summary and digest. Raw records remain excluded; managed writes stay locked.</p></div>
+              <div aria-label={localSetupPacketLabel} className="learning-plan-agent managed-request-panel">
+                <div><span className="core-eyebrow">{localSetupPacketCopy.en} <span aria-hidden="true">·</span> <span lang="my">{localSetupPacketCopy.my}</span></span><h3>What support needs</h3><p>This local activation packet includes the exact owner-approved context summary and digest. Raw records remain excluded; managed writes stay locked.</p></div>
                 <div className="managed-request-rows">{managedTrialRequestRows.map(([label, value]) => <span key={label}><small>{label}</small><strong>{value}</strong></span>)}</div>
               </div>
               <div className="learning-plan-actions">{approvedAiContextExport ? <a className="core-button" download={approvedAiContextExportFilename} href={approvedAiContextExportHref}>Download approved context</a> : <button className="core-button" disabled type="button">Review context above</button>}{setup.savedAt ? <>{approvedAiContextExport ? <a className="core-button" download={managedTrialRequestFilename} href={managedTrialRequestHref}>Download managed activation packet</a> : <button className="core-button" disabled type="button">Approve context first</button>}{managedTrialProofReady ? <Link className="core-button primary" to={setupProductPreviewPath(setup.product)}>Open {productDisplayName(setup.product)}</Link> : <a className="core-button primary" href={managedTrialProofActionPath}>{managedTrialProofActionLabel}</a>}</> : <button className="core-button primary" disabled type="button">Save trial first</button>}</div>
