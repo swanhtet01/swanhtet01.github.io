@@ -16,8 +16,8 @@ SOURCE_TREE = os.environ.get("SHOP_SOURCE_TREE", "")
 NATIVE_TREE = "b7aa313fe1dfa5b678d9d92d58aca3bcb31bfdbf"
 EXPECTED_CHANGED_PATHS = (
     ".github/workflows/shop-normal-apk-qa.yml",
+    "qa/shop_normal_apk/recovery.yaml",
     "qa/shop_normal_apk/verify_apk.py",
-    "qa/shop_normal_apk/verify_state.py",
 )
 APP_ID = "dev.supermega.supermega_shop.qa"
 RESOURCE_PACKAGES = {APP_ID, "dev.supermega.supermega_shop"}
@@ -115,7 +115,7 @@ def check_context(env, report):
             and bool(re.fullmatch(r"[0-9a-f]{40}", workflow))
             and bool(re.fullmatch(r"[0-9a-f]{40}", SOURCE_TREE))
             and env.get("SHOP_SOURCE_PARENT_SHA") ==
-            "80a48f9d8b7de1f87db7044667a2eaab8cf68744",
+            "f8a5c2fbb5cef24943723d5bcd0eb3d04fb288ae",
             "workflow_identity_invalid")
     require(bool(re.fullmatch(r"[1-9][0-9]{0,18}", run_id)), "run_identity_invalid")
     require(type(report) is dict and set(report) == {

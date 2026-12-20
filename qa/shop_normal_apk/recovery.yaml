@@ -10,10 +10,8 @@ name: Shop saved receipt and fresh-target recovery
     when:
       true: ${PHASE == "reopen"}
     commands:
-      - assertVisible:
-          id: shop.open-recent-sales
-      - tapOn:
-          id: shop.open-recent-sales
+      - assertVisible: '(?s)^အရောင်း\s+တဘ်\s+(?:4|၄|5|၅)\s+အနက်\s+(?:3|၃)\s+ခု$'
+      - tapOn: '(?s)^အရောင်း\s+တဘ်\s+(?:4|၄|5|၅)\s+အနက်\s+(?:3|၃)\s+ခု$'
       - assertVisible:
           id: shop.recent-sale.0
       - tapOn:
@@ -60,11 +58,9 @@ name: Shop saved receipt and fresh-target recovery
       - tapOn:
           id: shop.setup.restore.confirm
       - extendedWaitUntil:
-          visible:
-            id: shop.open-recent-sales
+          visible: '(?s)^အရောင်း\s+တဘ်\s+(?:4|၄|5|၅)\s+အနက်\s+(?:3|၃)\s+ခု$'
           timeout: 30000
-      - tapOn:
-          id: shop.open-recent-sales
+      - tapOn: '(?s)^အရောင်း\s+တဘ်\s+(?:4|၄|5|၅)\s+အနက်\s+(?:3|၃)\s+ခု$'
       - assertVisible:
           id: shop.recent-sale.0
       - tapOn:
