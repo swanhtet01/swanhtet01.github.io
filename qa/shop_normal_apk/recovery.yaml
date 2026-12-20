@@ -20,7 +20,7 @@ name: Shop saved receipt and fresh-target recovery
           id: shop.recent-sale.0
       - assertVisible:
           id: shop.saved-receipt
-      - assertVisible: Tea
+      - assertVisible: '^Tea × (?:1|၁)$'
       - assertVisible: '၂,၅၀၀ ကျပ်'
       - back
       - back
@@ -67,5 +67,5 @@ name: Shop saved receipt and fresh-target recovery
           id: shop.recent-sale.0
       - assertVisible:
           id: shop.saved-receipt
-      - assertVisible: Tea
+      - assertVisible: '^Tea × (?:1|၁)$'
       - assertVisible: '၂,၅၀၀ ကျပ်'
