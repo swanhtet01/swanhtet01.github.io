@@ -17,6 +17,7 @@ NATIVE_TREE = "b7aa313fe1dfa5b678d9d92d58aca3bcb31bfdbf"
 EXPECTED_CHANGED_PATHS = (
     ".github/workflows/shop-normal-apk-qa.yml",
     "qa/shop_normal_apk/first_sales.yaml",
+    "qa/shop_normal_apk/recovery.yaml",
     "qa/shop_normal_apk/verify_apk.py",
     "tools/run_shop_first_sale_integration.py",
 )
@@ -116,7 +117,7 @@ def check_context(env, report):
             and bool(re.fullmatch(r"[0-9a-f]{40}", workflow))
             and bool(re.fullmatch(r"[0-9a-f]{40}", SOURCE_TREE))
             and env.get("SHOP_SOURCE_PARENT_SHA") ==
-            "3c0c9a759def175f7dee41ec2c3c67a19952b354",
+            "6c4fa151e3758b1326159ff6e76537514ab92608",
             "workflow_identity_invalid")
     require(bool(re.fullmatch(r"[1-9][0-9]{0,18}", run_id)), "run_identity_invalid")
     require(type(report) is dict and set(report) == {

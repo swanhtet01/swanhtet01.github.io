@@ -24,7 +24,7 @@ name: Shop saved receipt and fresh-target recovery
       - assertVisible: '၂,၅၀၀ ကျပ်'
       - back
       - back
-      - tapOn: ဆက်တင်များ
+      - tapOn: '(?s)^ဆက်တင်များ\s+တဘ်\s+(?:5|၅)\s+အနက်\s+(?:5|၅)\s+ခု$'
       - tapOn: အရန်ကူးဖိုင် ထုတ်ရန်
       - tapOn:
           id: shop.backup.password
