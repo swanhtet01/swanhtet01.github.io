@@ -12,6 +12,11 @@ name: Shop offline first sales in English and Myanmar
     id: shop.setup.start-new
 - tapOn:
     id: shop.setup.start-new.confirm
+# Diagnostic wait: record whether the first native database open completes
+# within one minute. A slow pass is not merchant first-sale acceptance.
+- extendedWaitUntil:
+    visible: Sell
+    timeout: 60000
 - tapOn: Sell
 - tapOn:
     id: shop.product.empty.add
@@ -62,6 +67,9 @@ name: Shop offline first sales in English and Myanmar
     id: shop.setup.start-new
 - tapOn:
     id: shop.setup.start-new.confirm
+- extendedWaitUntil:
+    visible: ရောင်းရန်
+    timeout: 60000
 - tapOn: ရောင်းရန်
 - tapOn:
     id: shop.product.empty.add
