@@ -48,7 +48,7 @@ SHOP_DATABASE_SHA="4ea7fde0e31dd72cfd16861202a5a969b8b4d4d6923a2492f24b2654c5f5d
 WORKFLOW=Path(".github/workflows/shop-first-sale-integration.yml")
 WORKFLOW_SHA="44e5578ba445b7065186b1246d8e42fb4b21d23872ea2092e58c0d1aa006252f"
 NATIVE_WORKFLOW=Path(".github/workflows/shop-native-ci.yml")
-NATIVE_WORKFLOW_SHA="1e36b18160cffc626a4b13c6d348a18640981408346ef7d0bcd5038e1e473baa"
+NATIVE_WORKFLOW_SHA="58fc7f83b8c5d10a50a3d26f25cab87be9987ff91b854adc8e39e4c9ef71713a"
 ANDROID_QA_RETRY_HELPER=Path("tools/retry_shop_android_qa_build.py")
 ANDROID_QA_RETRY_HELPER_SHA="7129b8a7441c86804dfca21eb5fda494011f688c6d2dd07c55cfd1b7806bc77b"
 BUILD_IDENTITY_GENERATOR=Path("tools/generate_shop_build_identity.mjs")
@@ -4984,7 +4984,7 @@ def validate_source_admission(current_head,current_parents,expected_head,
                       or (name==NATIVE_WORKFLOW.as_posix()
                           and RUNNER_SOURCE_PATH in names
                           and NATIVE_WORKFLOW_SHA==
-                              "1e36b18160cffc626a4b13c6d348a18640981408346ef7d0bcd5038e1e473baa"))
+                              "58fc7f83b8c5d10a50a3d26f25cab87be9987ff91b854adc8e39e4c9ef71713a"))
                  and not (name.startswith("tools/") and
                           ((name.endswith(".py") and name!=RUNNER_SOURCE_PATH)
                            or name.endswith(TOOLS_IMPORTABLE_BINARY_SUFFIXES)))
@@ -5787,7 +5787,7 @@ def run_self_tests():
          and WORKFLOW==Path(".github/workflows/shop-first-sale-integration.yml")
          and WORKFLOW_SHA=="44e5578ba445b7065186b1246d8e42fb4b21d23872ea2092e58c0d1aa006252f"
          and NATIVE_WORKFLOW==Path(".github/workflows/shop-native-ci.yml")
-         and NATIVE_WORKFLOW_SHA=="1e36b18160cffc626a4b13c6d348a18640981408346ef7d0bcd5038e1e473baa"
+         and NATIVE_WORKFLOW_SHA=="58fc7f83b8c5d10a50a3d26f25cab87be9987ff91b854adc8e39e4c9ef71713a"
          and RUNNER_SOURCE_PATH=="tools/run_shop_first_sale_integration.py"
          and BUILD_IDENTITY_GENERATOR==Path("tools/generate_shop_build_identity.mjs")
          and BUILD_IDENTITY_GENERATOR_SHA==
