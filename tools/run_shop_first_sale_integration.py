@@ -8,7 +8,7 @@ import xml.etree.ElementTree as ET
 BASE="dce2a7faf252df2c315e94abc60bf146a6467148"
 BASE_TREE="d59d269e0fe547042edf576eba39920841a85ea0"
 BASE_NATIVE_TREE="fd15dbd1ad786a3487d2f326b4745595b3f99cc6"
-EXPECTED_NATIVE_TREE="b7aa313fe1dfa5b678d9d92d58aca3bcb31bfdbf"
+EXPECTED_NATIVE_TREE="fa8ec0bf8faa79502abb06ee0393af3409d637ac"
 DIAGNOSTIC_PREDECESSOR="07a6cf28b8489a1b91b653c95e918a5115c4ef3d"
 BASE_REF="codex/shop-main-integration-20261022"
 BASE_SHA="4977d4caafa6921e83c97c950a154d3bd8aaf584"
@@ -5779,7 +5779,7 @@ def run_self_tests():
     need(BASE=="dce2a7faf252df2c315e94abc60bf146a6467148"
          and BASE_TREE=="d59d269e0fe547042edf576eba39920841a85ea0"
          and BASE_NATIVE_TREE=="fd15dbd1ad786a3487d2f326b4745595b3f99cc6"
-         and EXPECTED_NATIVE_TREE=="b7aa313fe1dfa5b678d9d92d58aca3bcb31bfdbf"
+         and EXPECTED_NATIVE_TREE=="fa8ec0bf8faa79502abb06ee0393af3409d637ac"
          and WORKFLOW==Path(".github/workflows/shop-first-sale-integration.yml")
          and WORKFLOW_SHA=="44e5578ba445b7065186b1246d8e42fb4b21d23872ea2092e58c0d1aa006252f"
          and NATIVE_WORKFLOW==Path(".github/workflows/shop-native-ci.yml")
