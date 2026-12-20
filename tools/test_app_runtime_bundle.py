@@ -30,6 +30,7 @@ for line in (bundle / 'requirements.txt').read_text().splitlines():
     pins[name.split('[')[0]] = expected
     if name == 'psycopg[binary]':
         pins['psycopg-binary'] = expected
+assert 'cryptography' in pins, 'required_cryptography_pin_missing'
 for name, expected in pins.items():
     assert version(name) == expected, f'dependency_pin_mismatch:{name}'
 from api.app import app
