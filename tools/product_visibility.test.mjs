@@ -40,17 +40,35 @@ test('unavailable sign-in offers saved work and assisted setup without demo entr
 
 test('release assets require the current login choices and local workspace boundary', async () => {
   const source = await readFile(resolve(root, 'tools/verify_app_release_live.mjs'), 'utf8')
-  const body = source.slice(source.indexOf('export function verifyCurrentReleaseAssets('), source.indexOf('async function readArtifactChunk('))
-    .replace('export function', 'function')
+  const body = source.slice(source.indexOf('const knownLegacyReleaseCommit ='), source.indexOf('async function readArtifactChunk('))
+    .replaceAll('export function', 'function')
   // Extract only the pure validator: importing this CLI would make live requests.
   const validate = runInNewContext(`${body}; verifyCurrentReleaseAssets`)
   const inspectGroups = runInNewContext(`${body.replace('let checks = 0', 'return groups; let checks = 0')}; verifyCurrentReleaseAssets`)
-  const keys = ['assetCorpus', 'operationsChunk', 'productSystemNavigatorChunk', 'productOnboardingChunk', 'settingsChunk', 'ecommerceProductCorpus', 'websiteChunk', 'clientDataOnboardingChunk', 'managedLoginChunk', 'managedAccountChunk', 'companyBackupCorpus', 'activationRunbookChunk']
-  const input = { manifest: { brand: { colors: { accent: '#fixture-accent', ink: '#fixture-ink' } } }, ...Object.fromEntries(keys.map(key => [key, key])) }
+  const setupChunkReference = 'product-setup-fixture.js'
+  const keys = ['assetCorpus', 'operationsChunk', 'productSystemNavigatorChunk', 'productOnboardingChunk', 'productSetupChunk', 'settingsChunk', 'ecommerceProductCorpus', 'websiteChunk', 'clientDataOnboardingChunk', 'managedLoginChunk', 'managedAccountChunk', 'companyBackupCorpus', 'activationRunbookChunk']
+  const input = {
+    manifest: { brand: { colors: { accent: '#fixture-accent', ink: '#fixture-ink' } } },
+    ...Object.fromEntries(keys.map(key => [key, key])),
+    productSetupChunkReference: setupChunkReference,
+    expectedContactContract: 'closed-intake-v1',
+  }
+  input.productOnboardingChunk += `\n${setupChunkReference}`
+  input.settingsChunk += `\n${setupChunkReference}`
   const groups = inspectGroups(input)
+  const groupedRequirements = groups.map(([name, corpus, required]) => [
+    name,
+    keys.find(key => input[key] === corpus),
+    required,
+  ])
+  assert.ok(groupedRequirements.every(([, key]) => key), 'fixture corpus must map to one input key')
   for (const key of keys) input[key] = ''
-  for (const [, key, required] of groups) input[key] += `${required.join('\n')}\n`
+  for (const [, key, required] of groupedRequirements) input[key] += `${required.join('\n')}\n`
+  input.productOnboardingChunk += setupChunkReference
+  input.settingsChunk += setupChunkReference
   assert.doesNotThrow(() => validate(input))
+  assert.throws(() => validate({ ...input, expectedContactContract: undefined }), /unsupported_current_release_contact_contract:undefined/)
+  assert.throws(() => validate({ ...input, expectedContactContract: 'open-intake-v1' }), /unsupported_current_release_contact_contract:open-intake-v1/)
   const requiredLogin = groups.find(([name]) => name === 'company_login')[2]
   for (const label of ['Saved work on this device', 'Contact support', 'Contact support for account access. Your saved work is still available on this device.']) {
     assert.ok(requiredLogin.includes(label), `missing login contract: ${label}`)
