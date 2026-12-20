@@ -2000,6 +2000,73 @@ void main() {
   });
 
   test(
+    'restore stages isolate observation and preserve failure cleanup',
+    () async {
+      final wrongTarget = File('${directory.path}/stage-wrong.sqlite');
+      final wrongStages = <String>[];
+      await expectLater(
+        ShopBackup.restoreIntoEmptyDatabase(
+          archive: archive,
+          target: wrongTarget,
+          password: 'a different long password',
+          onStage: wrongStages.add,
+        ),
+        throwsFormatException,
+      );
+      expect(wrongStages, [
+        'restore_archive_read_started',
+        'restore_archive_read_complete',
+      ]);
+      expect(await wrongTarget.exists(), isFalse);
+
+      final stoppedTarget = File('${directory.path}/stage-stopped.sqlite');
+      final stoppedStages = <String>[];
+      await expectLater(
+        ShopBackup.restoreIntoEmptyDatabase(
+          archive: archive,
+          target: stoppedTarget,
+          password: _password,
+          onStage: stoppedStages.add,
+          beforePublishForTest: () async =>
+              throw StateError('stop before link'),
+        ),
+        throwsStateError,
+      );
+      expect(stoppedStages.last, 'restore_migration_verified');
+      expect(await stoppedTarget.exists(), isFalse);
+      expect(
+        await ShopBackup.restoreMarkerFor(stoppedTarget).exists(),
+        isFalse,
+      );
+
+      final restoredTarget = File('${directory.path}/stage-restored.sqlite');
+      final observed = <String>[];
+      await ShopBackup.restoreIntoEmptyDatabase(
+        archive: archive,
+        target: restoredTarget,
+        password: _password,
+        onStage: (stage) {
+          observed.add(stage);
+          throw StateError('observer failure must be ignored');
+        },
+      );
+      expect(observed, [
+        'restore_archive_read_started',
+        'restore_archive_read_complete',
+        'restore_decryption_complete',
+        'restore_snapshot_verified',
+        'restore_migration_verified',
+        'restore_publication_verified',
+      ]);
+      expect(await restoredTarget.exists(), isTrue);
+      expect(
+        await ShopBackup.restoreMarkerFor(restoredTarget).exists(),
+        isFalse,
+      );
+    },
+  );
+
+  test(
     'merchant photos stay out of sync events and reject oversized input',
     () async {
       expect(await database.countOutboxOperations(), 2);

@@ -329,6 +329,7 @@ abstract final class ShopBackup {
     required File archive,
     required File target,
     required String password,
+    void Function(String stage)? onStage,
     ShopCorrectionReceiptVerifier? correctionReceiptVerifier,
     Future<void> Function()? beforePublishForTest,
     Future<void> Function()? afterPublishForTest,
@@ -337,6 +338,14 @@ abstract final class ShopBackup {
     ShopCloudFeedHistoricalTrustSource? historicalCloudFeedTrustSource,
     ShopV42EnrollmentTrustSource? v42EnrollmentTrustSource,
   }) async {
+    void reportStage(String stage) {
+      try {
+        onStage?.call(stage);
+      } catch (_) {
+        // Observation must never change restore admission or cleanup.
+      }
+    }
+
     if (testOnlyCloudFeedV41Trust != null &&
         testOnlyCloudFeedPinnedKeys.isNotEmpty) {
       throw ArgumentError('v41 fixture trust cannot mix legacy feed pins.');
@@ -350,12 +359,15 @@ abstract final class ShopBackup {
     }
     _checkPassword(password);
     await _requireEmptyRestoreDestination(target);
+    reportStage('restore_archive_read_started');
     if (await archive.length() >
         maxSnapshotBytes + _headerLength + _macLength) {
       throw const FormatException('The backup is too large.');
     }
     final archiveBytes = await archive.readAsBytes();
+    reportStage('restore_archive_read_complete');
     final cleartext = await _decrypt(archiveBytes, password);
+    reportStage('restore_decryption_complete');
     if (cleartext.length > maxSnapshotBytes || !_hasSqliteHeader(cleartext)) {
       throw const FormatException('The backup is not a Shop database.');
     }
@@ -387,6 +399,7 @@ abstract final class ShopBackup {
           historicalCloudFeedTrustSource: historicalCloudFeedTrustSource,
           v42EnrollmentTrustSource: v42EnrollmentTrustSource,
         );
+        reportStage('restore_snapshot_verified');
         await ShopDatabase.migrateAndVerifyRestoreFile(
           stagedFile,
           correctionReceiptVerifier: correctionReceiptVerifier,
@@ -395,6 +408,7 @@ abstract final class ShopBackup {
           historicalCloudFeedTrustSource: historicalCloudFeedTrustSource,
           v42EnrollmentTrustSource: v42EnrollmentTrustSource,
         );
+        reportStage('restore_migration_verified');
         await _requireNoSidecars(stagedFile);
         if (await stagedFile.length() > maxSnapshotBytes) {
           throw StateError(
@@ -415,6 +429,7 @@ abstract final class ShopBackup {
           throw StateError('The Shop database changed during restore.');
         }
         verifiedPublication = true;
+        reportStage('restore_publication_verified');
       } finally {
         try {
           if (staging != null) {

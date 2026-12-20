@@ -202,6 +202,28 @@ class _ShopStartupState extends State<ShopStartup> {
   bool get _backupRestoreAvailable =>
       _externalFileSavingAllowed || _qaEvidenceAvailable;
 
+  String _syntheticRestoreDiagnostic(Object error, String? lastStage) {
+    const stages = <String>{
+      'restore_archive_read_started',
+      'restore_archive_read_complete',
+      'restore_decryption_complete',
+      'restore_snapshot_verified',
+      'restore_migration_verified',
+      'restore_publication_verified',
+    };
+    final stage = stages.contains(lastStage) ? lastStage! : 'restore_precheck';
+    final reason = error is FormatException
+        ? error.message == 'Could not authenticate the Shop backup.'
+              ? 'authentication_rejected'
+              : 'format_rejected'
+        : error is FileSystemException
+        ? 'filesystem_rejected'
+        : error is StateError
+        ? 'state_rejected'
+        : 'other_rejected';
+    return ' [QA restore: $stage/$reason]';
+  }
+
   Future<bool> _hasRestoreMarker() async =>
       await FileSystemEntity.type(
         ShopBackup.restoreMarkerFor(_databaseFile).path,
@@ -554,17 +576,25 @@ class _ShopStartupState extends State<ShopStartup> {
       _busy = true;
       _message = null;
     });
+    final syntheticQa =
+        widget.runtimeScope?.configuration.isSyntheticQa == true;
+    String? qaRestoreStage;
     var removeArchive = false;
     try {
       await ShopBackup.restoreIntoEmptyDatabase(
         archive: archive,
         target: _databaseFile,
         password: _password.text,
+        onStage: syntheticQa
+            ? (stage) {
+                qaRestoreStage = stage;
+              }
+            : null,
       );
       _password.clear();
       removeArchive = true;
       if (mounted) await _openShop();
-    } catch (_) {
+    } catch (error) {
       _password.clear();
       final targetType = await FileSystemEntity.type(
         _databaseFile.path,
@@ -578,7 +608,7 @@ class _ShopStartupState extends State<ShopStartup> {
           await _hasRestoreMarker();
       setState(() {
         _blocked = removeArchive;
-        _message = _blocked
+        final message = _blocked
             ? shopCopy(
                 _myanmar,
                 'Shop data or a recovery marker appeared during restore. Close Shop and contact support; no existing records were replaced.',
@@ -589,6 +619,9 @@ class _ShopStartupState extends State<ShopStartup> {
                 'Could not restore this file. Check the file and password, then try again.',
                 'ဤဖိုင်ကို ပြန်ယူမရပါ။ ဖိုင်နှင့် စကားဝှက်ကို စစ်ပြီး ပြန်ကြိုးစားပါ။',
               );
+        _message = syntheticQa
+            ? '$message${_syntheticRestoreDiagnostic(error, qaRestoreStage)}'
+            : message;
       });
     } finally {
       if (removeArchive) {
