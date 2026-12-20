@@ -19,7 +19,7 @@ jobs:
       github.event_name == 'pull_request' &&
       github.event.action == 'synchronize' &&
       contains(github.event.pull_request.labels.*.name, 'shop-normal-apk-qa') &&
-      github.event.before == 'c3a5371ffa805753e6ae915eef17b2ae7ae587ff' &&
+      github.event.before == '6fe18d234bc181a5292d400b882d26a49391d551' &&
       github.event.after == github.event.pull_request.head.sha &&
       github.repository == 'swanhtet01/swanhtet01.github.io' &&
       github.repository_id == '1034056731' &&
@@ -40,7 +40,7 @@ jobs:
       contents: read
     env:
       SHOP_SOURCE_SHA: ${{ github.event.pull_request.head.sha }}
-      SHOP_SOURCE_PARENT_SHA: 'c3a5371ffa805753e6ae915eef17b2ae7ae587ff'
+      SHOP_SOURCE_PARENT_SHA: '6fe18d234bc181a5292d400b882d26a49391d551'
       SHOP_WORKFLOW_SHA: ${{ github.workflow_sha }}
       SHOP_REPOSITORY_ID: ${{ github.repository_id }}
       SHOP_REPOSITORY_PRIVATE: ${{ github.event.repository.private }}
@@ -67,7 +67,7 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$SHOP_SOURCE_SHA"
           test "$(git rev-parse HEAD^)" = "$SHOP_SOURCE_PARENT_SHA"
-          test "$(git rev-parse HEAD:mobile/shop_pos)" = 'e046312caa1aab2ce3e07a198c0eae72082a97ab'
+          test "$(git rev-parse HEAD:mobile/shop_pos)" = '8758a45e60ac2b4c15811b590a83972e15bb2781'
           test -z "$(git status --porcelain=v1)"
           python3 - <<'PY'
           from pathlib import Path
@@ -129,7 +129,7 @@ jobs:
           cd ../..
           test "$(git rev-parse HEAD)" = "$SHOP_SOURCE_SHA"
           test "$(git rev-parse 'HEAD^{tree}')" = "$SHOP_SOURCE_TREE"
-          test "$(git rev-parse HEAD:mobile/shop_pos)" = 'e046312caa1aab2ce3e07a198c0eae72082a97ab'
+          test "$(git rev-parse HEAD:mobile/shop_pos)" = '8758a45e60ac2b4c15811b590a83972e15bb2781'
           test -z "$(git diff --cached --name-only)"
           changed="$(git diff --name-only)"
           test -z "$changed" || test "$changed" = 'mobile/shop_pos/lib/shop_build_identity.g.dart'
@@ -150,7 +150,7 @@ jobs:
               'workflowSha': os.environ['SHOP_WORKFLOW_SHA'],
               'sourceCommitSha': os.environ['SHOP_SOURCE_SHA'],
               'sourceTree': os.environ['SHOP_SOURCE_TREE'],
-              'nativeTree': 'e046312caa1aab2ce3e07a198c0eae72082a97ab',
+              'nativeTree': '8758a45e60ac2b4c15811b590a83972e15bb2781',
               'runId': os.environ['GITHUB_RUN_ID'],
               'runAttempt': int(os.environ['GITHUB_RUN_ATTEMPT']),
               'apkSha256': hashlib.sha256(apk.read_bytes()).hexdigest(),
