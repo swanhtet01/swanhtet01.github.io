@@ -59,7 +59,6 @@ name: Shop offline first sales in English and Myanmar
 - tapOn:
     id: shop.checkout.cash.given
 - inputText: '2500'
-- hideKeyboard
 - tapOn:
     id: shop.checkout.cash.confirm
 - assertVisible:
@@ -68,7 +67,7 @@ name: Shop offline first sales in English and Myanmar
     id: shop.sale-completion.view-receipt
 - assertVisible:
     id: shop.saved-receipt
-- assertVisible: Tea
+- assertVisible: '^Tea × (?:1|၁)$'
 - assertVisible: '2,500 MMK'
 
 - launchApp:
@@ -115,7 +114,6 @@ name: Shop offline first sales in English and Myanmar
 - tapOn:
     id: shop.checkout.cash.given
 - inputText: '2500'
-- hideKeyboard
 - tapOn:
     id: shop.checkout.cash.confirm
 - assertVisible:
@@ -124,5 +122,5 @@ name: Shop offline first sales in English and Myanmar
     id: shop.sale-completion.view-receipt
 - assertVisible:
     id: shop.saved-receipt
-- assertVisible: Tea
+- assertVisible: '^Tea × (?:1|၁)$'
 - assertVisible: '၂,၅၀၀ ကျပ်'
