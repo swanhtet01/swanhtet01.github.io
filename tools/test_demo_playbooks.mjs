@@ -40,7 +40,10 @@ const corpusPaths = [
 const corpus = corpusPaths.map(read).join('\n')
 const manifest = JSON.parse(read('site-manifest.json'))
 const generator = read('tools/create_public_vercel_output.mjs')
+const coreApp = read('showroom/src/core/CoreApp.tsx')
+const productOnboarding = read('showroom/src/core/ProductOnboardingPage.tsx')
 const productSetup = read('showroom/src/core/product-setup.ts')
+const settingsPage = read('showroom/src/core/SettingsPage.tsx')
 const accountRoutes = read('showroom/src/core/account-routes.ts')
 const packageManifest = JSON.parse(read('package.json'))
 
@@ -58,19 +61,31 @@ check(!generator.includes('function assistedSetupAction('), 'generator_setup_fun
 check(!generator.includes('Open Shop Profit Control'), 'generator_profit_control_action_removed')
 check(generator.includes('href="/contact/">Contact</a>'), 'generator_contact_footer')
 derived.add('/contact/?product=guide&source=assisted-setup')
-// Keep the historical assisted-setup path recognized in playbooks; the public
-// Contact route uses email and does not activate the on-site intake handler.
+// Keep the historical assisted-setup implementation recognizable to old
+// playbooks while requiring the emitted Contact journey to remain closed.
 const contactMarkup = generator.match(/const contactHtml = documentHtml\(\{[\s\S]*?content: `([\s\S]*?)`,\s*\n\}\)/)?.[1] ?? ''
 check(generator.includes('const contactFunction =') && generator.includes("'/api/contact-submissions'")
-  && contactMarkup.includes('class="contact-closed"')
-  && contactMarkup.includes('href="mailto:swanhtet@supermega.dev"')
+  && contactMarkup.includes('class="contact-closed journey-panel"')
+  && contactMarkup.includes('This website isn’t taking pilot applications or support requests.')
   && contactMarkup.includes('href="/privacy/"')
-  && !/<form\b|<button\b|<input\b|<textarea\b|data-contact-form|\/api\/contact-submissions|fetch\(/i.test(contactMarkup)
+  && !/href=["']mailto:|swanhtet@supermega\.dev|<form\b|<button\b|<input\b|<textarea\b|data-contact-form|\/api\/contact-submissions|fetch\(/i.test(contactMarkup)
   && !generator.includes('>Send message</button>')
-  && !generator.includes("submit.textContent='Request managed pilot'"), 'legacy_intake_source_retained_but_public_contact_email_only')
+  && !generator.includes("submit.textContent='Request managed pilot'"), 'legacy_intake_source_retained_but_public_contact_closed')
 
 check(productSetup.includes("utm_medium: 'guided_trial'")
-  && productSetup.includes('return `https://supermega.dev/contact/?${query.toString()}`'), 'app_contact_url_builder_pattern')
+  && productSetup.includes('return `https://supermega.dev/contact/?${query.toString()}`')
+  && coreApp.includes('return `https://supermega.dev/contact/?${query.toString()}${handoff ? `#${handoff}` : \'\'}`')
+  && productSetup.includes('export const publicContactClosedCopy = {')
+  && productOnboarding.includes('publicContactClosedCopy.en')
+  && productOnboarding.includes('publicContactClosedCopy.my')
+  && settingsPage.includes('publicContactClosedCopy.en')
+  && settingsPage.includes('publicContactClosedCopy.my')
+  && !productOnboarding.includes('managedTrialRequestUrl(')
+  && !settingsPage.includes('managedTrialRequestUrl(')
+  && !productOnboarding.includes('Ask SuperMega to set up')
+  && !settingsPage.includes('>Request managed AI</a>')
+  && !settingsPage.includes('>Request managed pilot</a>')
+  && !settingsPage.includes('>Request managed trial</a>'), 'app_closed_contact_self_service_boundary')
 check(productSetup.includes('/settings/?product=${encodeURIComponent(productContracts[product].slug)}'), 'app_guided_setup_path_pattern')
 check(accountRoutes.includes("template: 'managed-account'"), 'account_contact_template_pattern')
 
