@@ -20,7 +20,7 @@ test('Shop page uses a readable mobile sale and locale-matched tablet and deskto
   assert.match(english, /class="shop-mobile-sale" aria-label="Sample basket"/)
   assert.match(english, /A Shop counter preview\./)
   assert.match(english, /See products, the current basket and its total together\./)
-  assert.match(english, /<a class="button primary" href="\/contact\/">Contact us<\/a>/)
+  assert.doesNotMatch(english, /<a class="button primary" href="\/contact\/">Contact us<\/a>|class="shop-hero-actions"/)
   assert.doesNotMatch(english, /Ask about Shop|See Shop screens/)
   assert.doesNotMatch(english, /class="shop-guide-list"|id="shop-focus"|class="shop-contact-bridge"/)
   assert.equal((english.match(/class="shop-sample-disclosure"/g) || []).length, 0)
@@ -49,7 +49,7 @@ test('Shop page uses a readable mobile sale and locale-matched tablet and deskto
   assert.match(myanmarBody, /src="\/images\/shop-checkout-1200-my\.png" alt="နမူနာကုန်ပစ္စည်းများနှင့် စုစုပေါင်းငွေပါသော Shop အရောင်းမျက်နှာပြင်"/)
   assert.match(myanmarBody, /<figcaption>Shop နမူနာမျက်နှာပြင် — နမူနာဒေတာသာ ဖြစ်သည်။ ဤစာမျက်နှာတွင် အမှန်တကယ် အရောင်း သို့မဟုတ် ငွေပေးချေမှု မရှိပါ။<\/figcaption>/)
   assert.match(myanmarBody, /စမ်းသပ်အသုံးပြုခွင့်ကို ယခု မဖွင့်သေးပါ။/)
-  assert.match(myanmarBody, /<a class="button primary" href="\/my\/contact\/">ဆက်သွယ်ရန်<\/a>/)
+  assert.doesNotMatch(myanmarBody, /<a class="button primary" href="\/my\/contact\/">ဆက်သွယ်ရန်<\/a>|class="shop-hero-actions"/)
   assert.doesNotMatch(myanmarBody, /\b(?:USD|MMK)\b|\$\s*\d|Mango \(each\)|Bananas \(bunch\)/i)
   assert.equal((myanmarBody.match(/class="shop-mobile-sale"/g) || []).length, 1)
   assert.doesNotMatch(myanmarBody, /shop-grocery-photos\/|နမူနာကုန်ပစ္စည်းဓာတ်ပုံများသာ/)
@@ -69,9 +69,9 @@ test('Myanmar company home offers a localized Shop entry without a duplicate pro
   assert.match(home, /စမ်းသပ်အသုံးပြုခွင့်ကို ယခု မဖွင့်သေးပါ။/)
   assert.match(body, /<a class="button primary" href="\/my\/shop\/">Shop ကို ကြည့်ရန်<\/a>/)
   assert.match(home, /<a class="nav-link" href="\/my\/contact\/">ဆက်သွယ်ရန်<\/a>/)
-  assert.match(body, /class="home-contact-link" href="\/my\/contact\/">ဆက်သွယ်ရန်<\/a>/)
+  assert.doesNotMatch(body, /class="home-contact-link"|href="\/my\/contact\/"/)
   assert.doesNotMatch(body, /id="products"|id="shop"|id="home-shop-preview"|home-preview-picture/)
-  assert.match(body, /class="home-product-entry" id="home-shop-entry"/)
+  assert.match(body, /class="home-product-entry journey-panel" id="home-shop-entry"/)
   assert.doesNotMatch(body, /<img\b|<picture\b|shop-checkout-/)
   assert.match(shop, /SuperMega/)
   assert.match(shop, /Shop ကောင်တာ နမူနာမြင်ကွင်း/)
@@ -135,29 +135,25 @@ test('localized header accessible name and email privacy disclosures match each 
   assert.doesNotMatch(englishPrivacy + myanmarPrivacy, /\b[0-9]+\s*(?:minutes?|hours?|days?|weeks?|months?|years?)\b|[0-9၀-၉]+\s*(?:မိနစ်|နာရီ|ရက်|ပတ်|လ|နှစ်)/i)
 })
 
-test('Contact pages offer the verified company email without an on-site intake form', () => {
+test('Contact pages state that pilot and support intake are closed', () => {
   const english = read('contact/index.html')
   const myanmar = read('my/contact/index.html')
-  for (const [html, language, heading, prompt, action, sendInstruction, development, privacyHref, privacyLabel] of [
-    [english, 'en', 'Write to SuperMega', 'Write a short question about Shop or SuperMega.', 'Email us', 'Please do not send payment details or customer records.', 'Shop pilot access is not open yet.', 'href="/privacy/"', 'Privacy notice'],
-    [myanmar, 'my', 'SuperMega သို့ စာရေးပါ', 'Shop သို့မဟုတ် SuperMega အကြောင်း မေးလိုသည်ကို အတိုချုံး ရေးပါ။', 'အီးမေးလ်ပို့ရန်', 'ငွေပေးချေမှုအချက်အလက် သို့မဟုတ် ဖောက်သည်မှတ်တမ်းများ မပို့ပါနှင့်။', 'Shop စမ်းသပ်အသုံးပြုခွင့် မဖွင့်သေးပါ။', 'href="/my/privacy/"', 'ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ အသိပေးချက်'],
+  for (const [html, language, heading, closedBody, privacyHref, privacyLabel] of [
+    [english, 'en', 'Shop pilot access is not open yet.', 'This website isn’t taking pilot applications or support requests.', 'href="/privacy/"', 'Privacy notice'],
+    [myanmar, 'my', 'Shop စမ်းသပ်အသုံးပြုခွင့် မဖွင့်သေးပါ။', 'ဤဝဘ်ဆိုက်မှ စမ်းသပ်အသုံးပြုခွင့် လျှောက်ထားမှုများ သို့မဟုတ် အကူအညီတောင်းဆိုမှုများကို လက်မခံသေးပါ။', 'href="/my/privacy/"', 'ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ အသိပေးချက်'],
   ]) {
     assert.ok(html.includes(`<html lang="${language}">`))
     assert.ok(html.includes(heading))
-    assert.ok(html.includes(prompt))
-    assert.ok(html.includes(action))
-    assert.ok(html.includes(sendInstruction))
-    assert.ok(html.includes(development))
-    assert.match(html, /href="mailto:swanhtet@supermega\.dev"/)
-    assert.doesNotMatch(html, /mailto:swanhtet@supermega\.dev\?/)
-    assert.match(html, /swanhtet@supermega\.dev/)
+    assert.ok(html.includes(closedBody))
+    assert.match(html, /class="contact-closed journey-panel"/)
+    assert.doesNotMatch(html, /href="mailto:|swanhtet@supermega\.dev|Email us|အီးမေးလ်ပို့ရန်/)
     if (language === 'my') assert.doesNotMatch(html, /\bContact\b/)
     assert.ok(html.includes(privacyHref))
     assert.ok(html.includes(privacyLabel))
     assert.doesNotMatch(html, /<form\b|<button\b|<input\b|<textarea\b|data-contact-form|\/api\/contact-submissions|fetch\(/i)
   }
-  assert.match(english, /Contact SuperMega with a question about Shop or the company\./)
-  assert.match(myanmar, /Shop သို့မဟုတ် SuperMega ကုမ္ပဏီအကြောင်း မေးခွန်းရှိပါက SuperMega သို့ ဆက်သွယ်ပါ။/)
+  assert.match(english, /<meta name="description" content="This website isn’t taking pilot applications or support requests\."/)
+  assert.match(myanmar, /ဤဝဘ်ဆိုက်မှ စမ်းသပ်အသုံးပြုခွင့် လျှောက်ထားမှုများ သို့မဟုတ် အကူအညီတောင်းဆိုမှုများကို လက်မခံသေးပါ။/)
   assert.doesNotMatch(english + myanmar, /business workflow|workflow you want to improve|Tell us a little about your business|which company workflow should run better|သင့်လုပ်ငန်းစဉ်|သင့်လုပ်ငန်းနှင့် လိုအပ်ချက်/)
   assert.match(english, /\.contact-page \.contact-closed\s*\{/)
 })

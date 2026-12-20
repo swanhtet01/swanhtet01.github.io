@@ -20,6 +20,7 @@ export const MY_PUBLIC_COPY = Object.freeze([
   ['Email us', 'အီးမေးလ်ပို့ရန်'],
   ['Please do not send payment details or customer records.', 'ငွေပေးချေမှုအချက်အလက် သို့မဟုတ် ဖောက်သည်မှတ်တမ်းများ မပို့ပါနှင့်။'],
   ['Shop pilot access is not open yet.', 'Shop စမ်းသပ်အသုံးပြုခွင့် မဖွင့်သေးပါ။'],
+  ['This website isn’t taking pilot applications or support requests.', 'ဤဝဘ်ဆိုက်မှ စမ်းသပ်အသုံးပြုခွင့် လျှောက်ထားမှုများ သို့မဟုတ် အကူအညီတောင်းဆိုမှုများကို လက်မခံသေးပါ။'],
   ['SuperMega home', 'SuperMega ပင်မစာမျက်နှာ'],
   ['The requested SuperMega route does not exist.', 'သင်ရှာဖွေသော SuperMega စာမျက်နှာကို မတွေ့ပါ။'],
   ['Shop is a SuperMega product for Myanmar shops. Development focuses on counter sales, order follow-up and stock management. Pilot access is not open yet.', 'Shop သည် မြန်မာနိုင်ငံရှိ ဆိုင်များအတွက် SuperMega က ဖန်တီးနေဆဲ ထုတ်ကုန်ဖြစ်သည်။ ကောင်တာအရောင်း၊ အော်ဒါများကို ဆက်လက်စီမံခြင်းနှင့် ကုန်လက်ကျန်မှတ်တမ်းများကို အဓိကထားသည်။ စမ်းသပ်အသုံးပြုခွင့်ကို ယခု မဖွင့်သေးပါ။'],

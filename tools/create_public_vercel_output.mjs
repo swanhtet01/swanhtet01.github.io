@@ -264,7 +264,9 @@ const sharedStyle = `/* Generated using AppDeploy UI skill */
   .contact-page .page-hero .lede { font-size: 18px; }
   .contact-page { max-width: 760px; }
   .contact-page .contact-layout { display: flex; flex-direction: column; align-items: stretch; gap: 20px; }
-  .contact-page .contact-closed { border-top: 1px solid var(--line-strong); padding: 28px 0 70px; color: var(--ink); }
+  .journey-panel { border: 1px solid rgba(36,88,216,.18); border-radius: 20px; background: var(--panel-solid); }
+  .contact-page .contact-closed { max-width: 680px; padding: clamp(22px,3vw,30px); color: var(--ink); }
+  .contact-page .contact-closed p { max-width: 560px; margin: 0 0 14px; color: var(--muted); font-size: 17px; line-height: 1.65; }
   .contact-page .contact-closed-message { margin: 0 0 20px; color: var(--muted); font-size: 17px; line-height: 1.55; }
   .contact-page .contact-email { max-width: 100%; overflow-wrap: anywhere; }
   .contact-page .contact-fallback { margin: 16px 0 0; color: var(--muted); font-size: 14px; line-height: 1.55; overflow-wrap: anywhere; }
@@ -445,13 +447,13 @@ const sharedStyle = `/* Generated using AppDeploy UI skill */
   .editorial-hero h1 {font-size:clamp(48px,7.5vw,100px);line-height:1.02;letter-spacing:-.065em;margin:20px 0 28px;font-weight:650}
   .home-identity { max-width:none; padding:clamp(76px,12vh,140px) 0 clamp(72px,10vh,112px); }
   .home-identity h1 { max-width:1050px; margin:20px 0 0; font-size:clamp(64px,8vw,120px); line-height:1.02; letter-spacing:-.065em; }
-  .home-product-entry { display:grid; grid-template-columns:minmax(170px,.34fr) minmax(300px,.9fr) auto; align-items:start; gap:clamp(24px,4vw,64px); margin-top:clamp(64px,10vh,112px); border-top:1px solid var(--line-strong); padding-top:28px; }
+  .home-product-entry { display:grid; grid-template-columns:minmax(170px,.34fr) minmax(300px,.9fr) minmax(190px,.46fr); align-items:start; gap:clamp(24px,4vw,64px); margin-top:clamp(64px,10vh,112px); padding:clamp(22px,2.8vw,32px); }
   .home-product-entry h2 { margin:0; font-size:clamp(34px,4vw,56px); line-height:1.08; letter-spacing:-.04em; }
   .home-product-entry p { max-width:570px; margin:0; color:var(--muted); font-size:18px; line-height:1.6; }
-  .home-product-entry .home-status { margin-top:16px; font-size:13px; }
-  .home-entry-actions { display:flex; flex-direction:column; align-items:flex-start; gap:16px; }
-  .home-contact-link { display:inline-flex; min-width:44px; min-height:44px; align-items:center; color:var(--muted); font-size:14px; text-underline-offset:4px; }
-  @media(max-width:900px){.home-identity{padding:70px 0 78px}.home-identity h1{font-size:clamp(50px,8vw,80px)}.home-product-entry{grid-template-columns:minmax(140px,.35fr) minmax(0,1fr);margin-top:70px}.home-entry-actions{grid-column:2;flex-direction:row;align-items:center}}
+  .home-product-entry .home-status { margin:0; border-bottom:1px solid var(--line-strong); padding:0 0 16px; color:var(--quiet); font-size:13px; }
+  .home-entry-actions { display:flex; flex-direction:column; align-items:stretch; gap:16px; }
+  .home-entry-actions .button { width:100%; }
+  @media(max-width:900px){.home-identity{padding:70px 0 78px}.home-identity h1{font-size:clamp(50px,8vw,80px)}.home-product-entry{grid-template-columns:minmax(140px,.35fr) minmax(0,1fr);margin-top:70px}.home-entry-actions{grid-column:2;flex-direction:column;align-items:stretch}}
   html[lang="my"] .editorial-hero h1, html[lang="my"] .page-hero h1 { font-size: clamp(30px, 4vw, 46px); line-height: 1.4; letter-spacing: 0; }
   html[lang="my"] body { font-family: "Noto Sans Myanmar", "Myanmar Text", "Segoe UI", sans-serif; line-height: 1.75; }
   html[lang="my"] .button { min-height: 52px; padding-block: 10px; font-size: 15px; line-height: 1.65; text-align: center; }
@@ -521,7 +523,7 @@ const sharedStyle = `/* Generated using AppDeploy UI skill */
   @media(max-width:1100px){.shop-page-hero{grid-template-columns:minmax(0,1fr);gap:30px}.shop-hero-copy{max-width:640px}}
   @media(max-width:420px){.site-header .header-inner{position:relative;flex-wrap:wrap;justify-content:flex-start;align-content:center;gap:0;min-height:100px;padding-block:7px}.site-header .header-inner>.brand{flex:0 0 100%;min-height:44px;justify-content:flex-start;font-size:15px}.site-header .header-actions{width:100%;min-height:44px;display:flex;justify-content:flex-start}.site-header .nav{flex:1;justify-content:flex-start;gap:4px}.site-header .nav-link{min-height:44px;padding-inline:11px;font-size:13px;white-space:nowrap}.site-header .locale-switch{position:absolute;top:7px;right:0;margin:0}}
   @media(max-width:760px){.shop-page-hero{grid-template-columns:1fr;gap:24px;margin-top:18px;border-radius:24px;padding:30px clamp(18px,5vw,32px) 34px}.shop-hero-copy{max-width:620px;padding-top:0}.shop-page-hero .shop-hero-proof{min-width:0}.shop-page-hero h1{font-size:clamp(36px,8vw,46px);line-height:1.13;letter-spacing:-.025em}.shop-page-hero .lede{font-size:17px;margin-top:12px}.shop-hero-actions{margin-top:22px}.shop-page-hero .home-status{margin-top:16px}}
-  @media(max-width:760px){.home-identity{padding:54px 0 70px}.home-identity h1{font-size:clamp(46px,10vw,68px);line-height:1.1;letter-spacing:-.045em}.home-product-entry{grid-template-columns:1fr;gap:18px;margin-top:64px}.home-entry-actions{grid-column:auto;flex-wrap:wrap}.home-product-entry p{font-size:17px}}
+  @media(max-width:760px){.home-identity{padding:54px 0 70px}.home-identity h1{font-size:clamp(46px,10vw,68px);line-height:1.1;letter-spacing:-.045em}.journey-panel{border-radius:16px}.home-product-entry{grid-template-columns:1fr;gap:18px;margin-top:64px}.home-entry-actions{grid-column:auto;flex-wrap:wrap}.home-product-entry p{font-size:17px}}
   @media(max-width:420px){html[lang="my"] .home-identity h1{font-size:clamp(32px,8vw,40px);line-height:1.42}.home-entry-actions .button{width:100%}}
   @media(max-width:420px){.shop-hero-actions .button{inline-size:100%}html[lang="my"] .shop-page-hero{padding-top:24px}html[lang="my"] .shop-page-hero h1{font-size:clamp(26px,7vw,32px);line-height:1.48}}
 
@@ -658,7 +660,7 @@ function productStory(id, standalone = false, story = stories[id]) {
 }
 const homeHtml = documentHtml({route:'/',title:homePage.title,description:homePage.description,
  schema:{'@type':'Organization',name:'SuperMega',url:canonical('/'),description:homePage.description},
-  content:`<main class="frame" id="content"><section class="editorial-hero home-identity"><span class="eyebrow">SuperMega</span><h1>${escapeHtml(manifest.company.positioning)}</h1><div class="home-product-entry" id="home-shop-entry"><h2>Shop</h2><div><p>Shop is a SuperMega product for counter sales, order follow-up and stock management in Myanmar.</p><p class="home-status">Shop is in development. Pilot access is not open.</p></div><div class="home-entry-actions"><a class="button primary" href="/shop/">Explore Shop</a><a class="home-contact-link" href="/contact/">Contact</a></div></div></section></main>`,
+  content:`<main class="frame" id="content"><section class="editorial-hero home-identity"><span class="eyebrow">SuperMega</span><h1>${escapeHtml(manifest.company.positioning)}</h1><div class="home-product-entry journey-panel" id="home-shop-entry"><h2>Shop</h2><p>Shop is a SuperMega product for counter sales, order follow-up and stock management in Myanmar.</p><div class="home-entry-actions"><p class="home-status">Shop is in development. Pilot access is not open.</p><a class="button primary" href="/shop/">Explore Shop</a></div></div></section></main>`,
 
 })
 
@@ -682,7 +684,7 @@ function productLandingHtml(product,page,{discoverable=true}={}) {
  const description=discoverable?(page.description||product.description):'Direct internal review route. Not listed for public discovery.'
  const title=discoverable?page.title:'Internal review | SuperMega'
  const internalOfferRoute=!discoverable&&['website','ecommerce'].includes(product.id)
-  const shopContent = `<main class="frame" id="content"><section class="page-hero shop-page-hero"><div class="shop-hero-copy"><span class="eyebrow">Shop</span><h1>${stories.shop.title}</h1><p class="lede">${stories.shop.body}</p><div class="shop-hero-actions"><a class="button primary" href="/contact/">Contact us</a></div><p class="home-status">Shop is in development. Pilot access is not open.</p></div>${shopSaleVisual('en')}</section></main>`
+  const shopContent = `<main class="frame" id="content"><section class="page-hero shop-page-hero"><div class="shop-hero-copy"><span class="eyebrow">Shop</span><h1>${stories.shop.title}</h1><p class="lede">${stories.shop.body}</p><p class="home-status">Shop is in development. Pilot access is not open.</p></div>${shopSaleVisual('en')}</section></main>`
  const content=internalOfferRoute
   ? `<main class="frame" id="content"><section class="editorial-hero"><span class="eyebrow">Internal review route</span><h1>Internal review route</h1><p class="lede">This direct route is retained for internal reference and is not a current product offer.</p><p class="home-status">This direct route is not listed for public discovery.</p></section></main>`
   : product.id === 'shop' ? shopContent : `<main class="frame" id="content"><section class="editorial-hero"><span class="eyebrow">${discoverable?`SuperMega / ${escapeHtml(product.name)}`:'Internal review route'}</span><h1>${stories[product.id].title}</h1><p class="lede">${stories[product.id].body}</p>${discoverable?'':'<p class="home-status">This direct route is not listed for public discovery.</p>'}</section>${productStory(product.id, true)}<p class="platform-note">Part of the SuperMega platform.</p></main>`
@@ -788,8 +790,8 @@ const publicSecurityHeaders = {
 const contactHtml = documentHtml({
   route: '/contact/',
   title: 'Contact | SuperMega',
-  description: 'Contact SuperMega with a question about Shop or the company. Shop pilot access is not open yet.',
-  content: `<main class="frame contact-page" id="content"><section class="page-hero"><span class="eyebrow">SuperMega</span><h1>Get in touch.</h1><p class="lede">Ask a question about Shop or SuperMega.</p></section><section class="contact-layout"><div class="contact-closed"><h2>Write to SuperMega</h2><p class="contact-closed-message">Write a short question about Shop or SuperMega.</p><a class="button primary" href="mailto:swanhtet@supermega.dev">Email us</a><p class="contact-fallback">swanhtet@supermega.dev</p><p class="form-note">Please do not send payment details or customer records.</p><p class="contact-pilot-note">Shop pilot access is not open yet.</p><a href="/privacy/">Privacy notice</a></div></section></main>`,
+  description: 'This website isn’t taking pilot applications or support requests.',
+  content: `<main class="frame contact-page" id="content"><section class="page-hero"><span class="eyebrow">Contact</span><h1>Shop pilot access is not open yet.</h1></section><section class="contact-layout"><div class="contact-closed journey-panel"><p>This website isn’t taking pilot applications or support requests.</p><a href="/privacy/">Privacy notice</a></div></section></main>`,
 })
 
 const privacyHtml = documentHtml({
