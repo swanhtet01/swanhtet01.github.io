@@ -94,7 +94,7 @@ test('EN and MY Shop navigation stays local and omits unverified sign-in', () =>
   }
 })
 
-test('localized header accessible name and email privacy disclosures match each locale', () => {
+test('localized header accessible name and closed privacy status match each locale', () => {
   const englishHome = read('index.html')
   const myanmarHome = read('my/index.html')
   const englishPrivacy = read('privacy/index.html')
@@ -107,32 +107,37 @@ test('localized header accessible name and email privacy disclosures match each 
     assert.ok(header.indexOf('class="locale-switch"') < header.indexOf('class="nav"'), 'keyboard order follows the phone header')
   }
   assert.match(englishPrivacy, /configured to use Vercel Web Analytics and Speed Insights on the production domains/)
-  assert.match(englishPrivacy, /How the public site is configured for site measurement and what happens when you choose to email SuperMega about Shop\./)
+  assert.match(englishPrivacy, /How the public site is configured for site measurement and the current privacy-contact status\./)
   assert.match(englishPrivacy, /If these tools run, Vercel may add the time of a visit/)
-  assert.match(englishPrivacy, /Sending uses your email app and email providers, and the message may reach the SuperMega company mailbox/)
-  assert.match(englishPrivacy, /Copies may remain with your provider, in that mailbox, and in replies or internal forwards/)
-  assert.match(englishPrivacy, /do not send payment details or customer records/)
-  assert.match(englishPrivacy, /does not promise deletion or a retention period/)
-  assert.match(englishPrivacy, /href="mailto:swanhtet@supermega\.dev">Open privacy email draft<\/a>/)
-  assert.match(englishPrivacy, /the message is sent only after you press Send/)
+  assert.match(englishPrivacy, /This website isn’t accepting new email enquiries, pilot applications or support requests\./)
+  assert.match(englishPrivacy, /The public privacy contact route is not open yet\./)
   assert.match(myanmarPrivacy, /Vercel Web Analytics နှင့် Speed Insights အသုံးပြုနိုင်အောင် စီစဉ်ထားပါသည်။/)
-  assert.match(myanmarPrivacy, /မက်ဆေ့ချ်သည် SuperMega ၏ ကုမ္ပဏီအီးမေးလ်စာတိုက်ပုံးသို့ ရောက်ရှိနိုင်ပါသည်။/)
-  assert.match(myanmarPrivacy, /အများပြည်သူသုံး ဝဘ်ဆိုက်ကို ဆိုက်အသုံးပြုမှု တိုင်းတာရန် စီစဉ်ထားပုံနှင့် Shop အကြောင်း SuperMega သို့ အီးမေးလ်ပို့ရန် သင်ရွေးချယ်သောအခါ ဖြစ်ပေါ်ပုံ။/)
-  assert.match(myanmarPrivacy, /မိတ္တူများသည် သင့်အီးမေးလ်ဝန်ဆောင်မှုပေးသူထံ၊ ထိုစာတိုက်ပုံးနှင့် ကုမ္ပဏီဘက်မှ ပြန်ကြားစာများ သို့မဟုတ် ကုမ္ပဏီအတွင်း ပြန်လည်ပို့စာများတွင် ကျန်ရှိနိုင်ပါသည်။/)
-  assert.match(myanmarPrivacy, /ငွေပေးချေမှုအချက်အလက် သို့မဟုတ် ဖောက်သည်မှတ်တမ်းများ မပို့ပါနှင့်။/)
-  assert.match(myanmarPrivacy, /သိမ်းဆည်းထားမည့်ကာလတစ်ခုနှင့်ပတ်သက်၍ SuperMega က ကတိမပေးပါ။/)
-  assert.match(myanmarPrivacy, /href="mailto:swanhtet@supermega\.dev">ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ အီးမေးလ်မူကြမ်းဖွင့်ရန်<\/a>/)
-  assert.match(myanmarPrivacy, /သင် “ပို့ရန်” ကိုနှိပ်ပြီးမှသာ မက်ဆေ့ချ်ကို ပို့ပါမည်။/)
+  assert.match(myanmarPrivacy, /ဤဝဘ်ဆိုက်မှ အီးမေးလ်မေးမြန်းမှုအသစ်များ၊ စမ်းသပ်အသုံးပြုခွင့် လျှောက်ထားမှုများ သို့မဟုတ် အကူအညီတောင်းဆိုမှုများကို လက်မခံသေးပါ။/)
+  assert.match(myanmarPrivacy, /အများပြည်သူသုံး ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ ဆက်သွယ်မှုလမ်းကြောင်းကို မဖွင့်သေးပါ။/)
   for (const privacy of [englishPrivacy, myanmarPrivacy]) {
     const questions = privacy.match(/<section class="privacy-questions">([\s\S]*?)<\/section>/)?.[0] || ''
     assert.match(questions, /^<section class="privacy-questions"><h3>[^<]+<\/h3><div class="privacy-question-details">/)
-    assert.match(questions, /<a class="button primary" href="mailto:swanhtet@supermega\.dev">/)
     assert.match(questions, /<\/div><\/section>$/)
+    assert.doesNotMatch(privacy, /href="mailto:|swanhtet@supermega\.dev|<form\b|<button\b[^>]*type=["']submit|<input\b|<textarea\b|data-contact-form|\/api\/contact-submissions|fetch\(/i)
   }
   assert.doesNotMatch(myanmarPrivacy, /\bContact\b/)
   assert.doesNotMatch(englishPrivacy + myanmarPrivacy, /<a class="button primary" href="\/(?:my\/)?contact\/">/)
+  assert.doesNotMatch(englishPrivacy + myanmarPrivacy, /\b(?:we|supermega)\s+(?:will|shall)\s+(?:reply|respond)|\b(?:reply|response)\s+(?:within|in)\b|(?:ပြန်ကြား|အကြောင်းပြန်).{0,24}(?:မည်|ပေးမည်)/i)
   assert.doesNotMatch(englishPrivacy + myanmarPrivacy, /How the public site measures visits|အများပြည်သူသုံး ဝဘ်ဆိုက်က လာရောက်ကြည့်ရှုမှုများကို တိုင်းတာပုံ|The public site uses Vercel Web Analytics|handle delivery to the SuperMega company mailbox|SuperMega ၏ ကုမ္ပဏီအီးမေးလ်စာတိုက်ပုံးသို့ ပို့ဆောင်ပါသည်။|seven English page paths|Core Web Vitals|Source code or a reachable script|No response time is promised|အင်္ဂလိပ်စာမျက်နှာလမ်းကြောင်း ခုနစ်ခု|ပြန်ကြားမည့်အချိန်ကို ကတိမပေးပါ။|telemetry/)
   assert.doesNotMatch(englishPrivacy + myanmarPrivacy, /\b[0-9]+\s*(?:minutes?|hours?|days?|weeks?|months?|years?)\b|[0-9၀-၉]+\s*(?:မိနစ်|နာရီ|ရက်|ပတ်|လ|နှစ်)/i)
+})
+
+test('EN and MY Home keep one primary Shop action without an intake action', () => {
+  for (const [html, mainHref, primaryAction, closedStatus] of [
+    [read('index.html'), '/shop/', 'Explore Shop', 'Shop is in development. Pilot access is not open.'],
+    [read('my/index.html'), '/my/shop/', 'Shop ကို ကြည့်ရန်', 'Shop ကို ဖွံ့ဖြိုးနေဆဲဖြစ်သည်။ စမ်းသပ်အသုံးပြုခွင့်ကို ယခု မဖွင့်သေးပါ။'],
+  ]) {
+    const main = html.match(/<main\b[\s\S]*?<\/main>/)?.[0] || ''
+    assert.equal((main.match(/class="button primary"/g) || []).length, 1)
+    assert.ok(main.includes(`<a class="button primary" href="${mainHref}">${primaryAction}</a>`))
+    assert.ok(main.includes(closedStatus))
+    assert.doesNotMatch(main, /href="\/(?:my\/)?contact\/"|mailto:|pilot applications|support requests/)
+  }
 })
 
 test('Contact pages state that pilot and support intake are closed', () => {
