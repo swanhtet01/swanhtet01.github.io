@@ -6,6 +6,7 @@ const verifyCurrentHead = process.argv.includes('--current-head')
 const selfTest = process.argv.includes('--self-test')
 const artifactSelfTest = process.argv.includes('--artifact-self-test')
 const configuredExpectedCommit = String(process.env.EXPECTED_RELEASE_COMMIT || '').trim().toLowerCase()
+const knownLegacyReleaseCommit = '6647a2b241aa198a490643c5d38f6edb6e4caddc'
 const closedContactCopy = {
   en: 'This website isn’t taking pilot applications or support requests.',
   my: 'ဤဝဘ်ဆိုက်မှ စမ်းသပ်အသုံးပြုခွင့် လျှောက်ထားမှုများ သို့မဟုတ် အကူအညီတောင်းဆိုမှုများကို လက်မခံသေးပါ။',
@@ -23,12 +24,35 @@ export function releaseVerificationPath(path, expectedCommit, attempt = 1) {
   return `${path}${separator}__supermega_release=${commit}&__attempt=${Math.max(1, Number(attempt) || 1)}`
 }
 
+export function contactContractForReleaseCommit(value) {
+  const commit = String(value || '').trim().toLowerCase()
+  if (!/^[0-9a-f]{40}$/.test(commit)) throw new Error('contact_contract_release_commit_invalid')
+  return commit === knownLegacyReleaseCommit ? 'legacy-request-v1' : 'closed-intake-v1'
+}
+
+export function productSetupChunkReference(value, source) {
+  const references = [...new Set(String(value || '').match(/product-setup-[A-Za-z0-9_-]+\.js/g) || [])]
+  if (references.length === 0) throw new Error(`product_setup_chunk_reference_missing:${source}`)
+  if (references.length !== 1) throw new Error(`product_setup_chunk_reference_ambiguous:${source}`)
+  return references[0]
+}
+
+export function sharedProductSetupChunkReference({ productOnboardingChunk, settingsChunk }) {
+  const onboardingReference = productSetupChunkReference(productOnboardingChunk, 'onboarding')
+  const settingsReference = productSetupChunkReference(settingsChunk, 'settings')
+  if (onboardingReference !== settingsReference) {
+    throw new Error(`product_setup_chunk_reference_mismatch:${onboardingReference}:${settingsReference}`)
+  }
+  return onboardingReference
+}
+
 export function verifyCurrentReleaseAssets({
   manifest,
   assetCorpus,
   operationsChunk,
   productSystemNavigatorChunk,
   productOnboardingChunk,
+  productSetupChunkReference: fetchedProductSetupChunkReference,
   productSetupChunk = '',
   settingsChunk,
   ecommerceProductCorpus,
@@ -38,18 +62,27 @@ export function verifyCurrentReleaseAssets({
   managedAccountChunk,
   companyBackupCorpus,
   activationRunbookChunk,
-  expectedContactContract = 'auto',
+  expectedContactContract,
+  contactContractReleaseCommit = '',
 }) {
-  if (!['auto', 'closed-intake-v1'].includes(expectedContactContract)) {
+  if (!['closed-intake-v1', 'legacy-request-v1'].includes(expectedContactContract)) {
     throw new Error(`unsupported_current_release_contact_contract:${expectedContactContract}`)
   }
-  const closedContactValues = Object.values(closedContactCopy)
-  const closedContactMatches = closedContactValues.filter((value) => productSetupChunk.includes(value)).length
-  if (expectedContactContract === 'auto' && closedContactMatches > 0 && closedContactMatches !== closedContactValues.length) {
-    throw new Error('ambiguous_current_release_contact_contract')
+  const normalizedContactContractReleaseCommit = String(contactContractReleaseCommit || '').trim().toLowerCase()
+  if (normalizedContactContractReleaseCommit) {
+    const releaseContactContract = contactContractForReleaseCommit(normalizedContactContractReleaseCommit)
+    if (releaseContactContract !== expectedContactContract) {
+      throw new Error(`contact_contract_release_commit_mismatch:${releaseContactContract}:${expectedContactContract}`)
+    }
+  } else if (expectedContactContract === 'legacy-request-v1') {
+    throw new Error('legacy_contact_contract_release_commit_missing')
   }
+  const sharedSetupReference = sharedProductSetupChunkReference({ productOnboardingChunk, settingsChunk })
+  if (fetchedProductSetupChunkReference !== sharedSetupReference) {
+    throw new Error(`product_setup_chunk_fetched_reference_mismatch:${sharedSetupReference}:${fetchedProductSetupChunkReference || 'missing'}`)
+  }
+  const closedContactValues = Object.values(closedContactCopy)
   const closedIntake = expectedContactContract === 'closed-intake-v1'
-    || (expectedContactContract === 'auto' && closedContactMatches === closedContactValues.length)
   const onboardingRequired = ['Make ', ' yours', 'One step', 'Name your workspace', 'Prepare your business content to continue.', 'First useful result:', 'Saves your setup, then opens the first task.', 'Enter a business name to continue.', 'This setup affects', 'Opening it will not run setup again.', 'Nothing is sent or published.']
   if (!closedIntake) onboardingRequired.push('Need help bringing real data?', 'Ask SuperMega to set up ', 'product_requested')
   const groups = [
@@ -89,10 +122,6 @@ export function verifyCurrentReleaseAssets({
     if (productSystemNavigatorChunk.includes(forbidden)) throw new Error(`retired_secondary_tools_release_asset:${forbidden}`)
   }
   if (closedIntake) {
-    for (const [group, corpus] of [['onboarding', productOnboardingChunk], ['settings', settingsChunk]]) {
-      checks += 1
-      if (!/product-setup-[A-Za-z0-9_-]+\.js/.test(corpus)) throw new Error(`closed_contact_policy_dependency_missing:${group}`)
-    }
     for (const [group, corpus, forbiddenValues] of [
       ['onboarding', productOnboardingChunk, ['Need help bringing real data?', 'Ask SuperMega to set up ', 'product_requested']],
       ['settings', settingsChunk, ['Start guided sample', 'Request managed trial', 'Request managed AI', 'Managed trial request']],
@@ -155,7 +184,6 @@ if (artifactSelfTest) {
     operationsChunk,
     productSystemNavigatorChunk,
     productOnboardingChunk,
-    productSetupChunk,
     settingsChunk,
     ecommerceChunk,
     ecommercePacketChunk,
@@ -170,7 +198,6 @@ if (artifactSelfTest) {
     readArtifactChunk(assetsDir, assetNames, /^(?:CoreApp|core-app)-[A-Za-z0-9_-]+\.js$/),
     readArtifactChunk(assetsDir, assetNames, /^ProductSystemNavigator-[A-Za-z0-9_-]+\.js$/),
     readArtifactChunk(assetsDir, assetNames, /^ProductOnboardingPage-[A-Za-z0-9_-]+\.js$/),
-    readArtifactChunk(assetsDir, assetNames, /^product-setup-[A-Za-z0-9_-]+\.js$/),
     readArtifactChunk(assetsDir, assetNames, /^SettingsPage-[A-Za-z0-9_-]+\.js$/),
     readArtifactChunk(assetsDir, assetNames, /^EcommerceProduct-[A-Za-z0-9_-]+\.js$/),
     readArtifactChunk(assetsDir, assetNames, /^ecommerce-order-review-packet-[A-Za-z0-9_-]+\.js$/),
@@ -182,6 +209,8 @@ if (artifactSelfTest) {
     readArtifactChunk(assetsDir, assetNames, /^CompanyBackupPanel-[A-Za-z0-9_-]+\.js$/),
     readArtifactChunk(assetsDir, assetNames, /^ManagedActivationRunbook-[A-Za-z0-9_-]+\.js$/),
   ])
+  const boundProductSetupChunkReference = sharedProductSetupChunkReference({ productOnboardingChunk, settingsChunk })
+  const productSetupChunk = await readFile(join(assetsDir, boundProductSetupChunkReference), 'utf8')
   const evidenceVersion = extractTrialEvidenceVersion(settingsChunk)
   if (!Number.isInteger(evidenceVersion)) throw new Error('artifact_settings_evidence_version_missing')
   const websiteDependencyCorpus = (await Promise.all(
@@ -193,6 +222,7 @@ if (artifactSelfTest) {
     operationsChunk,
     productSystemNavigatorChunk,
     productOnboardingChunk,
+    productSetupChunkReference: boundProductSetupChunkReference,
     productSetupChunk,
     settingsChunk,
     ecommerceProductCorpus: `${ecommerceChunk}\n${ecommercePacketChunk}`,
@@ -246,6 +276,37 @@ if (artifactSelfTest) {
       input: { settingsChunk: `${settingsChunk}\n${text}` },
       expected: `retired_closed_intake_release_asset:settings:${text}`,
     })),
+    {
+      input: { productOnboardingChunk: productOnboardingChunk.replaceAll(boundProductSetupChunkReference, '') },
+      expected: 'product_setup_chunk_reference_missing:onboarding',
+    },
+    {
+      input: { settingsChunk: settingsChunk.replaceAll(boundProductSetupChunkReference, '') },
+      expected: 'product_setup_chunk_reference_missing:settings',
+    },
+    {
+      input: { productOnboardingChunk: `${productOnboardingChunk}\nproduct-setup-unexpected.js` },
+      expected: 'product_setup_chunk_reference_ambiguous:onboarding',
+    },
+    {
+      input: { settingsChunk: `${settingsChunk}\nproduct-setup-unexpected.js` },
+      expected: 'product_setup_chunk_reference_ambiguous:settings',
+    },
+    {
+      input: { settingsChunk: settingsChunk.replaceAll(boundProductSetupChunkReference, 'product-setup-unexpected.js') },
+      expected: `product_setup_chunk_reference_mismatch:${boundProductSetupChunkReference}:product-setup-unexpected.js`,
+    },
+    {
+      input: { productSetupChunkReference: 'product-setup-unexpected.js' },
+      expected: `product_setup_chunk_fetched_reference_mismatch:${boundProductSetupChunkReference}:product-setup-unexpected.js`,
+    },
+    {
+      input: {
+        productSetupChunk: Object.values(closedContactCopy).reduce((corpus, text) => corpus.replaceAll(text, ''), productSetupChunk),
+        productOnboardingChunk: `${productOnboardingChunk}\nNeed help bringing real data?\nAsk SuperMega to set up \nproduct_requested`,
+      },
+      expected: `missing_current_release_asset:closed_contact_policy:${closedContactCopy.en}`,
+    },
   ]
   for (const { input, expected } of closedContactMutations) {
     let rejected = false
@@ -257,24 +318,48 @@ if (artifactSelfTest) {
   }
   const legacyContactResult = verifyCurrentReleaseAssets({
     ...artifactInput,
-    expectedContactContract: 'auto',
-    productSetupChunk: '',
+    expectedContactContract: 'legacy-request-v1',
+    contactContractReleaseCommit: knownLegacyReleaseCommit,
+    productSetupChunk: 'known legacy release setup fixture',
     productOnboardingChunk: `${productOnboardingChunk}\nNeed help bringing real data?\nAsk SuperMega to set up \nproduct_requested`,
   })
   if (legacyContactResult.contactContract !== 'legacy-request-v1') throw new Error('legacy_contact_contract_not_preserved')
-  let ambiguousContactRejected = false
+  let wrongLegacyIdentityRejected = false
   try {
     verifyCurrentReleaseAssets({
       ...artifactInput,
-      expectedContactContract: 'auto',
-      productSetupChunk: closedContactCopy.en,
+      expectedContactContract: 'legacy-request-v1',
+      contactContractReleaseCommit: 'f'.repeat(40),
     })
   } catch (error) {
-    if (error.message !== 'ambiguous_current_release_contact_contract') throw error
-    ambiguousContactRejected = true
+    if (error.message !== 'contact_contract_release_commit_mismatch:closed-intake-v1:legacy-request-v1') throw error
+    wrongLegacyIdentityRejected = true
   }
-  if (!ambiguousContactRejected) throw new Error('ambiguous_contact_contract_not_rejected')
-  console.log(JSON.stringify({ ok: true, ...result, launcherMutationChecks: launcherMutations.length, loginMutationChecks: loginRequirements.length, closedContactMutationChecks: closedContactMutations.length, contactContractCompatibilityChecks: 2, evidenceVersion }, null, 2))
+  if (!wrongLegacyIdentityRejected) throw new Error('wrong_legacy_contact_identity_not_rejected')
+  let unboundLegacyRejected = false
+  try {
+    verifyCurrentReleaseAssets({
+      ...artifactInput,
+      expectedContactContract: 'legacy-request-v1',
+      productSetupChunk: 'known legacy release setup fixture',
+      productOnboardingChunk: `${productOnboardingChunk}\nNeed help bringing real data?\nAsk SuperMega to set up \nproduct_requested`,
+    })
+  } catch (error) {
+    if (error.message !== 'legacy_contact_contract_release_commit_missing') throw error
+    unboundLegacyRejected = true
+  }
+  if (!unboundLegacyRejected) throw new Error('unbound_legacy_contact_contract_not_rejected')
+  let legacyIdentityClosedContractRejected = false
+  try {
+    verifyCurrentReleaseAssets({ ...artifactInput, contactContractReleaseCommit: knownLegacyReleaseCommit })
+  } catch (error) {
+    if (error.message !== 'contact_contract_release_commit_mismatch:legacy-request-v1:closed-intake-v1') throw error
+    legacyIdentityClosedContractRejected = true
+  }
+  if (!legacyIdentityClosedContractRejected) throw new Error('legacy_identity_closed_contract_not_rejected')
+  if (contactContractForReleaseCommit(knownLegacyReleaseCommit) !== 'legacy-request-v1'
+    || contactContractForReleaseCommit('f'.repeat(40)) !== 'closed-intake-v1') throw new Error('release_contact_contract_identity_mapping_invalid')
+  console.log(JSON.stringify({ ok: true, ...result, launcherMutationChecks: launcherMutations.length, loginMutationChecks: loginRequirements.length, closedContactMutationChecks: closedContactMutations.length, contactContractCompatibilityChecks: 5, evidenceVersion }, null, 2))
   process.exit(0)
 }
 
@@ -510,8 +595,8 @@ const productOnboardingChunk = (await get(`/${productOnboardingChunkPath}`)).bod
 const settingsChunkPath = /assets\/SettingsPage-[A-Za-z0-9_-]+\.js/.exec(assetCorpus)?.[0]
 if (!settingsChunkPath) throw new Error('settings_chunk_missing')
 const settingsChunk = (await get(`/${settingsChunkPath}`)).body
-const productSetupChunkName = /product-setup-[A-Za-z0-9_-]+\.js/.exec(`${productOnboardingChunk}\n${settingsChunk}`)?.[0]
-const productSetupChunk = productSetupChunkName ? (await get(`/assets/${productSetupChunkName}`)).body : ''
+const boundProductSetupChunkReference = sharedProductSetupChunkReference({ productOnboardingChunk, settingsChunk })
+const productSetupChunk = (await get(`/assets/${boundProductSetupChunkReference}`)).body
 const managedLoginChunkPath = /assets\/ManagedLoginPage-[A-Za-z0-9_-]+\.js/.exec(assetCorpus)?.[0]
 if (!managedLoginChunkPath) throw new Error('managed_login_chunk_missing')
 const managedLoginChunk = (await get(`/${managedLoginChunkPath}`)).body
@@ -558,6 +643,7 @@ const releaseAssetVerification = verifyCurrentReleaseAssets({
   operationsChunk,
   productSystemNavigatorChunk,
   productOnboardingChunk,
+  productSetupChunkReference: boundProductSetupChunkReference,
   productSetupChunk,
   settingsChunk,
   ecommerceProductCorpus,
@@ -567,6 +653,8 @@ const releaseAssetVerification = verifyCurrentReleaseAssets({
   managedAccountChunk,
   companyBackupCorpus,
   activationRunbookChunk,
+  expectedContactContract: contactContractForReleaseCommit(release.commit),
+  contactContractReleaseCommit: release.commit,
 })
 const closedIntakeContract = releaseAssetVerification.contactContract === 'closed-intake-v1'
 const legacyCopyAudit = process.env.SUPERMEGA_LEGACY_COPY_AUDIT === '1'
