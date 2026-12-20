@@ -16,12 +16,9 @@ export function previewProfile({ profile, expectedCommit, appBinding }) {
   return { profile, expectedCommit, app }
 }
 
-export function validatePreviewContact(contact, policy) {
-  const accepting = policy.profile === 'production-contract'
-  if (contact?.service !== 'supermega-contact' || contact.accepting !== accepting
-    || contact.status !== (accepting ? 'ready' : 'attention')) throw new Error('public_preview_contact_posture_wrong')
-  if (contact.controls?.idempotency !== 'required' || contact.controls?.edge_rate_limit !== 'required') {
-    throw new Error('preview_contact_controls_wrong')
+export function validatePreviewContact(contact) {
+  if (contact === null || contact?.status !== 'not_found' || Object.keys(contact).length !== 1) {
+    throw new Error('public_preview_contact_posture_wrong')
   }
 }
 
@@ -46,7 +43,7 @@ export function validatePreviewLinks(html, policy, products, options = {}) {
   for (const href of hrefs) {
     if (!href || /[\s\\]|%|&(?:#|[a-z]+;)/i.test(href) || href.startsWith('//')) throw new Error('public_preview_href_unsafe')
     if (/\/plant(?:\/|\?|#|$)|\/operations\/production|[?&](?:product|demo)=(?:plant|production|factory)(?:&|$)/i.test(href)) throw new Error('public_preview_retired_entry')
-    if (href === 'mailto:swanhtet@supermega.dev') continue
+    if (href.startsWith('mailto:')) throw new Error('public_preview_mailto_unavailable')
     const url = new URL(href, publicOrigin)
     if (url.username || url.password || url.protocol !== 'https:') throw new Error('public_preview_href_unsafe')
     if (url.origin === origin) {

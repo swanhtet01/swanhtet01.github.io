@@ -21,17 +21,15 @@ test('paired public pages keep unavailable account access closed', () => {
   assert.equal(validatePreviewLinks(html, policy, products).activeProducts.length, 3)
   for (const wrong of [html + `<a href="${app.origin}/login">Login</a>`, html + `<a href="${app.origin}/shop/">Shop</a>`,
     html + '<a href="/plant/">Plant</a>', html + '<a href="/settings/?product=production">Setup</a>',
-    html + '<a href="https://other.vercel.app/shop/">Other</a>']) assert.throws(() => validatePreviewLinks(wrong, policy, products))
+    html + '<a href="https://other.vercel.app/shop/">Other</a>', html + '<a href="mailto:swanhtet@supermega.dev">Email</a>']) {
+    assert.throws(() => validatePreviewLinks(wrong, policy, products))
+  }
 })
-test('isolated contact cannot accept while production contract still requires acceptance', () => {
-  const contact = { service: 'supermega-contact', status: 'attention', accepting: false,
-    controls: { idempotency: 'required', edge_rate_limit: 'required' } }
-  validatePreviewContact(contact, policy)
-  const production = previewProfile({ profile: 'production-contract', expectedCommit: commit })
-  assert.throws(() => validatePreviewContact(contact, production))
-  const accepting = { ...contact, status: 'ready', accepting: true }
-  validatePreviewContact(accepting, production)
-  assert.throws(() => validatePreviewContact(accepting, policy))
+test('every preview profile requires the retired Contact API to remain exactly not found', () => {
+  validatePreviewContact({ status: 'not_found' })
+  for (const wrong of [null, {}, { status: 'ready', accepting: true }, { status: 'not_found', accepting: false }]) {
+    assert.throws(() => validatePreviewContact(wrong), /posture_wrong/)
+  }
 })
 test('provider readback must bind exact immutable app identity', () => {
   const deployed = { id: app.deploymentId, projectId: app.projectId, url: app.origin.slice(8), readyState: 'READY', target: null, meta: { githubCommitSha: commit } }
@@ -54,7 +52,7 @@ test('all-page mode permits informational tombstone but not a retired tool actio
   const options = { publicOrigin: 'https://public-preview.example' }
   validatePreviewLinks('<h1>Plant retained records</h1><a href="/shop/">View Shop</a>', policy, products, options)
   assert.throws(() => validatePreviewLinks(`<a href="${app.origin}/plant/">Open retained workspace</a>`, policy, products, options))
-  validatePreviewLinks('<a href="mailto:swanhtet@supermega.dev">Contact</a>', policy, products, options)
+  assert.throws(() => validatePreviewLinks('<a href="mailto:swanhtet@supermega.dev">Contact</a>', policy, products, options), /mailto_unavailable/)
 })
 
 
@@ -80,10 +78,8 @@ test('public-only preview binds a public commit without requiring an app preview
   assert.equal(publicPolicy.app, null)
   assert.throws(() => previewProfile({ profile: 'public-only-preview', expectedCommit: commit, appBinding: '{}' }), /binding_unexpected/)
   assert.throws(() => previewProfile({ profile: 'public-only-preview', expectedCommit: 'main' }), /commit_required/)
-  const contact = { service: 'supermega-contact', status: 'attention', accepting: false,
-    controls: { idempotency: 'required', edge_rate_limit: 'required' } }
-  validatePreviewContact(contact, publicPolicy)
-  assert.throws(() => validatePreviewContact({ ...contact, status: 'ready', accepting: true }, publicPolicy), /posture_wrong/)
+  validatePreviewContact({ status: 'not_found' })
+  assert.throws(() => validatePreviewContact({ status: 'ready', accepting: true }), /posture_wrong/)
 })
 
 test('public-only preview checks localized public links and rejects internal routes', () => {
@@ -182,6 +178,8 @@ function page(pathname){
  let html=fs.readFileSync('.vercel/output/static/'+(entry?entry.file:locale.myanmarFile),'utf8');
  if(mutation==='broken-locale'&&pathname==='/my/contact/') html=html.replace('href="/my/privacy/">ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ အသိပေးချက်</a>','href="/privacy/">ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ အသိပေးချက်</a>');
  if(mutation==='surprise-form'&&pathname==='/contact/') html+='<form><input name="email"><button type="submit">Send</button></form>';
+ if(mutation==='surprise-mailto'&&pathname==='/contact/') html=html.replace('</main>','<a href="mailto:swanhtet@supermega.dev">Email us</a></main>');
+ if(mutation==='response-promise'&&pathname==='/contact/') html=html.replace('</main>','<p>We will respond promptly.</p></main>');
   if(mutation==='stale-shop-headline'&&pathname==='/shop/') html=html.replace('<h1>A Shop counter preview.</h1>','<h1>Your counter, in one view.</h1>');
   if(mutation==='stale-myanmar-shop-headline'&&pathname==='/my/shop/') html=html.replace('<h1>Shop ကောင်တာ နမူနာမြင်ကွင်း</h1>','<h1>ကောင်တာလုပ်ငန်း တစ်နေရာတည်းမှာ</h1>');
  return html;
@@ -263,20 +261,22 @@ const candidateMutations = [
   ['unprotected', 'public_preview_protection_wrong'],
   ['active-contact-api', 'protected_preview_http_status_wrong'],
   ['wrong-contact-json', 'preview_contact_api_body_wrong'],
-  ['broken-locale', 'preview_contact_email_contract_missing'],
-  ['surprise-form', 'preview_contact_onsite_submission_present'],
+  ['broken-locale', 'preview_contact_closed_contract_missing'],
+  ['surprise-form', 'preview_contact_intake_surface_present'],
+  ['surprise-mailto', 'public_preview_mailto_unavailable'],
+  ['response-promise', 'preview_public_response_promise_present'],
   ['stale-shop-headline', 'preview_shop_headline_unverified:/shop/'],
   ['stale-myanmar-shop-headline', 'preview_shop_headline_unverified:/my/shop/'],
   ['missing-function', 'deployment_function_surface_wrong'],
 ]
 
 for (const kind of ['preview', 'production-candidate']) {
-  test(`protected ${kind} verifier accepts exact email-only bilingual fixture`, () => {
+  test(`protected ${kind} verifier accepts exact closed-intake bilingual fixture`, () => {
     const result = runCandidateFixture(kind)
     assert.equal(result.status, 0, result.output)
     const report = JSON.parse(result.stdout)
     assert.equal(report.kind, kind)
-    assert.equal(report.contact, 'email_only')
+    assert.equal(report.contact, 'closed')
     assert.equal(report.contactApiHttpStatus, 404)
     assert.equal(report.protectedDeployment, true)
     assert.equal(report.protectedPreview, kind === 'preview')

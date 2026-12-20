@@ -53,11 +53,10 @@ for (const path of retiredReleasePaths) {
 if (!allPullRequests) failures.push('local_control_server_not_watched')
 if (localControlServer.includes('/api/cloud/deployments/production') || localControlServer.includes('_run_production_deploy') || localControlServer.includes('command.append("--prod")') || localControlServer.includes('vercel deploy --prebuilt --prod')) failures.push('local_production_deploy_endpoint_present')
 if (vercelConfig.git?.deploymentEnabled !== false) failures.push('native_git_deployments_not_disabled')
-if (!deploymentVerifier.includes('validatePreviewContact(contact, policy)')
+if (!deploymentVerifier.includes('validatePreviewContact(contact)')
   || !deploymentVerifier.includes("from './public_preview_profile.mjs'")) failures.push('preview_contact_readiness_not_verified')
-for (const token of ["policy.profile === 'production-contract'", 'contact.accepting !== accepting',
-  "contact.status !== (accepting ? 'ready' : 'attention')", 'public_preview_contact_posture_wrong',
-  "contact.controls?.idempotency !== 'required'", "contact.controls?.edge_rate_limit !== 'required'"]) {
+for (const token of ["contact?.status !== 'not_found'", 'Object.keys(contact).length !== 1',
+  'public_preview_contact_posture_wrong', 'public_preview_mailto_unavailable']) {
   requireToken(previewProfile, token, 'preview_contact_policy_missing')
 }
 if (!deploymentVerifier.includes('deployment_function_surface_wrong')) failures.push('preview_function_inventory_not_verified')
@@ -70,7 +69,9 @@ for (const token of ['public_preview_app_link_unavailable', 'public_preview_prod
   'public_preview_retired_entry']) {
   requireToken(previewProfile, token, 'preview_navigation_policy_missing')
 }
-for (const token of ['homepage_shop_action_missing', 'retired_shop_action_present', 'landing_contact_route_missing',
+for (const token of ['homepage_shop_action_missing', 'retired_shop_action_present', 'landing_closed_intake_boundary_missing',
+  'closed_intake_link_present', 'contact_intake_surface_present', 'public_response_promise_present',
+  'privacy_intake_surface_present',
   'retired_product_marketed', 'retired_product_boundary_missing',
   'interface_image_reference_missing', 'interface_image_http_error',
   'interface_image_content_type_wrong', 'interface_image_invalid', 'interface_image_release_mismatch']) {

@@ -111,11 +111,10 @@ for (const command of [
 }
 
 for (const [path, token, failure] of [
-  ['tools/public_deployment_live_verifier.mjs', 'validatePreviewContact(contact, policy)', 'preview_contact_readiness_not_verified'],
-  ['tools/public_preview_profile.mjs', 'contact.accepting !== accepting', 'preview_contact_policy_missing'],
-  ['tools/public_preview_profile.mjs', "contact.status !== (accepting ? 'ready' : 'attention')", 'preview_contact_policy_missing'],
-  ['tools/public_preview_profile.mjs', "contact.controls?.idempotency !== 'required'", 'preview_contact_policy_missing'],
-  ['tools/public_preview_profile.mjs', "contact.controls?.edge_rate_limit !== 'required'", 'preview_contact_policy_missing'],
+  ['tools/public_deployment_live_verifier.mjs', 'validatePreviewContact(contact)', 'preview_contact_readiness_not_verified'],
+  ['tools/public_preview_profile.mjs', "contact?.status !== 'not_found'", 'preview_contact_policy_missing'],
+  ['tools/public_preview_profile.mjs', 'Object.keys(contact).length !== 1', 'preview_contact_policy_missing'],
+  ['tools/public_preview_profile.mjs', 'public_preview_mailto_unavailable', 'preview_contact_policy_missing'],
   ['tools/public_deployment_live_verifier.mjs', 'validatePreviewLinks(homepage, policy, manifest.customerProducts, linkOptions)', 'preview_navigation_consumer_missing'],
   ['tools/public_deployment_live_verifier.mjs', 'validatePreviewLinks(html, policy, manifest.customerProducts,', 'preview_navigation_consumer_missing'],
   ['tools/public_preview_profile.mjs', 'public_preview_production_escape', 'preview_navigation_policy_missing'],
@@ -123,7 +122,10 @@ for (const [path, token, failure] of [
   ['tools/public_preview_profile.mjs', 'public_preview_app_link_unavailable', 'preview_navigation_policy_missing'],
   ['tools/verify_public_release_live.mjs', 'homepage_shop_action_missing', 'live_navigation_contract_missing'],
   ['tools/verify_public_release_live.mjs', 'retired_product_marketed', 'live_navigation_contract_missing'],
-  ...['retired_shop_action_present', 'interface_image_reference_missing', 'interface_image_http_error', 'interface_image_content_type_wrong', 'interface_image_invalid', 'interface_image_release_mismatch'].map(token => ['tools/verify_public_release_live.mjs', token, 'live_navigation_contract_missing']),
+  ...['retired_shop_action_present', 'landing_closed_intake_boundary_missing', 'closed_intake_link_present',
+    'contact_intake_surface_present', 'public_response_promise_present', 'privacy_intake_surface_present',
+    'interface_image_reference_missing', 'interface_image_http_error', 'interface_image_content_type_wrong',
+    'interface_image_invalid', 'interface_image_release_mismatch'].map(token => ['tools/verify_public_release_live.mjs', token, 'live_navigation_contract_missing']),
 ]) {
   test(`removing ${token} remains blocked`, () => {
     const result = evaluate(value => value, { [path]: value => {

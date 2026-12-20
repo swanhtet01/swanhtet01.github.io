@@ -75,34 +75,34 @@ function get(path, expectedStatus = 200) {
   return output.slice(0, markerIndex)
 }
 
-function validateEmailOnlyContactJourney(pages) {
+function validateClosedContactJourney(pages) {
+  const intakeSurfacePattern = /href=["']mailto:|swanhtet@supermega\.dev|<form\b|<button\b[^>]*type=["']submit|<input\b|<textarea\b|data-contact-form|\/api\/contact-submissions|\bfetch\s*\(/i
+  const responsePromisePattern = /(?:\b(?:we|supermega)\b.{0,48}\b(?:will|usually|aims? to|can)\b.{0,24}\b(?:reply|respond)\b)|(?:\b(?:reply|response)\b.{0,24}\b(?:within|in)\b)|(?:ပြန်ကြား|တုံ့ပြန်).{0,32}(?:မည်|ပေးမည်|အတွင်း)/i
   const contactContracts = [
     ['/contact/', [
-      'Ask a question about Shop or SuperMega.',
-      'Write a short question about Shop or SuperMega.',
-      'href="mailto:swanhtet@supermega.dev">Email us</a>',
-      '<p class="contact-fallback">swanhtet@supermega.dev</p>',
-      'Please do not send payment details or customer records.',
-      'Shop pilot access is not open yet.',
+      '<h1>Shop pilot access is not open yet.</h1>',
+      'class="contact-closed journey-panel"',
+      'This website isn’t taking pilot applications or support requests.',
       'href="/privacy/">Privacy notice</a>',
     ]],
     ['/my/contact/', [
-      'Shop သို့မဟုတ် SuperMega အကြောင်း မေးမြန်းနိုင်ပါသည်။',
-      'Shop သို့မဟုတ် SuperMega အကြောင်း မေးလိုသည်ကို အတိုချုံး ရေးပါ။',
-      'href="mailto:swanhtet@supermega.dev">အီးမေးလ်ပို့ရန်</a>',
-      '<p class="contact-fallback">swanhtet@supermega.dev</p>',
-      'ငွေပေးချေမှုအချက်အလက် သို့မဟုတ် ဖောက်သည်မှတ်တမ်းများ မပို့ပါနှင့်။',
-      'Shop စမ်းသပ်အသုံးပြုခွင့် မဖွင့်သေးပါ။',
+      '<h1>Shop စမ်းသပ်အသုံးပြုခွင့် မဖွင့်သေးပါ။</h1>',
+      'class="contact-closed journey-panel"',
+      'ဤဝဘ်ဆိုက်မှ စမ်းသပ်အသုံးပြုခွင့် လျှောက်ထားမှုများ သို့မဟုတ် အကူအညီတောင်းဆိုမှုများကို လက်မခံသေးပါ။',
       'href="/my/privacy/">ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ အသိပေးချက်</a>',
     ]],
   ]
   for (const [route, required] of contactContracts) {
     const html = pages.get(route) || ''
+    const main = html.match(/<main\b[\s\S]*?<\/main>/)?.[0] || ''
     for (const token of required) {
-      if (!html.includes(token)) throw new Error(`preview_contact_email_contract_missing:${route}:${token}`)
+      if (!main.includes(token)) throw new Error(`preview_contact_closed_contract_missing:${route}:${token}`)
     }
-    if (/<form\b|<button\b[^>]*type=["']submit|<input\b|<textarea\b|data-contact-form|\/api\/contact-submissions|\bfetch\s*\(/i.test(html)) {
-      throw new Error(`preview_contact_onsite_submission_present:${route}`)
+    if (intakeSurfacePattern.test(html)) {
+      throw new Error(`preview_contact_intake_surface_present:${route}`)
+    }
+    if (responsePromisePattern.test(html)) {
+      throw new Error(`preview_public_response_promise_present:${route}`)
     }
     if (/business workflow|workflow you want to improve|Tell us a little about your business|which company workflow should run better|သင့်လုပ်ငန်းစဉ်|သင့်လုပ်ငန်းနှင့် လိုအပ်ချက်/.test(html)) {
       throw new Error(`preview_contact_broad_scope_present:${route}`)
@@ -113,29 +113,25 @@ function validateEmailOnlyContactJourney(pages) {
     ['/privacy/', [
       'This site is configured to use Vercel Web Analytics and Speed Insights on the production domains for page visits and site performance.',
       'If these tools run, Vercel may add the time of a visit, referrer, approximate location, browser, operating system and device information to its reports.',
-      'the message is sent only after you press Send.',
-      'Sending uses your email app and email providers, and the message may reach the SuperMega company mailbox.',
-      'Copies may remain with your provider, in that mailbox, and in replies or internal forwards.',
-      'do not send payment details or customer records.',
-      'SuperMega does not promise deletion or a retention period.',
-      'href="mailto:swanhtet@supermega.dev">Open privacy email draft</a>',
+      'This website isn’t accepting new email enquiries, pilot applications or support requests.',
+      'The public privacy contact route is not open yet.',
     ]],
     ['/my/privacy/', [
       'Vercel Web Analytics နှင့် Speed Insights အသုံးပြုနိုင်အောင် စီစဉ်ထားပါသည်။',
-      'သင် “ပို့ရန်” ကိုနှိပ်ပြီးမှသာ မက်ဆေ့ချ်ကို ပို့ပါမည်။',
-      'မက်ဆေ့ချ်သည် SuperMega ၏ ကုမ္ပဏီအီးမေးလ်စာတိုက်ပုံးသို့ ရောက်ရှိနိုင်ပါသည်။',
-      'မိတ္တူများသည် သင့်အီးမေးလ်ဝန်ဆောင်မှုပေးသူထံ၊ ထိုစာတိုက်ပုံးနှင့် ကုမ္ပဏီဘက်မှ ပြန်ကြားစာများ သို့မဟုတ် ကုမ္ပဏီအတွင်း ပြန်လည်ပို့စာများတွင် ကျန်ရှိနိုင်ပါသည်။',
-      'ငွေပေးချေမှုအချက်အလက် သို့မဟုတ် ဖောက်သည်မှတ်တမ်းများ မပို့ပါနှင့်။',
-      'ဖျက်ခြင်း သို့မဟုတ် သိမ်းဆည်းထားမည့်ကာလတစ်ခုနှင့်ပတ်သက်၍ SuperMega က ကတိမပေးပါ။',
-      'href="mailto:swanhtet@supermega.dev">ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ အီးမေးလ်မူကြမ်းဖွင့်ရန်</a>',
+      'ဤဝဘ်ဆိုက်မှ အီးမေးလ်မေးမြန်းမှုအသစ်များ၊ စမ်းသပ်အသုံးပြုခွင့် လျှောက်ထားမှုများ သို့မဟုတ် အကူအညီတောင်းဆိုမှုများကို လက်မခံသေးပါ။',
+      'အများပြည်သူသုံး ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ ဆက်သွယ်မှုလမ်းကြောင်းကို မဖွင့်သေးပါ။',
     ]],
   ]) {
     const html = pages.get(route) || ''
     for (const token of required) {
-      if (!html.includes(token)) throw new Error(`preview_privacy_email_contract_missing:${route}:${token}`)
+      if (!html.includes(token)) throw new Error(`preview_privacy_closed_contract_missing:${route}:${token}`)
     }
-    if (/<a class="button primary" href="\/(?:my\/)?contact\/">/.test(html)) {
-      throw new Error(`preview_privacy_shop_contact_route_present:${route}`)
+    if (intakeSurfacePattern.test(html)
+      || /<a class="button primary" href="\/(?:my\/)?contact\/">/.test(html)) {
+      throw new Error(`preview_privacy_intake_surface_present:${route}`)
+    }
+    if (responsePromisePattern.test(html)) {
+      throw new Error(`preview_public_response_promise_present:${route}`)
     }
   }
   const privacyHtml = `${pages.get('/privacy/') || ''}\n${pages.get('/my/privacy/') || ''}`
@@ -148,7 +144,7 @@ function validateEmailOnlyContactJourney(pages) {
   if (/\b(?:messages?|copies?)\s+(?:will|are)\s+(?:be\s+)?(?:redacted|deleted)\b|(?:ဖုံးကွယ်|ဖျက်).{0,24}(?:ပေးမည်|ပြုမည်)/i.test(privacyHtml)) {
     throw new Error('preview_privacy_deletion_promise_present')
   }
-  return { contact: 'email_only', locales: ['en', 'my'] }
+  return { contact: 'closed', locales: ['en', 'my'] }
 }
 
 function exactNotFoundJson(raw, path) {
@@ -194,7 +190,7 @@ for (const [route, headline] of [
 ]) {
   if (!verifiedPages.get(route)?.includes(`<h1>${headline}</h1>`)) throw new Error(`preview_shop_headline_unverified:${route}`)
 }
-const contactJourney = validateEmailOnlyContactJourney(verifiedPages)
+const contactJourney = validateClosedContactJourney(verifiedPages)
 
 const homepage = get('/')
 const navigation = validatePreviewLinks(homepage, policy, manifest.customerProducts, linkOptions)
@@ -208,14 +204,7 @@ if (expectedCommit && release.commit !== expectedCommit) throw new Error(`previe
 
 const contact = exactNotFoundJson(get('/api/contact-submissions/status', 404), '/api/contact-submissions/status')
 exactNotFoundJson(get('/api/contact-submissions', 404), '/api/contact-submissions')
-let legacyContactPostureRejected = false
-try {
-  validatePreviewContact(contact, policy)
-} catch (error) {
-  if (error?.message !== 'public_preview_contact_posture_wrong') throw error
-  legacyContactPostureRejected = true
-}
-if (!legacyContactPostureRejected) throw new Error('preview_active_contact_policy_reappeared')
+validatePreviewContact(contact)
 
 const projectArgs = ['--yes', 'vercel@56.1.0', 'api', `/v9/projects/${publicProjectId}?teamId=${publicTeamId}`, '--raw']
 const projectExecutable = process.platform === 'win32' ? process.execPath : 'npx'

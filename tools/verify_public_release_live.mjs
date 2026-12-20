@@ -45,6 +45,9 @@ function assert(condition, code, detail = {}) {
   if (!condition) throw new Error(`${code}:${JSON.stringify(detail)}`)
 }
 
+const intakeSurfacePattern = /href=["']mailto:|swanhtet@supermega\.dev|<form\b|<button\b[^>]*type=["']submit|<input\b|<textarea\b|data-contact-form|\/api\/contact-submissions|\bfetch\s*\(/i
+const responsePromisePattern = /(?:\b(?:we|supermega)\b.{0,48}\b(?:will|usually|aims? to|can)\b.{0,24}\b(?:reply|respond)\b)|(?:\b(?:reply|response)\b.{0,24}\b(?:within|in)\b)|(?:ပြန်ကြား|တုံ့ပြန်).{0,32}(?:မည်|ပေးမည်|အတွင်း)/i
+
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
@@ -129,9 +132,7 @@ function verifyPageLinks(html, route) {
 
   for (const [, , href] of links) {
     if (href.startsWith('mailto:')) {
-      assert(['/contact/', '/my/contact/', '/privacy/', '/my/privacy/'].includes(route)
-        && href === 'mailto:swanhtet@supermega.dev', 'page_link_unavailable', { route, href })
-      continue
+      assert(false, 'closed_intake_link_present', { route, href })
     }
     let target
     try {
@@ -249,8 +250,11 @@ async function verifyOnce() {
   for (const route of ['/', '/my/']) {
     const main = pages.get(route)?.match(/<main\b[\s\S]*?<\/main>/)?.[0] || ''
     const contact = route === '/' ? '/contact/' : '/my/contact/'
-    assert(main.includes('id="home-shop-entry"')
-      && main.includes(`<a class="home-contact-link" href="${contact}">`)
+    assert(main.includes('class="editorial-hero home-identity"')
+      && main.includes('class="home-product-entry journey-panel"')
+      && main.includes('id="home-shop-entry"')
+      && !main.includes('home-contact-link')
+      && !main.includes(`href="${contact}"`)
       && !/<(?:img|picture)\b/.test(main)
       && !main.includes('shop-checkout-'), 'homepage_company_product_distinction_missing', { route })
   }
@@ -273,14 +277,17 @@ async function verifyOnce() {
     const landing = pages.get(route)
     if (landing != null) assert(landing.includes(`<h1>${headline}</h1>`), 'landing_preview_scope_missing', { route })
   }
-  for (const [route, contactRouteToken] of [
-    ['/shop/', '<a class="button primary" href="/contact/">Contact us</a>'],
-    ['/my/shop/', '<a class="button primary" href="/my/contact/">ဆက်သွယ်ရန်</a>'],
+  for (const [route, contactRoute, closedStatus] of [
+    ['/shop/', '/contact/', shopClosedStatus],
+    ['/my/shop/', '/my/contact/', 'Shop ကို ဖွံ့ဖြိုးနေဆဲဖြစ်သည်။ စမ်းသပ်အသုံးပြုခွင့်ကို ယခု မဖွင့်သေးပါ။'],
   ]) {
     const landing = pages.get(route)
-    if (landing != null) assert(landing.includes(contactRouteToken)
-      && !landing.includes('class="shop-contact-link"')
-      && !landing.includes('?product=shop'), 'landing_contact_route_missing', { route })
+    const main = landing?.match(/<main\b[\s\S]*?<\/main>/)?.[0] || ''
+    if (landing != null) assert(main.includes(closedStatus)
+      && !main.includes(`href="${contactRoute}"`)
+      && !main.includes('class="shop-contact-link"')
+      && !main.includes('?product=shop')
+      && !intakeSurfacePattern.test(main), 'landing_closed_intake_boundary_missing', { route })
   }
   for (const product of manifest.customerProducts.filter(product => !publicProducts.includes(product))) {
     assert(!homepage.includes(`href="/${product.id}/"`) && !homepage.includes(`product=${product.id}`), 'retired_product_marketed', { product: product.id })
@@ -292,28 +299,24 @@ async function verifyOnce() {
   assert(pages.get('/')?.includes('href="/privacy/"'), 'privacy_navigation_missing')
   const contactPages = [
     ['/contact/', [
-      'Ask a question about Shop or SuperMega.',
-      'Write a short question about Shop or SuperMega.',
-      'href="mailto:swanhtet@supermega.dev">Email us</a>',
-      '<p class="contact-fallback">swanhtet@supermega.dev</p>',
-      'Please do not send payment details or customer records.',
-      'Shop pilot access is not open yet.',
+      '<h1>Shop pilot access is not open yet.</h1>',
+      'class="contact-closed journey-panel"',
+      'This website isn’t taking pilot applications or support requests.',
       'href="/privacy/">Privacy notice</a>',
     ]],
     ['/my/contact/', [
-      'Shop သို့မဟုတ် SuperMega အကြောင်း မေးမြန်းနိုင်ပါသည်။',
-      'Shop သို့မဟုတ် SuperMega အကြောင်း မေးလိုသည်ကို အတိုချုံး ရေးပါ။',
-      'href="mailto:swanhtet@supermega.dev">အီးမေးလ်ပို့ရန်</a>',
-      '<p class="contact-fallback">swanhtet@supermega.dev</p>',
-      'ငွေပေးချေမှုအချက်အလက် သို့မဟုတ် ဖောက်သည်မှတ်တမ်းများ မပို့ပါနှင့်။',
-      'Shop စမ်းသပ်အသုံးပြုခွင့် မဖွင့်သေးပါ။',
+      '<h1>Shop စမ်းသပ်အသုံးပြုခွင့် မဖွင့်သေးပါ။</h1>',
+      'class="contact-closed journey-panel"',
+      'ဤဝဘ်ဆိုက်မှ စမ်းသပ်အသုံးပြုခွင့် လျှောက်ထားမှုများ သို့မဟုတ် အကူအညီတောင်းဆိုမှုများကို လက်မခံသေးပါ။',
       'href="/my/privacy/">ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ အသိပေးချက်</a>',
     ]],
   ]
   for (const [route, required] of contactPages) {
     const contactPage = pages.get(route) || ''
-    for (const token of required) assert(contactPage.includes(token), 'contact_email_contract_missing', { route, token })
-    assert(!/<form\b|<button\b[^>]*type=["']submit|<input\b|<textarea\b|data-contact-form|\/api\/contact-submissions|\bfetch\s*\(/i.test(contactPage), 'contact_onsite_submission_present', { route })
+    const contactMain = contactPage.match(/<main\b[\s\S]*?<\/main>/)?.[0] || ''
+    for (const token of required) assert(contactMain.includes(token), 'contact_closed_contract_missing', { route, token })
+    assert(!intakeSurfacePattern.test(contactPage), 'contact_intake_surface_present', { route })
+    assert(!responsePromisePattern.test(contactPage), 'public_response_promise_present', { route })
     assert(!/business workflow|workflow you want to improve|Tell us a little about your business|which company workflow should run better|သင့်လုပ်ငန်းစဉ်|သင့်လုပ်ငန်းနှင့် လိုအပ်ချက်/.test(contactPage), 'contact_broad_scope_present', { route })
   }
   const contactPage = pages.get('/contact/') || ''
@@ -324,28 +327,21 @@ async function verifyOnce() {
     ['/privacy/', [
       'This site is configured to use Vercel Web Analytics and Speed Insights on the production domains for page visits and site performance.',
       'If these tools run, Vercel may add the time of a visit, referrer, approximate location, browser, operating system and device information to its reports.',
-      'Choosing the email link opens a draft in your email app; the message is sent only after you press Send.',
-      'Sending uses your email app and email providers, and the message may reach the SuperMega company mailbox.',
-      'Copies may remain with your provider, in that mailbox, and in replies or internal forwards.',
-      'do not send payment details or customer records.',
-      'SuperMega does not promise deletion or a retention period.',
-      'href="mailto:swanhtet@supermega.dev">Open privacy email draft</a>',
+      'This website isn’t accepting new email enquiries, pilot applications or support requests.',
+      'The public privacy contact route is not open yet.',
     ]],
     ['/my/privacy/', [
       'Vercel Web Analytics နှင့် Speed Insights အသုံးပြုနိုင်အောင် စီစဉ်ထားပါသည်။',
-      'သင် “ပို့ရန်” ကိုနှိပ်ပြီးမှသာ မက်ဆေ့ချ်ကို ပို့ပါမည်။',
-      'မက်ဆေ့ချ်သည် SuperMega ၏ ကုမ္ပဏီအီးမေးလ်စာတိုက်ပုံးသို့ ရောက်ရှိနိုင်ပါသည်။',
-      'မိတ္တူများသည် သင့်အီးမေးလ်ဝန်ဆောင်မှုပေးသူထံ၊ ထိုစာတိုက်ပုံးနှင့် ကုမ္ပဏီဘက်မှ ပြန်ကြားစာများ သို့မဟုတ် ကုမ္ပဏီအတွင်း ပြန်လည်ပို့စာများတွင် ကျန်ရှိနိုင်ပါသည်။',
-      'မျှဝေရန် သင်ရွေးချယ်သည့် အချက်အလက်များကိုသာ ထည့်ပါ။',
-      'ငွေပေးချေမှုအချက်အလက် သို့မဟုတ် ဖောက်သည်မှတ်တမ်းများ မပို့ပါနှင့်။',
-      'ဖျက်ခြင်း သို့မဟုတ် သိမ်းဆည်းထားမည့်ကာလတစ်ခုနှင့်ပတ်သက်၍ SuperMega က ကတိမပေးပါ။',
-      'href="mailto:swanhtet@supermega.dev">ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ အီးမေးလ်မူကြမ်းဖွင့်ရန်</a>',
+      'ဤဝဘ်ဆိုက်မှ အီးမေးလ်မေးမြန်းမှုအသစ်များ၊ စမ်းသပ်အသုံးပြုခွင့် လျှောက်ထားမှုများ သို့မဟုတ် အကူအညီတောင်းဆိုမှုများကို လက်မခံသေးပါ။',
+      'အများပြည်သူသုံး ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ ဆက်သွယ်မှုလမ်းကြောင်းကို မဖွင့်သေးပါ။',
     ]],
   ]
   for (const [route, required] of privacyPages) {
     const privacyPage = pages.get(route) || ''
-    for (const token of required) assert(privacyPage.includes(token), 'privacy_email_contract_missing', { route, token })
-    assert(!/<a class="button primary" href="\/(?:my\/)?contact\/">/.test(privacyPage), 'privacy_shop_contact_route_present', { route })
+    for (const token of required) assert(privacyPage.includes(token), 'privacy_closed_contract_missing', { route, token })
+    assert(!intakeSurfacePattern.test(privacyPage)
+      && !/<a class="button primary" href="\/(?:my\/)?contact\/">/.test(privacyPage), 'privacy_intake_surface_present', { route })
+    assert(!responsePromisePattern.test(privacyPage), 'public_response_promise_present', { route })
   }
   const privacyHtml = privacyPages.map(([route]) => pages.get(route) || '').join('\n')
   assert(!/How the public site measures visits|အများပြည်သူသုံး ဝဘ်ဆိုက်က လာရောက်ကြည့်ရှုမှုများကို တိုင်းတာပုံ|The public site uses Vercel Web Analytics|handle delivery to the SuperMega company mailbox|SuperMega ၏ ကုမ္ပဏီအီးမေးလ်စာတိုက်ပုံးသို့ ပို့ဆောင်ပါသည်။|seven English page paths|Core Web Vitals|Source code or a reachable script|No response time is promised|အင်္ဂလိပ်စာမျက်နှာလမ်းကြောင်း ခုနစ်ခု|ပြန်ကြားမည့်အချိန်ကို ကတိမပေးပါ။|telemetry/.test(privacyHtml), 'privacy_unverified_or_editorial_claim_present')
@@ -508,7 +504,7 @@ async function verifyOnce() {
     pendingGatedRoutes: [...pendingRoutes],
     pendingGatedFeatures: [...pendingFeatures],
     release,
-    contact: 'email_only',
+    contact: 'closed',
   }
 }
 
