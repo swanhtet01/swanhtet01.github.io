@@ -373,6 +373,7 @@ for (const [route, html] of [['/', home], ...publicProducts.map(product => [`/${
   if ((body.match(/<a\b/g) || []).length !== expectedLinks) fail('marketing_link_surface_drift', { route, expectedLinks })
   if (body.includes('href="https://app.supermega.dev/login"')) fail('unverified_public_signin_route_present', { route })
   const internalDirectRoute = ['/website/', '/ecommerce/'].includes(route)
+  if (['/', '/shop/'].includes(route) && /\bsync(?:ed|ing)?\b/i.test(body)) fail('unverified_sync_claim_present', { route })
   if (!['/', '/my/'].includes(route) && !internalDirectRoute && !body.includes('class="platform-image"') && !body.includes('class="platform-image shop-checkout-visual"')) fail('product_visual_missing', { route })
   if (route === '/shop/') {
     for (const token of ['A Shop counter preview.', 'See products, the current basket and its total together.', 'Shop is in development. Pilot access is not open.', 'sample-banana.png', 'sample-mango.png', 'shop-checkout-820-en.png', 'shop-checkout-1200-en.png']) {
@@ -517,6 +518,9 @@ for (const pair of localePairs.filter(pair => !pair.noindex)) {
 }
 const localizedHome = readStatic('my/index.html')
 const localizedHomeMain = localizedHome.match(/<main\b[\s\S]*?<\/main>/)?.[0] || ''
+for (const [route, html] of [['/my/', localizedHome], ['/my/shop/', readStatic('my/shop/index.html')]]) {
+  if (/\bsync(?:ed|ing)?\b/i.test(html)) fail('unverified_sync_claim_present', { route })
+}
 for (const token of ['မြန်မာလုပ်ငန်းများအတွက် ဆော့ဖ်ဝဲ', 'Shop သည် မြန်မာနိုင်ငံရှိ ဆိုင်များအတွက် ကောင်တာအရောင်း', 'href="/my/shop/"', 'Shop ကို ကြည့်ရန်', 'စမ်းသပ်အသုံးပြုခွင့်ကို ယခု မဖွင့်သေးပါ။']) {
   if (!localizedHomeMain.includes(token)) fail('localized_home_shop_first_product_or_action_missing', { token })
 }

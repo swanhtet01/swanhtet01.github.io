@@ -309,6 +309,9 @@ const shopLanding = readStatic('shop/index.html')
 const shopProduct = manifest.customerProducts.find(product => product.id === 'shop')
 const shopLandingMain = shopLanding.match(/<main class="frame" id="content">[\s\S]*?<\/main>/)?.[0] || ''
 check(!/\b(?:Sites|Commerce)\b/.test(homeMain) && !/\b(?:Sites|Commerce)\b/.test(shopLandingMain), 'home_and_shop_do_not_pitch_internal_products')
+for (const [route, html] of [['home', home], ['shop', shopLanding]]) {
+  check(!/\bsync(?:ed|ing)?\b/i.test(html), `${route}_does_not_claim_unverified_sync`)
+}
 for (const [route, html] of [['/', home], ['/shop/', shopLanding], ['/contact/', contact]]) {
   const header = html.match(/<header class="site-header">([\s\S]*?)<\/header>/)?.[0] || ''
   check(header.includes('<span class="brand-name">SuperMega</span>'), `shared_company_wordmark:${route}`)
@@ -536,6 +539,9 @@ const localizedContact = readStatic('my/contact/index.html')
 const localizedPrivacy = readStatic('my/privacy/index.html')
 const localizedShopMain = localizedShop.match(/<main class="frame" id="content">[\s\S]*?<\/main>/)?.[0] || ''
 check(!/\b(?:Sites|Commerce)\b/.test(localizedHomeMain) && !/\b(?:Sites|Commerce)\b/.test(localizedShopMain), 'localized_home_and_shop_do_not_pitch_internal_products')
+for (const [route, html] of [['localized_home', localizedHome], ['localized_shop', localizedShop]]) {
+  check(!/\bsync(?:ed|ing)?\b/i.test(html), `${route}_does_not_claim_unverified_sync`)
+}
 const localizedTypeCss = localizedHome.match(/<style>([\s\S]*?)<\/style>/)?.[1] || ''
 check(localizedTypeCss.includes('html[lang="my"] .editorial-hero h1, html[lang="my"] .page-hero h1 { font-size: clamp(30px, 4vw, 46px); line-height: 1.4; letter-spacing: 0; }'), 'burmese_hero_type_hierarchy')
 check(localizedContact.includes('.contact-page .contact-closed {') && localizedContact.includes('padding: clamp(22px,3vw,30px);'), 'myanmar_contact_closed_layout_style')
