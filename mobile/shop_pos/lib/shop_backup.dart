@@ -904,13 +904,7 @@ abstract final class ShopBackup {
       try {
         const atFdcwd = -100;
         const renameNoReplace = 1;
-        if (renameAt2(
-              atFdcwd,
-              source,
-              atFdcwd,
-              destination,
-              renameNoReplace,
-            ) !=
+        if (renameAt2(atFdcwd, source, atFdcwd, destination, renameNoReplace) !=
             0) {
           throw FileSystemException(
             'Could not publish the verified Shop backup without replacement.',
