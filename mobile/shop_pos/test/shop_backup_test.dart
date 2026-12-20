@@ -2057,7 +2057,7 @@ void main() {
         'restore_snapshot_verified',
         'restore_migration_verified',
         'restore_publication_started',
-        'restore_file_linked',
+        'restore_file_published',
         'restore_publication_verified',
       ]);
       expect(await restoredTarget.exists(), isTrue);
@@ -3807,7 +3807,7 @@ void main() {
             ),
             throwsStateError,
           );
-          expect(observed.last, 'restore_file_linked');
+          expect(observed.last, 'restore_file_published');
           expect(await sidecar.readAsString(), 'other writer');
           expect(await target.exists(), isTrue);
           expect(await ShopBackup.restoreMarkerFor(target).exists(), isTrue);

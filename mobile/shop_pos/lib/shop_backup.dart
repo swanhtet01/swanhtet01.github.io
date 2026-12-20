@@ -318,9 +318,8 @@ abstract final class ShopBackup {
   /// Restores only into a nonexistent database path, before ShopDatabase opens.
   /// It never merges records or intentionally overwrites an existing database
   /// or SQLite rollback/WAL sidecars. An OS file lock serializes cooperating
-  /// callers. A same-volume hard link publishes the verified file without
-  /// replacing a target
-  /// created by another process after the empty-path check. Startup must call
+  /// callers. A same-volume no-replace operation publishes the verified file without
+  /// replacing a target created after the empty-path check. Startup must call
   /// [cleanupInterruptedStaging] and honor [restoreMarkerFor] before opening
   /// the database. A marker left after publication blocks a mixed DB/sidecar.
   /// Nonempty v41 fixture history requires independently pinned test trust;
@@ -416,15 +415,15 @@ abstract final class ShopBackup {
           );
         }
         final migratedBytes = await stagedFile.readAsBytes();
-        // Recheck sidecars immediately before the atomic no-replace link. The
-        // link itself closes the target-creation race that rename leaves open.
+        // Recheck sidecars immediately before atomic no-replace publication.
+        // The OS operation closes the target-creation race after this check.
         await _requireEmptyRestoreDestination(target);
         await marker.writeAsString(_committingMarker, flush: true);
         if (beforePublishForTest != null) await beforePublishForTest();
         reportStage('restore_publication_started');
         _publishVerifiedFileNoReplace(stagedFile, target);
         published = true;
-        reportStage('restore_file_linked');
+        reportStage('restore_file_published');
         if (afterPublishForTest != null) await afterPublishForTest();
         await _requireNoSidecars(target);
         if (!await _sameFileBytes(target, migratedBytes)) {
@@ -860,9 +859,10 @@ abstract final class ShopBackup {
   static String _pathKey(String path) =>
       Platform.isWindows ? path.toLowerCase() : path;
 
-  /// Hard links fail when the destination already exists. Staging and target
-  /// share a private directory, so a crash after linking leaves the complete
-  /// verified SQLite file; startup may safely remove only the staging link.
+  /// Staging and target share a private directory. Android moves the verified
+  /// file with RENAME_NOREPLACE because its app sandbox forbids hard links;
+  /// other platforms retain the no-replace hard link. The restore marker keeps
+  /// startup closed until the published bytes are verified.
   static void _publishVerifiedFileNoReplace(File staged, File target) {
     if (Platform.isWindows) {
       final createHardLink = DynamicLibrary.open('kernel32.dll')
@@ -885,10 +885,46 @@ abstract final class ShopBackup {
       }
       return;
     }
-    if (Platform.isAndroid || Platform.isIOS || Platform.isLinux) {
-      final libc = Platform.isAndroid
-          ? DynamicLibrary.open('libc.so')
-          : DynamicLibrary.process();
+    if (Platform.isAndroid) {
+      final libc = DynamicLibrary.open('libc.so');
+      // Bionic exposes renameat2 from API 30. Older devices fail closed
+      // until an equally race-safe publication method is available.
+      if (!libc.providesSymbol('renameat2')) {
+        throw UnsupportedError(
+          'Safe Shop restore publication is unavailable on this Android version.',
+        );
+      }
+      final renameAt2 = libc
+          .lookupFunction<
+            Int32 Function(Int32, Pointer<Utf8>, Int32, Pointer<Utf8>, Uint32),
+            int Function(int, Pointer<Utf8>, int, Pointer<Utf8>, int)
+          >('renameat2');
+      final source = staged.path.toNativeUtf8();
+      final destination = target.path.toNativeUtf8();
+      try {
+        const atFdcwd = -100;
+        const renameNoReplace = 1;
+        if (renameAt2(
+              atFdcwd,
+              source,
+              atFdcwd,
+              destination,
+              renameNoReplace,
+            ) !=
+            0) {
+          throw FileSystemException(
+            'Could not publish the verified Shop backup without replacement.',
+            target.path,
+          );
+        }
+      } finally {
+        calloc.free(source);
+        calloc.free(destination);
+      }
+      return;
+    }
+    if (Platform.isIOS || Platform.isLinux) {
+      final libc = DynamicLibrary.process();
       final link = libc
           .lookupFunction<
             Int32 Function(Pointer<Utf8>, Pointer<Utf8>),

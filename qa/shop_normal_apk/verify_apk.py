@@ -13,7 +13,7 @@ import zipfile
 
 SOURCE_SHA = os.environ.get("SHOP_SOURCE_SHA", "")
 SOURCE_TREE = os.environ.get("SHOP_SOURCE_TREE", "")
-NATIVE_TREE = "5eaa4daab79b6e86671dee53f50a98223c966d30"
+NATIVE_TREE = "e046312caa1aab2ce3e07a198c0eae72082a97ab"
 EXPECTED_CHANGED_PATHS = (
     ".github/workflows/shop-normal-apk-qa.yml",
     "mobile/shop_pos/lib/shop_backup.dart",
@@ -117,7 +117,7 @@ def check_context(env, report):
             and bool(re.fullmatch(r"[0-9a-f]{40}", workflow))
             and bool(re.fullmatch(r"[0-9a-f]{40}", SOURCE_TREE))
             and env.get("SHOP_SOURCE_PARENT_SHA") ==
-            "8b80076a82d16ff8a513888e3bfcc78408027c9e",
+            "c3a5371ffa805753e6ae915eef17b2ae7ae587ff",
             "workflow_identity_invalid")
     require(bool(re.fullmatch(r"[1-9][0-9]{0,18}", run_id)), "run_identity_invalid")
     require(type(report) is dict and set(report) == {
