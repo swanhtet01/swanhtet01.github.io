@@ -19,7 +19,7 @@ jobs:
       github.event_name == 'pull_request' &&
       github.event.action == 'synchronize' &&
       contains(github.event.pull_request.labels.*.name, 'shop-normal-apk-qa') &&
-      github.event.before == 'ae3426179145982f15304e50edadfe22df903d36' &&
+      github.event.before == '80a48f9d8b7de1f87db7044667a2eaab8cf68744' &&
       github.event.after == github.event.pull_request.head.sha &&
       github.repository == 'swanhtet01/swanhtet01.github.io' &&
       github.repository_id == '1034056731' &&
@@ -40,7 +40,7 @@ jobs:
       contents: read
     env:
       SHOP_SOURCE_SHA: ${{ github.event.pull_request.head.sha }}
-      SHOP_SOURCE_PARENT_SHA: 'ae3426179145982f15304e50edadfe22df903d36'
+      SHOP_SOURCE_PARENT_SHA: '80a48f9d8b7de1f87db7044667a2eaab8cf68744'
       SHOP_WORKFLOW_SHA: ${{ github.workflow_sha }}
       SHOP_REPOSITORY_ID: ${{ github.repository_id }}
       SHOP_REPOSITORY_PRIVATE: ${{ github.event.repository.private }}
@@ -84,6 +84,22 @@ jobs:
               ast.parse(path.read_text(encoding='utf-8'), filename=str(path))
           PY
           python3 -B qa/shop_normal_apk/parse_startup_stages.py --self-test
+          python3 - <<'PY'
+          import runpy, shlex
+          source = runpy.run_path('qa/shop_normal_apk/verify_state.py')
+          relative = 'files/synthetic-qa-v1/synthetic-evidence/test.smqa'
+          command = source['private_write_command'](relative)
+          assert shlex.split(command) == [
+              'run-as', source['PACKAGE'], 'sh', '-c',
+              f'umask 077; cat > {relative}',
+          ]
+          for unsafe in ('/tmp/escape', '../escape', "file'; echo unsafe"):
+              try:
+                  source['private_write_command'](unsafe)
+              except source['Refusal']:
+                  continue
+              raise AssertionError('unsafe private path accepted')
+          PY
 
       - name: Set up pinned Flutter SDK
         uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0

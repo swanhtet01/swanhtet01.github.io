@@ -13,6 +13,7 @@ import os
 from pathlib import Path
 import re
 import selectors
+import shlex
 import sqlite3
 import subprocess
 import tempfile
@@ -60,6 +61,16 @@ def digest_file(path):
         for chunk in iter(lambda: handle.read(65536), b""):
             value.update(chunk)
     return value.hexdigest()
+
+
+def private_write_command(relative):
+    require(re.fullmatch(r"[A-Za-z0-9_./-]+", relative) and
+            not relative.startswith("/") and ".." not in relative.split("/"),
+            "private_path_invalid")
+    script = f"umask 077; cat > {shlex.quote(relative)}"
+    # adb shell joins command arguments without escaping. Preserve the whole
+    # script as the inner sh -c argument so redirection runs under run-as.
+    return f"run-as {shlex.quote(PACKAGE)} sh -c {shlex.quote(script)}"
 
 
 def _run_bounded(command, *, input_bytes=None, timeout=12, max_output=8192):
@@ -188,9 +199,9 @@ class AdbClient:
 
     def write_private_file(self, relative, payload):
         require(self.private_kind(relative) == "absent", "private_target_exists")
-        script = f"umask 077; cat > '{relative}'"
-        result = self._call("shell", "-T", "run-as", PACKAGE, "sh", "-c",
-                            script, timeout=35, input_bytes=payload)
+        command = private_write_command(relative)
+        result = self._call("shell", "-T", command, timeout=35,
+                            input_bytes=payload)
         require(result.returncode == 0 and not result.stdout.strip(),
                 "private_write_failed")
         require(self.private_kind(relative) == "file", "private_write_missing")
