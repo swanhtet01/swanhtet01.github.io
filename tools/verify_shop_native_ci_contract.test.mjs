@@ -966,6 +966,50 @@ test('default-profile test shards run serially with fail-closed shard and total 
     missingRemainingBudget.failures.includes('native_test_remaining_total_budget_guard_missing'),
   )
 
+  for (const [before, after, reason] of [
+    ['behavior_shell_budget="$(calculate_shard_budget 900)" || exit "$?"',
+      'behavior_shell_budget="$(calculate_shard_budget 901)" || exit "$?"',
+      'native_behavior_shell_remaining_total_budget_not_applied'],
+    ['behavior_shell_budget="$(calculate_shard_budget 900)" || exit "$?"',
+      'behavior_shell_budget="$(calculate_shard_budget 600)" || exit "$?"',
+      'native_behavior_shell_remaining_total_budget_not_applied'],
+    ['behavior_checkout_budget="$(calculate_shard_budget)" || exit "$?"',
+      'behavior_checkout_budget="$(calculate_shard_budget 900)" || exit "$?"',
+      'native_behavior_checkout_remaining_total_budget_not_applied'],
+    ['behavior_shell_budget="$(calculate_shard_budget 900)" || exit "$?"',
+      'behavior_shell_budget="$(calculate_shard_budget 900)" || exit "$?"\n          behavior_shell_budget=901',
+      'native_test_shard_budget_assignments_invalid'],
+  ]) {
+    const result = verifyShopNativeCiContract(workflow.replace(before, after), gradleWrapper)
+    assert.ok(result.failures.includes(reason), `${before} -> ${after}`)
+    assert.ok(result.failures.includes('native_test_shard_budget_assignments_invalid'))
+  }
+
+  const widenedDefault = verifyShopNativeCiContract(
+    workflow.replace(
+      'local elapsed remaining shard_limit="${1:-$SHOP_FLUTTER_TEST_SHARD_BUDGET_SECONDS}"',
+      'local elapsed remaining shard_limit="${1:-900}"',
+    ),
+    gradleWrapper,
+  )
+  assert.ok(widenedDefault.failures.includes('native_test_remaining_total_budget_guard_missing'))
+
+  const overriddenLimit = verifyShopNativeCiContract(
+    workflow.replace(
+      'local elapsed remaining shard_limit="${1:-$SHOP_FLUTTER_TEST_SHARD_BUDGET_SECONDS}"',
+      'local elapsed remaining shard_limit="${1:-$SHOP_FLUTTER_TEST_SHARD_BUDGET_SECONDS}"\n            shard_limit=901',
+    ),
+    gradleWrapper,
+  )
+  assert.ok(overriddenLimit.failures.includes('native_test_remaining_total_budget_guard_missing'))
+
+  const missingClamp = verifyShopNativeCiContract(
+    workflow.replace('if [ "$remaining" -lt "$shard_limit" ]; then',
+      'if [ "$remaining" -lt "900" ]; then'),
+    gradleWrapper,
+  )
+  assert.ok(missingClamp.failures.includes('native_test_remaining_total_budget_guard_missing'))
+
   const unappliedRemainingBudget = verifyShopNativeCiContract(
     workflow.replace(
       'behavior_checkout_budget="$(calculate_shard_budget)" || exit "$?"',

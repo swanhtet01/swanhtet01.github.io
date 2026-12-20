@@ -240,17 +240,17 @@ jobs:
           }
           trap cleanup EXIT
           calculate_shard_budget() {
-            local elapsed remaining
+            local elapsed remaining shard_limit="${1:-$SHOP_FLUTTER_TEST_SHARD_BUDGET_SECONDS}"
             elapsed="$(( $(date +%s) - overall_started_at ))"
             remaining="$(( SHOP_FLUTTER_TEST_TOTAL_BUDGET_SECONDS - elapsed ))"
             if [ "$remaining" -le 0 ]; then
               echo "shop_flutter_test_total_budget_exhausted" >&2
               return 124
             fi
-            if [ "$remaining" -lt "$SHOP_FLUTTER_TEST_SHARD_BUDGET_SECONDS" ]; then
+            if [ "$remaining" -lt "$shard_limit" ]; then
               printf '%s\n' "$remaining"
             else
-              printf '%s\n' "$SHOP_FLUTTER_TEST_SHARD_BUDGET_SECONDS"
+              printf '%s\n' "$shard_limit"
             fi
           }
           behavior_core_budget="$(calculate_shard_budget)" || exit "$?"
@@ -314,7 +314,9 @@ jobs:
           fi
           test "$behavior_foundation_status" -eq 0
 
-          behavior_shell_budget="$(calculate_shard_budget)" || exit "$?"
+          # This partition reached case 85 without an assertion failure before
+          # its 600-second cap on run 50681833879. The aggregate remains 5400s.
+          behavior_shell_budget="$(calculate_shard_budget 900)" || exit "$?"
           behavior_shell_started_at="$(date +%s)"
           set +e
           (

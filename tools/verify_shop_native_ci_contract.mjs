@@ -597,14 +597,28 @@ export function verifyShopNativeCiContract(source, gradleWrapperSource = '', act
     'native_test_total_budget_start_missing',
     failures,
   )
-  for (const token of [
-    'remaining="$(( SHOP_FLUTTER_TEST_TOTAL_BUDGET_SECONDS - elapsed ))"',
-    'if [ "$remaining" -le 0 ]; then',
-    'if [ "$remaining" -lt "$SHOP_FLUTTER_TEST_SHARD_BUDGET_SECONDS" ]; then',
-    'printf \'%s\\n\' "$remaining"',
-    'printf \'%s\\n\' "$SHOP_FLUTTER_TEST_SHARD_BUDGET_SECONDS"',
-  ]) {
-    requireToken(source, token, 'native_test_remaining_total_budget_guard_missing', failures)
+  const budgetFunction = [
+    '          calculate_shard_budget() {',
+    '            local elapsed remaining shard_limit="${1:-$SHOP_FLUTTER_TEST_SHARD_BUDGET_SECONDS}"',
+    '            elapsed="$(( $(date +%s) - overall_started_at ))"',
+    '            remaining="$(( SHOP_FLUTTER_TEST_TOTAL_BUDGET_SECONDS - elapsed ))"',
+    '            if [ "$remaining" -le 0 ]; then',
+    '              echo "shop_flutter_test_total_budget_exhausted" >&2',
+    '              return 124',
+    '            fi',
+    '            if [ "$remaining" -lt "$shard_limit" ]; then',
+    '              printf \'%s\\n\' "$remaining"',
+    '            else',
+    '              printf \'%s\\n\' "$shard_limit"',
+    '            fi',
+    '          }',
+  ].join('\n')
+  const budgetStart = source.indexOf('          calculate_shard_budget() {')
+  const budgetEnd = source.indexOf('          behavior_core_budget=', budgetStart)
+  if (budgetStart < 0 || budgetEnd <= budgetStart
+    || source.slice(budgetStart, budgetEnd).trimEnd() !== budgetFunction
+    || source.split('calculate_shard_budget() {').length !== 2) {
+    failures.push('native_test_remaining_total_budget_guard_missing')
   }
   requireToken(
     source,
@@ -777,6 +791,15 @@ export function verifyShopNativeCiContract(source, gradleWrapperSource = '', act
     failures.push('native_test_shards_not_strictly_serial')
   }
   const shards = ['behavior_core', 'behavior_foundation', 'behavior_shell', 'behavior_checkout', 'behavior_checkout_second', 'persistence_backup', 'persistence_a', 'persistence_b', 'persistence_c', 'visual', 'connected', 'connected_b', 'connected_successor', 'trusted_time']
+  const expectedBudgetAssignments = shards.map(shard => (
+    `${shard}_budget="$(calculate_shard_budget${shard === 'behavior_shell' ? ' 900' : ''})" || exit "$?"`
+  ))
+  const observedBudgetAssignments = isolatedShardBlock.split(/\r?\n/)
+    .map(line => line.trim())
+    .filter(line => /^[a-z_]+_budget=/.test(line))
+  if (JSON.stringify(observedBudgetAssignments) !== JSON.stringify(expectedBudgetAssignments)) {
+    failures.push('native_test_shard_budget_assignments_invalid')
+  }
   const shardPaths = (start, end) => {
     const startIndex = isolatedShardBlock.indexOf(start)
     const endIndex = isolatedShardBlock.indexOf(end)
@@ -957,7 +980,7 @@ export function verifyShopNativeCiContract(source, gradleWrapperSource = '', act
     const command = `TMPDIR="$${shard}_tmp" timeout --signal=TERM --kill-after=10s "\${${shard}_budget}s" flutter test --no-pub --concurrency=1 --reporter expanded --timeout 2m`
     requireToken(
       source,
-      `${shard}_budget="$(calculate_shard_budget)" || exit "$?"`,
+      expectedBudgetAssignments[shards.indexOf(shard)],
       `native_${shard}_remaining_total_budget_not_applied`,
       failures,
     )

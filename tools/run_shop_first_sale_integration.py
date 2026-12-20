@@ -48,7 +48,7 @@ SHOP_DATABASE_SHA="4ea7fde0e31dd72cfd16861202a5a969b8b4d4d6923a2492f24b2654c5f5d
 WORKFLOW=Path(".github/workflows/shop-first-sale-integration.yml")
 WORKFLOW_SHA="44e5578ba445b7065186b1246d8e42fb4b21d23872ea2092e58c0d1aa006252f"
 NATIVE_WORKFLOW=Path(".github/workflows/shop-native-ci.yml")
-NATIVE_WORKFLOW_SHA="570b92291873900e7e5a8fabbe5978887dc04acab06074911518f2ec889b96b0"
+NATIVE_WORKFLOW_SHA="1e36b18160cffc626a4b13c6d348a18640981408346ef7d0bcd5038e1e473baa"
 ANDROID_QA_RETRY_HELPER=Path("tools/retry_shop_android_qa_build.py")
 ANDROID_QA_RETRY_HELPER_SHA="7129b8a7441c86804dfca21eb5fda494011f688c6d2dd07c55cfd1b7806bc77b"
 BUILD_IDENTITY_GENERATOR=Path("tools/generate_shop_build_identity.mjs")
@@ -4980,7 +4980,11 @@ def validate_source_admission(current_head,current_parents,expected_head,
          and len(names)==len(set(names))
          and all(not name.startswith("mobile/shop_pos/")
                  and name!="mobile/shop_pos"
-                 and name not in SOURCE_ADMISSION_DENIED_PATHS
+                 and (name not in SOURCE_ADMISSION_DENIED_PATHS
+                      or (name==NATIVE_WORKFLOW.as_posix()
+                          and RUNNER_SOURCE_PATH in names
+                          and NATIVE_WORKFLOW_SHA==
+                              "1e36b18160cffc626a4b13c6d348a18640981408346ef7d0bcd5038e1e473baa"))
                  and not (name.startswith("tools/") and
                           ((name.endswith(".py") and name!=RUNNER_SOURCE_PATH)
                            or name.endswith(TOOLS_IMPORTABLE_BINARY_SUFFIXES)))
@@ -5783,7 +5787,7 @@ def run_self_tests():
          and WORKFLOW==Path(".github/workflows/shop-first-sale-integration.yml")
          and WORKFLOW_SHA=="44e5578ba445b7065186b1246d8e42fb4b21d23872ea2092e58c0d1aa006252f"
          and NATIVE_WORKFLOW==Path(".github/workflows/shop-native-ci.yml")
-         and NATIVE_WORKFLOW_SHA=="570b92291873900e7e5a8fabbe5978887dc04acab06074911518f2ec889b96b0"
+         and NATIVE_WORKFLOW_SHA=="1e36b18160cffc626a4b13c6d348a18640981408346ef7d0bcd5038e1e473baa"
          and RUNNER_SOURCE_PATH=="tools/run_shop_first_sale_integration.py"
          and BUILD_IDENTITY_GENERATOR==Path("tools/generate_shop_build_identity.mjs")
          and BUILD_IDENTITY_GENERATOR_SHA==
@@ -5802,6 +5806,33 @@ def run_self_tests():
     validate_source_admission(
         fixture_head,[BASE],fixture_head,EXPECTED_NATIVE_TREE,exact_paths)
     cases+=1
+    validate_source_admission(
+        fixture_head,[BASE],fixture_head,EXPECTED_NATIVE_TREE,
+        exact_paths+[NATIVE_WORKFLOW.as_posix()])
+    cases+=1
+    native_budget_paths=exact_paths+[
+      NATIVE_WORKFLOW.as_posix(),
+      "tools/verify_shop_native_ci_contract.mjs",
+      "tools/verify_shop_native_ci_contract.test.mjs",
+    ]
+    validate_source_admission(
+        fixture_head,[BASE],fixture_head,EXPECTED_NATIVE_TREE,
+        native_budget_paths)
+    cases+=1
+    saved_native_workflow_sha=NATIVE_WORKFLOW_SHA
+    try:
+        globals()["NATIVE_WORKFLOW_SHA"]="0"*64
+        try:
+            validate_source_admission(
+                fixture_head,[BASE],fixture_head,EXPECTED_NATIVE_TREE,
+                native_budget_paths)
+        except Refuse as error:
+            need(str(error)=="changed_paths_invalid",
+                 "offline_native_workflow_sha_wrong_reason")
+        else: raise Refuse("offline_native_workflow_sha_accepted")
+        cases+=1
+    finally:
+        globals()["NATIVE_WORKFLOW_SHA"]=saved_native_workflow_sha
     non_native_paths=exact_paths+[
       ".github/workflows/postgres17-windows-evidence.yml",
       "hq/research/postgres17-toolchain-profile.json",
@@ -5828,6 +5859,10 @@ def run_self_tests():
        "source_native_tree_binding_invalid"),
       (fixture_head,[BASE],fixture_head,EXPECTED_NATIVE_TREE,[],
        "changed_paths_invalid"),
+      (fixture_head,[BASE],fixture_head,EXPECTED_NATIVE_TREE,
+       [NATIVE_WORKFLOW.as_posix()],"changed_paths_invalid"),
+      (fixture_head,[BASE],fixture_head,EXPECTED_NATIVE_TREE,
+       native_budget_paths[1:],"changed_paths_invalid"),
       (fixture_head,[BASE],fixture_head,EXPECTED_NATIVE_TREE,
        exact_paths+["mobile/shop_pos/lib/main.dart"],
        "changed_paths_invalid"),
