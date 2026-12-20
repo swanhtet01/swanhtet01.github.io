@@ -19,7 +19,7 @@ jobs:
       github.event_name == 'pull_request' &&
       github.event.action == 'synchronize' &&
       contains(github.event.pull_request.labels.*.name, 'shop-normal-apk-qa') &&
-      github.event.before == '6e4fa5c81cc37ac44aa002e091c617bbd0f7ae32' &&
+      github.event.before == 'f357c0638d1ac8cb630ada5ddb0e6d9e249802df' &&
       github.event.after == github.event.pull_request.head.sha &&
       github.repository == 'swanhtet01/swanhtet01.github.io' &&
       github.repository_id == '1034056731' &&
@@ -40,7 +40,7 @@ jobs:
       contents: read
     env:
       SHOP_SOURCE_SHA: ${{ github.event.pull_request.head.sha }}
-      SHOP_SOURCE_PARENT_SHA: '6e4fa5c81cc37ac44aa002e091c617bbd0f7ae32'
+      SHOP_SOURCE_PARENT_SHA: 'f357c0638d1ac8cb630ada5ddb0e6d9e249802df'
       SHOP_WORKFLOW_SHA: ${{ github.workflow_sha }}
       SHOP_REPOSITORY_ID: ${{ github.repository_id }}
       SHOP_REPOSITORY_PRIVATE: ${{ github.event.repository.private }}
@@ -106,11 +106,10 @@ jobs:
           cd ../..
           test -z "$(git diff --name-only)"
           test -z "$(git ls-files --others --exclude-standard)"
+          python3 -B tools/retry_shop_android_qa_build.py --self-test
           node tools/generate_shop_build_identity.mjs --platform android --profile synthetic_qa_v1
           cd mobile/shop_pos
-          flutter build apk --debug --no-pub --flavor qa \
-            --dart-define=SHOP_RUNTIME_PROFILE=synthetic_qa_v1 \
-            --dart-define=SHOP_QA_PROFILE_ID=synthetic-qa-v1
+          python3 -B ../../tools/retry_shop_android_qa_build.py --build
           cd ../..
           test "$(git rev-parse HEAD)" = "$SHOP_SOURCE_SHA"
           test "$(git rev-parse 'HEAD^{tree}')" = "$SHOP_SOURCE_TREE"
