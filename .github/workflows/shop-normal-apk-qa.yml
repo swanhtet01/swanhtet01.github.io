@@ -19,7 +19,7 @@ jobs:
       github.event_name == 'pull_request' &&
       github.event.action == 'synchronize' &&
       contains(github.event.pull_request.labels.*.name, 'shop-normal-apk-qa') &&
-      github.event.before == '7c56496214646ca985713a6cccd5183ef95f0cd3' &&
+      github.event.before == 'aa3ab0ea6db1d481dc09057be7a8881415e5f84f' &&
       github.event.after == github.event.pull_request.head.sha &&
       github.repository == 'swanhtet01/swanhtet01.github.io' &&
       github.repository_id == '1034056731' &&
@@ -40,7 +40,7 @@ jobs:
       contents: read
     env:
       SHOP_SOURCE_SHA: ${{ github.event.pull_request.head.sha }}
-      SHOP_SOURCE_PARENT_SHA: '7c56496214646ca985713a6cccd5183ef95f0cd3'
+      SHOP_SOURCE_PARENT_SHA: 'aa3ab0ea6db1d481dc09057be7a8881415e5f84f'
       SHOP_WORKFLOW_SHA: ${{ github.workflow_sha }}
       SHOP_REPOSITORY_ID: ${{ github.repository_id }}
       SHOP_REPOSITORY_PRIVATE: ${{ github.event.repository.private }}
@@ -67,7 +67,7 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$SHOP_SOURCE_SHA"
           test "$(git rev-parse HEAD^)" = "$SHOP_SOURCE_PARENT_SHA"
-          test "$(git rev-parse HEAD:mobile/shop_pos)" = '0056333838edb94f6bc4c515b810a4a1ed95d742'
+          test "$(git rev-parse HEAD:mobile/shop_pos)" = 'b7aa313fe1dfa5b678d9d92d58aca3bcb31bfdbf'
           test -z "$(git status --porcelain=v1)"
           python3 - <<'PY'
           from pathlib import Path
@@ -80,9 +80,10 @@ jobs:
           python3 - <<'PY'
           import ast
           from pathlib import Path
-          for path in (Path('qa/shop_normal_apk/verify_apk.py'), Path('qa/shop_normal_apk/verify_state.py')):
+          for path in (Path('qa/shop_normal_apk/verify_apk.py'), Path('qa/shop_normal_apk/verify_state.py'), Path('qa/shop_normal_apk/parse_startup_stages.py')):
               ast.parse(path.read_text(encoding='utf-8'), filename=str(path))
           PY
+          python3 -B qa/shop_normal_apk/parse_startup_stages.py --self-test
 
       - name: Set up pinned Flutter SDK
         uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
@@ -113,7 +114,7 @@ jobs:
           cd ../..
           test "$(git rev-parse HEAD)" = "$SHOP_SOURCE_SHA"
           test "$(git rev-parse 'HEAD^{tree}')" = "$SHOP_SOURCE_TREE"
-          test "$(git rev-parse HEAD:mobile/shop_pos)" = '0056333838edb94f6bc4c515b810a4a1ed95d742'
+          test "$(git rev-parse HEAD:mobile/shop_pos)" = 'b7aa313fe1dfa5b678d9d92d58aca3bcb31bfdbf'
           test -z "$(git diff --cached --name-only)"
           changed="$(git diff --name-only)"
           test -z "$changed" || test "$changed" = 'mobile/shop_pos/lib/shop_build_identity.g.dart'
@@ -134,7 +135,7 @@ jobs:
               'workflowSha': os.environ['SHOP_WORKFLOW_SHA'],
               'sourceCommitSha': os.environ['SHOP_SOURCE_SHA'],
               'sourceTree': os.environ['SHOP_SOURCE_TREE'],
-              'nativeTree': '0056333838edb94f6bc4c515b810a4a1ed95d742',
+              'nativeTree': 'b7aa313fe1dfa5b678d9d92d58aca3bcb31bfdbf',
               'runId': os.environ['GITHUB_RUN_ID'],
               'runAttempt': int(os.environ['GITHUB_RUN_ATTEMPT']),
               'apkSha256': hashlib.sha256(apk.read_bytes()).hexdigest(),
@@ -180,6 +181,7 @@ jobs:
           cp qa/shop_normal_apk/recovery.yaml exact/recovery.yaml
           cp qa/shop_normal_apk/prepare_avd.sh exact/prepare_avd.sh
           cp qa/shop_normal_apk/run_flow.sh exact/run_flow.sh
+          cp qa/shop_normal_apk/parse_startup_stages.py exact/startup_stage_parser.py
 
       - name: Give this ephemeral runner KVM access and preserve ACL
         shell: bash
@@ -278,5 +280,6 @@ jobs:
             exact/restored-state.json
             exact/failure-screen.png
             exact/failure-ui.xml
+            exact/failure-stage.json
           if-no-files-found: warn
           retention-days: 1

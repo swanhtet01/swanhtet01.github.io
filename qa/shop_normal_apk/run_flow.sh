@@ -53,11 +53,25 @@ curl --fail --location --silent --show-error --max-time 300 \
 echo 'ccc536679ed35e3a84b7e9e5c364f2371204c291fb331fec8c00e3e496dda5ff  '"$RUNNER_TEMP"'/maestro.zip' | sha256sum -c -
 mkdir -p "$RUNNER_TEMP/maestro-cli"
 unzip -q "$RUNNER_TEMP/maestro.zip" -d "$RUNNER_TEMP/maestro-cli"
+# Bind diagnostics to only this fresh AVD attempt. Never retain raw logcat.
+timeout 10 adb logcat -c >/dev/null
 if ! timeout 600 "$RUNNER_TEMP/maestro-cli/maestro/bin/maestro" test exact/flow.yaml; then
   # The ephemeral QA profile has only fictional data. Capture the actual
   # foreground screen before the emulator action tears it down; never turn a
   # failed sale into a passing result because a diagnostic was collected.
   timeout 15 adb exec-out screencap -p > exact/failure-screen.png || :
+  pid="$(timeout 5 adb shell pidof -s dev.supermega.supermega_shop.qa 2>/dev/null | tr -d '\r')" || pid=""
+  if [[ "$pid" =~ ^[1-9][0-9]{0,8}$ ]]; then
+    if ! timeout 10 adb logcat -d --pid="$pid" -v raw -t 256 flutter:I '*:S' 2>/dev/null |
+      timeout 10 python3 exact/startup_stage_parser.py \
+        --binding exact/same-run-binding.json --pid "$pid" > exact/failure-stage.json; then
+      python3 exact/startup_stage_parser.py --binding exact/same-run-binding.json \
+        --pid "$pid" --reason capture_failed < /dev/null > exact/failure-stage.json
+    fi
+  else
+    python3 exact/startup_stage_parser.py --binding exact/same-run-binding.json \
+      --pid 0 --reason pid_missing < /dev/null > exact/failure-stage.json
+  fi
   timeout 20 adb shell uiautomator dump /sdcard/shop-qa-failure.xml >/dev/null 2>&1 || :
   timeout 10 adb pull /sdcard/shop-qa-failure.xml exact/failure-ui.xml >/dev/null 2>&1 || :
   exit 1

@@ -47,6 +47,12 @@ const _connectedOrdersEnabled = bool.fromEnvironment(
 const _cartPanelPadding = 18.0;
 const _cartPanelMinimumUnscrolledContentHeight = 380.0;
 
+void _reportSyntheticStartupStage(String stage, Duration elapsed) {
+  debugPrint(
+    'SUPERMEGA_SHOP_STARTUP_STAGE_V1:$stage:${elapsed.inMilliseconds}',
+  );
+}
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   late final ShopRuntimeScope acceptedRuntimeScope;
@@ -132,6 +138,9 @@ Future<void> main() async {
       importScratchRoot: runtimeScope.temporaryRoot,
       runtimeScope: runtimeScope,
       scopedPreferences: preferences,
+      startupStageObserver: runtimeConfiguration.isSyntheticQa
+          ? _reportSyntheticStartupStage
+          : null,
       beforeCloseDatabase: connectedApplicationBoundary.close,
       initialMyanmar:
           preferences.instance.getBool(preferences.keys.localeMyanmar) ?? false,

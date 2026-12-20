@@ -25,6 +25,10 @@ typedef ShopCloseFailureObserver = void Function(
   Object error,
   StackTrace stackTrace,
 );
+typedef ShopStartupStageObserver = void Function(
+  String stage,
+  Duration elapsed,
+);
 
 Future<void> _verifyRuntimeStoreInIsolate(String databasePath) =>
     Isolate.run(() => ShopBackup.verifyRuntimeStore(File(databasePath)));
@@ -90,6 +94,7 @@ class ShopStartup extends StatefulWidget {
     this.runtimeScope,
     this.qaEvidenceStore,
     this.scopedPreferences,
+    this.startupStageObserver,
     this.allowTestFileAccessWithoutScope = false,
     super.key,
   });
@@ -124,6 +129,10 @@ class ShopStartup extends StatefulWidget {
   final ShopQaEvidenceStore? qaEvidenceStore;
   final ShopScopedPreferences? scopedPreferences;
 
+  /// Synthetic QA may observe allowlisted startup stages and elapsed time.
+  /// Production does not provide this callback, and no store data is exposed.
+  final ShopStartupStageObserver? startupStageObserver;
+
   final bool allowTestFileAccessWithoutScope;
 
   @override
@@ -145,6 +154,29 @@ class _ShopStartupState extends State<ShopStartup> {
   String? _message;
   late final BeforeCloseShopDatabase? _beforeCloseDatabase;
   late final ShopCloseFailureObserver _onCloseFailure;
+  Stopwatch? _startupStageClock;
+
+  void _beginStartupStages() {
+    if (widget.startupStageObserver == null) return;
+    _startupStageClock = Stopwatch()..start();
+    _reportStartupStage('start_confirmed');
+  }
+
+  void _reportStartupStage(String stage) {
+    final observer = widget.startupStageObserver;
+    final clock = _startupStageClock;
+    if (observer == null || clock == null) return;
+    try {
+      observer(stage, clock.elapsed);
+    } catch (_) {
+      // Diagnostics must never affect store admission or ownership.
+    }
+  }
+
+  void _endStartupStages() {
+    _startupStageClock?.stop();
+    _startupStageClock = null;
+  }
 
   static void _reportCloseFailure(Object error, StackTrace stackTrace) {
     FlutterError.reportError(
@@ -235,6 +267,7 @@ class _ShopStartupState extends State<ShopStartup> {
     _opening = true;
     ShopDatabase? pendingDatabase;
     try {
+      _reportStartupStage('database_preparation_started');
       if (await _databaseFile.length() > 0) {
         final verifier = widget.verifyDatabaseFile;
         if (verifier == null) {
@@ -243,9 +276,11 @@ class _ShopStartupState extends State<ShopStartup> {
           await verifier(_databaseFile);
         }
       }
+      _reportStartupStage('database_file_check_complete');
       pendingDatabase =
           widget.databaseFactory?.call(widget.documents) ??
           ShopDatabase.inPrivateDocuments(widget.documents);
+      _reportStartupStage('database_object_created');
 
       // Opening Drift is deliberately eager here. The verified database stays
       // local until migrations, structure, and semantic audit checks pass, so
@@ -256,10 +291,13 @@ class _ShopStartupState extends State<ShopStartup> {
       } else {
         await openedVerifier(pendingDatabase);
       }
+      _reportStartupStage('database_ready');
       await pendingDatabase.verifyManagedWorkspaceUnavailableWithoutSession();
+      _reportStartupStage('managed_workspace_checked');
       if (!mounted) return;
 
       final openedShop = widget.buildShop(pendingDatabase, _myanmar);
+      _reportStartupStage('shop_widget_built');
       if (!mounted) return;
 
       final acceptedDatabase = pendingDatabase;
@@ -271,6 +309,7 @@ class _ShopStartupState extends State<ShopStartup> {
         _message = null;
       });
       pendingDatabase = null;
+      _reportStartupStage('shop_transition_scheduled');
     } catch (_) {
       if (mounted) {
         setState(() {
@@ -326,7 +365,10 @@ class _ShopStartupState extends State<ShopStartup> {
     if (confirmed != true || !mounted) return;
     setState(() => _busy = true);
     try {
+      _beginStartupStages();
+      _reportStartupStage('database_reservation_started');
       await ShopBackup.reserveNewStore(_databaseFile);
+      _reportStartupStage('database_reserved');
       if (mounted) await _openShop();
     } catch (_) {
       if (mounted) {
@@ -335,6 +377,8 @@ class _ShopStartupState extends State<ShopStartup> {
           _busy = false;
         });
       }
+    } finally {
+      _endStartupStages();
     }
   }
 

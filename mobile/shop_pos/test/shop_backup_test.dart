@@ -4006,6 +4006,7 @@ void main() {
     ShopDatabase? opened;
     final closeRecorder = _DatabaseCloseRecorder();
     final databaseVerifier = _OpenedDatabaseVerifier();
+    final startupStages = <(String, Duration)>[];
     try {
       await tester.pumpWidget(
         ShopStartup(
@@ -4019,6 +4020,8 @@ void main() {
           closeDatabase: closeRecorder.call,
           databaseFactory: _openStartupDatabase,
           verifyOpenedDatabase: databaseVerifier.call,
+          startupStageObserver: (stage, elapsed) =>
+              startupStages.add((stage, elapsed)),
         ),
       );
       await _pumpUntil(tester, find.text('Start new Shop'));
@@ -4049,6 +4052,27 @@ void main() {
       expect(find.text('Opened Shop'), findsOneWidget);
       expect(ShopDatabase.privateDatabaseFile(documents).existsSync(), isTrue);
       expect(opened, isNotNull);
+      expect(
+        startupStages.map((entry) => entry.$1),
+        orderedEquals(const [
+          'start_confirmed',
+          'database_reservation_started',
+          'database_reserved',
+          'database_preparation_started',
+          'database_file_check_complete',
+          'database_object_created',
+          'database_ready',
+          'managed_workspace_checked',
+          'shop_widget_built',
+          'shop_transition_scheduled',
+        ]),
+      );
+      for (var index = 1; index < startupStages.length; index++) {
+        expect(
+          startupStages[index].$2,
+          greaterThanOrEqualTo(startupStages[index - 1].$2),
+        );
+      }
     } finally {
       await _disposeOpenedStartup(
         tester,
@@ -4058,6 +4082,60 @@ void main() {
       documents.deleteSync(recursive: true);
     }
   });
+
+  testWidgets(
+    'startup observer failure cannot block or close accepted database',
+    (tester) async {
+      final documents = Directory.systemTemp.createTempSync(
+        'shop-startup-observer-failure-',
+      );
+      final closeRecorder = _DatabaseCloseRecorder();
+      final databaseVerifier = _OpenedDatabaseVerifier();
+      var observerCalls = 0;
+      try {
+        await tester.pumpWidget(
+          ShopStartup(
+            documents: documents,
+            importScratchRoot: documents,
+            initialMyanmar: false,
+            buildShop: (_, _) =>
+                const MaterialApp(home: Scaffold(body: Text('Opened Shop'))),
+            closeDatabase: closeRecorder.call,
+            databaseFactory: _openStartupDatabase,
+            verifyOpenedDatabase: databaseVerifier.call,
+            startupStageObserver: (_, _) {
+              observerCalls++;
+              throw StateError('synthetic observer failure');
+            },
+          ),
+        );
+        await _pumpUntil(tester, find.text('Start new Shop'));
+        await tester.tap(find.bySemanticsIdentifier('shop.setup.start-new'));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.bySemanticsIdentifier('shop.setup.start-new.confirm'),
+        );
+        await _pumpUntil(
+          tester,
+          find.text('Opened Shop'),
+          databaseVerifier: databaseVerifier,
+        );
+        await tester.pump(const Duration(milliseconds: 1));
+
+        expect(find.text('Opened Shop'), findsOneWidget);
+        expect(observerCalls, greaterThan(0));
+        expect(closeRecorder.started, isFalse);
+        expect(tester.takeException(), isNull);
+      } finally {
+        await _disposeOpenedStartup(
+          tester,
+          closeRecorder,
+          closeExpected: databaseVerifier.wasServiced,
+        );
+        documents.deleteSync(recursive: true);
+      }
+    },
+  );
 
   testWidgets(
     'Start new preserves a store file that appears during confirmation',

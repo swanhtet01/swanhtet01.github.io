@@ -13,9 +13,13 @@ import zipfile
 
 SOURCE_SHA = os.environ.get("SHOP_SOURCE_SHA", "")
 SOURCE_TREE = os.environ.get("SHOP_SOURCE_TREE", "")
-NATIVE_TREE = "0056333838edb94f6bc4c515b810a4a1ed95d742"
+NATIVE_TREE = "b7aa313fe1dfa5b678d9d92d58aca3bcb31bfdbf"
 EXPECTED_CHANGED_PATHS = (
     ".github/workflows/shop-normal-apk-qa.yml",
+    "mobile/shop_pos/lib/main.dart",
+    "mobile/shop_pos/lib/shop_startup.dart",
+    "mobile/shop_pos/test/shop_backup_test.dart",
+    "qa/shop_normal_apk/parse_startup_stages.py",
     "qa/shop_normal_apk/run_flow.sh",
     "qa/shop_normal_apk/verify_apk.py",
 )
@@ -46,7 +50,9 @@ def admit_source_delta(names, statuses, entries):
     """Only the diagnostic and its admission may differ from the reviewed parent."""
     require(tuple(names) == EXPECTED_CHANGED_PATHS,
             "normal_apk_changed_paths_invalid")
-    require(tuple(statuses) == tuple("M\t" + name for name in EXPECTED_CHANGED_PATHS),
+    require(tuple(statuses) == tuple(
+                ("A\t" if name == "qa/shop_normal_apk/parse_startup_stages.py" else "M\t")
+                + name for name in EXPECTED_CHANGED_PATHS),
             "normal_apk_changed_status_invalid")
     require(tuple(entries) == tuple("100644 blob\t" + name
                                     for name in EXPECTED_CHANGED_PATHS),
@@ -114,7 +120,7 @@ def check_context(env, report):
             and bool(re.fullmatch(r"[0-9a-f]{40}", workflow))
             and bool(re.fullmatch(r"[0-9a-f]{40}", SOURCE_TREE))
             and env.get("SHOP_SOURCE_PARENT_SHA") ==
-            "7c56496214646ca985713a6cccd5183ef95f0cd3",
+            "aa3ab0ea6db1d481dc09057be7a8881415e5f84f",
             "workflow_identity_invalid")
     require(bool(re.fullmatch(r"[1-9][0-9]{0,18}", run_id)), "run_identity_invalid")
     require(type(report) is dict and set(report) == {
