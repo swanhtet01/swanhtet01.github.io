@@ -44,7 +44,8 @@ name: Shop offline first sales in English and Myanmar
 - hideKeyboard
 - tapOn:
     id: shop.product.save
-- tapOn: Tea
+- tapOn:
+    id: '^shop\.catalog\.product\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
 - runFlow:
     when:
       visible:
@@ -99,7 +100,8 @@ name: Shop offline first sales in English and Myanmar
 - hideKeyboard
 - tapOn:
     id: shop.product.save
-- tapOn: Tea
+- tapOn:
+    id: '^shop\.catalog\.product\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
 - runFlow:
     when:
       visible:
