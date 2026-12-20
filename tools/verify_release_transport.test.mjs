@@ -12,7 +12,8 @@ const extract = (s, start, end) => {
   assert.notEqual(to, -1, `missing end marker: ${end}`)
   return s.slice(from, to)
 }
-const appReleasePath = extract(app, 'export function releaseVerificationPath', 'export function verifyCurrentReleaseAssets').replace('export ', '')
+const stripModuleExports = (source) => source.replace(/^export\s+/gm, '')
+const appReleasePath = stripModuleExports(extract(app, 'export function releaseVerificationPath', 'export function verifyCurrentReleaseAssets'))
 const appGet = `${appReleasePath}\n${extract(app, 'async function get(', 'const pages = new Map()')}`
 
 test('app fetch rejects redirects without following another release endpoint', async () => {
@@ -27,7 +28,7 @@ test('app fetch rejects redirects without following another release endpoint', a
 })
 
 test('protected app and public page CLI reads have deadlines and preserve deployment arguments', async () => {
-  for (const [code, invocation, publicPreview] of [[appGet, "get('/__release.json', 1)", false], [extract(preview, 'function get(', 'function validateEmailOnlyContactJourney'), "get('/__release.json')", true]]) {
+  for (const [code, invocation, publicPreview] of [[appGet, "get('/__release.json', 1)", false], [extract(preview, 'function get(', 'function validateClosedContactJourney'), "get('/__release.json')", true]]) {
     let call
     const value = await vm.runInNewContext(`${code}; ${invocation}`, {
       protectedPreview: true, baseUrl: 'https://candidate.vercel.app', expectedCommit: '', process: {platform:'linux'}, cliEnv:{}, maxAttempts:1,
