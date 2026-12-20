@@ -33,9 +33,11 @@ name: Shop offline first sales in English and Myanmar
 - tapOn:
     id: shop.product.name
 - inputText: Tea
+- hideKeyboard
 - tapOn:
     id: shop.product.price
 - inputText: '2500'
+- hideKeyboard
 - tapOn:
     id: shop.product.stock
 - inputText: '3'
@@ -86,9 +88,11 @@ name: Shop offline first sales in English and Myanmar
 - tapOn:
     id: shop.product.name
 - inputText: Tea
+- hideKeyboard
 - tapOn:
     id: shop.product.price
 - inputText: '2500'
+- hideKeyboard
 - tapOn:
     id: shop.product.stock
 - inputText: '3'
