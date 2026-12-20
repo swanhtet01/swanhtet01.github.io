@@ -6,8 +6,18 @@ name: Shop offline first sales in English and Myanmar
 - setAirplaneMode: enabled
 - launchApp:
     clearState: true
-- assertVisible:
-    id: shop.setup.start-new
+# The first fresh AVD boot can surface the Android launcher ANR above Shop.
+# Acknowledge that exact OS dialog once; any later ANR still fails this run.
+- runFlow:
+    when:
+      visible: "^Pixel Launcher isn't responding$"
+    commands:
+      - tapOn:
+          id: '^android:id/aerr_wait$'
+- extendedWaitUntil:
+    visible:
+      id: shop.setup.start-new
+    timeout: 30000
 - tapOn:
     id: shop.setup.start-new
 - tapOn:
