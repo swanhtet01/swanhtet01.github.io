@@ -115,7 +115,7 @@ def check_context(env, report):
             and bool(re.fullmatch(r"[0-9a-f]{40}", workflow))
             and bool(re.fullmatch(r"[0-9a-f]{40}", SOURCE_TREE))
             and env.get("SHOP_SOURCE_PARENT_SHA") ==
-            "87ec883ac8dda9a12e8d012b9e05f2146db996fe",
+            "df2d769de50eb0e4d7561e9f3bda3da884f0b9bb",
             "workflow_identity_invalid")
     require(bool(re.fullmatch(r"[1-9][0-9]{0,18}", run_id)), "run_identity_invalid")
     require(type(report) is dict and set(report) == {

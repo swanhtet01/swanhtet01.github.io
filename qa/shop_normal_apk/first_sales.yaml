@@ -6,22 +6,44 @@ name: Shop offline first sales in English and Myanmar
 - setAirplaneMode: enabled
 - launchApp:
     clearState: true
-# A fresh AVD may surface a Pixel Launcher ANR above Shop. Fail before any
-# setup action if the OS dialog is visible; never treat an obscured tap as input.
+# A cold AVD may surface a Pixel Launcher ANR over Shop. Acknowledge this
+# exact host-system dialog once, then fail if it remains or returns. Never
+# accept a Shop tap made while the dialog covers the app.
+- runFlow:
+    when:
+      visible: "^Pixel Launcher isn't responding$"
+    commands:
+      - assertVisible:
+          id: '^android:id/aerr_wait$'
+          enabled: true
+      - tapOn:
+          id: '^android:id/aerr_wait$'
+          enabled: true
+      - assertNotVisible: "^Pixel Launcher isn't responding$"
+      - assertNotVisible:
+          id: '^android:id/aerr_wait$'
 - assertNotVisible: "^Pixel Launcher isn't responding$"
 - extendedWaitUntil:
     visible:
       id: shop.setup.start-new
     timeout: 30000
 - assertNotVisible: "^Pixel Launcher isn't responding$"
+- assertVisible:
+    id: shop.setup.start-new
+    enabled: true
 - tapOn:
     id: shop.setup.start-new
 - extendedWaitUntil:
     visible:
       id: shop.setup.start-new.confirm
     timeout: 30000
+- assertVisible:
+    id: shop.setup.start-new.confirm
+    enabled: true
+- assertNotVisible: "^Pixel Launcher isn't responding$"
 - tapOn:
     id: shop.setup.start-new.confirm
+- assertNotVisible: "^Pixel Launcher isn't responding$"
 # Wait for the enabled navigation destination exposed by Android semantics.
 # Its accessibility label includes the tab position, not just the word Sell.
 - extendedWaitUntil:
