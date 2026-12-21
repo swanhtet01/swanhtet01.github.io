@@ -13,7 +13,8 @@ import zipfile
 
 SOURCE_SHA = os.environ.get("SHOP_SOURCE_SHA", "")
 SOURCE_TREE = os.environ.get("SHOP_SOURCE_TREE", "")
-NATIVE_TREE = "8758a45e60ac2b4c15811b590a83972e15bb2781"
+SOURCE_PARENT = "e3b78f1dd936cf0f64fed1691b67bb3593d9ec01"
+NATIVE_TREE = "7f7f3f6b7bcefa03727ab10f9367e2c12e439792"
 EXPECTED_CHANGED_PATHS = (
     ".github/workflows/shop-normal-apk-qa.yml",
     "qa/shop_normal_apk/verify_apk.py",
@@ -78,6 +79,76 @@ def check_source_delta(root):
     admit_source_delta(names, statuses, entries)
 
 
+
+def expect_refusal(reason, callback):
+    try:
+        callback()
+    except Refusal as error:
+        require(str(error) == reason, "self_test_reason_invalid")
+        return
+    raise Refusal("self_test_refusal_missing")
+
+
+def self_test():
+    names = EXPECTED_CHANGED_PATHS
+    statuses = tuple("M\t" + name for name in names)
+    entries = tuple("100644 blob\t" + name for name in names)
+    admit_source_delta(names, statuses, entries)
+    expect_refusal(
+        "normal_apk_changed_paths_invalid",
+        lambda: admit_source_delta((names[1], names[0]), statuses, entries))
+    expect_refusal(
+        "normal_apk_changed_status_invalid",
+        lambda: admit_source_delta(names, ("A\t" + names[0], statuses[1]), entries))
+    expect_refusal(
+        "normal_apk_changed_mode_invalid",
+        lambda: admit_source_delta(names, statuses, ("100755 blob\t" + names[0], entries[1])))
+
+    env = {
+        "GITHUB_REPOSITORY": "swanhtet01/swanhtet01.github.io",
+        "SHOP_REPOSITORY_ID": "1034056731",
+        "SHOP_REPOSITORY_PRIVATE": "false",
+        "GITHUB_REF": "refs/pull/752/merge",
+        "GITHUB_EVENT_NAME": "pull_request",
+        "SHOP_ACTOR_ID": "98728123",
+        "SHOP_SENDER_ID": "98728123",
+        "SHOP_SENDER_TYPE": "User",
+        "SHOP_OPT_IN": "true",
+        "GITHUB_RUN_ATTEMPT": "1",
+        "RUNNER_OS": "Linux",
+        "RUNNER_ARCH": "X64",
+        "SHOP_SOURCE_SHA": "1" * 40,
+        "SHOP_WORKFLOW_SHA": "2" * 40,
+        "SHOP_SOURCE_PARENT_SHA": SOURCE_PARENT,
+        "GITHUB_RUN_ID": "1",
+    }
+    report = {
+        "schema": "supermega.shop_normal_apk_build.v1",
+        "workflowSha": env["SHOP_WORKFLOW_SHA"],
+        "sourceCommitSha": env["SHOP_SOURCE_SHA"],
+        "runId": env["GITHUB_RUN_ID"],
+        "runAttempt": 1,
+        "sourceTree": SOURCE_TREE,
+        "nativeTree": NATIVE_TREE,
+        "apkSha256": "3" * 64,
+        "flutterToolchain": {
+            "frameworkVersion": "3.47.8",
+            "frameworkRevision": "4" * 40,
+            "dartSdkVersion": "3.13.7",
+        },
+        "internalOnly": True,
+        "promotionEligible": False,
+        "installedQa": False,
+    }
+    check_context(env, report)
+    expect_refusal(
+        "workflow_identity_invalid",
+        lambda: check_context(dict(env, SHOP_SOURCE_PARENT_SHA="5" * 40), report))
+    expect_refusal(
+        "producer_context_invalid",
+        lambda: check_context(env, dict(report, nativeTree="6" * 40)))
+
+
 def sha256(path):
     h = hashlib.sha256()
     with path.open("rb") as stream:
@@ -113,8 +184,7 @@ def check_context(env, report):
     require(bool(re.fullmatch(r"[0-9a-f]{40}", source))
             and bool(re.fullmatch(r"[0-9a-f]{40}", workflow))
             and bool(re.fullmatch(r"[0-9a-f]{40}", SOURCE_TREE))
-            and env.get("SHOP_SOURCE_PARENT_SHA") ==
-            "6fe18d234bc181a5292d400b882d26a49391d551",
+            and env.get("SHOP_SOURCE_PARENT_SHA") == SOURCE_PARENT,
             "workflow_identity_invalid")
     require(bool(re.fullmatch(r"[1-9][0-9]{0,18}", run_id)), "run_identity_invalid")
     require(type(report) is dict and set(report) == {
@@ -411,6 +481,10 @@ def verify(apk, build_context, sdk_root, output, env):
 
 
 def main():
+    if sys.argv[1:] == ["--self-test"]:
+        self_test()
+        print("shop_normal_apk_self_test:PASS")
+        return 0
     parser = argparse.ArgumentParser()
     parser.add_argument("--apk", required=True, type=Path)
     parser.add_argument("--build-context", required=True, type=Path)
