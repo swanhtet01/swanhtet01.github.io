@@ -43,9 +43,9 @@ jobs:
       PR_BASE_REF: ${{ github.event.pull_request.base.ref }}
       EXACT_SHA: ${{ github.event.pull_request.head.sha }}
       SELECTED_REF: refs/heads/codex/postgres17-provenance-integration-20261031
-      EXPECTED_PARENT_SHA: 5672dc773a5c4d0f2d4f37d97be7b29cd929a52a
-      EXPECTED_PARENT_TREE: 19a39e7e4c70defb743398af1488312d6b97fc20
-      EXPECTED_WORKFLOW_PREIMAGE_BLOB: 9defe61703643b7acaf46cca21a1bd8f48542e2d
+      EXPECTED_PARENT_SHA: 1c3f0eb38d6edbd98a054c09c1e77a06f023d429
+      EXPECTED_PARENT_TREE: de0b335ed0ad63c601d4034cc31341402838440c
+      EXPECTED_WORKFLOW_PREIMAGE_BLOB: caddf5727f067621463d17f42853a77b568c7bbd
       EVIDENCE_STAGE: capture
     steps:
       - name: Validate exact PR label admission
@@ -143,7 +143,7 @@ jobs:
           foreach ($name in $unexpectedAmbientOverrides) {
             if (-not [string]::IsNullOrEmpty(
                 [Environment]::GetEnvironmentVariable($name, 'Process'))) {
-              throw 'capture_unexpected_ambient_override'
+              throw ('capture_unexpected_ambient_override_' + $name.ToLowerInvariant())
             }
           }
           [Environment]::SetEnvironmentVariable('PGUSER', $null, 'Process')

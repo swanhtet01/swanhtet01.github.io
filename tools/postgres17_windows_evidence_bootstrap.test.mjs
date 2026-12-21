@@ -129,7 +129,11 @@ function assertCaptureAmbientBoundary(workflow) {
     'PGHOST', 'PGPORT', 'PGDATABASE', 'PGPASSWORD', 'PGSERVICE',
     'PGSERVICEFILE', 'CL', '_CL_', 'LINK',
   ])
-  assert.match(step, /capture_unexpected_ambient_override/)
+  const diagnosticLines = step.split('\n').map((line) => line.trim())
+    .filter((line) => line.includes('capture_unexpected_ambient_override'))
+  assert.deepEqual(diagnosticLines, [
+    "throw ('capture_unexpected_ambient_override_' + $name.ToLowerInvariant())",
+  ])
   assert.doesNotMatch(step, /SetEnvironmentVariable\(\$name/)
   assert.match(step,
     /\[Environment\]::SetEnvironmentVariable\('PGUSER', \$null, 'Process'\)/)
@@ -162,9 +166,9 @@ test('labeled PR workflow admits only the exact reviewed Windows 2022 Capture su
   assert.match(workflow, /capture_autocrlf_invalid/)
   assert.match(workflow, /persist-credentials: false/)
   assert.match(workflow, /fetch-depth: 2/)
-  assert.match(workflow, /EXPECTED_PARENT_SHA: 5672dc773a5c4d0f2d4f37d97be7b29cd929a52a/)
-  assert.match(workflow, /EXPECTED_PARENT_TREE: 19a39e7e4c70defb743398af1488312d6b97fc20/)
-  assert.match(workflow, /EXPECTED_WORKFLOW_PREIMAGE_BLOB: 9defe61703643b7acaf46cca21a1bd8f48542e2d/)
+  assert.match(workflow, /EXPECTED_PARENT_SHA: 1c3f0eb38d6edbd98a054c09c1e77a06f023d429/)
+  assert.match(workflow, /EXPECTED_PARENT_TREE: de0b335ed0ad63c601d4034cc31341402838440c/)
+  assert.match(workflow, /EXPECTED_WORKFLOW_PREIMAGE_BLOB: caddf5727f067621463d17f42853a77b568c7bbd/)
   assert.match(workflow, /capture_parent_mismatch/)
   assert.match(workflow, /capture_parent_tree_mismatch/)
   assert.match(workflow, /capture_workflow_preimage_mismatch/)
@@ -205,6 +209,16 @@ test('Capture ambient boundary rejects a non-PGUSER clearing mutation', async ()
   const mutated = workflow.replace(
     "[Environment]::SetEnvironmentVariable('PGUSER', $null, 'Process')",
     "[Environment]::SetEnvironmentVariable('NODE_PATH', $null, 'Process')")
+  assert.notEqual(mutated, workflow)
+  assert.throws(() => assertCaptureAmbientBoundary(mutated))
+})
+
+test('Capture ambient diagnostic rejects value concatenation', async () => {
+  const workflow = await readFile(new URL(
+    '../.github/workflows/postgres17-windows-evidence.yml', import.meta.url), 'utf8')
+  const mutated = workflow.replace(
+    "throw ('capture_unexpected_ambient_override_' + $name.ToLowerInvariant())",
+    "throw ('capture_unexpected_ambient_override_' + $name.ToLowerInvariant() + [Environment]::GetEnvironmentVariable($name, 'Process'))")
   assert.notEqual(mutated, workflow)
   assert.throws(() => assertCaptureAmbientBoundary(mutated))
 })
