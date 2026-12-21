@@ -8,7 +8,7 @@ import xml.etree.ElementTree as ET
 BASE="dce2a7faf252df2c315e94abc60bf146a6467148"
 BASE_TREE="d59d269e0fe547042edf576eba39920841a85ea0"
 BASE_NATIVE_TREE="fd15dbd1ad786a3487d2f326b4745595b3f99cc6"
-EXPECTED_NATIVE_TREE="8758a45e60ac2b4c15811b590a83972e15bb2781"
+EXPECTED_NATIVE_TREE="7f7f3f6b7bcefa03727ab10f9367e2c12e439792"
 DIAGNOSTIC_PREDECESSOR="07a6cf28b8489a1b91b653c95e918a5115c4ef3d"
 BASE_REF="codex/shop-main-integration-20261022"
 BASE_SHA="4977d4caafa6921e83c97c950a154d3bd8aaf584"
@@ -22,7 +22,7 @@ LOCK_SHA="772540b8f7fee17c0e7a9f0185c0366775ce5d61f7c94a5ab894beeb69605ccb"
 # The guarded runner executes the passing source widget regression before AVD setup.
 SOURCE_WIDGET_ONLY=False
 WIDGET_TEST=APP/"test/widget_test_support.dart"
-WIDGET_TEST_SHA="a62dfe89b751ab025582305ddc3dc32acdd1d8a33e16212cc419662e01acbf35"
+WIDGET_TEST_SHA="f30a0faf76fd88503c8cc04cd3988a60caac5981141732ed1c8f874709ad22aa"
 ENROLLMENT_STORE_TEST=APP/"test/shop_connected_site_enrollment_store_test.dart"
 ENROLLMENT_STORE_TEST_SHA="c2e6e8070dabb4702f68e078b26a17838013f7c66a94badbc98e6a3f84f2eaf6"
 CART_HEIGHT_TEST=APP/"test/cart_panel_constrained_height_test.dart"
@@ -30,9 +30,9 @@ CART_HEIGHT_TEST_SHA="d4266dbb27df67650d87fba02d18ee11729df27f64fdd0e6cdbbbce388
 SHOP_TODAY=APP/"lib/shop_today_screen.dart"
 SHOP_TODAY_SHA="e8ff3d78b9be4d525d3b2dd73d1bc336c3b38a36b1defaecaf9b54a21d280601"
 MAIN=APP/"lib/main.dart"
-MAIN_SHA="25ea166b27a7e157c6b2f871691a7bf4e60784eb73d143f51a913ba7bf9f30cc"
+MAIN_SHA="7046f948bf644fc1cfaa4948a1eef734fc950d4ba7048ab16cc4bcb43fc44030"
 PRINTER_SERVICES=APP/"lib/printer_services.dart"
-PRINTER_SERVICES_SHA="f07a50b866529d608b52f81c230e477547c21f4a844a94500464486e8e649916"
+PRINTER_SERVICES_SHA="f308ac4d7035bbd0da5ec529d65eae47f3d06db7b11b5196c3b47c43a05aeea9"
 RECENT_SALES=APP/"lib/recent_sales_screen.dart"
 RECENT_SALES_SHA="5fc845efc89d21403f83caebe172e783cdbc4db750fad76c360b7a77d852389c"
 CATALOG_SEARCH=APP/"lib/shop_catalog_search.dart"
@@ -48,7 +48,7 @@ SHOP_DATABASE_SHA="4ea7fde0e31dd72cfd16861202a5a969b8b4d4d6923a2492f24b2654c5f5d
 WORKFLOW=Path(".github/workflows/shop-first-sale-integration.yml")
 WORKFLOW_SHA="44e5578ba445b7065186b1246d8e42fb4b21d23872ea2092e58c0d1aa006252f"
 NATIVE_WORKFLOW=Path(".github/workflows/shop-native-ci.yml")
-NATIVE_WORKFLOW_SHA="58fc7f83b8c5d10a50a3d26f25cab87be9987ff91b854adc8e39e4c9ef71713a"
+NATIVE_WORKFLOW_SHA="4be6808d9d17affc18b004a15014e2ad180a5f7cae95c1b13d56de9e8779276f"
 ANDROID_QA_RETRY_HELPER=Path("tools/retry_shop_android_qa_build.py")
 ANDROID_QA_RETRY_HELPER_SHA="7129b8a7441c86804dfca21eb5fda494011f688c6d2dd07c55cfd1b7806bc77b"
 BUILD_IDENTITY_GENERATOR=Path("tools/generate_shop_build_identity.mjs")
@@ -4984,7 +4984,7 @@ def validate_source_admission(current_head,current_parents,expected_head,
                       or (name==NATIVE_WORKFLOW.as_posix()
                           and RUNNER_SOURCE_PATH in names
                           and NATIVE_WORKFLOW_SHA==
-                              "58fc7f83b8c5d10a50a3d26f25cab87be9987ff91b854adc8e39e4c9ef71713a"))
+                              "4be6808d9d17affc18b004a15014e2ad180a5f7cae95c1b13d56de9e8779276f"))
                  and not (name.startswith("tools/") and
                           ((name.endswith(".py") and name!=RUNNER_SOURCE_PATH)
                            or name.endswith(TOOLS_IMPORTABLE_BINARY_SUFFIXES)))
@@ -5783,11 +5783,11 @@ def run_self_tests():
     need(BASE=="dce2a7faf252df2c315e94abc60bf146a6467148"
          and BASE_TREE=="d59d269e0fe547042edf576eba39920841a85ea0"
          and BASE_NATIVE_TREE=="fd15dbd1ad786a3487d2f326b4745595b3f99cc6"
-         and EXPECTED_NATIVE_TREE=="8758a45e60ac2b4c15811b590a83972e15bb2781"
+         and EXPECTED_NATIVE_TREE=="7f7f3f6b7bcefa03727ab10f9367e2c12e439792"
          and WORKFLOW==Path(".github/workflows/shop-first-sale-integration.yml")
          and WORKFLOW_SHA=="44e5578ba445b7065186b1246d8e42fb4b21d23872ea2092e58c0d1aa006252f"
          and NATIVE_WORKFLOW==Path(".github/workflows/shop-native-ci.yml")
-         and NATIVE_WORKFLOW_SHA=="58fc7f83b8c5d10a50a3d26f25cab87be9987ff91b854adc8e39e4c9ef71713a"
+         and NATIVE_WORKFLOW_SHA=="4be6808d9d17affc18b004a15014e2ad180a5f7cae95c1b13d56de9e8779276f"
          and RUNNER_SOURCE_PATH=="tools/run_shop_first_sale_integration.py"
          and BUILD_IDENTITY_GENERATOR==Path("tools/generate_shop_build_identity.mjs")
          and BUILD_IDENTITY_GENERATOR_SHA==
