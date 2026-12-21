@@ -68,7 +68,7 @@ const currentUnsafeCeilings = new Map([
   ['_client.send(', new Map([['mobile/shop_pos/lib/connected_orders_service.dart', 1], ['mobile/shop_pos/lib/shop_correction_authorization_service.dart', 1]])],
   ['NetworkInfo(', new Map([['mobile/shop_pos/lib/printer_services.dart', 3]])],
   ['http.Client(', new Map([['mobile/shop_pos/lib/connected_orders_service.dart', 1], ['mobile/shop_pos/lib/menu_import_service.dart', 1], ['mobile/shop_pos/lib/shop_correction_authorization_service.dart', 1]])],
-  ['PrinterManager(', new Map([['mobile/shop_pos/lib/printer_services.dart', 2]])],
+  ['PrinterManager(', new Map([['mobile/shop_pos/lib/printer_services.dart', 1]])],
   ['Socket.connect', new Map([['mobile/shop_pos/lib/printer_services.dart', 1]])],
   ['PrinterDiscoveryService(', new Map([['mobile/shop_pos/lib/printer_setup_screen.dart', 1], ['mobile/shop_pos/lib/printer_services.dart', 1]])],
 ])
@@ -77,6 +77,12 @@ function occurrences(text, token) {
   let count = 0
   let cursor = 0
   while ((cursor = text.indexOf(token, cursor)) >= 0) {
+    // BluetoothPrinterDiscoveryService is a different, reviewed constructor.
+    // Count the complete identifier, not its suffix.
+    if (token === 'PrinterDiscoveryService(' && /[A-Za-z0-9_]/.test(text[cursor - 1] ?? '')) {
+      cursor += token.length
+      continue
+    }
     count += 1
     cursor += token.length
   }
@@ -552,6 +558,53 @@ export function assessShopQaIsolationContract({ sources }) {
   }
 
   const dartPaths = Object.keys(sources).filter(path => path.startsWith(`${libRoot}/`) && path.endsWith('.dart'))
+  const printerSource = codeOnly(sources['mobile/shop_pos/lib/printer_services.dart'])
+  const printerFactoryStart = printerSource.indexOf('PrinterManager _requirePrinterTransport(')
+  const printerFactoryEnd = printerSource.indexOf('String? _normalizeBluetoothAddress(', printerFactoryStart)
+  const printerFactory = printerFactoryStart >= 0 && printerFactoryEnd > printerFactoryStart
+    ? printerSource.slice(printerFactoryStart, printerFactoryEnd) : ''
+  const bluetoothGuard = printerSource.slice(
+    printerSource.indexOf('void _requireAndroidBluetoothPrinter('),
+    printerFactoryStart,
+  )
+  // This exception to the legacy network-only primitive guard is admitted
+  // only for the audited two-transport factory. Mere token presence would
+  // accept a dead, late or unrelated Bluetooth guard.
+  const compactPrinterCode = text => text.replace(/\s+/g, '')
+  const expectedBluetoothGuard = `
+    void _requireAndroidBluetoothPrinter(ShopRuntimeScope? runtimeScope) {
+      final scope = runtimeScope;
+      if (scope == null) throw StateError('shop_runtime_scope_required');
+      if (!scope.capabilities.androidBluetoothPrinter || !Platform.isAndroid) {
+        throw StateError('shop_android_bluetooth_printer_unavailable');
+      }
+    }
+  `
+  const expectedPrinterFactory = `
+    PrinterManager _requirePrinterTransport(
+      ShopRuntimeScope? runtimeScope, [PrinterDevice? device,]
+    ) {
+      final scope = runtimeScope;
+      if (scope == null) throw StateError('shop_runtime_scope_required');
+      if (device is BluetoothPrinterDevice) {
+        _requireAndroidBluetoothPrinter(scope);
+      } else {
+        if (device != null && device is! NetworkPrinterDevice) {
+          throw StateError('shop_printer_transport_unavailable');
+        }
+        if (!scope.capabilities.networkPrinter) {
+          throw StateError('shop_network_printer_unavailable');
+        }
+      }
+      return PrinterManager();
+    }
+  `
+  const printerTransportGuarded = compactPrinterCode(bluetoothGuard) === compactPrinterCode(expectedBluetoothGuard)
+    && compactPrinterCode(printerFactory) === compactPrinterCode(expectedPrinterFactory)
+    && occurrences(printerSource, 'PrinterManager(') === 1
+  if (printerSource.includes('BluetoothPrinterDevice') && !printerTransportGuarded) {
+    add(blockers, 'printer_transport_guard_missing', 'mobile/shop_pos/lib/printer_services.dart')
+  }
   for (const [token, allowed] of currentUnsafeCeilings) {
     for (const path of dartPaths) {
       const count = occurrences(sources[path], token)
@@ -672,7 +725,11 @@ export function assessShopQaIsolationContract({ sources }) {
       let cursor = 0
       while ((cursor = text.indexOf(token, cursor)) >= 0) {
         const capability = allowed.get(path)
-        if (!capability || !hasTerminatingGuardBefore(text, capability, cursor)) {
+        const reviewedTransport = token === 'PrinterManager('
+          && path === 'mobile/shop_pos/lib/printer_services.dart'
+          && printerTransportGuarded
+          && cursor >= printerFactoryStart && cursor < printerFactoryEnd
+        if (!reviewedTransport && (!capability || !hasTerminatingGuardBefore(text, capability, cursor))) {
           add(blockers, 'dangerous_primitive_not_terminated', `${path}:${token}`)
         }
         cursor += token.length

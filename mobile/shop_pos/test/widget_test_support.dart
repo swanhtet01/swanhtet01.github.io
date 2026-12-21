@@ -33,6 +33,7 @@ import 'package:supermega_shop/shop_staff_authorization.dart';
 import 'package:supermega_shop/shop_today_screen.dart';
 import 'package:supermega_shop/stock_screen.dart';
 import 'package:supermega_shop/wallet_setup_screen.dart';
+import 'package:unified_esc_pos_printer/unified_esc_pos_printer.dart';
 
 import 'managed_staff_test_support.dart';
 
@@ -5126,10 +5127,13 @@ void registerWidgetTests(WidgetTestPartition partition) {
         try {
           final runtimeScope = await _widgetProductionRuntimeScope(root);
           const range = (ip: '192.168.20.10', mask: '255.255.255.248');
+          final coordinator = ReceiptPrinterSettingsCoordinator.forTesting();
           final settings = ReceiptPrinterSettings(
             runtimeScope: runtimeScope,
             rangeProvider: () async => range,
             session: VerifiedPrinterSession(),
+            testOnlyAllowMissingRuntimeScope: true,
+            testOnlyCoordinator: coordinator,
           );
           await database.addProduct(
             id: 'tea-retained-trust',
@@ -5657,6 +5661,122 @@ void registerWidgetTests(WidgetTestPartition partition) {
       );
     }
 
+    testWidgets('printer width retest disables stale Use action', (
+      tester,
+    ) async {
+      SharedPreferences.setMockInitialValues({});
+      final preferences = await SharedPreferences.getInstance();
+      final range = _MutablePrinterRange();
+      final discovery = _PrinterSetupDiscoveryFake(range);
+      final resetEntered = Completer<void>();
+      final releaseReset = Completer<void>();
+      final coordinator = ReceiptPrinterSettingsCoordinator.forTesting();
+      var holdReset = false;
+      final settings = ReceiptPrinterSettings(
+        preferences: () async {
+          if (holdReset) {
+            holdReset = false;
+            resetEntered.complete();
+            await releaseReset.future;
+          }
+          return preferences;
+        },
+        rangeProvider: range.read,
+        session: VerifiedPrinterSession(),
+        testOnlyAllowMissingRuntimeScope: true,
+        testOnlyCoordinator: coordinator,
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: PrinterSetupScreen(
+            myanmar: false,
+            testOnlyDiscoveryService: discovery,
+            testOnlyPrinterSettings: settings,
+            testOnlyAllowMissingRuntimeScope: true,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Find printers'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Test'));
+      await tester.pumpAndSettle();
+      final use = find.widgetWithText(FilledButton, 'Use for receipts');
+      expect(use, findsOneWidget);
+      expect(tester.widget<FilledButton>(use).onPressed, isNotNull);
+      holdReset = true;
+      await tester.tap(find.text('58 mm'));
+      try {
+        await tester.pump();
+        expect(resetEntered.isCompleted, isTrue);
+        expect(tester.widget<FilledButton>(use).onPressed, isNull);
+      } finally {
+        releaseReset.complete();
+      }
+      await tester.pumpAndSettle();
+      expect(use, findsNothing);
+      expect(await settings.readTrustedPrinter(), isNull);
+      expect(tester.takeException(), isNull);
+    });
+
+    test(
+      'printer fixture coordinators isolate blocked settings mutations',
+      () async {
+        const confirmedIdentity = 'AA:BB:CC:DD:EE:24|mm80';
+        SharedPreferences.setMockInitialValues({
+          shopReceiptBluetoothConfirmedKey: confirmedIdentity,
+        });
+        final preferences = await SharedPreferences.getInstance();
+        final blockedPreferenceRead = Completer<void>();
+        final releaseBlockedPreferenceRead = Completer<void>();
+        final blockedCoordinator =
+            ReceiptPrinterSettingsCoordinator.forTesting();
+        final independentCoordinator =
+            ReceiptPrinterSettingsCoordinator.forTesting();
+        const range = (ip: '192.168.20.10', mask: '255.255.255.248');
+        final blockedSettings = ReceiptPrinterSettings(
+          preferences: () async {
+            blockedPreferenceRead.complete();
+            await releaseBlockedPreferenceRead.future;
+            return preferences;
+          },
+          rangeProvider: () async => range,
+          session: VerifiedPrinterSession(),
+          testOnlyAllowMissingRuntimeScope: true,
+          testOnlyCoordinator: blockedCoordinator,
+        );
+        final independentSettings = ReceiptPrinterSettings(
+          preferences: () async => preferences,
+          rangeProvider: () async => range,
+          session: VerifiedPrinterSession(),
+          testOnlyAllowMissingRuntimeScope: true,
+          testOnlyCoordinator: independentCoordinator,
+        );
+        var blockedMutationCompleted = false;
+        final blockedMutation = blockedSettings.requireRetest().then((_) {
+          blockedMutationCompleted = true;
+        });
+        try {
+          await blockedPreferenceRead.future;
+          await independentSettings.requireRetest();
+          expect(blockedMutationCompleted, isFalse);
+          expect(
+            await preferences.setString(
+              shopReceiptBluetoothConfirmedKey,
+              confirmedIdentity,
+            ),
+            isTrue,
+          );
+        } finally {
+          if (!releaseBlockedPreferenceRead.isCompleted) {
+            releaseBlockedPreferenceRead.complete();
+          }
+        }
+        await blockedMutation;
+        expect(blockedMutationCompleted, isTrue);
+      },
+    );
+
     testWidgets(
       'printer Wi-Fi change discards stale test before setup can be saved',
       (tester) async {
@@ -5706,6 +5826,325 @@ void registerWidgetTests(WidgetTestPartition partition) {
         range.value = (ip: '192.168.20.10', mask: '255.255.255.248');
         expect(await settings.readHost(), isNull);
         expect(discovery.testReceiptsSent, 1);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'Burmese paired-printer labels number identical rendered names within their group',
+      (tester) async {
+        SharedPreferences.setMockInitialValues({});
+        final bluetooth = BluetoothPrinterDiscoveryService(
+          pairedDeviceProvider: () async => [
+            const BluetoothPrinterDevice(
+              name: 'Alpha printer',
+              address: 'AA:BB:CC:DD:EE:30',
+            ),
+            const BluetoothPrinterDevice(
+              name: 'AA:BB:CC:DD:EE:31',
+              address: 'AA:BB:CC:DD:EE:31',
+            ),
+            const BluetoothPrinterDevice(
+              name: 'တွဲထားသော ပရင်တာ',
+              address: 'AA:BB:CC:DD:EE:32',
+            ),
+          ],
+          sendTicket: (_, _) async => fail('listing must not print'),
+          testOnlyAllowMissingRuntimeScope: true,
+        );
+        await tester.pumpWidget(
+          MaterialApp(
+            home: PrinterSetupScreen(
+              myanmar: true,
+              testOnlyBluetoothService: bluetooth,
+              testOnlyPrinterSettings: ReceiptPrinterSettings(
+                rangeProvider: () async =>
+                    (ip: '192.168.20.10', mask: '255.255.255.248'),
+                session: VerifiedPrinterSession(),
+                testOnlyAllowMissingRuntimeScope: true,
+              ),
+              testOnlyAllowMissingRuntimeScope: true,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final scan = find.byKey(const ValueKey('shop-bluetooth-printer-scan'));
+        await tester.ensureVisible(scan);
+        await tester.tap(scan);
+        await tester.pumpAndSettle();
+        expect(find.text('Alpha printer'), findsOneWidget);
+        expect(find.text('တွဲထားသော ပရင်တာ · ၁'), findsOneWidget);
+        expect(find.text('တွဲထားသော ပရင်တာ · ၂'), findsOneWidget);
+        expect(find.textContaining('AA:BB:CC:DD:EE:'), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'Bluetooth setup scans only on tap and saves the exact paired address',
+      (tester) async {
+        SharedPreferences.setMockInitialValues({});
+        var pairedReads = 0;
+        var testSends = 0;
+        String? testedAddress;
+        final bluetooth = BluetoothPrinterDiscoveryService(
+          pairedDeviceProvider: () async {
+            pairedReads++;
+            return [
+              BluetoothPrinterDevice(
+                name: 'Counter printer',
+                address: 'AA:BB:CC:DD:EE:31',
+              ),
+              BluetoothPrinterDevice(
+                name: 'Counter printer',
+                address: 'AA:BB:CC:DD:EE:32',
+              ),
+            ];
+          },
+          sendTicket: (device, ticket) async {
+            testSends++;
+            testedAddress = device.address;
+            expect(ticket.bytes, isNotEmpty);
+          },
+          testOnlyAllowMissingRuntimeScope: true,
+        );
+        final settings = ReceiptPrinterSettings(
+          rangeProvider: () async =>
+              (ip: '192.168.20.10', mask: '255.255.255.248'),
+          session: VerifiedPrinterSession(),
+          pairedDeviceProvider: () async => [
+            const BluetoothPrinterDevice(
+              name: 'Counter printer',
+              address: 'AA:BB:CC:DD:EE:32',
+            ),
+          ],
+          testOnlyAllowMissingRuntimeScope: true,
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: PrinterSetupScreen(
+              myanmar: false,
+              testOnlyBluetoothService: bluetooth,
+              testOnlyPrinterSettings: settings,
+              testOnlyAllowMissingRuntimeScope: true,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(pairedReads, 0);
+        expect(testSends, 0);
+
+        final scan = find.byKey(const ValueKey('shop-bluetooth-printer-scan'));
+        await tester.ensureVisible(scan);
+        await tester.tap(scan);
+        await tester.pumpAndSettle();
+        expect(pairedReads, 1);
+        expect(find.text('Counter printer · 1'), findsOneWidget);
+        expect(find.text('Counter printer · 2'), findsOneWidget);
+        expect(find.textContaining('AA:BB:CC:DD:EE:'), findsNothing);
+
+        final selected = find.byKey(const ValueKey('shop-bluetooth-printer:1'));
+        final testButton = find.descendant(
+          of: selected,
+          matching: find.text('Test once'),
+        );
+        await tester.scrollUntilVisible(
+          testButton,
+          160,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
+        await tester.runAsync(() async {
+          await tester.tap(testButton);
+          final deadline = DateTime.now().add(const Duration(seconds: 5));
+          while (testSends == 0 && DateTime.now().isBefore(deadline)) {
+            await Future<void>.delayed(const Duration(milliseconds: 10));
+          }
+        });
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+        expect(pairedReads, 2);
+        expect(testSends, 1);
+        expect(testedAddress, 'AA:BB:CC:DD:EE:32');
+        expect(find.text('Did the test ticket print?'), findsOneWidget);
+        expect(find.textContaining('AA:BB:CC:DD:EE:'), findsNothing);
+        expect(await settings.readSavedPrinter(), isNull);
+        await tester.runAsync(() async {
+          await tester.tap(
+            find.byKey(const ValueKey('shop-bluetooth-paper-confirmed')),
+          );
+          final deadline = DateTime.now().add(const Duration(seconds: 5));
+          while (await settings.readSavedPrinter() == null &&
+              DateTime.now().isBefore(deadline)) {
+            await Future<void>.delayed(const Duration(milliseconds: 10));
+          }
+        });
+        await tester.pumpAndSettle();
+        final trusted = await settings.readTrustedPrinter();
+        expect(trusted, isA<BluetoothClassicReceiptPrinterTarget>());
+        expect(
+          (trusted! as BluetoothClassicReceiptPrinterTarget).address,
+          'AA:BB:CC:DD:EE:32',
+        );
+
+        final narrowPaper = find.text('58 mm');
+        await tester.ensureVisible(narrowPaper);
+        await tester.tap(narrowPaper);
+        await tester.pumpAndSettle();
+        expect(await settings.readTrustedPrinter(), isNull);
+        final originalPaper = find.text('80 mm');
+        await tester.ensureVisible(originalPaper);
+        await tester.tap(originalPaper);
+        await tester.pumpAndSettle();
+        expect(await settings.readTrustedPrinter(), isNull);
+        expect(testSends, 1);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'Bluetooth unpaired recheck sends nothing and shows precise EN and MY guidance',
+      (tester) async {
+        const fixtures = [
+          (
+            myanmar: false,
+            message: 'Printer is no longer paired. No test ticket was sent. Pair it in Android Settings, then scan again.',
+          ),
+          (
+            myanmar: true,
+            message: 'ပရင်တာကို ဘလူးတုသ်ဖြင့် တွဲထားခြင်း မရှိတော့ပါ။ စမ်းသပ်စာရွက် မပို့ရသေးပါ။ Android ဆက်တင်တွင် ပြန်တွဲပြီး ထပ်ရှာပါ။',
+          ),
+        ];
+
+        for (final fixture in fixtures) {
+          SharedPreferences.setMockInitialValues({});
+          var pairedReads = 0;
+          var testSends = 0;
+          final bluetooth = BluetoothPrinterDiscoveryService(
+            pairedDeviceProvider: () async {
+              pairedReads++;
+              if (pairedReads != 1) return <BluetoothPrinterDevice>[];
+              return [
+                BluetoothPrinterDevice(
+                  name: 'Counter printer',
+                  address: 'AA:BB:CC:DD:EE:33',
+                ),
+              ];
+            },
+            sendTicket: (_, _) async {
+              testSends++;
+            },
+            testOnlyAllowMissingRuntimeScope: true,
+          );
+          final settings = ReceiptPrinterSettings(
+            rangeProvider: () async =>
+                (ip: '192.168.20.10', mask: '255.255.255.248'),
+            session: VerifiedPrinterSession(),
+            testOnlyAllowMissingRuntimeScope: true,
+          );
+
+          await tester.pumpWidget(
+            MaterialApp(
+              home: PrinterSetupScreen(
+                myanmar: fixture.myanmar,
+                testOnlyBluetoothService: bluetooth,
+                testOnlyPrinterSettings: settings,
+                testOnlyAllowMissingRuntimeScope: true,
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          final scan = find.byKey(
+            const ValueKey('shop-bluetooth-printer-scan'),
+          );
+          await tester.ensureVisible(scan);
+          await tester.tap(scan);
+          await tester.pumpAndSettle();
+
+          final selected = find.byKey(
+            const ValueKey('shop-bluetooth-printer:0'),
+          );
+          final testButton = find.descendant(
+            of: selected,
+            matching: find.byType(FilledButton),
+          );
+          await tester.ensureVisible(testButton);
+          await tester.tap(testButton);
+          await tester.pumpAndSettle();
+
+          expect(pairedReads, 2);
+          expect(testSends, 0);
+          expect(find.text(fixture.message), findsOneWidget);
+          expect(
+            find.textContaining('Test delivery is uncertain'),
+            findsNothing,
+          );
+          expect(
+            find.byKey(const ValueKey('shop-bluetooth-paper-confirmed')),
+            findsNothing,
+          );
+          expect(selected, findsNothing);
+          expect(await settings.readSavedPrinter(), isNull);
+          expect(tester.takeException(), isNull);
+
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pumpAndSettle();
+        }
+      },
+    );
+
+    testWidgets(
+      'Bluetooth permission denial saves nothing and never enables use',
+      (tester) async {
+        SharedPreferences.setMockInitialValues({});
+        var pairedReads = 0;
+        final bluetooth = BluetoothPrinterDiscoveryService(
+          pairedDeviceProvider: () async {
+            pairedReads++;
+            throw const PrinterPermissionException('denied by fixture');
+          },
+          sendTicket: (_, _) async {
+            fail('permission denial must not send a ticket');
+          },
+          testOnlyAllowMissingRuntimeScope: true,
+        );
+        final settings = ReceiptPrinterSettings(
+          rangeProvider: () async =>
+              (ip: '192.168.20.10', mask: '255.255.255.248'),
+          session: VerifiedPrinterSession(),
+          testOnlyAllowMissingRuntimeScope: true,
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: PrinterSetupScreen(
+              myanmar: false,
+              testOnlyBluetoothService: bluetooth,
+              testOnlyPrinterSettings: settings,
+              testOnlyAllowMissingRuntimeScope: true,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(pairedReads, 0);
+        final scan = find.byKey(const ValueKey('shop-bluetooth-printer-scan'));
+        await tester.ensureVisible(scan);
+        await tester.tap(scan);
+        await tester.pumpAndSettle();
+
+        expect(pairedReads, 1);
+        expect(
+          find.text(
+            'Bluetooth permission was denied. Allow Nearby devices in Android Settings, then scan again.',
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('shop-bluetooth-paper-confirmed')),
+          findsNothing,
+        );
+        expect(await settings.readSavedPrinter(), isNull);
         expect(tester.takeException(), isNull);
       },
     );

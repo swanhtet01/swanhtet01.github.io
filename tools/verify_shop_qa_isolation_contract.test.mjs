@@ -436,6 +436,40 @@ test('printer setup construction and every environment value type are guarded', 
   }
 })
 
+test('Bluetooth discovery suffix does not count as Wi-Fi discovery and transport still fails closed', () => {
+  const sources = fixture()
+  sources['mobile/shop_pos/lib/printer_services.dart'] += ' BluetoothPrinterDiscoveryService();'
+  sources['mobile/shop_pos/lib/printer_setup_screen.dart'] += ' BluetoothPrinterDiscoveryService();'
+  const result = assessShopQaIsolationContract({ sources })
+  assert.equal(result.fatal.some(item => item.code === 'new_unsafe_io_callsite'), false)
+  const unguarded = fixture()
+  unguarded['mobile/shop_pos/lib/printer_services.dart'] += ' BluetoothPrinterDevice(); PrinterManager();'
+  const unsafe = assessShopQaIsolationContract({ sources: unguarded })
+  assert.equal(unsafe.strictReady, false)
+  assert.ok(unsafe.blockers.some(item => item.code === 'printer_transport_guard_missing'))
+})
+
+test('audited Bluetooth factory rejects dead, removed, and delayed guards', () => {
+  const path = 'mobile/shop_pos/lib/printer_services.dart'
+  const source = readFileSync(fileURLToPath(new URL('../mobile/shop_pos/lib/printer_services.dart', import.meta.url)), 'utf8')
+  const baseline = fixture()
+  baseline[path] = source
+  assert.equal(assessShopQaIsolationContract({ sources: baseline }).blockers.some(item => item.code === 'printer_transport_guard_missing'), false)
+  const factoryGuard = /if \(device is BluetoothPrinterDevice\) \{\s*_requireAndroidBluetoothPrinter\(scope\);/
+  for (const mutated of [
+    source.replace(factoryGuard, 'if (device is BluetoothPrinterDevice) { if (false) _requireAndroidBluetoothPrinter(scope);'),
+    source.replace(factoryGuard, 'if (device is BluetoothPrinterDevice) {'),
+    source.replace('return PrinterManager();', 'final manager = PrinterManager(); _requireAndroidBluetoothPrinter(scope); return manager;'),
+  ]) {
+    assert.notEqual(mutated, source)
+    const sources = fixture()
+    sources[path] = mutated
+    const result = assessShopQaIsolationContract({ sources })
+    assert.equal(result.strictReady, false)
+    assert.ok(result.blockers.some(item => item.code === 'printer_transport_guard_missing'))
+  }
+})
+
 test('external-I/O overrides and provider values in QA commands are fatal', () => {
   const override = fixture(); override['mobile/shop_pos/lib/shop_runtime_profile.dart'] += ' ALLOW_EXTERNAL_IO'
   assert.equal(assessShopQaIsolationContract({ sources: override }).ok, false)

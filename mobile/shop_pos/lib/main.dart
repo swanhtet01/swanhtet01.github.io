@@ -2656,22 +2656,25 @@ class _ShopHomeState extends State<ShopHome> {
       ReceiptPrinterSettings(runtimeScope: widget.runtimeScope);
 
   Future<SavedReceiptSender?> _resolveCounterTrustedSender() async {
-    if (!widget.runtimeCapabilities.networkPrinter) return null;
-    final host = await _printerSettings().readHost();
-    if (host == null) return null;
-    return (receipt) => _sendReceipt(host, receipt);
+    if (!widget.runtimeCapabilities.receiptPrinter) return null;
+    final target = await _printerSettings().readTrustedPrinter();
+    if (target == null) return null;
+    return (receipt) => _sendReceipt(target, receipt);
   }
 
-  Future<void> _sendReceipt(String host, ShopSaleReceipt receipt) async {
+  Future<void> _sendReceipt(
+    ReceiptPrinterTarget target,
+    ShopSaleReceipt receipt,
+  ) async {
     final sender = widget.receiptPrintSender;
     if (sender != null) {
-      await sender(host, receipt, widget.myanmar);
+      await sender(target.senderIdentity, receipt, widget.myanmar);
       return;
     }
     await ShopReceiptPrinter(
       settings: widget.receiptPrinterSettings,
       runtimeScope: widget.runtimeScope,
-    ).printSale(host, receipt, myanmar: widget.myanmar);
+    ).printSale(target, receipt, myanmar: widget.myanmar);
   }
 
   Future<void> _openCameraScanner() async {
@@ -5681,7 +5684,7 @@ class _ShopHomeState extends State<ShopHome> {
             onTimeout: () => SavedReceiptPrintResult.ambiguous,
           );
       if (printResult == SavedReceiptPrintResult.printerUnavailable) {
-        printerNeedsTest = await _printerSettings().readSavedHost() != null;
+        printerNeedsTest = await _printerSettings().hasSavedPrinter();
       }
     } catch (_) {
       printResult = SavedReceiptPrintResult.ambiguous;
@@ -5766,13 +5769,13 @@ class _ShopHomeState extends State<ShopHome> {
       setState(() {
         _saleCompletion = _SaleCompletion(
           receipt: receipt,
-          printState: widget.runtimeCapabilities.networkPrinter
+          printState: widget.runtimeCapabilities.receiptPrinter
               ? _ReceiptPrintState.pending
               : _ReceiptPrintState.deviceOnly,
         );
       });
       widget.onSaleCompletionVisibilityChanged?.call(true);
-      if (widget.runtimeCapabilities.networkPrinter) {
+      if (widget.runtimeCapabilities.receiptPrinter) {
         unawaited(_resolveInitialReceiptPrint(receipt));
       }
     } on ShopCashShiftChangedException {
@@ -5910,7 +5913,7 @@ class _ShopHomeState extends State<ShopHome> {
     required SavedReceiptPrintPurpose purpose,
     required bool Function() stillCurrent,
   }) async {
-    if (!widget.runtimeCapabilities.networkPrinter || !stillCurrent()) return;
+    if (!widget.runtimeCapabilities.receiptPrinter || !stillCurrent()) return;
     final result = await _savedReceiptPrintCoordinator.printSavedReceipt(
       receiptId: receipt.id,
       purpose: purpose,
@@ -6048,7 +6051,7 @@ class _ShopHomeState extends State<ShopHome> {
 
   Future<void> _testPrinterThenPrint(ShopSaleReceipt receipt) async {
     final runtimeScope = widget.runtimeScope;
-    if (!widget.runtimeCapabilities.networkPrinter ||
+    if (!widget.runtimeCapabilities.receiptPrinter ||
         runtimeScope == null ||
         _receiptPrintActionPending ||
         !_isCurrentReceiptNeedingPrinterTest(receipt)) {
@@ -7051,7 +7054,7 @@ class _ShopSettingsScreenState extends State<ShopSettingsScreen> {
                     ),
                     const Divider(height: 1),
                   ],
-                  if (_runtimeCapabilities.networkPrinter) ...[
+                  if (_runtimeCapabilities.receiptPrinter) ...[
                     _SetupTile(
                       icon: Icons.print_outlined,
                       title: shopCopy(

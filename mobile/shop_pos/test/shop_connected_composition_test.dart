@@ -536,6 +536,7 @@ const _enabledCapabilities = ShopRuntimeCapabilities(
   connectedOrders: true,
   connectedSite: true,
   networkPrinter: false,
+  androidBluetoothPrinter: false,
   camera: false,
   gallery: false,
   remoteImport: false,

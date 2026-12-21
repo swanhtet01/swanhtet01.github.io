@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart' as crypto;
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/painting.dart';
 import 'package:network_info_plus/network_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -12,7 +13,13 @@ import 'shop_database.dart';
 import 'shop_runtime_scope.dart';
 
 export 'shop_runtime_scope.dart'
-    show shopReceiptPaperWidthKey, shopReceiptPrinterHostKey;
+    show
+        shopReceiptBluetoothAddressKey,
+        shopReceiptBluetoothConfirmedKey,
+        shopReceiptBluetoothNameKey,
+        shopReceiptPaperWidthKey,
+        shopReceiptPrinterHostKey,
+        shopReceiptPrinterTransportKey;
 
 enum ReceiptPaperWidth {
   mm58(PaperSize.mm58),
@@ -32,50 +39,173 @@ enum ReceiptPaperWidth {
       );
 }
 
+enum ReceiptPrinterTransport { network, bluetoothClassic }
+
+sealed class ReceiptPrinterTarget {
+  const ReceiptPrinterTarget({required this.paperWidth});
+
+  final ReceiptPaperWidth paperWidth;
+  ReceiptPrinterTransport get transport;
+  String get sessionIdentity;
+  String get senderIdentity;
+}
+
+final class NetworkReceiptPrinterTarget extends ReceiptPrinterTarget {
+  const NetworkReceiptPrinterTarget({
+    required this.host,
+    required super.paperWidth,
+  });
+
+  final String host;
+
+  @override
+  ReceiptPrinterTransport get transport => ReceiptPrinterTransport.network;
+
+  @override
+  String get sessionIdentity => 'network:$host';
+
+  @override
+  String get senderIdentity => host;
+}
+
+final class BluetoothClassicReceiptPrinterTarget extends ReceiptPrinterTarget {
+  const BluetoothClassicReceiptPrinterTarget({
+    required this.address,
+    required this.displayName,
+    required super.paperWidth,
+  });
+
+  final String address;
+  final String displayName;
+
+  @override
+  ReceiptPrinterTransport get transport =>
+      ReceiptPrinterTransport.bluetoothClassic;
+
+  @override
+  String get sessionIdentity => 'bluetooth-classic:$address';
+
+  @override
+  String get senderIdentity => address;
+}
+
 class VerifiedPrinterSession {
-  String? _host;
+  ReceiptPrinterTransport? _transport;
+  String? _identity;
   ({String ip, String mask})? _range;
   ReceiptPaperWidth? _paperWidth;
 
-  bool permits(
+  bool permitsNetwork(
     String host,
     ({String ip, String mask}) range,
     ReceiptPaperWidth paperWidth,
   ) =>
-      _host == host &&
+      _transport == ReceiptPrinterTransport.network &&
+      _identity == host &&
       _range?.ip == range.ip &&
       _range?.mask == range.mask &&
       _paperWidth == paperWidth;
 
-  void trust(
+  bool permitsBluetooth(String address, ReceiptPaperWidth paperWidth) =>
+      _transport == ReceiptPrinterTransport.bluetoothClassic &&
+      _identity == address &&
+      _range == null &&
+      _paperWidth == paperWidth;
+
+  void trustNetwork(
     String host,
     ({String ip, String mask}) range,
     ReceiptPaperWidth paperWidth,
   ) {
-    _host = host;
+    _transport = ReceiptPrinterTransport.network;
+    _identity = host;
     _range = range;
     _paperWidth = paperWidth;
   }
 
+  void trustBluetooth(String address, ReceiptPaperWidth paperWidth) {
+    _transport = ReceiptPrinterTransport.bluetoothClassic;
+    _identity = address;
+    _range = null;
+    _paperWidth = paperWidth;
+  }
+
   void clear() {
-    _host = null;
+    _transport = null;
+    _identity = null;
     _range = null;
     _paperWidth = null;
   }
 }
 
 final _printerSession = VerifiedPrinterSession();
+final _defaultPrinterSettingsCoordinator =
+    ReceiptPrinterSettingsCoordinator._();
+
+@visibleForTesting
+class ReceiptPrinterSettingsCoordinator {
+  @visibleForTesting
+  ReceiptPrinterSettingsCoordinator.forTesting();
+
+  ReceiptPrinterSettingsCoordinator._();
+
+  int _confirmationRevision = 0;
+  bool _bluetoothRetestPending = false;
+  Future<void>? _bluetoothSettingsTail;
+
+  Future<T> _withBluetoothSettingsMutation<T>(
+    Future<T> Function() action,
+  ) async {
+    final previous = _bluetoothSettingsTail;
+    final completed = Completer<void>();
+    final tail = completed.future;
+    _bluetoothSettingsTail = tail;
+    try {
+      if (previous != null) {
+        await previous;
+      }
+      return await action();
+    } finally {
+      completed.complete();
+      if (identical(_bluetoothSettingsTail, tail)) {
+        _bluetoothSettingsTail = null;
+      }
+    }
+  }
+}
+
+ReceiptPrinterSettingsCoordinator _resolvePrinterSettingsCoordinator({
+  required ReceiptPrinterSettingsCoordinator? testOnlyCoordinator,
+  required bool testOnlyAllowMissingRuntimeScope,
+}) {
+  if (testOnlyCoordinator != null && !testOnlyAllowMissingRuntimeScope) {
+    throw ArgumentError(
+      'A printer settings coordinator override requires the test-only seam.',
+    );
+  }
+  return testOnlyCoordinator ?? _defaultPrinterSettingsCoordinator;
+}
+
+class PrinterSetupChanged implements Exception {
+  const PrinterSetupChanged();
+}
 
 class ReceiptPrinterSettings {
   ReceiptPrinterSettings({
     Future<SharedPreferences> Function()? preferences,
     WifiRangeProvider? rangeProvider,
     VerifiedPrinterSession? session,
+    BluetoothPairedDeviceProvider? pairedDeviceProvider,
     ShopRuntimeScope? runtimeScope,
     bool testOnlyAllowMissingRuntimeScope = false,
+    @visibleForTesting ReceiptPrinterSettingsCoordinator? testOnlyCoordinator,
   }) : _preferences =
            preferences ??
            (() async => (await openProductionShopPreferences()).instance),
+       _coordinator = _resolvePrinterSettingsCoordinator(
+         testOnlyCoordinator: testOnlyCoordinator,
+         testOnlyAllowMissingRuntimeScope: testOnlyAllowMissingRuntimeScope,
+       ),
        _hostKey =
            requireShopRuntimeScopeOrTestSeam(
              runtimeScope,
@@ -85,16 +215,46 @@ class ReceiptPrinterSettings {
        _paperWidthKey =
            runtimeScope?.preferences.keys.receiptPaperWidth ??
            shopReceiptPaperWidthKey,
+       _transportKey =
+           runtimeScope?.preferences.keys.receiptPrinterTransport ??
+           shopReceiptPrinterTransportKey,
+       _bluetoothAddressKey =
+           runtimeScope?.preferences.keys.receiptBluetoothAddress ??
+           shopReceiptBluetoothAddressKey,
+       _bluetoothNameKey =
+           runtimeScope?.preferences.keys.receiptBluetoothName ??
+           shopReceiptBluetoothNameKey,
+       _bluetoothConfirmedKey =
+           runtimeScope?.preferences.keys.receiptBluetoothConfirmed ??
+           shopReceiptBluetoothConfirmedKey,
        _rangeProvider =
            rangeProvider ??
            _networkRangeProvider(_requireNetworkDetails(runtimeScope)),
-       _session = session ?? _printerSession;
+       _session = session ?? _printerSession,
+       _pairedDeviceProvider =
+           _requireBluetoothTestDependency(
+             pairedDeviceProvider,
+             testOnlyAllowMissingRuntimeScope: testOnlyAllowMissingRuntimeScope,
+           ) ??
+           (() => _readPairedBluetoothDevices(runtimeScope)),
+       _androidBluetoothEnabled = runtimeScope == null
+           ? testOnlyAllowMissingRuntimeScope
+           : runtimeScope.capabilities.androidBluetoothPrinter &&
+                 Platform.isAndroid;
 
   final Future<SharedPreferences> Function() _preferences;
+  final ReceiptPrinterSettingsCoordinator _coordinator;
   final String _hostKey;
   final String _paperWidthKey;
+  final String _transportKey;
+  final String _bluetoothAddressKey;
+  final String _bluetoothNameKey;
+  final String _bluetoothConfirmedKey;
   final WifiRangeProvider _rangeProvider;
   final VerifiedPrinterSession _session;
+  final BluetoothPairedDeviceProvider _pairedDeviceProvider;
+  final bool _androidBluetoothEnabled;
+  bool _retestRequired = false;
 
   Future<String?> readSavedHost() async {
     final host = (await _preferences()).getString(_hostKey);
@@ -107,56 +267,275 @@ class ReceiptPrinterSettings {
         (await _preferences()).getString(_paperWidthKey),
       );
 
-  void requireRetest() => _session.clear();
+  Future<void> requireRetest() async {
+    _retestRequired = true;
+    final revision = ++_coordinator._confirmationRevision;
+    _coordinator._bluetoothRetestPending = true;
+    _session.clear();
+    await _coordinator._withBluetoothSettingsMutation(() async {
+      if (!await (await _preferences()).remove(_bluetoothConfirmedKey)) {
+        throw StateError('Printer confirmation could not be reset.');
+      }
+      if (_coordinator._confirmationRevision == revision) {
+        _coordinator._bluetoothRetestPending = false;
+      }
+    });
+  }
 
-  Future<({String host, ReceiptPaperWidth paperWidth})?>
-  readTrustedPrinter() async {
-    final host = await readSavedHost();
-    if (host == null) {
+  Future<ReceiptPrinterTransport?> readSavedTransport() async {
+    final saved = (await _preferences()).getString(_transportKey);
+    if (saved == null) {
+      return await readSavedHost() == null
+          ? null
+          : ReceiptPrinterTransport.network;
+    }
+    for (final transport in ReceiptPrinterTransport.values) {
+      if (transport.name == saved) return transport;
+    }
+    return null;
+  }
+
+  Future<({String address, String displayName})?>
+  readSavedBluetoothPrinter() async {
+    final preferences = await _preferences();
+    final address = _normalizeBluetoothAddress(
+      preferences.getString(_bluetoothAddressKey),
+    );
+    if (address == null) return null;
+    return (
+      address: address,
+      displayName: _safeBluetoothName(
+        preferences.getString(_bluetoothNameKey),
+        address,
+      ),
+    );
+  }
+
+  Future<ReceiptPrinterTarget?> readSavedPrinter() async {
+    final transport = await readSavedTransport();
+    final paperWidth = await readPaperWidth();
+    if (transport == ReceiptPrinterTransport.network) {
+      final host = await readSavedHost();
+      return host == null
+          ? null
+          : NetworkReceiptPrinterTarget(host: host, paperWidth: paperWidth);
+    }
+    if (transport == ReceiptPrinterTransport.bluetoothClassic &&
+        _androidBluetoothEnabled) {
+      final saved = await readSavedBluetoothPrinter();
+      return saved == null
+          ? null
+          : BluetoothClassicReceiptPrinterTarget(
+              address: saved.address,
+              displayName: saved.displayName,
+              paperWidth: paperWidth,
+            );
+    }
+    return null;
+  }
+
+  Future<ReceiptPrinterTarget?> readTrustedPrinter() async {
+    final confirmationRevision = _coordinator._confirmationRevision;
+    final saved = await readSavedPrinter();
+    if (saved == null) {
       _session.clear();
       return null;
     }
-    final paperWidth = await readPaperWidth();
-    try {
-      final range = await _rangeProvider();
-      if (_session.permits(host, range, paperWidth) &&
-          Ipv4Subnet.fromAddress(range.ip, range.mask).hosts.contains(host)) {
-        return (host: host, paperWidth: paperWidth);
-      }
-    } catch (_) {
-      // Network range unavailable: a saved IP cannot authorize printing.
+    switch (saved) {
+      case NetworkReceiptPrinterTarget(:final host, :final paperWidth):
+        try {
+          final range = await _rangeProvider();
+          if (_session.permitsNetwork(host, range, paperWidth) &&
+              Ipv4Subnet.fromAddress(
+                range.ip,
+                range.mask,
+              ).hosts.contains(host)) {
+            return saved;
+          }
+        } catch (_) {
+          // Network range unavailable: a saved IP cannot authorize printing.
+        }
+        break;
+      case BluetoothClassicReceiptPrinterTarget(
+        :final address,
+        :final paperWidth,
+      ):
+        if (_retestRequired || _coordinator._bluetoothRetestPending) break;
+        final confirmedIdentity = (await _preferences()).getString(
+          _bluetoothConfirmedKey,
+        );
+        if (confirmedIdentity != '$address|${paperWidth.name}') break;
+        try {
+          final paired = await _pairedDeviceProvider();
+          if (!paired.any(
+            (device) => _normalizeBluetoothAddress(device.address) == address,
+          )) {
+            break;
+          }
+          final latest = await readSavedPrinter();
+          final latestConfirmed = (await _preferences()).getString(
+            _bluetoothConfirmedKey,
+          );
+          if (_retestRequired ||
+              _coordinator._bluetoothRetestPending ||
+              confirmationRevision != _coordinator._confirmationRevision ||
+              latest is! BluetoothClassicReceiptPrinterTarget ||
+              latest.address != address ||
+              latest.paperWidth != paperWidth ||
+              latestConfirmed != confirmedIdentity) {
+            break;
+          }
+          _session.trustBluetooth(address, paperWidth);
+          return latest;
+        } catch (_) {
+          // Revoked permission or a failed OS bond read cannot authorize paper.
+        }
+        break;
     }
     _session.clear();
     return null;
   }
 
-  Future<String?> readHost() async => (await readTrustedPrinter())?.host;
+  Future<String?> readHost() async => switch (await readTrustedPrinter()) {
+    NetworkReceiptPrinterTarget(:final host) => host,
+    _ => null,
+  };
+
+  Future<bool> hasSavedPrinter() async => await readSavedPrinter() != null;
+
+  Future<void> _saveConfirmedBluetooth(
+    _BluetoothTestedPrinter testedPrinter,
+    int expectedRevision,
+  ) async {
+    await _coordinator._withBluetoothSettingsMutation(() async {
+      if (expectedRevision != _coordinator._confirmationRevision ||
+          _coordinator._bluetoothRetestPending) {
+        throw const PrinterSetupChanged();
+      }
+      _retestRequired = true;
+      final mutationRevision = ++_coordinator._confirmationRevision;
+      _session.clear();
+      if (!_androidBluetoothEnabled) {
+        throw StateError('shop_android_bluetooth_printer_unavailable');
+      }
+      final address = _normalizeBluetoothAddress(testedPrinter.address);
+      if (address == null) {
+        throw const FormatException('Choose a paired Bluetooth printer.');
+      }
+      final displayName = _safeBluetoothName(
+        testedPrinter.displayName,
+        address,
+      );
+      final paperWidth = testedPrinter.paperWidth;
+      final preferences = await _preferences();
+      if (!await preferences.remove(_bluetoothConfirmedKey)) {
+        throw StateError('Printer confirmation could not be reset.');
+      }
+      final savedWidth = await preferences.setString(
+        _paperWidthKey,
+        paperWidth.name,
+      );
+      if (!savedWidth) {
+        throw StateError('Printer paper size could not be saved.');
+      }
+      final savedAddress = await preferences.setString(
+        _bluetoothAddressKey,
+        address,
+      );
+      if (!savedAddress) {
+        throw StateError('Bluetooth printer address could not be saved.');
+      }
+      final savedName = await preferences.setString(
+        _bluetoothNameKey,
+        displayName,
+      );
+      if (!savedName) {
+        throw StateError('Bluetooth printer name could not be saved.');
+      }
+      final savedTransport = await preferences.setString(
+        _transportKey,
+        ReceiptPrinterTransport.bluetoothClassic.name,
+      );
+      if (!savedTransport) {
+        throw StateError('Printer transport could not be saved.');
+      }
+      if (mutationRevision != _coordinator._confirmationRevision ||
+          _coordinator._bluetoothRetestPending) {
+        throw const PrinterSetupChanged();
+      }
+      if (!await preferences.setString(
+        _bluetoothConfirmedKey,
+        '$address|${paperWidth.name}',
+      )) {
+        throw StateError('Printer confirmation could not be saved.');
+      }
+      if (mutationRevision != _coordinator._confirmationRevision ||
+          _coordinator._bluetoothRetestPending) {
+        throw const PrinterSetupChanged();
+      }
+      _coordinator._confirmationRevision++;
+      _retestRequired = false;
+      _session.trustBluetooth(address, paperWidth);
+    });
+  }
 
   Future<void> saveAfterTest(
     NetworkPrinterCandidate candidate, {
     ReceiptPaperWidth paperWidth = ReceiptPaperWidth.mm80,
   }) async {
+    if (_coordinator._bluetoothRetestPending) {
+      throw const PrinterSetupChanged();
+    }
+    final expectedRevision = _coordinator._confirmationRevision;
+    _retestRequired = true;
     _session.clear();
-    if (candidate.port != 9100 ||
-        !Ipv4Subnet.isPrivateAddress(candidate.host)) {
-      throw const FormatException('Choose a printer discovered on this Wi-Fi.');
-    }
-    final range = await _rangeProvider();
-    if (!Ipv4Subnet.fromAddress(
-      range.ip,
-      range.mask,
-    ).hosts.contains(candidate.host)) {
-      throw const PrinterNetworkChanged();
-    }
-    final preferences = await _preferences();
-    final savedWidth = await preferences.setString(
-      _paperWidthKey,
-      paperWidth.name,
-    );
-    if (!savedWidth) throw StateError('Printer paper size could not be saved.');
-    final saved = await preferences.setString(_hostKey, candidate.host);
-    if (!saved) throw StateError('Printer setup could not be saved.');
-    _session.trust(candidate.host, range, paperWidth);
+    await _coordinator._withBluetoothSettingsMutation(() async {
+      if (expectedRevision != _coordinator._confirmationRevision ||
+          _coordinator._bluetoothRetestPending) {
+        throw const PrinterSetupChanged();
+      }
+      final mutationRevision = ++_coordinator._confirmationRevision;
+      if (candidate.port != 9100 ||
+          !Ipv4Subnet.isPrivateAddress(candidate.host)) {
+        throw const FormatException(
+          'Choose a printer discovered on this Wi-Fi.',
+        );
+      }
+      final range = await _rangeProvider();
+      if (!Ipv4Subnet.fromAddress(
+        range.ip,
+        range.mask,
+      ).hosts.contains(candidate.host)) {
+        throw const PrinterNetworkChanged();
+      }
+      final preferences = await _preferences();
+      if (!await preferences.remove(_bluetoothConfirmedKey)) {
+        throw StateError('Printer confirmation could not be reset.');
+      }
+      final savedWidth = await preferences.setString(
+        _paperWidthKey,
+        paperWidth.name,
+      );
+      if (!savedWidth) {
+        throw StateError('Printer paper size could not be saved.');
+      }
+      final saved = await preferences.setString(_hostKey, candidate.host);
+      if (!saved) throw StateError('Printer setup could not be saved.');
+      final savedTransport = await preferences.setString(
+        _transportKey,
+        ReceiptPrinterTransport.network.name,
+      );
+      if (!savedTransport) {
+        throw StateError('Printer transport could not be saved.');
+      }
+      if (mutationRevision != _coordinator._confirmationRevision ||
+          _coordinator._bluetoothRetestPending) {
+        throw const PrinterSetupChanged();
+      }
+      _coordinator._confirmationRevision++;
+      _retestRequired = false;
+      _session.trustNetwork(candidate.host, range, paperWidth);
+    });
   }
 }
 
@@ -181,37 +560,51 @@ class ShopReceiptPrinter {
   final ReceiptPrinterSettings _settings;
 
   Future<void> printSale(
-    String host,
+    ReceiptPrinterTarget target,
     ShopSaleReceipt receipt, {
     required bool myanmar,
   }) async {
-    if (!Ipv4Subnet.isPrivateAddress(host)) {
-      throw const FormatException('Receipt printer must be on private Wi-Fi.');
-    }
     final trustedPrinter = await _settings.readTrustedPrinter();
-    if (trustedPrinter == null || trustedPrinter.host != host) {
+    if (trustedPrinter == null ||
+        trustedPrinter.sessionIdentity != target.sessionIdentity ||
+        trustedPrinter.paperWidth != target.paperWidth) {
       throw const FormatException('Test this printer and paper size first.');
     }
-    final range = await _rangeProvider();
-    final subnet = Ipv4Subnet.fromAddress(range.ip, range.mask);
-    if (!subnet.hosts.contains(host)) {
-      throw const PrinterNetworkChanged();
-    }
-
-    final manager = _requirePrinterTransport(_runtimeScope);
-    try {
-      await manager.connect(
-        NetworkPrinterDevice(
+    final PrinterDevice device;
+    switch (target) {
+      case NetworkReceiptPrinterTarget(:final host):
+        if (!Ipv4Subnet.isPrivateAddress(host)) {
+          throw const FormatException(
+            'Receipt printer must be on private Wi-Fi.',
+          );
+        }
+        final range = await _rangeProvider();
+        final subnet = Ipv4Subnet.fromAddress(range.ip, range.mask);
+        if (!subnet.hosts.contains(host)) {
+          throw const PrinterNetworkChanged();
+        }
+        device = NetworkPrinterDevice(
           name: 'Shop receipt printer',
           host: host,
           port: 9100,
-        ),
-        timeout: const Duration(seconds: 5),
-      );
+        );
+        break;
+      case BluetoothClassicReceiptPrinterTarget(
+        :final address,
+        :final displayName,
+      ):
+        _requireAndroidBluetoothPrinter(_runtimeScope);
+        device = BluetoothPrinterDevice(name: displayName, address: address);
+        break;
+    }
+
+    final manager = _requirePrinterTransport(_runtimeScope, device);
+    try {
+      await manager.connect(device, timeout: const Duration(seconds: 5));
       final ticket = await buildShopReceiptTicket(
         receipt,
         myanmar: myanmar,
-        paperWidth: trustedPrinter.paperWidth,
+        paperWidth: target.paperWidth,
       );
       await manager.printTicket(ticket);
     } finally {
@@ -426,7 +819,8 @@ class ShopQaLoopbackReceiptCaptureStore {
     if (!scope.configuration.isSyntheticQa ||
         !capabilities.syntheticEvidence ||
         !capabilities.loopbackPrinter ||
-        capabilities.networkPrinter) {
+        capabilities.networkPrinter ||
+        capabilities.androidBluetoothPrinter) {
       throw StateError('shop_qa_loopback_receipt_scope_required');
     }
   }
@@ -576,8 +970,8 @@ class SavedReceiptPrintCoordinator {
           return SavedReceiptPrintResult.cancelled;
         }
 
-        // Resolve again after the warning: Wi-Fi or current-session trust may
-        // have changed while the cashier checked the paper.
+        // Resolve again after the warning: Wi-Fi range, Bluetooth pairing or
+        // saved paper confirmation may have changed while paper was checked.
         if (confirmationRequired) {
           sender = await resolveTrustedSender();
           if (sender == null) {
@@ -617,7 +1011,8 @@ class SavedReceiptPrintCoordinator {
 }
 
 /// A saved address alone never authorizes a reprint after Shop restarts.
-/// The cashier must test and confirm that printer in the current session.
+/// Bluetooth also needs saved paper confirmation and a fresh pairing check;
+/// Wi-Fi needs its current-session network and test proof.
 class ReceiptReprintService {
   ReceiptReprintService({
     ReceiptPrinterSettings? settings,
@@ -630,13 +1025,9 @@ class ReceiptReprintService {
            (runtimeScope?.capabilities.loopbackPrinter == true
                ? null
                : ReceiptPrinterSettings(runtimeScope: runtimeScope)),
-       _send =
-           send ??
-           ((host, receipt, myanmar) => ShopReceiptPrinter(
-             runtimeScope: runtimeScope,
-             settings:
-                 settings ?? ReceiptPrinterSettings(runtimeScope: runtimeScope),
-           ).printSale(host, receipt, myanmar: myanmar)),
+       _send = send == null
+           ? null
+           : ((host, receipt, myanmar) => send(host, receipt, myanmar)),
        _runtimeScope = requireShopRuntimeScopeOrTestSeam(
          runtimeScope,
          testOnlyAllowMissingRuntimeScope: testOnlyAllowMissingRuntimeScope,
@@ -649,7 +1040,7 @@ class ReceiptReprintService {
 
   final ShopRuntimeScope? _runtimeScope;
   final ReceiptPrinterSettings? _settings;
-  final ReceiptPrintSender _send;
+  final ReceiptPrintSender? _send;
   final ShopQaLoopbackReceiptCaptureStore? _qaLoopbackCaptureStore;
 
   Future<SavedReceiptSender?> resolveTrustedSender({
@@ -664,12 +1055,22 @@ class ReceiptReprintService {
       captureStore.requireBoundTo(scope!);
       return (receipt) => captureStore.capture(receipt, myanmar: myanmar);
     }
-    if (scope != null && !scope.capabilities.networkPrinter) {
-      throw StateError('shop_network_printer_unavailable');
+    if (scope != null && !scope.capabilities.receiptPrinter) {
+      throw StateError('shop_receipt_printer_unavailable');
     }
-    final host = await _settings!.readHost();
-    if (host == null) return null;
-    return (receipt) => _send(host, receipt, myanmar);
+    final target = await _settings!.readTrustedPrinter();
+    if (target == null) return null;
+    return (receipt) async {
+      final send = _send;
+      if (send != null) {
+        await send(target.senderIdentity, receipt, myanmar);
+        return;
+      }
+      await ShopReceiptPrinter(
+        runtimeScope: _runtimeScope,
+        settings: _settings,
+      ).printSale(target, receipt, myanmar: myanmar);
+    };
   }
 
   /// Returns false when setup/retest is required; it never sends to a saved,
@@ -815,6 +1216,168 @@ class Ipv4Subnet {
   static bool isPrivateAddress(String value) {
     final address = _parseIpv4(value);
     return address != null && _isPrivate(address);
+  }
+}
+
+class BluetoothPrinterCandidate {
+  BluetoothPrinterCandidate._({
+    required this.address,
+    required this.displayName,
+    required this._scanToken,
+  });
+
+  final String address;
+  final String displayName;
+  final Object _scanToken;
+
+  String get label => displayName;
+}
+
+final class BluetoothPrinterNoLongerPaired implements Exception {
+  const BluetoothPrinterNoLongerPaired();
+}
+
+final class _BluetoothTestedPrinter {
+  const _BluetoothTestedPrinter({
+    required this.address,
+    required this.displayName,
+    required this.paperWidth,
+  });
+
+  final String address;
+  final String displayName;
+  final ReceiptPaperWidth paperWidth;
+}
+
+enum BluetoothPrinterActivationResult { saved, paperNotConfirmed }
+
+typedef BluetoothPairedDeviceProvider =
+    Future<List<BluetoothPrinterDevice>> Function();
+typedef BluetoothTicketSender = Future<void> Function(
+  BluetoothPrinterDevice device,
+  Ticket ticket,
+);
+
+/// Paired-only Android Bluetooth Classic printer setup.
+///
+/// Pairing remains an Android Settings action. Shop queries the already-bonded
+/// set only after an explicit operator action, and a candidate remains usable
+/// only until the next query replaces the scan token.
+class BluetoothPrinterDiscoveryService {
+  BluetoothPrinterDiscoveryService({
+    BluetoothPairedDeviceProvider? pairedDeviceProvider,
+    BluetoothTicketSender? sendTicket,
+    ShopRuntimeScope? runtimeScope,
+    bool testOnlyAllowMissingRuntimeScope = false,
+  }) : _runtimeScope = requireShopRuntimeScopeOrTestSeam(
+         runtimeScope,
+         testOnlyAllowMissingRuntimeScope: testOnlyAllowMissingRuntimeScope,
+       ),
+       _pairedDeviceProvider =
+           _requireBluetoothTestDependency(
+             pairedDeviceProvider,
+             testOnlyAllowMissingRuntimeScope: testOnlyAllowMissingRuntimeScope,
+           ) ??
+           (() => _readPairedBluetoothDevices(runtimeScope)),
+       _sendTicket =
+           _requireBluetoothTestDependency(
+             sendTicket,
+             testOnlyAllowMissingRuntimeScope: testOnlyAllowMissingRuntimeScope,
+           ) ??
+           ((device, ticket) =>
+               _sendBluetoothTicket(runtimeScope, device, ticket));
+
+  final ShopRuntimeScope? _runtimeScope;
+  final BluetoothPairedDeviceProvider _pairedDeviceProvider;
+  final BluetoothTicketSender _sendTicket;
+  Object? _activeScanToken;
+  Set<String> _activeAddresses = const {};
+
+  Future<List<BluetoothPrinterCandidate>> scanPaired() async {
+    final scope = _runtimeScope;
+    if (scope != null) _requireAndroidBluetoothPrinter(scope);
+    _activeScanToken = null;
+    _activeAddresses = const {};
+
+    final byAddress = <String, BluetoothPrinterCandidate>{};
+    final token = Object();
+    for (final device in await _pairedDeviceProvider()) {
+      final address = _normalizeBluetoothAddress(device.address);
+      if (address == null) continue;
+      byAddress.putIfAbsent(
+        address,
+        () => BluetoothPrinterCandidate._(
+          address: address,
+          displayName: _safeBluetoothName(device.name, address),
+          scanToken: token,
+        ),
+      );
+    }
+    final paired = byAddress.values.toList()
+      ..sort((left, right) {
+        final byName = left.displayName.compareTo(right.displayName);
+        return byName == 0 ? left.address.compareTo(right.address) : byName;
+      });
+    _activeScanToken = token;
+    _activeAddresses = paired.map((printer) => printer.address).toSet();
+    return List<BluetoothPrinterCandidate>.unmodifiable(paired);
+  }
+
+  Future<BluetoothPrinterActivationResult> testAndAuthorizeForReceipts(
+    BluetoothPrinterCandidate printer, {
+    required ReceiptPrinterSettings settings,
+    required Future<bool> Function() confirmPaperOutput,
+    ReceiptPaperWidth paperWidth = ReceiptPaperWidth.mm80,
+  }) async {
+    if (!identical(printer._scanToken, _activeScanToken) ||
+        !_activeAddresses.contains(printer.address)) {
+      throw const FormatException(
+        'Scan paired Bluetooth printers again before testing.',
+      );
+    }
+
+    // A scan authorizes at most one test attempt. Consume it before the first
+    // await so double taps and concurrent callers cannot send twice or replay a
+    // successful test to mint trust later.
+    _activeScanToken = null;
+    _activeAddresses = const {};
+    if (settings._coordinator._bluetoothRetestPending) {
+      throw const PrinterSetupChanged();
+    }
+    final confirmationRevision = settings._coordinator._confirmationRevision;
+
+    BluetoothPrinterDevice? pairedDevice;
+    for (final device in await _pairedDeviceProvider()) {
+      if (_normalizeBluetoothAddress(device.address) == printer.address) {
+        pairedDevice = BluetoothPrinterDevice(
+          name: _safeBluetoothName(device.name, printer.address),
+          address: printer.address,
+        );
+        break;
+      }
+    }
+    final currentPairedDevice = pairedDevice;
+    if (currentPairedDevice == null) {
+      throw const BluetoothPrinterNoLongerPaired();
+    }
+
+    final testedPrinter = _BluetoothTestedPrinter(
+      address: printer.address,
+      displayName: currentPairedDevice.name,
+      paperWidth: paperWidth,
+    );
+    final ticket = await Ticket.create(paperWidth.paperSize);
+    for (final line in shopPrinterTestTextLines) {
+      await ticket.textRaster(line, style: _receiptRasterStyle(true));
+    }
+    _finishReceipt(ticket, paperWidth);
+    await _sendTicket(currentPairedDevice, ticket);
+
+    if (!await confirmPaperOutput()) {
+      return BluetoothPrinterActivationResult.paperNotConfirmed;
+    }
+    await settings._saveConfirmedBluetooth(testedPrinter, confirmationRevision);
+    return BluetoothPrinterActivationResult.saved;
   }
 }
 
@@ -1029,13 +1592,95 @@ NetworkInfo _requireNetworkDetails(ShopRuntimeScope? runtimeScope) {
   return NetworkInfo();
 }
 
-PrinterManager _requirePrinterTransport(ShopRuntimeScope? runtimeScope) {
+T? _requireBluetoothTestDependency<T>(
+  T? dependency, {
+  required bool testOnlyAllowMissingRuntimeScope,
+}) {
+  if (dependency != null && !testOnlyAllowMissingRuntimeScope) {
+    throw StateError('bluetooth_printer_test_dependency_requires_test_seam');
+  }
+  return dependency;
+}
+
+Future<List<BluetoothPrinterDevice>> _readPairedBluetoothDevices(
+  ShopRuntimeScope? runtimeScope,
+) async {
+  _requireAndroidBluetoothPrinter(runtimeScope);
+  final connector = BluetoothConnector();
+  try {
+    return await connector.pairedDevices();
+  } finally {
+    await connector.dispose();
+  }
+}
+
+Future<void> _sendBluetoothTicket(
+  ShopRuntimeScope? runtimeScope,
+  BluetoothPrinterDevice device,
+  Ticket ticket,
+) async {
+  _requireAndroidBluetoothPrinter(runtimeScope);
+  final manager = _requirePrinterTransport(runtimeScope, device);
+  try {
+    await manager.connect(device, timeout: const Duration(seconds: 5));
+    await manager.printTicket(ticket);
+    await manager.disconnect();
+  } finally {
+    await manager.dispose();
+  }
+}
+
+void _requireAndroidBluetoothPrinter(ShopRuntimeScope? runtimeScope) {
   final scope = runtimeScope;
   if (scope == null) throw StateError('shop_runtime_scope_required');
-  if (!scope.capabilities.networkPrinter) {
-    throw StateError('shop_network_printer_unavailable');
+  if (!scope.capabilities.androidBluetoothPrinter || !Platform.isAndroid) {
+    throw StateError('shop_android_bluetooth_printer_unavailable');
+  }
+}
+
+PrinterManager _requirePrinterTransport(
+  ShopRuntimeScope? runtimeScope, [
+  PrinterDevice? device,
+]) {
+  final scope = runtimeScope;
+  if (scope == null) throw StateError('shop_runtime_scope_required');
+  if (device is BluetoothPrinterDevice) {
+    _requireAndroidBluetoothPrinter(scope);
+  } else {
+    if (device != null && device is! NetworkPrinterDevice) {
+      throw StateError('shop_printer_transport_unavailable');
+    }
+    if (!scope.capabilities.networkPrinter) {
+      throw StateError('shop_network_printer_unavailable');
+    }
   }
   return PrinterManager();
+}
+
+String? _normalizeBluetoothAddress(String? value) {
+  final clean = value?.trim().toUpperCase();
+  if (clean == null ||
+      !RegExp(r'^(?:[0-9A-F]{2}:){5}[0-9A-F]{2}$').hasMatch(clean)) {
+    return null;
+  }
+  return clean;
+}
+
+const shopUnnamedBluetoothPrinterName = 'Paired printer';
+
+String _safeBluetoothName(String? value, String address) {
+  final clean = value
+      ?.replaceAll(RegExp(r'[\u0000-\u001f\u007f]'), ' ')
+      .trim()
+      .replaceAll(RegExp(r'\s+'), ' ');
+  if (clean == null ||
+      clean.isEmpty ||
+      clean.length > 80 ||
+      clean.toUpperCase().contains(address) ||
+      RegExp(r'(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}').hasMatch(clean)) {
+    return shopUnnamedBluetoothPrinterName;
+  }
+  return clean;
 }
 
 Future<bool> _tcpProbe(

@@ -16,14 +16,24 @@ import io.flutter.plugin.common.MethodChannel
 import java.io.IOException
 import java.io.OutputStream
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 class BluetoothClassicManager(private val context: Context) {
 
     companion object {
         // Standard SPP (Serial Port Profile) UUID
         private val SPP_UUID = UUID.fromString("00001101-0000-1000-8000-00805f9b34fb")
+        private const val MAX_CONNECT_TIMEOUT_MS = 60_000L
+        private const val MAX_WRITE_TIMEOUT_MS = 60_000L
+        private const val ATTEMPT_ACTIVE = 0
+        private const val ATTEMPT_CONNECTED = 1
+        private const val ATTEMPT_EXPIRED = 2
+        private const val ATTEMPT_FAILED = 3
 
         // The physical printer link is shared process-wide. Background isolates
         // (e.g. notification handlers) attach their own plugin instance, so the
@@ -35,12 +45,104 @@ class BluetoothClassicManager(private val context: Context) {
         private val ops = Executors.newSingleThreadExecutor { r ->
             Thread(r, "unified-esc-pos-bt-classic").apply { isDaemon = true }
         }
+        // BluetoothSocket.close() aborts an in-flight connect from another
+        // thread. Keep the connect on [ops] so later jobs cannot overtake it.
+        private val connectWatchdog = Executors.newSingleThreadScheduledExecutor { r ->
+            Thread(r, "unified-esc-pos-bt-watchdog").apply { isDaemon = true }
+        }
         private val sharedMainHandler = Handler(Looper.getMainLooper())
+
+        private class BluetoothConnectTimeoutException : IOException()
+
+        private fun connectWithinDeadline(
+            createSocket: () -> BluetoothSocket,
+            deadlineNanos: Long,
+        ): BluetoothSocket {
+            if (deadlineNanos - System.nanoTime() <= 0L) {
+                throw BluetoothConnectTimeoutException()
+            }
+            val attempt = createSocket()
+            val state = AtomicInteger(ATTEMPT_ACTIVE)
+            val remainingNanos = deadlineNanos - System.nanoTime()
+            if (remainingNanos <= 0L) {
+                try { attempt.close() } catch (_: IOException) {}
+                throw BluetoothConnectTimeoutException()
+            }
+            val watchdog = try {
+                connectWatchdog.schedule({
+                    if (state.compareAndSet(ATTEMPT_ACTIVE, ATTEMPT_EXPIRED)) {
+                        try { attempt.close() } catch (_: IOException) {}
+                    }
+                }, remainingNanos, TimeUnit.NANOSECONDS)
+            } catch (error: Exception) {
+                try { attempt.close() } catch (_: IOException) {}
+                throw error
+            }
+            try {
+                attempt.connect()
+                if (deadlineNanos - System.nanoTime() <= 0L) {
+                    state.compareAndSet(ATTEMPT_ACTIVE, ATTEMPT_EXPIRED)
+                    throw BluetoothConnectTimeoutException()
+                }
+                if (!state.compareAndSet(ATTEMPT_ACTIVE, ATTEMPT_CONNECTED)) {
+                    throw BluetoothConnectTimeoutException()
+                }
+                return attempt
+            } catch (error: Exception) {
+                val expired = state.get() == ATTEMPT_EXPIRED
+                state.compareAndSet(ATTEMPT_ACTIVE, ATTEMPT_FAILED)
+                try { attempt.close() } catch (_: IOException) {}
+                if (expired || state.get() == ATTEMPT_EXPIRED) {
+                    throw BluetoothConnectTimeoutException()
+                }
+                throw error
+            } finally {
+                watchdog.cancel(false)
+            }
+        }
+
+        private fun connectWithFallbacks(device: BluetoothDevice, timeoutMs: Long): BluetoothSocket {
+            val boundedTimeoutMs = timeoutMs.coerceIn(1L, MAX_CONNECT_TIMEOUT_MS)
+            val deadlineNanos = System.nanoTime() +
+                TimeUnit.MILLISECONDS.toNanos(boundedTimeoutMs)
+            try {
+                return connectWithinDeadline(
+                    { device.createRfcommSocketToServiceRecord(SPP_UUID) },
+                    deadlineNanos,
+                )
+            } catch (error: BluetoothConnectTimeoutException) {
+                throw error
+            } catch (_: IOException) {
+                // A paired printer may reject secure SDP. Try insecure SPP.
+            }
+            try {
+                return connectWithinDeadline(
+                    { device.createInsecureRfcommSocketToServiceRecord(SPP_UUID) },
+                    deadlineNanos,
+                )
+            } catch (error: BluetoothConnectTimeoutException) {
+                throw error
+            } catch (_: IOException) {
+                // Some paired printers need the legacy RFCOMM channel fallback.
+            }
+            return connectWithinDeadline({
+                val method = device.javaClass.getMethod(
+                    "createRfcommSocket",
+                    Int::class.javaPrimitiveType,
+                )
+                method.invoke(device, 1) as BluetoothSocket
+            }, deadlineNanos)
+        }
 
         private var socket: BluetoothSocket? = null
         private var outputStream: OutputStream? = null
         private var inputThread: Thread? = null
         private var connectedAddress: String? = null
+        // A native write may ignore interruption on a faulty SPP link. After
+        // its deadline, do not reuse the printer until both the writer and
+        // socket closer have actually exited.
+        private var stalledWriteThread: Thread? = null
+        private var stalledCloseThread: Thread? = null
 
         // Instances (one per Flutter engine) currently holding the connection.
         // The socket closes only when the last lease is released.
@@ -57,6 +159,38 @@ class BluetoothClassicManager(private val context: Context) {
             try { socket?.close() } catch (_: IOException) {}
             socket = null
             connectedAddress = null
+        }
+
+        // Runs on [ops]. A timed-out write must release the operation queue
+        // without allowing a second receipt onto the uncertain old link.
+        private fun abandonStalledConnection(writer: Thread) {
+            stalledWriteThread = writer
+            val oldSocket = socket
+            inputThread?.interrupt()
+            inputThread = null
+            outputStream = null
+            socket = null
+            connectedAddress = null
+            leaseHolders.clear()
+            stalledCloseThread = Thread {
+                try { oldSocket?.close() } catch (_: IOException) {}
+            }.apply {
+                name = "unified-esc-pos-bt-close"
+                isDaemon = true
+                start()
+            }
+            broadcastState("disconnected")
+        }
+
+        // Runs on [ops]. The native queue may proceed after a timeout, but a
+        // different connection or write cannot start while old I/O survives.
+        private fun stalledOperationActive(): Boolean {
+            if (stalledWriteThread?.isAlive == true || stalledCloseThread?.isAlive == true) {
+                return true
+            }
+            stalledWriteThread = null
+            stalledCloseThread = null
+            return false
         }
 
         private fun broadcastState(state: String) {
@@ -117,7 +251,7 @@ class BluetoothClassicManager(private val context: Context) {
             } ?: emptyList()
             result.success(bonded)
         } catch (e: SecurityException) {
-            result.error("PERMISSION_DENIED", "Cannot access bonded devices", e.message)
+            result.error("PERMISSION_DENIED", "Cannot access bonded devices", null)
         }
     }
 
@@ -173,7 +307,7 @@ class BluetoothClassicManager(private val context: Context) {
             adapter.startDiscovery()
         } catch (e: SecurityException) {
             stopDiscoveryInternal()
-            result.error("PERMISSION_DENIED", "Bluetooth discovery permission denied", e.message)
+            result.error("PERMISSION_DENIED", "Bluetooth discovery permission denied", null)
             return
         }
 
@@ -219,11 +353,43 @@ class BluetoothClassicManager(private val context: Context) {
         try {
             device = adapter.getRemoteDevice(address)
         } catch (e: Exception) {
-            result.error("INVALID_ADDRESS", "Invalid Bluetooth address: $address", e.message)
+            result.error("INVALID_ADDRESS", "Invalid Bluetooth printer address", null)
             return
         }
 
         ops.execute {
+            if (stalledOperationActive()) {
+                mainHandler.post {
+                    result.error("PRINTER_BUSY", "Previous Bluetooth write has not stopped", null)
+                }
+                return@execute
+            }
+            // Pairing is an operating-system decision and may change after the
+            // app enumerated bonded devices or saved an address. Re-check at
+            // the serialized RFCOMM boundary before both live-socket reuse and
+            // a new connection so test tickets and sale receipts fail closed.
+            try {
+                if (device.bondState != BluetoothDevice.BOND_BONDED) {
+                    mainHandler.post {
+                        result.error(
+                            "NOT_BONDED",
+                            "Bluetooth printer is not currently paired",
+                            null
+                        )
+                    }
+                    return@execute
+                }
+            } catch (e: SecurityException) {
+                mainHandler.post {
+                    result.error(
+                        "PERMISSION_DENIED",
+                        "Cannot verify Bluetooth pairing",
+                        null
+                    )
+                }
+                return@execute
+            }
+
             // Reuse the live connection when another isolate (or this one)
             // already connected to the same printer.
             if (connectedAddress == address && socket?.isConnected == true) {
@@ -259,26 +425,7 @@ class BluetoothClassicManager(private val context: Context) {
                 // Try secure RFCOMM first, then insecure, then reflection fallback.
                 // Pre-paired devices from OS settings often fail the secure SDP
                 // lookup, so fallbacks are essential.
-                val sock = try {
-                    val s = device.createRfcommSocketToServiceRecord(SPP_UUID)
-                    s.connect()
-                    s
-                } catch (_: IOException) {
-                    try {
-                        val s = device.createInsecureRfcommSocketToServiceRecord(SPP_UUID)
-                        s.connect()
-                        s
-                    } catch (_: IOException) {
-                        // Last resort: reflection-based socket on port 1
-                        val m = device.javaClass.getMethod(
-                            "createRfcommSocket",
-                            Int::class.javaPrimitiveType
-                        )
-                        val s = m.invoke(device, 1) as BluetoothSocket
-                        s.connect()
-                        s
-                    }
-                }
+                val sock = connectWithFallbacks(device, timeoutMs)
 
                 socket = sock
                 outputStream = sock.outputStream
@@ -291,13 +438,17 @@ class BluetoothClassicManager(private val context: Context) {
                     connectionStateCallback?.invoke("connected")
                     result.success(null)
                 }
+            } catch (_: BluetoothConnectTimeoutException) {
+                mainHandler.post {
+                    result.error("CONNECTION_TIMEOUT", "Bluetooth Classic connection timed out", null)
+                }
             } catch (e: SecurityException) {
                 mainHandler.post {
-                    result.error("PERMISSION_DENIED", "Bluetooth connect permission denied", e.message)
+                    result.error("PERMISSION_DENIED", "Bluetooth connect permission denied", null)
                 }
             } catch (e: Exception) {
                 mainHandler.post {
-                    result.error("CONNECTION_FAILED", "Bluetooth Classic connection failed", e.message)
+                    result.error("CONNECTION_FAILED", "Bluetooth Classic connection failed", null)
                 }
             }
         }
@@ -333,6 +484,12 @@ class BluetoothClassicManager(private val context: Context) {
 
     fun write(data: ByteArray, chunkSize: Int, chunkDelayMs: Int, result: MethodChannel.Result) {
         ops.execute {
+            if (stalledOperationActive()) {
+                mainHandler.post {
+                    result.error("PRINTER_BUSY", "Previous Bluetooth write has not stopped", null)
+                }
+                return@execute
+            }
             val os = outputStream
             if (os == null) {
                 mainHandler.post {
@@ -341,31 +498,57 @@ class BluetoothClassicManager(private val context: Context) {
                 return@execute
             }
 
-            try {
-                // Pace the transfer: cheap printer modules forward data to
-                // the print MCU over an internal UART without flow control,
-                // and a large job at full RFCOMM speed overflows it.
-                val step = if (chunkSize > 0) chunkSize else data.size.coerceAtLeast(1)
-                var offset = 0
-                while (offset < data.size) {
-                    val len = minOf(step, data.size - offset)
-                    os.write(data, offset, len)
-                    os.flush()
-                    offset += len
-                    if (chunkDelayMs > 0 && offset < data.size) {
-                        try {
+            val finished = CountDownLatch(1)
+            val failure = AtomicReference<Throwable?>(null)
+            val writer = Thread {
+                try {
+                    // Keep the whole print job serialized and pace chunks for
+                    // inexpensive SPP modules with small internal buffers.
+                    val step = if (chunkSize > 0) chunkSize else data.size.coerceAtLeast(1)
+                    var offset = 0
+                    while (offset < data.size) {
+                        val len = minOf(step, data.size - offset)
+                        os.write(data, offset, len)
+                        os.flush()
+                        offset += len
+                        if (chunkDelayMs > 0 && offset < data.size) {
                             Thread.sleep(chunkDelayMs.toLong())
-                        } catch (_: InterruptedException) {
-                            Thread.currentThread().interrupt()
                         }
                     }
+                } catch (error: Throwable) {
+                    failure.set(error)
+                } finally {
+                    finished.countDown()
                 }
-                mainHandler.post { result.success(null) }
-            } catch (e: IOException) {
-                mainHandler.post {
-                    result.error("WRITE_FAILED", "Bluetooth Classic write failed", e.message)
-                }
+            }.apply {
+                name = "unified-esc-pos-bt-write"
+                isDaemon = true
+                start()
             }
+            val completed = try {
+                finished.await(MAX_WRITE_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                false
+            }
+            if (!completed) {
+                writer.interrupt()
+                abandonStalledConnection(writer)
+                mainHandler.post {
+                    result.error("WRITE_TIMEOUT", "Bluetooth Classic write timed out", null)
+                }
+                return@execute
+            }
+            if (failure.get() != null) {
+                closeConnection()
+                leaseHolders.clear()
+                broadcastState("disconnected")
+                mainHandler.post {
+                    result.error("WRITE_FAILED", "Bluetooth Classic write failed", null)
+                }
+                return@execute
+            }
+            mainHandler.post { result.success(null) }
         }
     }
 

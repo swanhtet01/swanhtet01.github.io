@@ -72,6 +72,7 @@ const QA_DART_FORMAT_PATHS = Object.freeze([
   'test/cart_panel_constrained_height_test.dart',
   'test/shop_add_product_test.dart',
   'test/shop_backup_test.dart',
+  'test/shop_bluetooth_connector_privacy_test.dart',
   'test/shop_cafe_kitchen_entitlement_test.dart',
   'test/shop_cafe_order_contract_test.dart',
   'test/shop_cafe_order_screen_test.dart',
@@ -813,6 +814,7 @@ export function verifyShopNativeCiContract(source, gradleWrapperSource = '', act
   const expectedBehaviorCorePaths = [
     'test/connected_orders_test.dart',
     'test/shop_add_product_test.dart',
+    'test/shop_bluetooth_connector_privacy_test.dart',
     'test/shop_cafe_order_screen_test.dart',
     'test/shop_catalog_search_test.dart',
     'test/shop_correction_authorization_service_test.dart',

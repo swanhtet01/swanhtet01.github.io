@@ -20,6 +20,8 @@ void main() {
       expect(profile.profile, ShopRuntimeProfile.production);
       expect(profile.profileId, isEmpty);
       expect(profile.capabilities.networkPrinter, isTrue);
+      expect(profile.capabilities.androidBluetoothPrinter, isTrue);
+      expect(profile.capabilities.receiptPrinter, isTrue);
       expect(profile.capabilities.externalFileSaving, isTrue);
       expect(profile.capabilities.cashMovementAuthorization, isFalse);
       expect(profile.capabilities.connectedSite, isFalse);
@@ -50,6 +52,8 @@ void main() {
       expect(profile.capabilities.connectedOrders, isFalse);
       expect(profile.capabilities.connectedSite, isFalse);
       expect(profile.capabilities.networkPrinter, isFalse);
+      expect(profile.capabilities.androidBluetoothPrinter, isFalse);
+      expect(profile.capabilities.receiptPrinter, isFalse);
       expect(profile.capabilities.camera, isFalse);
       expect(profile.capabilities.gallery, isFalse);
       expect(profile.capabilities.remoteImport, isFalse);
