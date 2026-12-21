@@ -119,24 +119,55 @@ function registryFixture() {
   return { artifact, policy, source, authentication, evidence }
 }
 
-test('manual workflow admits only selected-ref Windows 2022 Capture and is never automatic', async () => {
+test('labeled PR workflow admits only the exact reviewed Windows 2022 Capture successor', async () => {
   const workflow = await readFile(new URL('../.github/workflows/postgres17-windows-evidence.yml', import.meta.url), 'utf8')
-  assert.match(workflow, /^on:\n  workflow_dispatch:/m)
-  assert.doesNotMatch(workflow, /^  (push|pull_request|schedule):/m)
+  assert.match(workflow, /^on:\n  pull_request:\n    types: \[labeled\]$/m)
+  assert.doesNotMatch(workflow, /^  (workflow_dispatch|push|schedule):/m)
   assert.match(workflow, /^permissions:\n  contents: read$/m)
+  assert.match(workflow, /github\.event_name == 'pull_request'/)
+  assert.match(workflow, /github\.event\.action == 'labeled'/)
+  assert.match(workflow, /github\.event\.label\.name == 'pg17-windows-capture'/)
+  assert.match(workflow, /github\.actor_id == '98728123'/)
+  assert.match(workflow, /github\.event\.pull_request\.number == 752/)
+  assert.match(workflow, /github\.event\.pull_request\.state == 'open'/)
+  assert.match(workflow, /github\.event\.pull_request\.draft == true/)
+  assert.match(workflow, /github\.event\.pull_request\.user\.id == 98728123/)
+  assert.match(workflow, /github\.event\.pull_request\.head\.repo\.full_name == github\.repository/)
+  assert.match(workflow, /github\.event\.pull_request\.base\.repo\.full_name == github\.repository/)
+  assert.match(workflow,
+    /github\.event\.pull_request\.head\.ref == 'codex\/postgres17-provenance-integration-20261031'/)
+  assert.match(workflow,
+    /github\.event\.pull_request\.base\.ref == 'codex\/shop-main-integration-20261022'/)
   assert.match(workflow, /runs-on: windows-2022/)
+  assert.match(workflow, /timeout-minutes: 30/)
+  assert.match(workflow, /git config --global core\.autocrlf false/)
+  assert.match(workflow, /capture_autocrlf_invalid/)
   assert.match(workflow, /persist-credentials: false/)
-  assert.match(workflow, /dispatch_ref_not_selected_shop_ref/)
-  assert.match(workflow, /dispatch_ref_not_exact_sha/)
+  assert.match(workflow, /fetch-depth: 2/)
+  assert.match(workflow, /EXPECTED_PARENT_SHA: cb04014c3df4edbc5700db7fa118e2f5712cab78/)
+  assert.match(workflow, /EXPECTED_PARENT_TREE: df197323dec512ea5166317b7c9e131a2d998bf2/)
+  assert.match(workflow, /EXPECTED_WORKFLOW_PREIMAGE_BLOB: 3b23d4edc6ec626be0756631d969f0263d011d5c/)
+  assert.match(workflow, /capture_parent_mismatch/)
+  assert.match(workflow, /capture_parent_tree_mismatch/)
+  assert.match(workflow, /capture_workflow_preimage_mismatch/)
+  assert.match(workflow, /\$changed\.Count -ne 3/)
+  assert.match(workflow, /\.github\/workflows\/postgres17-windows-evidence\.yml/)
+  assert.match(workflow, /tools\/postgres17_windows_evidence_bootstrap\.test\.mjs/)
+  assert.match(workflow, /tools\/postgres17_windows_trace_observer\.test\.mjs/)
+  assert.match(workflow, /capture_changed_paths_invalid/)
+  assert.match(workflow, /\[System\.IO\.File\]::ReadAllBytes/)
+  assert.match(workflow, /capture_checkout_line_endings_invalid/)
   assert.match(workflow, /checkout_not_clean/)
   assert.match(workflow, /retention-days: 7/)
   assert.match(workflow, /if: success\(\)/)
   assert.match(workflow, /postgres17-stage1-candidate\.json/)
+  assert.match(workflow,
+    /node --test\s+tools\/postgres17_windows_evidence_bootstrap\.test\.mjs\s+tools\/postgres17_windows_trace_observer\.test\.mjs/)
   assert.doesNotMatch(workflow, /postgres17-(?:stage2|rehearsal|observer-probe)/)
   assert.match(workflow, /-Stage Capture/)
-  assert.match(workflow, /-SelectedRef \$env:DISPATCH_REF/)
+  assert.match(workflow, /-SelectedRef \$env:SELECTED_REF/)
   assert.doesNotMatch(workflow, /-Stage Rehearsal/)
-  assert.doesNotMatch(workflow, /inputs\.stage/)
+  assert.doesNotMatch(workflow, /inputs\./)
   assert.doesNotMatch(workflow, /secrets\./)
   assert.doesNotMatch(workflow, /permissions:[\s\S]*id-token:\s*write/)
   for (const uses of workflow.matchAll(/^\s*uses:\s*([^\s]+)$/gm)) {
@@ -144,10 +175,9 @@ test('manual workflow admits only selected-ref Windows 2022 Capture and is never
   }
   assert.equal(workflow.includes('record_postgres17_rehearsal.mjs'), false,
     'Capture cannot call the rehearsal recorder')
-  assert.doesNotMatch(workflow, /run:\s*\|[\s\S]*'\$\{\{\s*inputs\./)
-  assert.match(workflow, /EXACT_SHA: \$\{\{ inputs\.exact_sha \}\}/)
+  assert.match(workflow, /EXACT_SHA: \$\{\{ github\.event\.pull_request\.head\.sha \}\}/)
   assert.match(workflow,
-    /EXPECTED_SHOP_REF: refs\/heads\/codex\/postgres17-provenance-integration-20261031/)
+    /SELECTED_REF: refs\/heads\/codex\/postgres17-provenance-integration-20261031/)
 })
 
 test('bootstrap inspector obeys host script policy and retains refusal and cleanup', async () => {

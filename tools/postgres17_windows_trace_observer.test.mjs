@@ -108,16 +108,16 @@ function validTrace() {
       key: 'key-parent', exitStatus: '0', time: '2026-11-01T00:00:00.250Z' })}</Events>`
 }
 
-test('manual workflow exposes an exact-SHA observer probe without automatic triggers', async () => {
+test('Capture workflow is separate from the PR observer probe', async () => {
   const workflow = await readFile(new URL(
     '../.github/workflows/postgres17-windows-evidence.yml', import.meta.url), 'utf8')
-  assert.match(workflow, /^on:\n  workflow_dispatch:/m)
-  assert.doesNotMatch(workflow, /^  (push|pull_request|schedule):/m)
-  assert.match(workflow, /- observer-probe/)
-  assert.match(workflow, /postgres17_windows_trace_observer\.ps1/)
-  assert.match(workflow, /-Mode Probe/)
-  assert.match(workflow, /postgres17-observer-probe\.json/)
-  assert.match(workflow, /retention-days: 7/)
+  assert.match(workflow, /^on:\n  pull_request:\n    types: \[labeled\]$/m)
+  assert.match(workflow, /github\.event\.label\.name == 'pg17-windows-capture'/)
+  assert.match(workflow, /-Stage Capture/)
+  assert.match(workflow, /postgres17-stage1-candidate\.json/)
+  assert.doesNotMatch(workflow, /postgres17_windows_trace_observer\.ps1/)
+  assert.doesNotMatch(workflow, /-Mode Probe/)
+  assert.doesNotMatch(workflow, /postgres17-observer-probe\.json/)
   assert.doesNotMatch(workflow, /secrets\./)
 })
 
