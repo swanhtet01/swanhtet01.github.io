@@ -119,6 +119,24 @@ function registryFixture() {
   return { artifact, policy, source, authentication, evidence }
 }
 
+function assertCaptureAmbientBoundary(workflow) {
+  const step = workflow.split('      - name: Run non-executing Capture\n')[1]
+    ?.split('\n      - name: Verify exact sanitized evidence contract')[0]
+  assert.ok(step)
+  const list = step.match(/\$unexpectedAmbientOverrides = @\(([\s\S]*?)\n          \)/)?.[1] ?? ''
+  assert.deepEqual([...list.matchAll(/'([^']+)'/g)].map((match) => match[1]), [
+    'PYTHONPATH', 'PYTHONHOME', 'NODE_PATH', 'GIT_CONFIG', 'GIT_CONFIG_COUNT',
+    'PGHOST', 'PGPORT', 'PGDATABASE', 'PGPASSWORD', 'PGSERVICE',
+    'PGSERVICEFILE', 'CL', '_CL_', 'LINK',
+  ])
+  assert.match(step, /capture_unexpected_ambient_override/)
+  assert.doesNotMatch(step, /SetEnvironmentVariable\(\$name/)
+  assert.match(step,
+    /\[Environment\]::SetEnvironmentVariable\('PGUSER', \$null, 'Process'\)/)
+  assert.match(step, /capture_pguser_sanitize_failed/)
+  assert.doesNotMatch(step, /(?:Write-(?:Host|Output|Error)|ConvertTo-Json).*Ambient/)
+}
+
 test('labeled PR workflow admits only the exact reviewed Windows 2022 Capture successor', async () => {
   const workflow = await readFile(new URL('../.github/workflows/postgres17-windows-evidence.yml', import.meta.url), 'utf8')
   assert.match(workflow, /^on:\n  pull_request:\n    types: \[labeled\]$/m)
@@ -144,19 +162,20 @@ test('labeled PR workflow admits only the exact reviewed Windows 2022 Capture su
   assert.match(workflow, /capture_autocrlf_invalid/)
   assert.match(workflow, /persist-credentials: false/)
   assert.match(workflow, /fetch-depth: 2/)
-  assert.match(workflow, /EXPECTED_PARENT_SHA: cb04014c3df4edbc5700db7fa118e2f5712cab78/)
-  assert.match(workflow, /EXPECTED_PARENT_TREE: df197323dec512ea5166317b7c9e131a2d998bf2/)
-  assert.match(workflow, /EXPECTED_WORKFLOW_PREIMAGE_BLOB: 3b23d4edc6ec626be0756631d969f0263d011d5c/)
+  assert.match(workflow, /EXPECTED_PARENT_SHA: 5672dc773a5c4d0f2d4f37d97be7b29cd929a52a/)
+  assert.match(workflow, /EXPECTED_PARENT_TREE: 19a39e7e4c70defb743398af1488312d6b97fc20/)
+  assert.match(workflow, /EXPECTED_WORKFLOW_PREIMAGE_BLOB: 9defe61703643b7acaf46cca21a1bd8f48542e2d/)
   assert.match(workflow, /capture_parent_mismatch/)
   assert.match(workflow, /capture_parent_tree_mismatch/)
   assert.match(workflow, /capture_workflow_preimage_mismatch/)
-  assert.match(workflow, /\$changed\.Count -ne 3/)
+  assert.match(workflow, /\$changed\.Count -ne 2/)
   assert.match(workflow, /\.github\/workflows\/postgres17-windows-evidence\.yml/)
   assert.match(workflow, /tools\/postgres17_windows_evidence_bootstrap\.test\.mjs/)
-  assert.match(workflow, /tools\/postgres17_windows_trace_observer\.test\.mjs/)
+
   assert.match(workflow, /capture_changed_paths_invalid/)
   assert.match(workflow, /\[System\.IO\.File\]::ReadAllBytes/)
   assert.match(workflow, /capture_checkout_line_endings_invalid/)
+  assertCaptureAmbientBoundary(workflow)
   assert.match(workflow, /checkout_not_clean/)
   assert.match(workflow, /retention-days: 7/)
   assert.match(workflow, /if: success\(\)/)
@@ -178,6 +197,16 @@ test('labeled PR workflow admits only the exact reviewed Windows 2022 Capture su
   assert.match(workflow, /EXACT_SHA: \$\{\{ github\.event\.pull_request\.head\.sha \}\}/)
   assert.match(workflow,
     /SELECTED_REF: refs\/heads\/codex\/postgres17-provenance-integration-20261031/)
+})
+
+test('Capture ambient boundary rejects a non-PGUSER clearing mutation', async () => {
+  const workflow = await readFile(new URL(
+    '../.github/workflows/postgres17-windows-evidence.yml', import.meta.url), 'utf8')
+  const mutated = workflow.replace(
+    "[Environment]::SetEnvironmentVariable('PGUSER', $null, 'Process')",
+    "[Environment]::SetEnvironmentVariable('NODE_PATH', $null, 'Process')")
+  assert.notEqual(mutated, workflow)
+  assert.throws(() => assertCaptureAmbientBoundary(mutated))
 })
 
 test('bootstrap inspector obeys host script policy and retains refusal and cleanup', async () => {

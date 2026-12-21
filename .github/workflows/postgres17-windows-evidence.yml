@@ -43,9 +43,9 @@ jobs:
       PR_BASE_REF: ${{ github.event.pull_request.base.ref }}
       EXACT_SHA: ${{ github.event.pull_request.head.sha }}
       SELECTED_REF: refs/heads/codex/postgres17-provenance-integration-20261031
-      EXPECTED_PARENT_SHA: cb04014c3df4edbc5700db7fa118e2f5712cab78
-      EXPECTED_PARENT_TREE: df197323dec512ea5166317b7c9e131a2d998bf2
-      EXPECTED_WORKFLOW_PREIMAGE_BLOB: 3b23d4edc6ec626be0756631d969f0263d011d5c
+      EXPECTED_PARENT_SHA: 5672dc773a5c4d0f2d4f37d97be7b29cd929a52a
+      EXPECTED_PARENT_TREE: 19a39e7e4c70defb743398af1488312d6b97fc20
+      EXPECTED_WORKFLOW_PREIMAGE_BLOB: 9defe61703643b7acaf46cca21a1bd8f48542e2d
       EVIDENCE_STAGE: capture
     steps:
       - name: Validate exact PR label admission
@@ -107,10 +107,9 @@ jobs:
           $changed = @(git diff-tree --no-commit-id --name-only -r HEAD | Sort-Object)
           $expectedChanged = @(
             '.github/workflows/postgres17-windows-evidence.yml',
-            'tools/postgres17_windows_evidence_bootstrap.test.mjs',
-            'tools/postgres17_windows_trace_observer.test.mjs'
+            'tools/postgres17_windows_evidence_bootstrap.test.mjs'
           )
-          if ($LASTEXITCODE -ne 0 -or $changed.Count -ne 3 -or
+          if ($LASTEXITCODE -ne 0 -or $changed.Count -ne 2 -or
               ($changed -join "`n") -cne ($expectedChanged -join "`n")) {
             throw 'capture_changed_paths_invalid'
           }
@@ -136,6 +135,22 @@ jobs:
       - name: Run non-executing Capture
         shell: pwsh
         run: |
+          $unexpectedAmbientOverrides = @(
+            'PYTHONPATH', 'PYTHONHOME', 'NODE_PATH', 'GIT_CONFIG', 'GIT_CONFIG_COUNT',
+            'PGHOST', 'PGPORT', 'PGDATABASE', 'PGPASSWORD', 'PGSERVICE',
+            'PGSERVICEFILE', 'CL', '_CL_', 'LINK'
+          )
+          foreach ($name in $unexpectedAmbientOverrides) {
+            if (-not [string]::IsNullOrEmpty(
+                [Environment]::GetEnvironmentVariable($name, 'Process'))) {
+              throw 'capture_unexpected_ambient_override'
+            }
+          }
+          [Environment]::SetEnvironmentVariable('PGUSER', $null, 'Process')
+          if (-not [string]::IsNullOrEmpty(
+              [Environment]::GetEnvironmentVariable('PGUSER', 'Process'))) {
+            throw 'capture_pguser_sanitize_failed'
+          }
           & ./tools/postgres17_windows_evidence_bootstrap.ps1 `
             -Stage Capture `
             -SelectedRef $env:SELECTED_REF `
