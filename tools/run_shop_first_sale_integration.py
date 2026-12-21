@@ -6107,7 +6107,7 @@ def run_self_tests():
         RUN_PROGRESS.get("cleanupFailureStages",[]))
     expected_rotation_commands=(
         ("get-ignore-orientation-request",), ("fixed-to-user-rotation",),
-        ("set-ignore-orientation-request","false"), ("fixed-to-user-rotation","disabled"),
+        ("set-ignore-orientation-request","true"), ("fixed-to-user-rotation","disabled"),
         ("get-ignore-orientation-request",), ("fixed-to-user-rotation",))
     try:
         for refusal_mode in ("none","readback","setter"):
@@ -6121,7 +6121,7 @@ def run_self_tests():
                 rotation_calls.append((command,kwargs.get("operation")))
                 if refusal_mode=="setter" and index==3: raise Refuse("child_failed")
                 if index in (0,4):
-                    ignore=(index==0 or refusal_mode=="readback")
+                    ignore=(index==0 or refusal_mode!="readback")
                     return ("ignoreOrientationRequest "+str(ignore).lower()+" for displayId=0\n").encode()
                 if index in (1,5): return b"default\n" if index==1 else b"disabled\n"
                 return b""
@@ -6131,7 +6131,7 @@ def run_self_tests():
                 policy=configure_tablet_rotation(Path("/adb"),"emulator-5554",Path("/source"),{},time.monotonic()+60)
                 need(policy==RUN_PROGRESS.get("tabletRotationPolicy") and
                      policy["before"]=={"displayId":0,"ignoreOrientationRequests":True,"fixedToUserRotation":"default"} and
-                     policy["after"]=={"displayId":0,"ignoreOrientationRequests":False,"fixedToUserRotation":"disabled"},
+                     policy["after"]=={"displayId":0,"ignoreOrientationRequests":True,"fixedToUserRotation":"disabled"},
                      "offline_tablet_rotation_configuration_proof_invalid")
             else:
                 expected="tablet_rotation_policy_not_rotatable" if refusal_mode=="readback" else "child_failed"
@@ -8396,15 +8396,15 @@ def configure_tablet_rotation(adb,serial,root,e,deadline):
         return parse_tablet_rotation_policy(ignore,fixed)
     before=read_policy()
     RUN_PROGRESS["tabletRotationPolicy"]={"before":before,"after":None}
-    # Permit real display rotation; the test defers its app orientation to
-    # the two fixed host-controlled user rotations on this disposable tablet.
-    run([str(adb),"-s",serial,"shell","wm","set-ignore-orientation-request","false"],
+    # Ignore app orientation requests so the two verified user rotations control
+    # the disposable display; the test still measures both real view geometries.
+    run([str(adb),"-s",serial,"shell","wm","set-ignore-orientation-request","true"],
         root,e,bounded_time(deadline,10),operation="adb_allow_orientation_requests")
     run([str(adb),"-s",serial,"shell","wm","fixed-to-user-rotation","disabled"],
         root,e,bounded_time(deadline,10),operation="adb_unfix_user_rotation")
     after=read_policy()
     RUN_PROGRESS["tabletRotationPolicy"]["after"]=after
-    need(after["ignoreOrientationRequests"] is False and
+    need(after["ignoreOrientationRequests"] is True and
          after["fixedToUserRotation"]=="disabled","tablet_rotation_policy_not_rotatable")
     return {"before":before,"after":after}
 
