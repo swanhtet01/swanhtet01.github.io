@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -190,14 +191,15 @@ test('labeled PR workflow admits only the exact reviewed Windows 2022 Capture su
   assert.match(workflow, /capture_autocrlf_invalid/)
   assert.match(workflow, /persist-credentials: false/)
   assert.match(workflow, /fetch-depth: 2/)
-  assert.match(workflow, /EXPECTED_PARENT_SHA: ce2fd8389cdb7185ebf1d9f7c90c61a00d7d0f37/)
-  assert.match(workflow, /EXPECTED_PARENT_TREE: b2751d076261188764bebf14f59537179cd0a05d/)
-  assert.match(workflow, /EXPECTED_WORKFLOW_PREIMAGE_BLOB: ad50f5030c2c0251591ebd9e8946ebbac9f7b984/)
+  assert.match(workflow, /EXPECTED_PARENT_SHA: 4bd15f6fc0a45cf6bcacc7df1238c569ed2bf5d6/)
+  assert.match(workflow, /EXPECTED_PARENT_TREE: 699dae5143fe4107798d56e9369f0957ff270147/)
+  assert.match(workflow, /EXPECTED_WORKFLOW_PREIMAGE_BLOB: 87a21d9febb761bbc482491f0d3c11b8c2fda26a/)
   assert.match(workflow, /capture_parent_mismatch/)
   assert.match(workflow, /capture_parent_tree_mismatch/)
   assert.match(workflow, /capture_workflow_preimage_mismatch/)
-  assert.match(workflow, /\$changed\.Count -ne 2/)
+  assert.match(workflow, /\$changed\.Count -ne 3/)
   assert.match(workflow, /\.github\/workflows\/postgres17-windows-evidence\.yml/)
+  assert.match(workflow, /tools\/postgres17_windows_evidence_bootstrap\.ps1/)
   assert.match(workflow, /tools\/postgres17_windows_evidence_bootstrap\.test\.mjs/)
 
   assert.match(workflow, /capture_changed_paths_invalid/)
@@ -257,6 +259,48 @@ test('Capture ambient diagnostic rejects value concatenation', async () => {
     const mutated = workflow.replace(from, to)
     assert.notEqual(mutated, workflow)
     assert.throws(() => assertCaptureAmbientBoundary(mutated))
+  }
+})
+
+function assertStrictModeComparisonContract(source) {
+  assert.match(source,
+    /if \(@\(Compare-Object \$actual \$wanted\)\.Count -ne 0\)/)
+  assert.match(source,
+    /if \(@\(Compare-Object \$serviceBefore \$serviceAfter\)\.Count -ne 0\)/)
+}
+
+test('PowerShell strict-mode comparisons cover equal and different inventories', {
+  skip: process.platform !== 'win32',
+}, () => {
+  const script = [
+    'Set-StrictMode -Version Latest',
+    '$same = @(Compare-Object @(\'alpha\') @(\'alpha\')).Count',
+    '$different = @(Compare-Object @(\'alpha\') @(\'beta\')).Count',
+    'Write-Output "$same,$different"',
+  ].join('; ')
+  const output = execFileSync('pwsh', [
+    '-NoLogo', '-NoProfile', '-NonInteractive', '-Command', script,
+  ], { encoding: 'utf8', timeout: 10000, windowsHide: true })
+  assert.equal(output.trim(), '0,2')
+})
+
+test('bootstrap strict-mode comparison contract rejects unwrapped mutations', async () => {
+  const source = await readFile(new URL(
+    './postgres17_windows_evidence_bootstrap.ps1', import.meta.url), 'utf8')
+  assertStrictModeComparisonContract(source)
+  for (const [from, to] of [
+    [
+      '@(Compare-Object $actual $wanted).Count',
+      '(Compare-Object $actual $wanted).Count',
+    ],
+    [
+      '@(Compare-Object $serviceBefore $serviceAfter).Count',
+      '(Compare-Object $serviceBefore $serviceAfter).Count',
+    ],
+  ]) {
+    const mutated = source.replace(from, to)
+    assert.notEqual(mutated, source)
+    assert.throws(() => assertStrictModeComparisonContract(mutated))
   }
 })
 

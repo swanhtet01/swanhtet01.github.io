@@ -102,7 +102,7 @@ function Assert-SanitizedJson([string]$Path) {
 function Assert-ExactProperties($Value, [string[]]$Expected) {
   $actual = @($Value.PSObject.Properties.Name | Sort-Object)
   $wanted = @($Expected | Sort-Object)
-  if ((Compare-Object $actual $wanted).Count -ne 0) { Fail 'bootstrap_closure_inventory_invalid' }
+  if (@(Compare-Object $actual $wanted).Count -ne 0) { Fail 'bootstrap_closure_inventory_invalid' }
 }
 function Assert-BoundedId($Value) {
   if ($Value -isnot [string] -or $Value -notmatch '^[a-z0-9][a-z0-9._-]{0,127}$') {
@@ -460,7 +460,7 @@ try {
     Remove-Item -LiteralPath $workRoot -Recurse -Force
   }
   $serviceAfter = @(Get-Service | Select-Object -ExpandProperty Name | Sort-Object)
-  if ((Compare-Object $serviceBefore $serviceAfter).Count -ne 0) { Fail 'bootstrap_service_cleanup_failed' }
+  if (@(Compare-Object $serviceBefore $serviceAfter).Count -ne 0) { Fail 'bootstrap_service_cleanup_failed' }
   if ($ownedWorkRoot -and [System.IO.Directory]::Exists($workRoot)) { Fail 'bootstrap_data_cleanup_failed' }
 }
 
