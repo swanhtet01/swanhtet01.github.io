@@ -9,6 +9,8 @@ on:
       - "tools/classify_shop_android_build_output.test.mjs"
       - "tools/verify_shop_native_ci_contract.mjs"
       - "tools/verify_shop_native_ci_contract.test.mjs"
+      - "tools/verify_shop_android_local_pilot_apk.py"
+      - "tools/verify_shop_android_local_pilot_apk_test.py"
   workflow_dispatch:
 
 permissions:
@@ -680,6 +682,51 @@ jobs:
 
       - name: Analyze Flutter source
         run: flutter analyze
+
+      - name: Build and inspect isolated Android Local Pilot
+        env:
+          ORG_GRADLE_PROJECT_SHOP_ANDROID_KEYSTORE_PATH: ''
+          ORG_GRADLE_PROJECT_SHOP_ANDROID_KEY_ALIAS: ''
+          ORG_GRADLE_PROJECT_SHOP_ANDROID_STORE_PASSWORD: ''
+          ORG_GRADLE_PROJECT_SHOP_ANDROID_KEY_PASSWORD: ''
+        run: |
+          set -euo pipefail
+          cleanup() {
+            local status=$?
+            trap - EXIT
+            if [ -d build ]; then
+              while IFS= read -r -d '' apk; do
+                rm -f -- "$apk" || status=1
+              done < <(find build -type f -iname '*localpilot*.apk' -print0)
+              if find build -type f -iname '*localpilot*.apk' -print -quit |
+                grep -q .; then
+                status=1
+              fi
+            fi
+            git show HEAD:mobile/shop_pos/lib/shop_build_identity.g.dart \
+              > lib/shop_build_identity.g.dart || status=1
+            git diff --quiet -- lib/shop_build_identity.g.dart || status=1
+            exit "$status"
+          }
+          trap cleanup EXIT
+
+          git diff --exit-code
+          git diff --cached --exit-code
+          test -z "$(git ls-files --others --exclude-standard)"
+
+          python3 ../../tools/verify_shop_android_local_pilot_apk_test.py -q
+          node ../../tools/generate_shop_build_identity.mjs \
+            --platform android \
+            --profile local_pilot_v1
+          flutter build apk \
+            --debug \
+            --no-pub \
+            --flavor localPilot \
+            --dart-define=SHOP_RUNTIME_PROFILE=local_pilot_v1 \
+            --dart-define=SHOP_QA_PROFILE_ID=local-pilot-v1
+
+          python3 ../../tools/verify_shop_android_local_pilot_apk.py \
+            --apk build/app/outputs/flutter-apk/app-localpilot-debug.apk
 
       - name: Capture synthetic Flutter screens with bundled fonts
         env:

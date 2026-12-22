@@ -291,6 +291,8 @@ function requireNativeDiagnosticPaths(source, failures) {
     '      - "tools/classify_shop_android_build_output.test.mjs"',
     '      - "tools/verify_shop_native_ci_contract.mjs"',
     '      - "tools/verify_shop_native_ci_contract.test.mjs"',
+    '      - "tools/verify_shop_android_local_pilot_apk.py"',
+    '      - "tools/verify_shop_android_local_pilot_apk_test.py"',
     '  workflow_dispatch:',
     '',
     'permissions:',
