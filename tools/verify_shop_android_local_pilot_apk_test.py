@@ -3,13 +3,18 @@
 
 import subprocess
 import unittest
+from unittest import mock
+
+import verify_shop_android_local_pilot_apk as verifier
 from pathlib import Path
 from types import SimpleNamespace
 
 from verify_shop_android_local_pilot_apk import (
     ContractError,
     _MAX_OUTPUT,
+    _ALLOWED_FAILURE_CODES,
     _bounded_analyzer_call,
+    _diagnostic_code,
     _verify_outputs,
 )
 
@@ -113,6 +118,44 @@ class LocalPilotApkVerifierTests(unittest.TestCase):
                 ["manifest", "print", "fake.apk"],
                 runner=timeout,
             )
+
+    def test_failure_diagnostic_is_finite_and_sanitized(self):
+        for code in _ALLOWED_FAILURE_CODES:
+            with self.subTest(code=code):
+                self.assertEqual(_diagnostic_code(ContractError(code)), code)
+        for error in (
+            ContractError("C:\\Users\\runneradmin\\private.apk"),
+            ContractError("android.permission.SECRET"),
+            OSError("private path"),
+            ValueError("raw manifest"),
+        ):
+            with self.subTest(error=type(error).__name__):
+                self.assertEqual(_diagnostic_code(error), "unexpected_failure")
+
+    def test_cli_emits_only_allowlisted_clause_code(self):
+        with mock.patch.object(
+            verifier,
+            "verify",
+            side_effect=ContractError("permission_present"),
+        ):
+            with self.assertRaises(SystemExit) as context:
+                verifier.main(["--apk", "synthetic.apk"])
+        self.assertEqual(
+            str(context.exception),
+            "shop_local_pilot_apk_contract_invalid:permission_present",
+        )
+
+        with mock.patch.object(
+            verifier,
+            "verify",
+            side_effect=ContractError("private manifest detail"),
+        ):
+            with self.assertRaises(SystemExit) as context:
+                verifier.main(["--apk", "synthetic.apk"])
+        self.assertEqual(
+            str(context.exception),
+            "shop_local_pilot_apk_contract_invalid:unexpected_failure",
+        )
 
 
 if __name__ == "__main__":

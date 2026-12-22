@@ -16,6 +16,22 @@ _EXPECTED_LABEL = "Shop Local Pilot"
 _CAPABILITY_NAME = "dev.supermega.shop.localPilot.capabilityContract"
 _CAPABILITY_VALUE = "supermega.shop.android-local-pilot-capabilities.v1"
 _CONNECTED_SERVICE = ".ConnectedCoordinatorForegroundService"
+_ALLOWED_FAILURE_CODES = frozenset({
+    "analyzer_failed",
+    "analyzer_invalid",
+    "analyzer_missing",
+    "apk_invalid",
+    "apk_missing",
+    "application_id_invalid",
+    "application_invalid",
+    "capability_invalid",
+    "connected_service_present",
+    "manifest_invalid",
+    "metadata_invalid",
+    "permission_present",
+    "sdk_mismatch",
+    "sdk_missing",
+})
 
 
 class ContractError(Exception):
@@ -174,14 +190,27 @@ def verify(apk_path, environment=os.environ, runner=subprocess.run):
     _verify_outputs(application_id, manifest)
 
 
+def _diagnostic_code(error):
+    if (
+        type(error) is ContractError
+        and len(error.args) == 1
+        and error.args[0] in _ALLOWED_FAILURE_CODES
+    ):
+        return error.args[0]
+    return "unexpected_failure"
+
+
 def main(argv):
     parser = argparse.ArgumentParser(add_help=False)
     parser.add_argument("--apk", required=True)
     arguments = parser.parse_args(argv)
     try:
         verify(arguments.apk)
-    except (ContractError, OSError, ValueError):
-        raise SystemExit("shop_local_pilot_apk_contract_invalid") from None
+    except (ContractError, OSError, ValueError) as error:
+        code = _diagnostic_code(error)
+        raise SystemExit(
+            f"shop_local_pilot_apk_contract_invalid:{code}"
+        ) from None
     print("shop_local_pilot_apk_contract_pass")
 
 
