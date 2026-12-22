@@ -123,6 +123,11 @@ function assertCaptureAmbientBoundary(workflow) {
   const step = workflow.split('      - name: Run non-executing Capture\n')[1]
     ?.split('\n      - name: Verify exact sanitized evidence contract')[0]
   assert.ok(step)
+  assert.equal([...workflow.matchAll(/^      PGUSER: ''$/gm)].length, 1)
+  assert.equal([...workflow.matchAll(/^      PGPASSWORD: ''$/gm)].length, 1)
+  const postgresNames = step.match(/\$postgresAmbientNames = @\(([^\n]+)\)/)?.[1] ?? ''
+  assert.deepEqual([...postgresNames.matchAll(/'([^']+)'/g)].map((match) => match[1]),
+    ['PGUSER', 'PGPASSWORD'])
   const list = step.match(/\$unexpectedAmbientOverrides = @\(([\s\S]*?)\n          \)/)?.[1] ?? ''
   assert.deepEqual([...list.matchAll(/'([^']+)'/g)].map((match) => match[1]), [
     'PYTHONPATH', 'PYTHONHOME', 'NODE_PATH', 'GIT_CONFIG', 'GIT_CONFIG_COUNT',
@@ -134,11 +139,30 @@ function assertCaptureAmbientBoundary(workflow) {
   assert.deepEqual(diagnosticLines, [
     "throw ('capture_unexpected_ambient_override_' + $name.ToLowerInvariant())",
   ])
-  assert.doesNotMatch(step, /SetEnvironmentVariable\(\$name/)
-  assert.match(step,
-    /\[Environment\]::SetEnvironmentVariable\('PGUSER', \$null, 'Process'\)/)
-  assert.match(step, /capture_pguser_sanitize_failed/)
-  assert.doesNotMatch(step, /(?:Write-(?:Host|Output|Error)|ConvertTo-Json).*Ambient/)
+  const postgresDiagnosticLines = step.split('\n').map((line) => line.trim())
+    .filter((line) => line.includes('capture_postgres_'))
+  assert.deepEqual(postgresDiagnosticLines, [
+    "throw ('capture_postgres_ambient_override_' + $name.ToLowerInvariant())",
+    "throw ('capture_postgres_sanitize_failed_' + $name.ToLowerInvariant())",
+  ])
+  assert.ok(step.includes(`
+          foreach ($name in $postgresAmbientNames) {
+            if (-not [string]::IsNullOrEmpty(
+                [Environment]::GetEnvironmentVariable($name, 'Process'))) {
+              throw ('capture_postgres_ambient_override_' + $name.ToLowerInvariant())
+            }
+          }`))
+  assert.ok(step.includes(`
+          foreach ($name in $postgresAmbientNames) {
+            [Environment]::SetEnvironmentVariable($name, $null, 'Process')
+            if (-not [string]::IsNullOrEmpty(
+                [Environment]::GetEnvironmentVariable($name, 'Process'))) {
+              throw ('capture_postgres_sanitize_failed_' + $name.ToLowerInvariant())
+            }
+          }`))
+  assert.equal([...step.matchAll(/SetEnvironmentVariable\(\$name, \$null, 'Process'\)/g)].length, 1)
+  assert.doesNotMatch(step,
+    /(?:Write-(?:Host|Output|Error)|ConvertTo-Json).*?(?:Ambient|PGUSER|PGPASSWORD)/i)
 }
 
 test('labeled PR workflow admits only the exact reviewed Windows 2022 Capture successor', async () => {
@@ -166,9 +190,9 @@ test('labeled PR workflow admits only the exact reviewed Windows 2022 Capture su
   assert.match(workflow, /capture_autocrlf_invalid/)
   assert.match(workflow, /persist-credentials: false/)
   assert.match(workflow, /fetch-depth: 2/)
-  assert.match(workflow, /EXPECTED_PARENT_SHA: 1c3f0eb38d6edbd98a054c09c1e77a06f023d429/)
-  assert.match(workflow, /EXPECTED_PARENT_TREE: de0b335ed0ad63c601d4034cc31341402838440c/)
-  assert.match(workflow, /EXPECTED_WORKFLOW_PREIMAGE_BLOB: caddf5727f067621463d17f42853a77b568c7bbd/)
+  assert.match(workflow, /EXPECTED_PARENT_SHA: ce2fd8389cdb7185ebf1d9f7c90c61a00d7d0f37/)
+  assert.match(workflow, /EXPECTED_PARENT_TREE: b2751d076261188764bebf14f59537179cd0a05d/)
+  assert.match(workflow, /EXPECTED_WORKFLOW_PREIMAGE_BLOB: ad50f5030c2c0251591ebd9e8946ebbac9f7b984/)
   assert.match(workflow, /capture_parent_mismatch/)
   assert.match(workflow, /capture_parent_tree_mismatch/)
   assert.match(workflow, /capture_workflow_preimage_mismatch/)
@@ -203,24 +227,37 @@ test('labeled PR workflow admits only the exact reviewed Windows 2022 Capture su
     /SELECTED_REF: refs\/heads\/codex\/postgres17-provenance-integration-20261031/)
 })
 
-test('Capture ambient boundary rejects a non-PGUSER clearing mutation', async () => {
+test('Capture ambient boundary rejects missing blank overrides and expanded clearing', async () => {
   const workflow = await readFile(new URL(
     '../.github/workflows/postgres17-windows-evidence.yml', import.meta.url), 'utf8')
-  const mutated = workflow.replace(
-    "[Environment]::SetEnvironmentVariable('PGUSER', $null, 'Process')",
-    "[Environment]::SetEnvironmentVariable('NODE_PATH', $null, 'Process')")
-  assert.notEqual(mutated, workflow)
-  assert.throws(() => assertCaptureAmbientBoundary(mutated))
+  for (const [from, to] of [
+    ["      PGUSER: ''", "      PGUSER: inherited"],
+    ["      PGPASSWORD: ''", "      PGPASSWORD: inherited"],
+    ["@('PGUSER', 'PGPASSWORD')", "@('PGUSER', 'PGPASSWORD', 'NODE_PATH')"],
+  ]) {
+    const mutated = workflow.replace(from, to)
+    assert.notEqual(mutated, workflow)
+    assert.throws(() => assertCaptureAmbientBoundary(mutated))
+  }
 })
 
 test('Capture ambient diagnostic rejects value concatenation', async () => {
   const workflow = await readFile(new URL(
     '../.github/workflows/postgres17-windows-evidence.yml', import.meta.url), 'utf8')
-  const mutated = workflow.replace(
-    "throw ('capture_unexpected_ambient_override_' + $name.ToLowerInvariant())",
-    "throw ('capture_unexpected_ambient_override_' + $name.ToLowerInvariant() + [Environment]::GetEnvironmentVariable($name, 'Process'))")
-  assert.notEqual(mutated, workflow)
-  assert.throws(() => assertCaptureAmbientBoundary(mutated))
+  for (const [from, to] of [
+    [
+      "throw ('capture_unexpected_ambient_override_' + $name.ToLowerInvariant())",
+      "throw ('capture_unexpected_ambient_override_' + $name.ToLowerInvariant() + [Environment]::GetEnvironmentVariable($name, 'Process'))",
+    ],
+    [
+      "throw ('capture_postgres_ambient_override_' + $name.ToLowerInvariant())",
+      "throw ('capture_postgres_ambient_override_' + $name.ToLowerInvariant() + [Environment]::GetEnvironmentVariable($name, 'Process'))",
+    ],
+  ]) {
+    const mutated = workflow.replace(from, to)
+    assert.notEqual(mutated, workflow)
+    assert.throws(() => assertCaptureAmbientBoundary(mutated))
+  }
 })
 
 test('bootstrap inspector obeys host script policy and retains refusal and cleanup', async () => {
