@@ -9,6 +9,7 @@ import 'shop_copy.dart';
 import 'shop_installed_qa_selectors.dart';
 import 'shop_database.dart';
 import 'shop_qa_evidence_store.dart';
+import 'shop_runtime_profile.dart';
 import 'shop_runtime_scope.dart';
 
 typedef SaveEncryptedShopArchive = Future<String?> Function(
@@ -66,6 +67,10 @@ abstract final class ShopBackupExporter {
         archive: encryptedArchive,
         password: password,
         scratchRoot: privateRoot,
+        edition:
+            runtimeScope?.configuration.profile == ShopRuntimeProfile.localPilot
+            ? ShopBackupEdition.localPilot
+            : ShopBackupEdition.production,
       );
       final savedLocation = await saveArchive(
         encryptedArchive,

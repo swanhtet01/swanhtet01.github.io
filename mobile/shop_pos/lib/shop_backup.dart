@@ -45,6 +45,8 @@ enum _ShopSnapshotSchemaKind {
   unifiedV29,
 }
 
+enum ShopBackupEdition { production, localPilot }
+
 enum _SnapshotColumnGroupState { none, partial, exact }
 
 class _SnapshotSchemaObject {
@@ -76,7 +78,8 @@ abstract final class ShopBackup {
   static const _nonceLength = 12;
   static const _macLength = 16;
   static const _headerLength = 4 + 1 + 1 + _saltLength + _nonceLength;
-  static const _magic = [0x53, 0x4d, 0x42, 0x4b]; // SMBK
+  static const _productionMagic = [0x53, 0x4d, 0x42, 0x4b]; // SMBK
+  static const _localPilotMagic = [0x53, 0x4d, 0x4c, 0x50]; // SMLP
   static const _v11RequiredColumns = <String, Set<String>>{
     'shop_sale_reversals': {
       'id',
@@ -217,6 +220,7 @@ abstract final class ShopBackup {
     required File archive,
     required String password,
     required Directory scratchRoot,
+    ShopBackupEdition edition = ShopBackupEdition.production,
     Map<String, List<int>> testOnlyCloudFeedPinnedKeys = const {},
     ShopCloudFeedV41FirstPageTrust? testOnlyCloudFeedV41Trust,
     ShopCloudFeedHistoricalTrustSource? historicalCloudFeedTrustSource,
@@ -271,7 +275,7 @@ abstract final class ShopBackup {
         final salt = _randomBytes(_saltLength);
         final nonce = _cipher.newNonce();
         final header = Uint8List.fromList([
-          ..._magic,
+          ..._magicFor(edition),
           formatVersion,
           database.schemaVersion,
           ...salt,
@@ -295,7 +299,11 @@ abstract final class ShopBackup {
         await archive.create(exclusive: true);
         createdArchive = true;
         await archive.writeAsBytes(bytes, flush: true);
-        final readback = await _decrypt(await archive.readAsBytes(), password);
+        final readback = await _decrypt(
+          await archive.readAsBytes(),
+          password,
+          edition,
+        );
         if (!_sameBytes(cleartext, readback)) {
           throw StateError(
             'The encrypted backup failed readback verification.',
@@ -328,6 +336,7 @@ abstract final class ShopBackup {
     required File archive,
     required File target,
     required String password,
+    ShopBackupEdition edition = ShopBackupEdition.production,
     void Function(String stage)? onStage,
     ShopCorrectionReceiptVerifier? correctionReceiptVerifier,
     Future<void> Function()? beforePublishForTest,
@@ -365,7 +374,7 @@ abstract final class ShopBackup {
     }
     final archiveBytes = await archive.readAsBytes();
     reportStage('restore_archive_read_complete');
-    final cleartext = await _decrypt(archiveBytes, password);
+    final cleartext = await _decrypt(archiveBytes, password, edition);
     reportStage('restore_decryption_complete');
     if (cleartext.length > maxSnapshotBytes || !_hasSqliteHeader(cleartext)) {
       throw const FormatException('The backup is not a Shop database.');
@@ -5873,10 +5882,19 @@ abstract final class ShopBackup {
     }
   }
 
-  static Future<Uint8List> _decrypt(List<int> bytes, String password) async {
+  static List<int> _magicFor(ShopBackupEdition edition) => switch (edition) {
+    ShopBackupEdition.production => _productionMagic,
+    ShopBackupEdition.localPilot => _localPilotMagic,
+  };
+
+  static Future<Uint8List> _decrypt(
+    List<int> bytes,
+    String password,
+    ShopBackupEdition edition,
+  ) async {
     if (bytes.length < _headerLength + _macLength + 16 ||
         bytes.length > maxSnapshotBytes + _headerLength + _macLength ||
-        !_sameBytes(bytes.sublist(0, 4), _magic) ||
+        !_sameBytes(bytes.sublist(0, 4), _magicFor(edition)) ||
         bytes[4] != formatVersion ||
         (bytes[5] < oldestSupportedSchemaVersion ||
             bytes[5] > supportedSchemaVersion)) {

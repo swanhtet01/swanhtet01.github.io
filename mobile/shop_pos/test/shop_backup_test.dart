@@ -484,6 +484,130 @@ void main() {
     },
   );
 
+  test('Local Pilot backup is authenticated and cross-edition restore fails closed', () async {
+    final localArchive = File(
+      '${directory.path}${Platform.pathSeparator}local-pilot.smbak',
+    );
+    await ShopBackup.exportEncrypted(
+      database: database,
+      archive: localArchive,
+      password: _password,
+      scratchRoot: directory,
+      edition: ShopBackupEdition.localPilot,
+    );
+    final localBytes = await localArchive.readAsBytes();
+    expect(localBytes.sublist(0, 4), ascii.encode('SMLP'));
+
+    final localTarget = File(
+      '${directory.path}${Platform.pathSeparator}local-pilot.sqlite',
+    );
+    await ShopBackup.restoreIntoEmptyDatabase(
+      archive: localArchive,
+      target: localTarget,
+      password: _password,
+      edition: ShopBackupEdition.localPilot,
+    );
+    final reopened = ShopDatabase(NativeDatabase(localTarget));
+    try {
+      expect(await reopened.countSales(), 1);
+      expect((await reopened.readActiveProducts()).single.onHand, 3);
+      expect(await reopened.countOutboxOperations(), 2);
+    } finally {
+      await reopened.close();
+    }
+
+    for (final mismatch in [
+      (
+        archive: archive,
+        targetName: 'production-into-local.sqlite',
+        edition: ShopBackupEdition.localPilot,
+      ),
+      (
+        archive: localArchive,
+        targetName: 'local-into-production.sqlite',
+        edition: ShopBackupEdition.production,
+      ),
+    ]) {
+      final target = File(
+        '${directory.path}${Platform.pathSeparator}${mismatch.targetName}',
+      );
+      await expectLater(
+        ShopBackup.restoreIntoEmptyDatabase(
+          archive: mismatch.archive,
+          target: target,
+          password: _password,
+          edition: mismatch.edition,
+        ),
+        throwsFormatException,
+      );
+      expect(await target.exists(), isFalse);
+      for (final suffix in const ['', '-journal', '-wal', '-shm']) {
+        expect(await File('${target.path}$suffix').exists(), isFalse);
+      }
+      expect(await ShopBackup.restoreMarkerFor(target).exists(), isFalse);
+    }
+
+    final wrongPasswordTarget = File(
+      '${directory.path}${Platform.pathSeparator}'
+      'local-wrong-password.sqlite',
+    );
+    await expectLater(
+      ShopBackup.restoreIntoEmptyDatabase(
+        archive: localArchive,
+        target: wrongPasswordTarget,
+        password: 'a different long password',
+        edition: ShopBackupEdition.localPilot,
+      ),
+      throwsFormatException,
+    );
+    expect(await wrongPasswordTarget.exists(), isFalse);
+
+    final tamperedBytes = Uint8List.fromList(localBytes);
+    tamperedBytes[3] ^= 1;
+    final tamperedArchive = File(
+      '${directory.path}${Platform.pathSeparator}'
+      'local-tampered-header.smbak',
+    );
+    await tamperedArchive.writeAsBytes(tamperedBytes);
+    final tamperedTarget = File(
+      '${directory.path}${Platform.pathSeparator}'
+      'local-tampered-header.sqlite',
+    );
+    await expectLater(
+      ShopBackup.restoreIntoEmptyDatabase(
+        archive: tamperedArchive,
+        target: tamperedTarget,
+        password: _password,
+        edition: ShopBackupEdition.localPilot,
+      ),
+      throwsFormatException,
+    );
+    expect(await tamperedTarget.exists(), isFalse);
+    expect(await ShopBackup.restoreMarkerFor(tamperedTarget).exists(), isFalse);
+
+    final interruptedTarget = File(
+      '${directory.path}${Platform.pathSeparator}'
+      'local-interrupted.sqlite',
+    );
+    await expectLater(
+      ShopBackup.restoreIntoEmptyDatabase(
+        archive: localArchive,
+        target: interruptedTarget,
+        password: _password,
+        edition: ShopBackupEdition.localPilot,
+        beforePublishForTest: () async =>
+            throw StateError('stop before publication'),
+      ),
+      throwsStateError,
+    );
+    expect(await interruptedTarget.exists(), isFalse);
+    expect(
+      await ShopBackup.restoreMarkerFor(interruptedTarget).exists(),
+      isFalse,
+    );
+    await _expectNoScratch(directory);
+  });
+
   test('encrypted backup preserves stock receive and count audit with exact replay', () async {
     final source = ShopDatabase(NativeDatabase.memory());
     try {

@@ -78,6 +78,7 @@ class ShopPreferenceKeys {
   String get receiptBluetoothConfirmed =>
       _key(shopReceiptBluetoothConfirmedKey);
   static const production = ShopPreferenceKeys._('');
+  static const localPilot = ShopPreferenceKeys._('local-pilot.local-pilot-v1.');
   static const syntheticQa = ShopPreferenceKeys._('qa.synthetic-qa-v1.');
 }
 
@@ -113,6 +114,7 @@ class ShopRuntimeScope {
 
   static const isolationContractVersion = 1;
   static const _sentinelName = '.supermega-shop-runtime-scope.json';
+  static const _localPilotProfileId = 'local-pilot-v1';
 
   final ShopRuntimeConfiguration configuration;
   final Directory documentsRoot;
@@ -134,6 +136,55 @@ class ShopRuntimeScope {
     if (resolvedConfiguration.profile != runtimeProfile) {
       throw StateError('shop_runtime_profile_changed');
     }
+    if (runtimeProfile == ShopRuntimeProfile.localPilot) {
+      final support =
+          await (supportProvider ?? getApplicationSupportDirectory)();
+      final temporaryParent =
+          await (temporaryProvider ?? openProductionShopTemporaryDirectory)();
+      await _requireRealDirectory(
+        support,
+        'shop_local_pilot_support_root_invalid',
+      );
+      await _requireRealDirectory(
+        temporaryParent,
+        'shop_local_pilot_temporary_root_invalid',
+      );
+      await _requireDistinctRoots(support, temporaryParent);
+      final documents = Directory(
+        '${support.path}${Platform.pathSeparator}$_localPilotProfileId',
+      );
+      final temporary = Directory(
+        '${temporaryParent.path}${Platform.pathSeparator}$_localPilotProfileId',
+      );
+      await _ensureConfinedChild(
+        support,
+        documents,
+        errorPrefix: 'shop_local_pilot_scope',
+      );
+      await _ensureConfinedChild(
+        temporaryParent,
+        temporary,
+        errorPrefix: 'shop_local_pilot_scope',
+      );
+      await _bootstrapLocalPilotRoot(documents, resolvedConfiguration);
+      await _bootstrapLocalPilotRoot(temporary, resolvedConfiguration);
+      await _validatePersistentEntries(
+        documents,
+        errorPrefix: 'shop_local_pilot_scope',
+      );
+      final preferences = await (preferencesProvider ?? _openShopPreferences)();
+      return ShopRuntimeScope._(
+        configuration: resolvedConfiguration,
+        documentsRoot: documents,
+        temporaryRoot: temporary,
+        syntheticEvidenceRoot: null,
+        preferences: ShopScopedPreferences(
+          preferences,
+          ShopPreferenceKeys.localPilot,
+        ),
+      );
+    }
+
     if (!resolvedConfiguration.isSyntheticQa) {
       final documents =
           await (documentsProvider ?? openProductionShopDocumentsDirectory)();
@@ -173,7 +224,11 @@ class ShopRuntimeScope {
     final evidence = Directory(
       '${documents.path}${Platform.pathSeparator}synthetic-evidence',
     );
-    await _ensureConfinedChild(documents, evidence);
+    await _ensureConfinedChild(
+      documents,
+      evidence,
+      errorPrefix: 'shop_qa_scope',
+    );
     final evidenceType = await FileSystemEntity.type(
       evidence.path,
       followLinks: false,
@@ -246,27 +301,86 @@ class ShopRuntimeScope {
     }
   }
 
+  static Future<void> _requireDistinctRoots(
+    Directory first,
+    Directory second,
+  ) async {
+    final firstPath = await first.resolveSymbolicLinks();
+    final secondPath = await second.resolveSymbolicLinks();
+    final caseSensitive = !Platform.isWindows;
+    final normalizedFirst = caseSensitive ? firstPath : firstPath.toLowerCase();
+    final normalizedSecond = caseSensitive
+        ? secondPath
+        : secondPath.toLowerCase();
+    final separator = Platform.pathSeparator;
+    if (normalizedFirst == normalizedSecond ||
+        normalizedFirst.startsWith('$normalizedSecond$separator') ||
+        normalizedSecond.startsWith('$normalizedFirst$separator')) {
+      throw StateError('shop_local_pilot_scope_path_collision');
+    }
+  }
+
+  static Future<void> _bootstrapLocalPilotRoot(
+    Directory root,
+    ShopRuntimeConfiguration configuration,
+  ) async {
+    final originalType = await FileSystemEntity.type(
+      root.path,
+      followLinks: false,
+    );
+    final createdHere = originalType == FileSystemEntityType.notFound;
+    if (!createdHere && originalType != FileSystemEntityType.directory) {
+      throw StateError('shop_local_pilot_scope_root_invalid');
+    }
+    if (createdHere) await root.create();
+    final sentinel = File(
+      '${root.path}${Platform.pathSeparator}$_sentinelName',
+    );
+    final expected = jsonEncode({
+      'contract': 'supermega.shop.local-pilot-isolation.v1',
+      'formatVersion': isolationContractVersion,
+      'profileId': configuration.profileId,
+      'platformIdentity': configuration.platformIdentity,
+    });
+    if (createdHere) {
+      final entries = await root.list(followLinks: false).toList();
+      if (entries.isNotEmpty) {
+        throw StateError('shop_local_pilot_scope_root_not_empty');
+      }
+      await sentinel.create(exclusive: true);
+      await sentinel.writeAsString(expected, flush: true);
+      return;
+    }
+    if (await FileSystemEntity.type(sentinel.path, followLinks: false) !=
+        FileSystemEntityType.file) {
+      throw StateError('shop_local_pilot_scope_sentinel_missing');
+    }
+    if (await sentinel.readAsString() != expected) {
+      throw StateError('shop_local_pilot_scope_sentinel_mismatch');
+    }
+  }
+
   static Future<void> _ensureConfinedChild(
     Directory root,
-    Directory child,
-  ) async {
+    Directory child, {
+    required String errorPrefix,
+  }) async {
     final rootPath = root.absolute.path;
     final childPath = child.absolute.path;
     if (!childPath.startsWith('$rootPath${Platform.pathSeparator}')) {
-      throw StateError('shop_qa_scope_path_escape');
+      throw StateError('${errorPrefix}_path_escape');
     }
     final type = await FileSystemEntity.type(child.path, followLinks: false);
     if (type != FileSystemEntityType.notFound &&
         type != FileSystemEntityType.directory) {
-      throw StateError('shop_qa_scope_child_invalid');
+      throw StateError('${errorPrefix}_child_invalid');
     }
   }
 
-  static Future<void> _validateQaPersistentEntries(
-    Directory root,
-    Directory evidence,
-  ) async {
-    await _requireConfinedEntry(root, evidence, FileSystemEntityType.directory);
+  static Future<void> _validatePersistentEntries(
+    Directory root, {
+    required String errorPrefix,
+  }) async {
     final databaseName = const ['supermega', 'shop.sqlite'].join('_');
     for (final name in [
       databaseName,
@@ -281,6 +395,36 @@ class ShopRuntimeScope {
         File('${root.path}${Platform.pathSeparator}$name'),
         FileSystemEntityType.file,
         allowMissing: true,
+        errorPrefix: errorPrefix,
+      );
+    }
+  }
+
+  static Future<void> _validateQaPersistentEntries(
+    Directory root,
+    Directory evidence,
+  ) async {
+    await _requireConfinedEntry(
+      root,
+      evidence,
+      FileSystemEntityType.directory,
+      errorPrefix: 'shop_qa_scope',
+    );
+    final databaseName = const ['supermega', 'shop.sqlite'].join('_');
+    for (final name in [
+      databaseName,
+      '$databaseName-journal',
+      '$databaseName-wal',
+      '$databaseName-shm',
+      '$databaseName.restore-in-progress',
+      '.supermega-shop-backup.lock',
+    ]) {
+      await _requireConfinedEntry(
+        root,
+        File('${root.path}${Platform.pathSeparator}$name'),
+        FileSystemEntityType.file,
+        allowMissing: true,
+        errorPrefix: 'shop_qa_scope',
       );
     }
   }
@@ -290,11 +434,12 @@ class ShopRuntimeScope {
     FileSystemEntity entry,
     FileSystemEntityType expectedType, {
     bool allowMissing = false,
+    required String errorPrefix,
   }) async {
     final type = await FileSystemEntity.type(entry.path, followLinks: false);
     if (allowMissing && type == FileSystemEntityType.notFound) return;
     if (type != expectedType) {
-      throw StateError('shop_qa_scope_persistent_entry_invalid');
+      throw StateError('${errorPrefix}_persistent_entry_invalid');
     }
     final resolvedRoot = await root.resolveSymbolicLinks();
     final resolvedEntry = await entry.resolveSymbolicLinks();
@@ -305,7 +450,7 @@ class ShopRuntimeScope {
         ? resolvedEntry
         : resolvedEntry.toLowerCase();
     if (!normalizedEntry.startsWith(normalizedRoot)) {
-      throw StateError('shop_qa_scope_persistent_entry_escape');
+      throw StateError('${errorPrefix}_persistent_entry_escape');
     }
   }
 }

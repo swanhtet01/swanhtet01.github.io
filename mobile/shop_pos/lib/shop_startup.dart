@@ -12,6 +12,7 @@ import 'shop_copy.dart';
 import 'shop_database.dart';
 import 'shop_installed_qa_selectors.dart';
 import 'shop_qa_evidence_store.dart';
+import 'shop_runtime_profile.dart';
 import 'shop_runtime_scope.dart';
 
 typedef PickShopBackup = Future<XFile?> Function();
@@ -201,6 +202,11 @@ class _ShopStartupState extends State<ShopStartup> {
   );
   bool get _backupRestoreAvailable =>
       _externalFileSavingAllowed || _qaEvidenceAvailable;
+  ShopBackupEdition get _backupEdition =>
+      widget.runtimeScope?.configuration.profile ==
+          ShopRuntimeProfile.localPilot
+      ? ShopBackupEdition.localPilot
+      : ShopBackupEdition.production;
 
   String _syntheticRestoreDiagnostic(Object error, String? lastStage) {
     const stages = <String>{
@@ -587,6 +593,7 @@ class _ShopStartupState extends State<ShopStartup> {
         archive: archive,
         target: _databaseFile,
         password: _password.text,
+        edition: _backupEdition,
         onStage: syntheticQa
             ? (stage) {
                 qaRestoreStage = stage;

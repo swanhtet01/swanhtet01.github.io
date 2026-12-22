@@ -38,6 +38,15 @@ val verifyShopAndroidProductionIdentity by tasks.registering {
         verifyShopGeneratedIdentity("production", "", "dev.supermega.supermega_shop")
     }
 }
+val verifyShopAndroidLocalPilotIdentity by tasks.registering {
+    doLast {
+        verifyShopGeneratedIdentity(
+            "local_pilot_v1",
+            "local-pilot-v1",
+            "dev.supermega.supermega_shop.localpilot",
+        )
+    }
+}
 val verifyShopAndroidQaIdentity by tasks.registering {
     doLast {
         verifyShopGeneratedIdentity(
@@ -52,8 +61,37 @@ tasks.configureEach {
     when {
         name.startsWith("preProduction") && name.endsWith("Build") ->
             dependsOn(verifyShopAndroidProductionIdentity)
+        name.startsWith("preLocalPilot") && name.endsWith("Build") ->
+            dependsOn(verifyShopAndroidLocalPilotIdentity)
         name.startsWith("preQa") && name.endsWith("Build") ->
             dependsOn(verifyShopAndroidQaIdentity)
+    }
+    if (name.startsWith("processLocalPilot") && name.endsWith("MainManifest")) {
+        doLast {
+            val manifests = outputs.files.asFileTree.matching {
+                include("**/AndroidManifest.xml")
+            }.files
+            if (manifests.size != 1) {
+                throw GradleException("shop_local_pilot_merged_manifest_missing")
+            }
+            val merged = manifests.single().readText()
+            val forbidden = listOf(
+                "android.permission.INTERNET",
+                "android.permission.CAMERA",
+                "android.permission.ACCESS_WIFI_STATE",
+                "android.permission.ACCESS_NETWORK_STATE",
+                "android.permission.CHANGE_WIFI_STATE",
+                "android.permission.BLUETOOTH",
+                "android.permission.BLUETOOTH_CONNECT",
+                "android.permission.POST_NOTIFICATIONS",
+                "android.permission.FOREGROUND_SERVICE",
+                "android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE",
+                "ConnectedCoordinatorForegroundService",
+            )
+            if (forbidden.any(merged::contains)) {
+                throw GradleException("shop_local_pilot_merged_manifest_online")
+            }
+        }
     }
 }
 
@@ -103,6 +141,10 @@ android {
     productFlavors {
         create("production") {
             dimension = "runtimeProfile"
+        }
+        create("localPilot") {
+            dimension = "runtimeProfile"
+            applicationIdSuffix = ".localpilot"
         }
         create("qa") {
             dimension = "runtimeProfile"

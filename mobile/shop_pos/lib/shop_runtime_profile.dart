@@ -2,6 +2,7 @@ import 'shop_build_identity.g.dart';
 
 enum ShopRuntimeProfile {
   production,
+  localPilot,
   syntheticQa;
 
   static ShopRuntimeProfile resolve() =>
@@ -60,6 +61,22 @@ class ShopRuntimeCapabilities {
     loopbackPrinter: false,
   );
 
+  static const localPilot = ShopRuntimeCapabilities(
+    managedAuth: false,
+    correctionAuthorization: false,
+    cashMovementAuthorization: false,
+    connectedOrders: false,
+    connectedSite: false,
+    networkPrinter: false,
+    androidBluetoothPrinter: false,
+    camera: false,
+    gallery: false,
+    remoteImport: false,
+    externalFileSaving: false,
+    syntheticEvidence: false,
+    loopbackPrinter: false,
+  );
+
   static const syntheticQa = ShopRuntimeCapabilities(
     managedAuth: false,
     correctionAuthorization: false,
@@ -103,8 +120,13 @@ class ShopRuntimeConfiguration {
     required this.capabilities,
   });
 
+  static const localPilotRuntimeToken = 'local_pilot_v1';
+  static const localPilotProfileId = 'local-pilot-v1';
   static const qaRuntimeToken = 'synthetic_qa_v1';
   static const qaProfileId = 'synthetic-qa-v1';
+  static const localPilotPlatformIdentities = <String>{
+    'dev.supermega.supermega_shop.localpilot',
+  };
   static const qaPlatformIdentities = <String>{
     'dev.supermega.supermega_shop.qa',
     'dev.supermega.supermegaShop.qa',
@@ -122,6 +144,7 @@ class ShopRuntimeConfiguration {
   final String platformIdentity;
   final ShopRuntimeCapabilities capabilities;
 
+  bool get isLocalPilot => profile == ShopRuntimeProfile.localPilot;
   bool get isSyntheticQa => profile == ShopRuntimeProfile.syntheticQa;
 
   factory ShopRuntimeConfiguration.fromEnvironment() =>
@@ -176,6 +199,27 @@ class ShopRuntimeConfiguration {
         profileId: '',
         platformIdentity: identity,
         capabilities: ShopRuntimeCapabilities.production,
+      );
+    }
+
+    final exactLocalPilotTuple =
+        runtime == localPilotRuntimeToken &&
+        profileId == localPilotProfileId &&
+        buildProfile == localPilotRuntimeToken &&
+        buildQaProfile == localPilotProfileId &&
+        localPilotPlatformIdentities.contains(identity);
+    if (exactLocalPilotTuple) {
+      if (supabaseUrl.trim().isNotEmpty ||
+          supabaseKey.trim().isNotEmpty ||
+          apiBaseUrl.trim().isNotEmpty ||
+          connectedOrders) {
+        throw StateError('shop_local_pilot_external_io_forbidden');
+      }
+      return ShopRuntimeConfiguration._(
+        profile: ShopRuntimeProfile.localPilot,
+        profileId: localPilotProfileId,
+        platformIdentity: identity,
+        capabilities: ShopRuntimeCapabilities.localPilot,
       );
     }
 
