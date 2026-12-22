@@ -676,13 +676,6 @@ jobs:
           test -x "$flutter_bin"
           FLUTTER_BIN="$flutter_bin" timeout --signal=TERM --kill-after=10s 360s python3 scripts/test_cloud_feed_process_interruption.py
 
-      - name: Generate Android production identity
-        working-directory: ${{ github.workspace }}
-        run: node tools/generate_shop_build_identity.mjs --platform android --profile production
-
-      - name: Analyze Flutter source
-        run: flutter analyze
-
       - name: Build and inspect isolated Android Local Pilot
         env:
           ORG_GRADLE_PROJECT_SHOP_ANDROID_KEYSTORE_PATH: ''
@@ -727,6 +720,13 @@ jobs:
 
           python3 ../../tools/verify_shop_android_local_pilot_apk.py \
             --apk build/app/outputs/flutter-apk/app-localpilot-debug.apk
+
+      - name: Generate Android production identity
+        working-directory: ${{ github.workspace }}
+        run: node tools/generate_shop_build_identity.mjs --platform android --profile production
+
+      - name: Analyze Flutter source
+        run: flutter analyze
 
       - name: Capture synthetic Flutter screens with bundled fonts
         env:
