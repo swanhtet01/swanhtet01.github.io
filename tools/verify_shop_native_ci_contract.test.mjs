@@ -72,7 +72,9 @@ test('native CI retains checksums for the actual Android and Windows QA files', 
   assert.equal(result.androidReleaseArtifactRetained, false)
   assert.equal(result.windowsArtifactKind, 'unsigned')
   assert.equal(result.iosArtifactRetained, false)
-  assert.equal(result.minimumRetentionDays, 14)
+  assert.equal(result.minimumRetentionDays, 1)
+  assert.equal(result.testableCandidateRetentionDays, 3)
+  assert.equal(result.galleryRetentionDays, 14)
   assert.equal(result.flutterVersion, '3.47.8')
   assert.equal(result.gradleDistribution, 'gradle-9.3.1-bin.zip')
   assert.equal(result.gradleDistributionSha256, 'b266d5ff6b90eada6dc3b20cb090e3731302e553a27c5d3e4df1f0d76beaff06')
@@ -1466,9 +1468,32 @@ test('no-codesign iOS output cannot be retained as an installable artifact', () 
   assert.ok(result.failures.includes('unsigned_ios_build_must_not_be_retained_as_installable'))
 })
 
-test('native QA artifacts remain available through the launch window', () => {
-  const result = verifyShopNativeCiContract(workflow.replaceAll('retention-days: 14', 'retention-days: 7'))
-  assert.ok(result.failures.includes('native_artifact_retention_below_launch_window'))
+test('native artifact retention policy is exact and storage bounded', () => {
+  const swapped = workflow
+    .replace(
+      /(name: supermega-shop-android-production-debug-\$\{\{ github\.sha \}\}[\s\S]*?retention-days:) 3/,
+      '$1 1',
+    )
+    .replace(
+      /(name: synthetic-qa-promotion-ineligible-\$\{\{ github\.sha \}\}-sha-256-android[\s\S]*?retention-days:) 1/,
+      '$1 3',
+    )
+  for (const mutation of [
+    workflow.replace('retention-days: 14', 'retention-days: 3'),
+    workflow.replace('retention-days: 3', 'retention-days: 2'),
+    workflow.replace('retention-days: 1', 'retention-days: 2'),
+  ]) {
+    const result = verifyShopNativeCiContract(mutation)
+    assert.ok(result.failures.includes('native_artifact_retention_policy_invalid'))
+  }
+  const swappedResult = verifyShopNativeCiContract(swapped)
+  assert.ok(swappedResult.failures.includes(
+    'native_artifact_retention_binding_invalid:supermega-shop-android-production-debug-${{ github.sha }}',
+  ))
+  assert.ok(swappedResult.failures.includes(
+    'native_artifact_retention_binding_invalid:synthetic-qa-promotion-ineligible-${{ github.sha }}-sha-256-android',
+  ))
+  assert.ok(!swappedResult.failures.includes('native_artifact_retention_policy_invalid'))
 })
 
 test('Android release packaging stays fail-closed and unretained', () => {
@@ -1494,4 +1519,18 @@ test('Android release packaging stays fail-closed and unretained', () => {
     ),
   )
   assert.ok(retainedRelease.failures.includes('unauthorized_android_release_artifact_retained'))
+})
+
+test('Android jobs use exact dependency-only Gradle caches before locked resolution', () => {
+  assert.deepEqual(verifyShopNativeCiContract(workflow, gradleWrapper, actualTestPaths).failures, [])
+  const mutations = [
+    workflow.replace('actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9', 'actions/cache@v6'),
+    workflow.replace('            ~/.gradle/caches/modules-2/files-2.1', '            ~/.gradle/caches'),
+    workflow.replace("          key: shop-gradle-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles(", "          key: shop-gradle-${{ runner.os }}-${{ hashFiles("),
+    workflow.replace(/      - name: Cache Gradle dependencies[\s\S]*?\n\n(?=      - name: Resolve locked dependencies)/, ''),
+  ]
+  for (const mutation of mutations) {
+    const failures = verifyShopNativeCiContract(mutation, gradleWrapper, actualTestPaths).failures
+    assert.ok(failures.includes('android_gradle_dependency_cache_invalid') || failures.includes('android_qa_gradle_dependency_cache_invalid'))
+  }
 })

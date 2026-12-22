@@ -278,6 +278,22 @@ function namedStep(job, name) {
   return job.slice(start, next < 0 ? job.length : next)
 }
 
+function requireGradleDependencyCache(source, jobName, failure, failures) {
+  const job = namedJob(source, jobName)
+  const step = job === null ? null : namedStep(job.text, 'Cache Gradle dependencies')
+  const expected = [
+    '      - name: Cache Gradle dependencies',
+    '        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0',
+    '        with:',
+    '          path: |',
+    '            ~/.gradle/caches/modules-2/files-2.1',
+    "          key: shop-gradle-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mobile/shop_pos/android/**/*.gradle.kts', 'mobile/shop_pos/android/gradle.properties', 'mobile/shop_pos/android/gradle/wrapper/gradle-wrapper.properties') }}",
+    '',
+  ].join('\n')
+  const resolveMarker = '      - name: Resolve locked dependencies\n'
+  if (job === null || step !== expected || job.text.indexOf(expected) < 0 || job.text.indexOf(resolveMarker) < 0 || job.text.indexOf(expected) >= job.text.indexOf(resolveMarker)) failures.push(failure)
+}
+
 function requireNativeDiagnosticPaths(source, failures) {
   const expectedHeader = [
     'name: Shop native POS checks',
@@ -461,6 +477,8 @@ export function verifyShopNativeCiContract(source, gradleWrapperSource = '', act
   const failures = []
 
   requireNativeDiagnosticPaths(source, failures)
+  requireGradleDependencyCache(source, 'android', 'android_gradle_dependency_cache_invalid', failures)
+  requireGradleDependencyCache(source, 'android-qa', 'android_qa_gradle_dependency_cache_invalid', failures)
   requireAndroidReleaseDiagnosticStep(source, failures)
 
   requireAndroidBackupStep(
@@ -1408,15 +1426,38 @@ export function verifyShopNativeCiContract(source, gradleWrapperSource = '', act
     failures.push('unauthorized_android_release_artifact_retained')
   }
 
+  const artifactRetention = [
+    ['supermega-shop-flutter-renders-${{ github.sha }}', 14],
+    ['supermega-shop-android-production-debug-${{ github.sha }}', 3],
+    ['supermega-shop-windows-unsigned-${{ github.sha }}', 3],
+    ['synthetic-qa-promotion-ineligible-${{ github.sha }}-sha-256-android', 1],
+    ['synthetic-qa-promotion-ineligible-${{ github.sha }}-sha-256-ios', 1],
+    ['synthetic-qa-promotion-ineligible-${{ github.sha }}-sha-256-windows', 1],
+  ]
+  for (const [artifactName, retentionDays] of artifactRetention) {
+    const marker = `          name: ${artifactName}\n`
+    const start = source.indexOf(marker)
+    const next = start < 0 ? -1 : source.indexOf('\n      - name:', start + marker.length)
+    const block = start < 0 ? '' : source.slice(start, next < 0 ? source.length : next)
+    const retentionLines = block.match(/^\s*retention-days:\s*\d+\s*$/gm) ?? []
+    if (source.split(marker).length !== 2
+      || retentionLines.length !== 1
+      || retentionLines[0].trim() !== `retention-days: ${retentionDays}`) {
+      failures.push(`native_artifact_retention_binding_invalid:${artifactName}`)
+    }
+  }
+
   const retainedArtifactCount = (source.match(/actions\/upload-artifact@/g) ?? []).length
-  const launchWindowRetentionCount = (source.match(/retention-days:\s*14\b/g) ?? []).length
-  const qaRetentionCount = (source.match(/retention-days:\s*7\b/g) ?? []).length
+  const galleryRetentionCount = (source.match(/retention-days:\s*14\b/g) ?? []).length
+  const candidateRetentionCount = (source.match(/retention-days:\s*3\b/g) ?? []).length
+  const transientQaRetentionCount = (source.match(/retention-days:\s*1\b/g) ?? []).length
   if (
     retainedArtifactCount !== 6 ||
-    launchWindowRetentionCount !== 3 ||
-    qaRetentionCount !== 3
+    galleryRetentionCount !== 1 ||
+    candidateRetentionCount !== 2 ||
+    transientQaRetentionCount !== 3
   ) {
-    failures.push('native_artifact_retention_below_launch_window')
+    failures.push('native_artifact_retention_policy_invalid')
   }
 
   return {
@@ -1428,7 +1469,9 @@ export function verifyShopNativeCiContract(source, gradleWrapperSource = '', act
     windowsArtifactKind: 'unsigned',
     iosArtifactRetained: false,
     innerChecksumsRequired: true,
-    minimumRetentionDays: 14,
+    minimumRetentionDays: 1,
+    testableCandidateRetentionDays: 3,
+    galleryRetentionDays: 14,
     flutterVersion: FLUTTER_VERSION,
     gradleDistribution: GRADLE_DISTRIBUTION,
     gradleDistributionSha256: GRADLE_DISTRIBUTION_SHA256,

@@ -47,6 +47,13 @@ jobs:
           flutter-version: '3.47.8'
           cache: true
 
+      - name: Cache Gradle dependencies
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches/modules-2/files-2.1
+          key: shop-gradle-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mobile/shop_pos/android/**/*.gradle.kts', 'mobile/shop_pos/android/gradle.properties', 'mobile/shop_pos/android/gradle/wrapper/gradle-wrapper.properties') }}
+
       - name: Resolve locked dependencies
         run: flutter pub get --enforce-lockfile
 
@@ -857,7 +864,7 @@ jobs:
             mobile/shop_pos/build/app/outputs/flutter-apk/app-production-debug.apk
             mobile/shop_pos/build/app/outputs/flutter-apk/app-production-debug.apk.sha256
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 3
 
   ios:
     name: Build iPad/iOS app
@@ -960,7 +967,7 @@ jobs:
             mobile/shop_pos/build/supermega-shop-windows-unsigned.zip
             mobile/shop_pos/build/supermega-shop-windows-unsigned.zip.sha256
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 3
 
   android-qa:
     name: Build isolated Android synthetic QA app
@@ -983,6 +990,13 @@ jobs:
         with:
           flutter-version: '3.47.8'
           cache: true
+
+      - name: Cache Gradle dependencies
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches/modules-2/files-2.1
+          key: shop-gradle-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mobile/shop_pos/android/**/*.gradle.kts', 'mobile/shop_pos/android/gradle.properties', 'mobile/shop_pos/android/gradle/wrapper/gradle-wrapper.properties') }}
 
       - name: Resolve locked dependencies
         run: flutter pub get --enforce-lockfile
@@ -1169,7 +1183,7 @@ jobs:
             app-qa-debug.apk.identity.json
             app-qa-debug.apk.manifest
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 1
 
   android-qa-original-zip-readback:
     name: Read back original Android QA ZIP (integrity only)
@@ -1293,7 +1307,7 @@ jobs:
             Runner.app.zip.signing.json
             Runner.app.zip.manifest
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 1
 
   windows-qa:
     name: Build isolated Windows synthetic QA app
@@ -1403,7 +1417,7 @@ jobs:
             supermega-shop-windows-qa.zip.signing.json
             supermega-shop-windows-qa.zip.manifest
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 1
 
   android-emulator-host-probe:
     name: Android emulator host facts (informational; no QA acceptance)

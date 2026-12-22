@@ -5,10 +5,10 @@ import errno
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
-BASE="991a57c09c58883b59c9951036eca276a740858a"
-BASE_TREE="5720e916f6de7a2b0d761971062fccd15997a48a"
-BASE_NATIVE_TREE="7ba4cf6fa5cb2e2de9c79656bb86039eb941571e"
-EXPECTED_NATIVE_TREE="7ba4cf6fa5cb2e2de9c79656bb86039eb941571e"
+BASE="f5cc7d15d98f2574fd75fd287f470c617944d861"
+BASE_TREE="3496d83e25c2b4bc3fd18cf4395594af007febf5"
+BASE_NATIVE_TREE="bda2f1fcba789888e4d6c4a099e90830e496c012"
+EXPECTED_NATIVE_TREE="bda2f1fcba789888e4d6c4a099e90830e496c012"
 DIAGNOSTIC_PREDECESSOR="07a6cf28b8489a1b91b653c95e918a5115c4ef3d"
 BASE_REF="codex/shop-main-integration-20261022"
 BASE_SHA="4977d4caafa6921e83c97c950a154d3bd8aaf584"
@@ -48,7 +48,7 @@ SHOP_DATABASE_SHA="4ea7fde0e31dd72cfd16861202a5a969b8b4d4d6923a2492f24b2654c5f5d
 WORKFLOW=Path(".github/workflows/shop-first-sale-integration.yml")
 WORKFLOW_SHA="44e5578ba445b7065186b1246d8e42fb4b21d23872ea2092e58c0d1aa006252f"
 NATIVE_WORKFLOW=Path(".github/workflows/shop-native-ci.yml")
-NATIVE_WORKFLOW_SHA="f67737a3e39e2fcac55cae909bfe5b793390a39699c490a52b979601cf1fe086"
+NATIVE_WORKFLOW_SHA="5458188f6a5df13538b94af16b184f28cc055b8783692b7873cdb19a678c2540"
 ANDROID_QA_RETRY_HELPER=Path("tools/retry_shop_android_qa_build.py")
 ANDROID_QA_RETRY_HELPER_SHA="7129b8a7441c86804dfca21eb5fda494011f688c6d2dd07c55cfd1b7806bc77b"
 BUILD_IDENTITY_GENERATOR=Path("tools/generate_shop_build_identity.mjs")
@@ -4982,7 +4982,7 @@ def validate_source_admission(current_head,current_parents,expected_head,
                       or (name==NATIVE_WORKFLOW.as_posix()
                           and RUNNER_SOURCE_PATH in names
                           and NATIVE_WORKFLOW_SHA==
-                              "f67737a3e39e2fcac55cae909bfe5b793390a39699c490a52b979601cf1fe086"))
+                              "5458188f6a5df13538b94af16b184f28cc055b8783692b7873cdb19a678c2540"))
                  and not (name.startswith("tools/") and
                           ((name.endswith(".py") and name!=RUNNER_SOURCE_PATH)
                            or name.endswith(TOOLS_IMPORTABLE_BINARY_SUFFIXES)))
@@ -5778,14 +5778,14 @@ def run_self_tests():
     finally:
         globals()["git"]=saved_git
         os.environ.clear(); os.environ.update(saved_environment)
-    need(BASE=="991a57c09c58883b59c9951036eca276a740858a"
-         and BASE_TREE=="5720e916f6de7a2b0d761971062fccd15997a48a"
-         and BASE_NATIVE_TREE=="7ba4cf6fa5cb2e2de9c79656bb86039eb941571e"
-         and EXPECTED_NATIVE_TREE=="7ba4cf6fa5cb2e2de9c79656bb86039eb941571e"
+    need(BASE=="f5cc7d15d98f2574fd75fd287f470c617944d861"
+         and BASE_TREE=="3496d83e25c2b4bc3fd18cf4395594af007febf5"
+         and BASE_NATIVE_TREE=="bda2f1fcba789888e4d6c4a099e90830e496c012"
+         and EXPECTED_NATIVE_TREE=="bda2f1fcba789888e4d6c4a099e90830e496c012"
          and WORKFLOW==Path(".github/workflows/shop-first-sale-integration.yml")
          and WORKFLOW_SHA=="44e5578ba445b7065186b1246d8e42fb4b21d23872ea2092e58c0d1aa006252f"
          and NATIVE_WORKFLOW==Path(".github/workflows/shop-native-ci.yml")
-         and NATIVE_WORKFLOW_SHA=="f67737a3e39e2fcac55cae909bfe5b793390a39699c490a52b979601cf1fe086"
+         and NATIVE_WORKFLOW_SHA=="5458188f6a5df13538b94af16b184f28cc055b8783692b7873cdb19a678c2540"
          and RUNNER_SOURCE_PATH=="tools/run_shop_first_sale_integration.py"
          and BUILD_IDENTITY_GENERATOR==Path("tools/generate_shop_build_identity.mjs")
          and BUILD_IDENTITY_GENERATOR_SHA==
