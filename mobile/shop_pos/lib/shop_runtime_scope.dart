@@ -136,9 +136,10 @@ class ShopRuntimeScope {
     if (resolvedConfiguration.profile != runtimeProfile) {
       throw StateError('shop_runtime_profile_changed');
     }
+    final supportDirectoryProvider =
+        supportProvider ?? getApplicationSupportDirectory;
     if (runtimeProfile == ShopRuntimeProfile.localPilot) {
-      final support =
-          await (supportProvider ?? getApplicationSupportDirectory)();
+      final support = await supportDirectoryProvider();
       final temporaryParent =
           await (temporaryProvider ?? openProductionShopTemporaryDirectory)();
       await _requireRealDirectory(
@@ -203,7 +204,7 @@ class ShopRuntimeScope {
       );
     }
 
-    final support = await (supportProvider ?? getApplicationSupportDirectory)();
+    final support = await supportDirectoryProvider();
     final temporaryParent =
         await (temporaryProvider ?? openProductionShopTemporaryDirectory)();
     await _requireRealDirectory(support, 'shop_qa_support_root_invalid');
