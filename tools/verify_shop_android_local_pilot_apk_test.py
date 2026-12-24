@@ -17,6 +17,7 @@ from verify_shop_android_local_pilot_apk import (
     _diagnostic_code,
     _verify_outputs,
 )
+import xml.etree.ElementTree as ET
 
 
 APPLICATION_ID = b"dev.supermega.supermega_shop.localpilot\n"
@@ -156,6 +157,50 @@ class LocalPilotApkVerifierTests(unittest.TestCase):
             str(context.exception),
             "shop_local_pilot_apk_contract_invalid:unexpected_failure",
         )
+
+
+ROOT = Path(__file__).resolve().parents[1]
+ANDROID = "{http://schemas.android.com/apk/res/android}"
+TOOLS = "{http://schemas.android.com/tools}"
+PERMISSION_TAGS = {
+    "uses-permission",
+    "uses-permission-sdk-23",
+    "uses-permission-sdk-m",
+}
+VARIANT_MANIFESTS = (
+    ROOT / "mobile/shop_pos/android/app/src/localPilot/AndroidManifest.xml",
+    ROOT / "mobile/shop_pos/android/app/src/localPilotDebug/AndroidManifest.xml",
+)
+
+
+class LocalPilotManifestContractTests(unittest.TestCase):
+    def test_each_variant_priority_removes_every_permission_element_type(self):
+        for manifest in VARIANT_MANIFESTS:
+            with self.subTest(manifest=manifest.relative_to(ROOT)):
+                source = manifest.read_text(encoding="utf-8")
+                root = ET.parse(manifest).getroot()
+                permission_nodes = [
+                    child
+                    for child in root
+                    if child.tag.rsplit("}", 1)[-1] in PERMISSION_TAGS
+                ]
+                self.assertEqual(
+                    {child.tag.rsplit("}", 1)[-1] for child in permission_nodes},
+                    PERMISSION_TAGS,
+                )
+                self.assertTrue(
+                    all(child.get(TOOLS + "node") == "removeAll"
+                        for child in permission_nodes)
+                )
+                self.assertTrue(
+                    all(child.get(ANDROID + "name") is None
+                        for child in permission_nodes)
+                )
+                for dependency_permission in (
+                    "android.permission.WRITE_EXTERNAL_STORAGE",
+                    "android.permission.READ_CALENDAR",
+                ):
+                    self.assertNotIn(dependency_permission, source)
 
 
 if __name__ == "__main__":

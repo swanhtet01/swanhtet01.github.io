@@ -1,35 +1,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
-    <uses-permission
-        android:name="android.permission.INTERNET"
-        tools:node="remove" />
-    <uses-permission
-        android:name="android.permission.CAMERA"
-        tools:node="remove" />
-    <uses-permission
-        android:name="android.permission.ACCESS_WIFI_STATE"
-        tools:node="remove" />
-    <uses-permission
-        android:name="android.permission.ACCESS_NETWORK_STATE"
-        tools:node="remove" />
-    <uses-permission
-        android:name="android.permission.CHANGE_WIFI_STATE"
-        tools:node="remove" />
-    <uses-permission
-        android:name="android.permission.BLUETOOTH"
-        tools:node="remove" />
-    <uses-permission
-        android:name="android.permission.BLUETOOTH_CONNECT"
-        tools:node="remove" />
-    <uses-permission
-        android:name="android.permission.POST_NOTIFICATIONS"
-        tools:node="remove" />
-    <uses-permission
-        android:name="android.permission.FOREGROUND_SERVICE"
-        tools:node="remove" />
-    <uses-permission
-        android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE"
-        tools:node="remove" />
+    <!-- Local Pilot is deliberately permission-free. removeAll is name-independent,
+         so dependency manifests cannot add legacy or newly introduced permissions. -->
+    <uses-permission tools:node="removeAll" />
+    <uses-permission-sdk-23 tools:node="removeAll" />
+    <uses-permission-sdk-m tools:node="removeAll" />
 
     <application
         android:label="Shop Local Pilot"
