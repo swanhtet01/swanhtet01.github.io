@@ -22,52 +22,18 @@
   },
   "productVisibility": {
     "contract": "supermega.product-visibility.v1",
-    "activeProductIds": [
-      "shop",
-      "ecommerce",
-      "website"
-    ],
-    "retainedOnlyProductIds": [
-      "plant"
-    ],
+    "activeProductIds": ["shop", "ecommerce", "website"],
+    "retainedOnlyProductIds": ["plant"],
     "retainedWorkspaceAccess": true,
     "deleteRetainedData": false
   },
-  "publicDiscoverableProductIds": [
-    "shop"
-  ],
+  "publicDiscoverableProductIds": ["shop"],
   "publicLocaleRoutes": [
-    {
-      "englishRoute": "/",
-      "myanmarRoute": "/my/",
-      "englishFile": "index.html",
-      "myanmarFile": "my/index.html"
-    },
-    {
-      "englishRoute": "/shop/",
-      "myanmarRoute": "/my/shop/",
-      "englishFile": "shop/index.html",
-      "myanmarFile": "my/shop/index.html"
-    },
-    {
-      "englishRoute": "/contact/",
-      "myanmarRoute": "/my/contact/",
-      "englishFile": "contact/index.html",
-      "myanmarFile": "my/contact/index.html"
-    },
-    {
-      "englishRoute": "/privacy/",
-      "myanmarRoute": "/my/privacy/",
-      "englishFile": "privacy/index.html",
-      "myanmarFile": "my/privacy/index.html"
-    },
-    {
-      "englishRoute": "/404.html",
-      "myanmarRoute": "/my/404.html",
-      "englishFile": "404.html",
-      "myanmarFile": "my/404.html",
-      "noindex": true
-    }
+    { "englishRoute": "/", "myanmarRoute": "/my/", "englishFile": "index.html", "myanmarFile": "my/index.html" },
+    { "englishRoute": "/shop/", "myanmarRoute": "/my/shop/", "englishFile": "shop/index.html", "myanmarFile": "my/shop/index.html" },
+    { "englishRoute": "/contact/", "myanmarRoute": "/my/contact/", "englishFile": "contact/index.html", "myanmarFile": "my/contact/index.html" },
+    { "englishRoute": "/privacy/", "myanmarRoute": "/my/privacy/", "englishFile": "privacy/index.html", "myanmarFile": "my/privacy/index.html" },
+    { "englishRoute": "/404.html", "myanmarRoute": "/my/404.html", "englishFile": "404.html", "myanmarFile": "my/404.html", "noindex": true }
   ],
   "templatePackPolicy": {
     "contract": "supermega.product-template-pack.v1",
@@ -1038,7 +1004,7 @@
       "route": "/",
       "file": "index.html",
       "title": "SuperMega | Business software",
-      "description": "SuperMega is building point-of-sale software for Myanmar businesses. Shop is in development; pilot access is not open."
+      "description": "SuperMega builds software for Myanmar businesses. Shop is a SuperMega product focused on sales, orders and stock. Pilot access is not open yet."
     },
     {
       "route": "/shop/",
@@ -1059,17 +1025,19 @@
       "route": "/website/",
       "file": "website/index.html",
       "title": "Sites | Your business online | SuperMega",
-      "description": "A clear website for your services, photos and contact details. Review a prepared preview before agreeing to launch.",
+      "description": "Manage business pages, content and inquiries in one place with SuperMega Sites.",
       "productId": "website",
-      "liveGate": "post-release"
+      "liveGate": "post-release",
+      "description": "A clear website for your services, photos and contact details. Review a prepared preview before agreeing to launch."
     },
     {
       "route": "/ecommerce/",
       "file": "ecommerce/index.html",
       "title": "Commerce | Your product catalog | SuperMega",
-      "description": "Help customers browse your products and prepare a request. Your team confirms availability, orders and payment.",
+      "description": "Present products and prices, collect customer order requests and manage follow-through with SuperMega Commerce.",
       "productId": "ecommerce",
-      "liveGate": "post-release"
+      "liveGate": "post-release",
+      "description": "Help customers browse your products and prepare a request. Your team confirms availability, orders and payment."
     },
     {
       "route": "/contact/",

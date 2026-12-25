@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { bindPreviewNavigation, parsePreviewAppBinding } from './public_preview_navigation.mjs'
 import { translatePublicHtmlCopy } from './public_site_locales.mjs'
+import { APP_DESCRIPTION } from './app_metadata.mjs'
 
 import { activeProductContracts } from '../showroom/src/core/product-visibility.ts'
 
@@ -659,8 +660,8 @@ function productStory(id, standalone = false, story = stories[id]) {
  const visual = `<figure class="platform-image"><img src="/images/${item.image}" alt="${item.alt}" width="${id === 'ecommerce' ? 940 : 960}" height="${id === 'website' ? 430 : id === 'ecommerce' ? 370 : 350}" loading="lazy" /><figcaption>${label} interface &middot; illustrative records</figcaption></figure>`
  return `<section class="product-story" id="${id}">${standalone ? '' : `<div class="story-heading"><div><span class="eyebrow">${label}</span><h2>${item.title}</h2></div>${item.body ? `<p>${item.body}</p>` : ''}</div>`}${visual}${item.features.length ? `<ul class="feature-line">${item.features.map(f=>`<li>${f}</li>`).join('')}</ul>` : ''}</section>`
 }
-const homeHtml = documentHtml({route:'/',title:homePage.title,description:homePage.description,
- schema:{'@type':'Organization',name:'SuperMega',url:canonical('/'),description:homePage.description},
+const homeHtml = documentHtml({route:'/',title:homePage.title,description:APP_DESCRIPTION,
+ schema:{'@type':'Organization',name:'SuperMega',url:canonical('/'),description:APP_DESCRIPTION},
   content:`<main class="frame" id="content"><section class="editorial-hero home-identity"><span class="eyebrow">SuperMega</span><h1>${escapeHtml(manifest.company.positioning)}</h1><div class="home-product-entry journey-panel" id="home-shop-entry"><h2>Shop</h2><p>Shop is a SuperMega product for counter sales, order follow-up and stock management in Myanmar.</p><div class="home-entry-actions"><p class="home-status">Shop is in development. Pilot access is not open.</p><a class="button primary" href="/shop/">Explore Shop</a></div></div></section></main>`,
 
 })

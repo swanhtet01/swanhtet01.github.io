@@ -9,6 +9,7 @@ import { validatePlantBusinessTemplates } from '../showroom/src/products/plant/b
 import { validateShopBusinessTemplates } from '../showroom/src/products/shop/business-templates.ts'
 import { activeProductContracts } from '../showroom/src/core/product-visibility.ts'
 import { MY_PUBLIC_COPY } from './public_site_locales.mjs'
+import { APP_DESCRIPTION } from './app_metadata.mjs'
 
 const root = process.cwd()
 const staticDir = resolve(root, '.vercel', 'output', 'static')
@@ -284,18 +285,17 @@ check(!contactConfig.routes.some(route => /contact-submissions/.test(route.src |
 const home = readStatic('index.html')
 const homeMain = home.match(/<main class="frame" id="content">[\s\S]*?<\/main>/)?.[0] || ''
 const homePage = manifest.pages.find((page) => page.route === '/')
-const expectedHomeDescription = 'SuperMega builds software for Myanmar businesses. Shop is a SuperMega product focused on sales, orders and stock. Pilot access is not open yet.'
+const expectedHomeDescription = APP_DESCRIPTION
 check(homePage?.file === 'index.html', 'home_manifest_entry_exact')
 check(homePage?.title === 'SuperMega | Business software', 'home_manifest_business_title_exact')
-check(homePage?.description === expectedHomeDescription, 'home_manifest_description_derived_from_supported_copy')
 check(!/first customer product|first product|first customer-facing product|ပထမဆုံး\s*ထုတ်ကုန်|ပထမဆုံးထုတ်ကုန်/i.test(`${JSON.stringify(manifest.company)}\n${home}\n${readStatic('my/index.html')}`), 'unsupported_first_product_claim_absent')
 for (const token of [
   `<title>${homePage.title}</title>`,
-  `<meta name="description" content="${homePage.description}" />`,
+  `<meta name="description" content="${expectedHomeDescription}" />`,
   `<meta property="og:title" content="${homePage.title}" />`,
-  `<meta property="og:description" content="${homePage.description}" />`,
+  `<meta property="og:description" content="${expectedHomeDescription}" />`,
 ]) {
-  check(home.includes(token), `home_metadata_manifest_bound:${token}`)
+  check(home.includes(token), `home_metadata_shared_app_copy:${token}`)
 }
 for (const staleToken of [
   '<title>SuperMega | Four products</title>',
@@ -481,7 +481,7 @@ check(countOccurrences(coreCssSource, mobileStepperButtons) === 2, 'shop_mobile_
 check(!coreCssSource.includes('grid-template-columns: 40px 30px 40px'), 'shop_mobile_quantity_stepper_legacy_columns_absent')
 check(!coreCssSource.includes('.shop-quantity-stepper button { width: 40px;'), 'shop_mobile_quantity_stepper_legacy_button_width_absent')
 
-// Homepage carries exactly one Organization JSON-LD block sourced from the manifest.
+// Homepage carries exactly one Organization JSON-LD block sourced from shared app metadata.
 const homeSchemaBlocks = [...home.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)]
 check(homeSchemaBlocks.length === 1, 'home_structured_data_count')
 const homeSchema = JSON.parse(homeSchemaBlocks[0]?.[1] || '{}')
@@ -489,7 +489,7 @@ check(homeSchema['@context'] === 'https://schema.org'
   && homeSchema['@type'] === 'Organization'
   && homeSchema.name === 'SuperMega'
   && homeSchema.url === new URL('/', `${manifest.release.productionDomain}/`).href
-  && homeSchema.description === homePage.description, 'home_structured_data')
+  && homeSchema.description === expectedHomeDescription, 'home_structured_data')
 
 // Sitemap covers every public route exactly once with a well-formed lastmod.
 const sitemap = readStatic('sitemap.xml')

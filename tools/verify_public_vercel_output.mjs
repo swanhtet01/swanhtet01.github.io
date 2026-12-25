@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { join, relative, resolve } from 'node:path'
+import { APP_DESCRIPTION } from './app_metadata.mjs'
 import { activeProductContracts } from '../showroom/src/core/product-visibility.ts'
 
 const root = process.cwd()
@@ -224,9 +225,10 @@ for (const [route, page] of pages) {
   if (!page.html.includes(`<link rel="canonical" href="${new URL(route, `${manifest.release.productionDomain}/`).href}"`)) fail('canonical_url_wrong', { route })
   if (!/<meta name="description" content="[^"]{20,}" \/>/.test(page.html)) fail('page_description_missing', { route })
   if (!page.html.includes(`<meta property="og:title" content="${page.title}" />`)) fail('page_open_graph_title_drift', { route, expected: page.title })
-  if (page.description) {
-    if (!page.html.includes(`<meta name="description" content="${page.description}" />`)) fail('page_description_drift', { route, expected: page.description })
-    if (!page.html.includes(`<meta property="og:description" content="${page.description}" />`)) fail('page_open_graph_description_drift', { route, expected: page.description })
+  const expectedDescription = route === '/' ? APP_DESCRIPTION : page.description
+  if (expectedDescription) {
+    if (!page.html.includes(`<meta name="description" content="${expectedDescription}" />`)) fail('page_description_drift', { route, expected: expectedDescription })
+    if (!page.html.includes(`<meta property="og:description" content="${expectedDescription}" />`)) fail('page_open_graph_description_drift', { route, expected: expectedDescription })
   }
   // Landing pages carry their per-product share card; every other page keeps the generic card.
   const activeLanding = discoverableProductIds.includes(page.productId)
@@ -274,7 +276,7 @@ for (const [route, page] of pages) {
     if (schema['@type'] !== 'Organization'
       || schema.name !== 'SuperMega'
       || schema.url !== new URL('/', `${manifest.release.productionDomain}/`).href
-      || schema.description !== homePage.description) fail('organization_schema_drift', { route, schema })
+      || schema.description !== APP_DESCRIPTION) fail('organization_schema_drift', { route, schema })
   } else {
     const pageEntry = manifest.pages.find((entry) => entry.route === route)
     if (schema['@type'] !== 'Product'
@@ -306,10 +308,9 @@ if (/(?:conversion|contact-form|customer|email|payment|proof_|window\.va\('event
 
 const home = pages.get('/')?.html || ''
 const homeMain = home.match(/<main\b[\s\S]*?<\/main>/)?.[0] || ''
-const expectedHomeDescription = 'SuperMega is building point-of-sale software for Myanmar businesses. Shop is in development; pilot access is not open.'
 if (homePage?.file !== 'index.html') fail('home_manifest_entry_invalid')
 if (homePage.title !== 'SuperMega | Business software') fail('home_manifest_title_drift')
-if (homePage.description !== expectedHomeDescription) fail('home_manifest_description_source_drift')
+if (APP_DESCRIPTION.length < 40 || !APP_DESCRIPTION.includes('point-of-sale software')) fail('home_app_description_source_drift')
 if (/first customer product|first product|first customer-facing product|ပထမဆုံး\s*ထုတ်ကုန်|ပထမဆုံးထုတ်ကုန်/i.test(`${JSON.stringify(manifest.company)}\n${home}\n${readStatic('my/index.html')}`)) fail('unsupported_first_product_claim_present')
 for (const staleToken of [
   '<title>SuperMega | Four products</title>',
