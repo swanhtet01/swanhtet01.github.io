@@ -609,8 +609,9 @@ function alternateLinks(route) {
 function documentHtml({ route, title, description, content, schema = null, robots = 'index,follow', shareImage = '/og-card.png' }) {
   const url = canonical(route)
   const shareImageUrl = canonical(shareImage)
+  const documentLanguage = route === '/my' || route.startsWith('/my/') ? 'my' : 'en'
   return `<!doctype html>
-<html lang="en">
+<html lang="${documentLanguage}">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />

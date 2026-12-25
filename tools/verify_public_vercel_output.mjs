@@ -193,6 +193,8 @@ const pages = new Map(manifest.pages.map((page) => {
 const homePage = manifest.pages.find((page) => page.route === '/')
 for (const [route, page] of pages) {
   if (!page.html.includes(`<title>${page.title}</title>`)) fail('page_title_drift', { route, expected: page.title })
+  const expectedDocumentLanguage = route === '/my' || route.startsWith('/my/') ? 'my' : 'en'
+  if (!page.html.includes(`<html lang="${expectedDocumentLanguage}">`)) fail('page_document_language_drift', { route, expected: expectedDocumentLanguage })
   for (const token of sharedRequired) {
     if (!page.html.includes(token)) fail('shared_brand_contract_missing', { route, token })
   }
