@@ -306,7 +306,7 @@ if (/(?:conversion|contact-form|customer|email|payment|proof_|window\.va\('event
 
 const home = pages.get('/')?.html || ''
 const homeMain = home.match(/<main\b[\s\S]*?<\/main>/)?.[0] || ''
-const expectedHomeDescription = 'SuperMega builds software for Myanmar businesses. Shop is a SuperMega product focused on sales, orders and stock. Pilot access is not open yet.'
+const expectedHomeDescription = 'SuperMega is building point-of-sale software for Myanmar businesses. Shop is in development; pilot access is not open.'
 if (homePage?.file !== 'index.html') fail('home_manifest_entry_invalid')
 if (homePage.title !== 'SuperMega | Business software') fail('home_manifest_title_drift')
 if (homePage.description !== expectedHomeDescription) fail('home_manifest_description_source_drift')
