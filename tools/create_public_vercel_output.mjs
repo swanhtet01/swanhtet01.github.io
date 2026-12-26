@@ -545,6 +545,51 @@ const sharedStyle = `/* Generated using AppDeploy UI skill */
   @media(max-width:760px){.home-identity{grid-template-columns:minmax(0,1fr);gap:28px;padding:28px 0 44px}.home-identity h1{font-size:clamp(44px,10vw,58px)}.home-product-entry.journey-panel{margin-top:26px;padding-top:18px}.home-product-entry p{font-size:17px}.home-entry-actions .button{width:100%}}
   @media(max-width:420px){html[lang="my"] .home-identity h1{font-size:clamp(32px,8vw,40px);line-height:1.42}}
   @media(min-width:1101px){.shop-page-hero{grid-template-columns:minmax(330px,.65fr) minmax(0,1.35fr);align-items:center;margin-top:0;border:0;border-radius:0;padding:74px 0 88px;background:none;box-shadow:none}.shop-page-hero h1{font-size:clamp(54px,5vw,72px)}.shop-checkout-visual.platform-image{padding:12px;box-shadow:0 18px 60px rgba(28,26,48,.12)}}
+  /* Company stays editorial; Shop has a distinct counter-workspace surface. */
+  .home-shell { background:#f8f7f3; }
+  .home-shell .site-header, .shop-shell .site-header { background:#fff; }
+  .shop-shell .nav-link[aria-current="page"] { background:#e5edfa; color:#173c80; }
+  .home-identity { gap:clamp(32px,4.5vw,72px); }
+  .home-identity .eyebrow { color:#2354bd; }
+  .home-identity h1 { color:#111c36; font-weight:700; text-wrap:balance; }
+  .home-product-entry.journey-panel { border:1px solid #d8dfeb; border-top:3px solid #2458d8; border-radius:18px; padding:24px 26px 26px; background:#fff; box-shadow:0 12px 34px rgba(24,38,76,.06); }
+  .home-product-entry h2 { color:#193d83; }
+  .home-shell .button.primary { border-color:#2458d8; background:#2458d8; box-shadow:0 10px 24px rgba(36,88,216,.15); }
+  .home-shell .button.primary:hover { background:#173f9e; }
+  .home-shop-proof { border:1px solid #c8d8f0; border-radius:24px; padding:clamp(14px,2vw,24px); background:#e5edfa; box-shadow:0 20px 50px rgba(22,46,101,.1); }
+  .home-shop-proof .shop-checkout-visual figcaption { color:#445d84; }
+  .home-shop-proof .shop-checkout-picture img { border:1px solid #e3e7ef; }
+  .shop-shell { display:flex; flex-direction:column; min-height:100svh; background:#f7f9fc; }
+  .shop-shell > main { flex:1; }
+  .shop-page-hero { grid-template-columns:minmax(260px,.62fr) minmax(0,1.38fr); align-items:center; gap:clamp(28px,4vw,56px); margin:38px auto 72px; border:0; border-radius:28px; padding:clamp(30px,4vw,54px); background:#173c80; box-shadow:0 28px 60px rgba(18,48,108,.19); }
+  .shop-page-hero .eyebrow { color:#bdd1fa; }
+  .shop-page-hero h1 { color:#fff; font-weight:700; text-wrap:balance; }
+  .shop-page-hero .lede { color:#e4ecfc; }
+  .shop-page-hero .home-status { color:#d5e2fb; }
+  .shop-page-hero .shop-checkout-visual.platform-image { border:0; background:#fff; box-shadow:0 22px 50px rgba(6,23,60,.24); }
+  .shop-page-hero .shop-checkout-visual figcaption { padding:14px 10px 8px; color:#53627d; line-height:1.65; overflow-wrap:anywhere; }
+  html[lang="my"] .shop-page-hero .shop-checkout-visual figcaption { line-height:1.9; }
+  .shop-mobile-sale { box-shadow:0 12px 28px rgba(17,36,77,.12); }
+  .shop-mobile-sale header strong { color:#173c80; font-size:clamp(22px,3vw,28px); }
+  .shop-mobile-sale-row img { border:1px solid #e2e8f2; border-radius:10px; }
+  @media(max-width:1100px){.shop-page-hero{grid-template-columns:1fr;align-items:start;margin-top:24px}.shop-hero-copy{max-width:760px;padding-top:0}}
+  @media(max-width:760px){
+    .home-identity{gap:24px;padding:28px 0 52px}
+    .home-product-entry.journey-panel{margin-top:24px;padding:18px 18px 20px}
+    .home-shop-proof{border-radius:20px;padding:12px}
+    .home-shop-proof .shop-mobile-sale{max-width:none}
+    .shop-page-hero{margin:18px auto 36px;border-radius:22px;padding:30px 20px 24px;background:#173c80;box-shadow:0 16px 34px rgba(18,48,108,.16)}
+    .shop-page-hero .shop-checkout-visual.platform-image{padding:0;background:transparent;box-shadow:none}
+    .shop-page-hero .shop-checkout-visual figcaption{color:#d5e2fb}
+    .shop-page-hero .shop-mobile-sale{max-width:none;border:0;border-radius:16px;padding:16px}
+  }
+  @media(max-width:420px){
+    .home-identity h1{font-size:clamp(43px,10vw,52px)}
+    .shop-page-hero h1{font-size:clamp(38px,10vw,46px)}
+    html[lang="my"] .shop-page-hero h1{font-size:clamp(27px,7vw,33px);line-height:1.48}
+    html[lang="my"] .shop-page-hero .shop-mobile-sale-row{grid-template-columns:48px minmax(0,1fr);gap:8px 11px}
+    html[lang="my"] .shop-page-hero .shop-mobile-sale-row b{grid-column:2;padding-top:0}
+  }
 
 `
 
@@ -657,7 +702,7 @@ function documentHtml({ route, title, description, content, schema = null, robot
   </head>
   <body data-brand-version="${escapeHtml(brand.version)}" data-context-version="${escapeHtml(manifest.contextVersion)}">
     <a class="skip-link" href="#content">Skip to content</a>
-    <div class="shell${route === '/' ? ' home-shell' : ''}">${headerHtml(route)}${content}${footerHtml(route)}</div>
+    <div class="shell${route === '/' ? ' home-shell' : route === '/shop/' ? ' shop-shell' : ''}">${headerHtml(route)}${content}${footerHtml(route)}</div>
     <script src="/vercel-insights.js"></script>
   </body>
 </html>`
