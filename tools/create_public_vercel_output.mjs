@@ -714,7 +714,7 @@ assert(typeof homePage.title === 'string' && homePage.title.includes('SuperMega'
 assert(typeof homePage.description === 'string' && homePage.description.length >= 40, 'home_page_description_invalid')
 
 const stories = {
- shop: {title:'A Shop counter preview.', body:'See products, the current basket and its total together. Shop is also being built for order follow-up and stock records.', features:[]},
+ shop: {title:'A Shop counter preview.', body:'Shop is our retail template in development. This sample shows products, a basket and its total together. Order follow-up and stock records are also in development.', features:[]},
  website: {title:'A website that works for you.', body:'Manage your pages, services and inquiries without rebuilding your website.', image:'platform-pages.jpg', alt:'Page editor with page paths and content checks', features:['Page editing','Search metadata','Inquiry inbox']},
  ecommerce: {title:'Turn your catalog into orders.', body:'Browse products and send an order. Your team confirms each order and payment. Arrange delivery with your customer. Manage stock in Shop.', image:'platform-catalog.jpg', alt:'Catalog with product cards, prices and cart controls', features:['Product catalog','Cart and requests','Order follow-through']},
 }
@@ -725,7 +725,7 @@ function productStory(id, standalone = false, story = stories[id]) {
 }
 const homeHtml = documentHtml({route:'/',title:homePage.title,description:APP_DESCRIPTION,
  schema:{'@type':'Organization',name:'SuperMega',url:canonical('/'),description:APP_DESCRIPTION},
-  content:`<main class="frame" id="content"><section class="editorial-hero home-identity"><div class="home-story"><span class="eyebrow">SuperMega</span><h1>${escapeHtml(manifest.company.positioning)}</h1><div class="home-product-entry journey-panel" id="home-shop-entry"><h2>Shop</h2><p>Shop is a SuperMega product for counter sales, order follow-up and stock management in Myanmar.</p><div class="home-entry-actions"><p class="home-status">Shop is in development. Pilot access is not open.</p><a class="button primary" href="/shop/">Explore Shop</a></div></div></div><div class="home-shop-proof">${shopSaleVisual('en')}</div></section></main>`,
+  content:`<main class="frame" id="content"><section class="editorial-hero home-identity"><div class="home-story"><span class="eyebrow">SuperMega</span><h1>${escapeHtml(manifest.company.positioning)}</h1><div class="home-product-entry journey-panel" id="home-shop-entry"><h2>SuperMega POS</h2><p>SuperMega POS is our point-of-sale product in development. Shop is an illustrative counter preview; Café and Service templates are also in development.</p><div class="home-entry-actions"><p class="home-status">Shop is in development. Pilot access is not open.</p><a class="button primary" href="/shop/">Explore Shop</a></div></div></div><div class="home-shop-proof">${shopSaleVisual('en')}</div></section></main>`,
 
 })
 
@@ -749,7 +749,7 @@ function productLandingHtml(product,page,{discoverable=true}={}) {
  const description=discoverable?(page.description||product.description):'Direct internal review route. Not listed for public discovery.'
  const title=discoverable?page.title:'Internal review | SuperMega'
  const internalOfferRoute=!discoverable&&['website','ecommerce'].includes(product.id)
-  const shopContent = `<main class="frame" id="content"><section class="page-hero shop-page-hero"><div class="shop-hero-copy"><span class="eyebrow">Shop</span><h1>${stories.shop.title}</h1><p class="lede">${stories.shop.body}</p><p class="home-status">Shop is in development. Pilot access is not open.</p></div>${shopSaleVisual('en')}</section></main>`
+  const shopContent = `<main class="frame" id="content"><section class="page-hero shop-page-hero"><div class="shop-hero-copy"><span class="eyebrow">SuperMega POS / Shop</span><h1>${stories.shop.title}</h1><p class="lede">${stories.shop.body}</p><p class="home-status">Shop is in development. Pilot access is not open.</p></div>${shopSaleVisual('en')}</section></main>`
  const content=internalOfferRoute
   ? `<main class="frame" id="content"><section class="editorial-hero"><span class="eyebrow">Internal review route</span><h1>Internal review route</h1><p class="lede">This direct route is retained for internal reference and is not a current product offer.</p><p class="home-status">This direct route is not listed for public discovery.</p></section></main>`
   : product.id === 'shop' ? shopContent : `<main class="frame" id="content"><section class="editorial-hero"><span class="eyebrow">${discoverable?`SuperMega / ${escapeHtml(product.name)}`:'Internal review route'}</span><h1>${stories[product.id].title}</h1><p class="lede">${stories[product.id].body}</p>${discoverable?'':'<p class="home-status">This direct route is not listed for public discovery.</p>'}</section>${productStory(product.id, true)}<p class="platform-note">Part of the SuperMega platform.</p></main>`

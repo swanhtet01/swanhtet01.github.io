@@ -322,7 +322,7 @@ for (const staleToken of [
   if (home.includes(staleToken)) fail('stale_home_metadata_present', { token: staleToken })
 }
 if (/\.brand-name\s*\{[^}]*display\s*:\s*none/i.test(home)) fail('mobile_brand_name_hidden')
-for (const token of ['Business software for Myanmar.', 'Shop is a SuperMega product for counter sales, order follow-up and stock management in Myanmar.', 'Shop is in development. Pilot access is not open.', 'Explore Shop', 'href="/shop/"']) {
+for (const token of ['Business software for Myanmar.', '<h2>SuperMega POS</h2>', 'Shop is an illustrative counter preview; Café and Service templates are also in development.', 'Shop is in development. Pilot access is not open.', 'Explore Shop', 'href="/shop/"']) {
   if (!home.includes(token)) fail('homepage_contract_missing', { token })
 }
 for (const staleToken of ['Product proof', 'choosing a product', 'changing the basket quantity', 'sample task described above']) {
@@ -383,7 +383,7 @@ for (const [route, html] of [['/', home], ...publicProducts.map(product => [`/${
   if (['/', '/shop/'].includes(route) && /\bsync(?:ed|ing)?\b/i.test(body)) fail('unverified_sync_claim_present', { route })
   if (!['/', '/my/'].includes(route) && !internalDirectRoute && !body.includes('class="platform-image"') && !body.includes('class="platform-image shop-checkout-visual"')) fail('product_visual_missing', { route })
   if (route === '/shop/') {
-    for (const token of ['A Shop counter preview.', 'See products, the current basket and its total together.', 'Shop is in development. Pilot access is not open.', 'sample-banana.png', 'sample-mango.png', 'shop-checkout-820-en.png', 'shop-checkout-1200-en.png']) {
+    for (const token of ['A Shop counter preview.', 'Shop is our retail template in development.', 'This sample shows products, a basket and its total together.', 'Shop is in development. Pilot access is not open.', 'sample-banana.png', 'sample-mango.png', 'shop-checkout-820-en.png', 'shop-checkout-1200-en.png']) {
       if (!body.includes(token)) fail('shop_development_disclosure_missing', { route, token })
     }
     if (countOccurrences(body, 'class="shop-sample-disclosure"') !== 0 || countOccurrences(body, 'class="home-status"') !== 1) fail('shop_single_caption_or_status_missing', { route })
@@ -401,7 +401,7 @@ for (const [route, html] of [['/', home], ...publicProducts.map(product => [`/${
     if (body.includes('class="feature-line"')) fail('shop_status_feature_line_present', { route })
     if (body.includes('Part of the SuperMega platform.')) fail('shop_platform_filler_present', { route })
   } else if (route === '/') {
-    for (const token of ['Business software for Myanmar.', 'Shop is a SuperMega product for counter sales, order follow-up and stock management in Myanmar.', 'Shop is in development. Pilot access is not open.', 'Explore Shop']) {
+    for (const token of ['Business software for Myanmar.', '<h2>SuperMega POS</h2>', 'Shop is an illustrative counter preview; Café and Service templates are also in development.', 'Shop is in development. Pilot access is not open.', 'Explore Shop']) {
       if (!body.includes(token)) fail('homepage_status_copy_missing', { route, token })
     }
     const shopHref = route === '/my/' ? 'href="/my/shop/"' : 'href="/shop/"'
@@ -530,7 +530,7 @@ const localizedHomeMain = localizedHome.match(/<main\b[\s\S]*?<\/main>/)?.[0] ||
 for (const [route, html] of [['/my/', localizedHome], ['/my/shop/', readStatic('my/shop/index.html')]]) {
   if (/\bsync(?:ed|ing)?\b/i.test(html)) fail('unverified_sync_claim_present', { route })
 }
-for (const token of ['မြန်မာလုပ်ငန်းများအတွက် ဆော့ဖ်ဝဲ', 'Shop သည် မြန်မာနိုင်ငံရှိ ဆိုင်များအတွက် ကောင်တာအရောင်း', 'href="/my/shop/"', 'Shop ကို ကြည့်ရန်', 'စမ်းသပ်အသုံးပြုခွင့်ကို ယခု မဖွင့်သေးပါ။']) {
+for (const token of ['မြန်မာလုပ်ငန်းများအတွက် ဆော့ဖ်ဝဲ', 'SuperMega POS သည် ဖွံ့ဖြိုးတည်ဆောက်နေသော ကျွန်ုပ်တို့၏ အရောင်းစနစ်ဖြစ်သည်', 'href="/my/shop/"', 'Shop ကို ကြည့်ရန်', 'စမ်းသပ်အသုံးပြုခွင့်ကို ယခု မဖွင့်သေးပါ။']) {
   if (!localizedHomeMain.includes(token)) fail('localized_home_shop_first_product_or_action_missing', { token })
 }
 for (const staleToken of ['ကုန်ပစ္စည်းရွေးခြင်း', 'အရေအတွက်ပြင်ခြင်း', 'နမူနာလုပ်ငန်း']) {
@@ -553,7 +553,7 @@ if (localizedHomeSampleSales.length !== 1
 if (localizedHomeMain.includes('class="home-contact"') || !localizedHome.includes('<a class="nav-link" href="/my/contact/">ဆက်သွယ်ရန်</a>')) fail('localized_home_closed_contact_cta_or_navigation_invalid')
 const localizedShop = readStatic('my/shop/index.html')
 if (localizedShop.includes('href="#shop-focus"') || localizedShop.includes('id="shop-focus"') || localizedShop.includes('class="shop-guide-list"')) fail('localized_shop_redundant_basket_guide_present')
-for (const token of ['Shop ကောင်တာ နမူနာမြင်ကွင်း', 'ကုန်ပစ္စည်း၊ လက်ရှိခြင်းတောင်းနှင့် စုစုပေါင်းငွေကို အတူကြည့်နိုင်သည်။']) {
+for (const token of ['Shop ကောင်တာ နမူနာမြင်ကွင်း', 'ဆိုင်သည် ဖွံ့ဖြိုးတည်ဆောက်နေသော ကျွန်ုပ်တို့၏ လက်လီအရောင်းလုပ်ငန်းပုံစံဖြစ်သည်။', 'ဤနမူနာတွင် ကုန်ပစ္စည်းများ၊ ခြင်းတောင်းနှင့် စုစုပေါင်းငွေကို အတူပြထားသည်။']) {
   if (!localizedShop.includes(token)) fail('localized_shop_scope_missing', { token })
 }
 if (localizedShop.includes('class="shop-hero-actions"')

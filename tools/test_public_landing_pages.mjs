@@ -127,7 +127,7 @@ for (const page of landingPages) {
   check((html.match(/<h1>/g) || []).length === 1, `landing_single_headline:${page.route}`)
   check(html.includes('class="platform-image"') || html.includes('class="platform-image shop-checkout-visual"'), `landing_interface:${page.route}`)
   if (page.route === '/shop/') {
-    for (const disclosure of ['A Shop counter preview.', 'See products, the current basket and its total together.', 'Shop is in development. Pilot access is not open.']) {
+    for (const disclosure of ['A Shop counter preview.', 'Shop is our retail template in development.', 'This sample shows products, a basket and its total together.', 'Shop is in development. Pilot access is not open.']) {
       check(html.includes(disclosure), `landing_shop_clear_scope:${disclosure}`)
     }
     for (const repeatedExample of ['1 · Find', '2 · Add', '3 · Review', 'A counter sale, step by step', 'Illustrative screen and flow use synthetic records.', 'Bananas (bunch) · sample on-hand count 34', 'Sample total: 8,500 (fictional example)', 'Static app-interface render using synthetic sample records. No sale or payment is processed here.']) {
@@ -200,7 +200,8 @@ check(myanmarShop.includes('aria-label="Shop အရောင်းလုပ်�
   && countOccurrences(myanmarShop, 'class="home-status"') === 1
   && myanmarShop.includes('စမ်းသပ်အသုံးပြုခွင့်ကို ယခု မဖွင့်သေးပါ။')
   && myanmarShop.includes('Shop ကောင်တာ နမူနာမြင်ကွင်း')
-  && myanmarShop.includes('ကုန်ပစ္စည်း၊ လက်ရှိခြင်းတောင်းနှင့် စုစုပေါင်းငွေကို အတူကြည့်နိုင်သည်။')
+  && myanmarShop.includes('ဆိုင်သည် ဖွံ့ဖြိုးတည်ဆောက်နေသော ကျွန်ုပ်တို့၏ လက်လီအရောင်းလုပ်ငန်းပုံစံဖြစ်သည်။')
+  && myanmarShop.includes('ဤနမူနာတွင် ကုန်ပစ္စည်းများ၊ ခြင်းတောင်းနှင့် စုစုပေါင်းငွေကို အတူပြထားသည်။')
   && !myanmarShop.includes('class="shop-hero-actions"')
   && !myanmarShop.includes('<a class="button primary" href="/my/contact/">ဆက်သွယ်ရန်</a>')
   && myanmarShop.includes('ငှက်ပျောသီး (တစ်ဖီး) × ၂')
@@ -321,7 +322,7 @@ for (const [route, html] of [['/', home], ['/shop/', shopLanding], ['/contact/',
   check(!header.includes('app.supermega.dev/login'), 'shared_unverified_signin_absent:' + route)
 }
 check(home.includes(manifest.company.positioning), 'company_homepage_positioning_from_manifest')
-check(home.includes('Shop is a SuperMega product for counter sales, order follow-up and stock management in Myanmar.'), 'company_homepage_distinguishes_company_and_product')
+check(home.includes('<h2>SuperMega POS</h2>') && home.includes('Shop is an illustrative counter preview; Café and Service templates are also in development.') && !home.includes('Shop is a SuperMega product'), 'company_homepage_distinguishes_company_and_pos_template')
 check(!homeMain.includes('SuperMega is the company.') && !homeMain.includes('Visible basket details'), 'company_homepage_omits_meta_copy')
 check(!home.includes('Product proof')
   && !home.includes('choosing a product')
@@ -551,7 +552,7 @@ check(localizedTypeCss.includes('html[lang="my"] .editorial-hero h1, html[lang="
 check(localizedContact.includes('.contact-page .contact-closed {') && localizedContact.includes('padding: clamp(22px,3vw,30px);'), 'myanmar_contact_closed_layout_style')
 check(readStatic('contact/index.html').includes('.contact-page .contact-closed {'), 'english_contact_closed_layout_style')
 check(localizedHome.includes('မြန်မာလုပ်ငန်းများအတွက် ဆော့ဖ်ဝဲ'), 'localized_home_company_positioning')
-check(localizedHome.includes('Shop သည် မြန်မာနိုင်ငံရှိ ဆိုင်များအတွက် ကောင်တာအရောင်း')
+check(localizedHome.includes('SuperMega POS သည် ဖွံ့ဖြိုးတည်ဆောက်နေသော ကျွန်ုပ်တို့၏ အရောင်းစနစ်ဖြစ်သည်')
   && localizedHome.includes('စမ်းသပ်အသုံးပြုခွင့်ကို ယခု မဖွင့်သေးပါ။'), 'localized_home_company_product_scope')
 check(!localizedHome.includes('ကုန်ပစ္စည်းရွေးခြင်း')
   && !localizedHome.includes('အရေအတွက်ပြင်ခြင်း')

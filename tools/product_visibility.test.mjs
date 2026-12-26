@@ -131,7 +131,9 @@ test('saved Plant setup survives visibility projection byte-for-byte', () => {
 test('generated public home distinguishes SuperMega from Shop and keeps other product routes internal', async () => {
   const home = main(await html('index.html')), contact = main(await html('contact/index.html'))
   assert.match(home, /Business software for Myanmar\./)
-  assert.match(home, /Shop is a SuperMega product for counter sales, order follow-up and stock management in Myanmar\./)
+  assert.match(home, /<h2>SuperMega POS<\/h2>/)
+  assert.match(home, /Shop is an illustrative counter preview; Café and Service templates are also in development\./)
+  assert.doesNotMatch(home, /Shop is a SuperMega product/)
   assert.match(home, /Shop is in development\. Pilot access is not open\./)
   assert.match(home, /href="\/shop\/">Explore Shop<\/a>/)
   assert.match(home, /class="home-product-entry journey-panel"[^>]*id="home-shop-entry"/)
@@ -150,6 +152,7 @@ test('generated public home distinguishes SuperMega from Shop and keeps other pr
   assert.doesNotMatch(contact + contactMy, /<form\b|<button\b[^>]*type="submit|<input\b|<textarea\b|data-contact-form|\/api\/contact-submissions|fetch\(/i)
   assert.deepEqual(manifest.publicDiscoverableProductIds, ['shop'])
   const shop = main(await html('shop/index.html'))
+  assert.match(shop, /SuperMega POS \/ Shop/)
   assert.match(shop, /class="platform-image shop-checkout-visual"/)
   assert.match(shop, /Shop is in development\. Pilot access is not open\./)
   for (const id of ['website', 'ecommerce']) {

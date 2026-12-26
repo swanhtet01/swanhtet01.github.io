@@ -19,7 +19,8 @@ test('Shop page uses a readable mobile sale and locale-matched tablet and deskto
   assert.doesNotMatch(english, /shop-sell-390-en\.png|href="#shop-focus"/)
   assert.match(english, /class="shop-mobile-sale" aria-label="Sample basket"/)
   assert.match(english, /A Shop counter preview\./)
-  assert.match(english, /See products, the current basket and its total together\./)
+  assert.match(english, /Shop is our retail template in development\./)
+  assert.match(english, /This sample shows products, a basket and its total together\./)
   assert.doesNotMatch(english, /<a class="button primary" href="\/contact\/">Contact us<\/a>|class="shop-hero-actions"/)
   assert.doesNotMatch(english, /Ask about Shop|See Shop screens/)
   assert.doesNotMatch(english, /class="shop-guide-list"|id="shop-focus"|class="shop-contact-bridge"/)
@@ -36,7 +37,8 @@ test('Shop page uses a readable mobile sale and locale-matched tablet and deskto
   assert.match(myanmarBody, /<source media="\(max-width: 900px\)" srcset="\/images\/shop-checkout-820-my\.png"/)
   assert.ok(!myanmar.includes('id="shop"'))
   assert.match(myanmar, /Shop ကောင်တာ နမူနာမြင်ကွင်း/)
-  assert.match(myanmar, /ကုန်ပစ္စည်း၊ လက်ရှိခြင်းတောင်းနှင့် စုစုပေါင်းငွေကို အတူကြည့်နိုင်သည်။/)
+  assert.match(myanmar, /ဆိုင်သည် ဖွံ့ဖြိုးတည်ဆောက်နေသော ကျွန်ုပ်တို့၏ လက်လီအရောင်းလုပ်ငန်းပုံစံဖြစ်သည်။/)
+  assert.match(myanmar, /ဤနမူနာတွင် ကုန်ပစ္စည်းများ၊ ခြင်းတောင်းနှင့် စုစုပေါင်းငွေကို အတူပြထားသည်။/)
   assert.match(myanmar, /class="shop-mobile-sale" aria-label="နမူနာခြင်းတောင်း"/)
   assert.doesNotMatch(myanmarBody, /id="shop-focus"|class="shop-guide-list"|class="shop-contact-bridge"/)
   assert.equal((myanmarBody.match(/class="shop-sample-disclosure"/g) || []).length, 0)
@@ -64,7 +66,7 @@ test('Myanmar company home offers a localized Shop entry and bounded sample scre
   const body = home.match(/<main\b[\s\S]*?<\/main>/)?.[0] || ''
   assert.match(home, /<html lang="my">/)
   assert.match(home, /မြန်မာလုပ်ငန်းများအတွက် ဆော့ဖ်ဝဲ/)
-  assert.match(home, /Shop သည် မြန်မာနိုင်ငံရှိ ဆိုင်များအတွက် ကောင်တာအရောင်း/)
+  assert.match(home, /SuperMega POS သည် ဖွံ့ဖြိုးတည်ဆောက်နေသော ကျွန်ုပ်တို့၏ အရောင်းစနစ်ဖြစ်သည်/)
   assert.doesNotMatch(home, /ကုန်ပစ္စည်းရွေးခြင်း|အရေအတွက်ပြင်ခြင်း|နမူနာလုပ်ငန်း/)
   assert.match(home, /စမ်းသပ်အသုံးပြုခွင့်ကို ယခု မဖွင့်သေးပါ။/)
   assert.match(body, /<a class="button primary" href="\/my\/shop\/">Shop ကို ကြည့်ရန်<\/a>/)
@@ -142,6 +144,13 @@ test('EN and MY Home keep one primary Shop action without an intake action', () 
     assert.ok(main.includes(closedStatus))
     assert.doesNotMatch(main, /href="\/(?:my\/)?contact\/"|mailto:|pilot applications|support requests/)
   }
+  const englishMain = read('index.html').match(/<main\b[\s\S]*?<\/main>/)?.[0] || ''
+  const myanmarMain = read('my/index.html').match(/<main\b[\s\S]*?<\/main>/)?.[0] || ''
+  assert.match(englishMain, /<h2>SuperMega POS<\/h2>/)
+  assert.match(englishMain, /Café and Service templates are also in development/)
+  assert.match(myanmarMain, /<h2>SuperMega POS<\/h2>/)
+  assert.match(myanmarMain, /ကဖေးနှင့် ဝန်ဆောင်မှုလုပ်ငန်းပုံစံများကိုလည်း ဖွံ့ဖြိုးနေဆဲဖြစ်သည်/)
+  assert.doesNotMatch(myanmarMain, /Café and Service templates/)
 })
 
 test('Contact pages state that pilot and support intake are closed', () => {
@@ -170,6 +179,9 @@ test('Contact pages state that pilot and support intake are closed', () => {
 test('site manifest positioning matches the limited public Shop preview', () => {
   const manifest = JSON.parse(readFileSync(resolve(root, 'site-manifest.json'), 'utf8'))
   assert.equal(manifest.company.positioning, 'Business software for Myanmar.')
+  assert.match(manifest.company.statement, /SuperMega POS and its Shop, Café, and Service templates are in development/)
+  assert.match(manifest.company.statement, /pilot access is closed/)
+  assert.match(manifest.pages.find((page) => page.route === '/shop/')?.description || '', /illustrative retail template for SuperMega POS/)
   assert.match(manifest.company.supporting, /illustrative records/)
   assert.doesNotMatch(JSON.stringify(manifest.company), /POS-independent Shop Profit Control|Shop Profit Control/)
   assert.equal(manifest.customerProducts.find(product => product.id === 'shop').primaryCta.url,
