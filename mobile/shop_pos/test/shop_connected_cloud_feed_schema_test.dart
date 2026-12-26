@@ -695,7 +695,10 @@ void main() {
       approval.observedAtMillis,
     );
     expect(
-      () => ShopBackup.verifySnapshot(file, expectedSchemaVersion: ShopBackup.supportedSchemaVersion),
+      () => ShopBackup.verifySnapshot(
+        file,
+        expectedSchemaVersion: ShopBackup.supportedSchemaVersion,
+      ),
       returnsNormally,
     );
     final preRevocationFile = File('${root.path}/pre-revocation.sqlite');
@@ -714,7 +717,10 @@ void main() {
     await database.verifyReadyForUse();
     await database.close();
     expect(
-      () => ShopBackup.verifySnapshot(file, expectedSchemaVersion: ShopBackup.supportedSchemaVersion),
+      () => ShopBackup.verifySnapshot(
+        file,
+        expectedSchemaVersion: ShopBackup.supportedSchemaVersion,
+      ),
       returnsNormally,
     );
     database = ShopDatabase(NativeDatabase(file));
@@ -2218,8 +2224,10 @@ void main() {
         reason: 'source authority cannot mix caller fixture pins',
       );
       expect(
-        () =>
-            ShopBackup.verifySnapshot(pageGateFile, expectedSchemaVersion: ShopBackup.supportedSchemaVersion),
+        () => ShopBackup.verifySnapshot(
+          pageGateFile,
+          expectedSchemaVersion: ShopBackup.supportedSchemaVersion,
+        ),
         throwsFormatException,
       );
       expect(
@@ -2362,7 +2370,10 @@ void main() {
     }
     await rollbackDatabase.close();
     expect(
-      () => ShopBackup.verifySnapshot(rollbackFile, expectedSchemaVersion: ShopBackup.supportedSchemaVersion),
+      () => ShopBackup.verifySnapshot(
+        rollbackFile,
+        expectedSchemaVersion: ShopBackup.supportedSchemaVersion,
+      ),
       returnsNormally,
     );
     final raceFile = await preRevocationFile.copy('${root.path}/race.sqlite');
@@ -4017,14 +4028,20 @@ void main() {
       scratchRoot: directory,
     );
     await database.close();
-    ShopBackup.verifySnapshot(file, expectedSchemaVersion: ShopBackup.supportedSchemaVersion);
+    ShopBackup.verifySnapshot(
+      file,
+      expectedSchemaVersion: ShopBackup.supportedSchemaVersion,
+    );
     final restored = File('${directory.path}/restored.sqlite');
     await ShopBackup.restoreIntoEmptyDatabase(
       archive: archive,
       target: restored,
       password: 'synthetic-v41-restore-only',
     );
-    ShopBackup.verifySnapshot(restored, expectedSchemaVersion: ShopBackup.supportedSchemaVersion);
+    ShopBackup.verifySnapshot(
+      restored,
+      expectedSchemaVersion: ShopBackup.supportedSchemaVersion,
+    );
     final reopened = ShopDatabase(NativeDatabase(restored));
     await reopened.verifyReadyForUse();
     await reopened.close();
@@ -4146,7 +4163,10 @@ void main() {
       raw.close();
     }
     expect(
-      () => ShopBackup.verifySnapshot(file, expectedSchemaVersion: ShopBackup.supportedSchemaVersion),
+      () => ShopBackup.verifySnapshot(
+        file,
+        expectedSchemaVersion: ShopBackup.supportedSchemaVersion,
+      ),
       throwsFormatException,
     );
     database = ShopDatabase(NativeDatabase(file));

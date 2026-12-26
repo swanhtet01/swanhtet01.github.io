@@ -162,7 +162,10 @@ void main() {
       );
       await database.close();
 
-      ShopBackup.verifySnapshot(file, expectedSchemaVersion: ShopBackup.supportedSchemaVersion);
+      ShopBackup.verifySnapshot(
+        file,
+        expectedSchemaVersion: ShopBackup.supportedSchemaVersion,
+      );
       await ShopDatabase.migrateAndVerifyRestoreFile(file);
       database = ShopDatabase(NativeDatabase(file));
       await database.verifyReadyForUse();
@@ -209,7 +212,10 @@ void main() {
       enabled: true,
     ).persist(entry: entry, acknowledgement: _ack(entry));
     await database.close();
-    ShopBackup.verifySnapshot(file, expectedSchemaVersion: ShopBackup.supportedSchemaVersion);
+    ShopBackup.verifySnapshot(
+      file,
+      expectedSchemaVersion: ShopBackup.supportedSchemaVersion,
+    );
     final raw = sqlite.sqlite3.open(file.path);
     try {
       raw.execute('DROP TRIGGER shop_connected_time_client_entries_no_update');
@@ -220,7 +226,10 @@ void main() {
       raw.close();
     }
     expect(
-      () => ShopBackup.verifySnapshot(file, expectedSchemaVersion: ShopBackup.supportedSchemaVersion),
+      () => ShopBackup.verifySnapshot(
+        file,
+        expectedSchemaVersion: ShopBackup.supportedSchemaVersion,
+      ),
       throwsFormatException,
     );
     await directory.delete(recursive: true);
@@ -279,7 +288,10 @@ void main() {
         raw.close();
       }
       expect(
-        () => ShopBackup.verifySnapshot(file, expectedSchemaVersion: ShopBackup.supportedSchemaVersion),
+        () => ShopBackup.verifySnapshot(
+          file,
+          expectedSchemaVersion: ShopBackup.supportedSchemaVersion,
+        ),
         throwsFormatException,
       );
       await directory.delete(recursive: true);
