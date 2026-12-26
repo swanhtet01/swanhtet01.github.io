@@ -5,10 +5,10 @@ import errno
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
-BASE="818555a52bb9ec85fcdd73982baaf216e8a1e967"
-BASE_TREE="81c8d92bc5cb6d56f27d10c4fe8a92b83f7f772a"
-BASE_NATIVE_TREE="6d0e83f021bb58847432dede2a787b766aefff76"
-EXPECTED_NATIVE_TREE="6d0e83f021bb58847432dede2a787b766aefff76"
+BASE="ab12b0ca4941100c0638a242c89e2fa0a5c6aa85"
+BASE_TREE="d5d28df01e4ff5c5169105a38c2d9d3e2395f3d2"
+BASE_NATIVE_TREE="f2218c7dd2a16c7ff0cced053a27d670debad38f"
+EXPECTED_NATIVE_TREE="f2218c7dd2a16c7ff0cced053a27d670debad38f"
 DIAGNOSTIC_PREDECESSOR="07a6cf28b8489a1b91b653c95e918a5115c4ef3d"
 BASE_REF="codex/shop-main-integration-20261022"
 BASE_SHA="4977d4caafa6921e83c97c950a154d3bd8aaf584"
@@ -24,7 +24,7 @@ SOURCE_WIDGET_ONLY=False
 WIDGET_TEST=APP/"test/widget_test_support.dart"
 WIDGET_TEST_SHA="f30a0faf76fd88503c8cc04cd3988a60caac5981141732ed1c8f874709ad22aa"
 ENROLLMENT_STORE_TEST=APP/"test/shop_connected_site_enrollment_store_test.dart"
-ENROLLMENT_STORE_TEST_SHA="c5f98089354db7dbef066940f9d9665a4df83b6516fac2605b28ba0f1a828ec3"
+ENROLLMENT_STORE_TEST_SHA="aa9a5834857751bb5a4d2f1843b35b56b22ca3b40e321933b5771f015dcd23b0"
 CART_HEIGHT_TEST=APP/"test/cart_panel_constrained_height_test.dart"
 CART_HEIGHT_TEST_SHA="d4266dbb27df67650d87fba02d18ee11729df27f64fdd0e6cdbbbce388b68244"
 SHOP_TODAY=APP/"lib/shop_today_screen.dart"
@@ -5778,10 +5778,10 @@ def run_self_tests():
     finally:
         globals()["git"]=saved_git
         os.environ.clear(); os.environ.update(saved_environment)
-    need(BASE=="818555a52bb9ec85fcdd73982baaf216e8a1e967"
-         and BASE_TREE=="81c8d92bc5cb6d56f27d10c4fe8a92b83f7f772a"
-         and BASE_NATIVE_TREE=="6d0e83f021bb58847432dede2a787b766aefff76"
-         and EXPECTED_NATIVE_TREE=="6d0e83f021bb58847432dede2a787b766aefff76"
+    need(BASE=="ab12b0ca4941100c0638a242c89e2fa0a5c6aa85"
+         and BASE_TREE=="d5d28df01e4ff5c5169105a38c2d9d3e2395f3d2"
+         and BASE_NATIVE_TREE=="f2218c7dd2a16c7ff0cced053a27d670debad38f"
+         and EXPECTED_NATIVE_TREE=="f2218c7dd2a16c7ff0cced053a27d670debad38f"
          and WORKFLOW==Path(".github/workflows/shop-first-sale-integration.yml")
          and WORKFLOW_SHA=="44e5578ba445b7065186b1246d8e42fb4b21d23872ea2092e58c0d1aa006252f"
          and NATIVE_WORKFLOW==Path(".github/workflows/shop-native-ci.yml")
