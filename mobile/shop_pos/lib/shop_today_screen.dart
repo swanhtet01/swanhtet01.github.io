@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import 'shop_copy.dart';
 import 'shop_database.dart';
+import 'shop_service_booking_store.dart';
+import 'shop_service_workspace.dart';
 
 typedef ShopTodayDestination = Future<void> Function(BuildContext context);
 
@@ -11,6 +13,8 @@ class ShopTaskPageHeader extends StatelessWidget {
     required this.title,
     required this.myanmar,
     this.subtitle,
+    this.onSubtitleTap,
+    this.subtitleActionLabel,
     this.trailing,
     super.key,
   });
@@ -18,6 +22,8 @@ class ShopTaskPageHeader extends StatelessWidget {
   final String title;
   final bool myanmar;
   final String? subtitle;
+  final VoidCallback? onSubtitleTap;
+  final String? subtitleActionLabel;
   final Widget? trailing;
 
   @override
@@ -42,12 +48,41 @@ class ShopTaskPageHeader extends StatelessWidget {
               ),
               if (subtitle != null) ...[
                 const SizedBox(height: 4),
-                Text(
-                  subtitle!,
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                if (onSubtitleTap == null)
+                  Text(
+                    subtitle!,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  )
+                else
+                  Tooltip(
+                    message: subtitleActionLabel ?? subtitle!,
+                    child: InkWell(
+                      onTap: onSubtitleTap,
+                      borderRadius: BorderRadius.circular(8),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 44),
+                        child: Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                subtitle!,
+                                style: Theme.of(context).textTheme.bodyMedium
+                                    ?.copyWith(
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onSurfaceVariant,
+                                    ),
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            const Icon(Icons.chevron_right, size: 18),
+                          ],
+                        ),
+                      ),
+                    ),
                   ),
-                ),
               ],
             ],
           ),
@@ -78,6 +113,7 @@ class ShopTaskRail extends StatelessWidget {
     color: Colors.white,
     child: NavigationRail(
       extended: extended,
+      scrollable: true,
       minWidth: 76,
       minExtendedWidth: 190,
       selectedIndex: selectedIndex,
@@ -96,7 +132,10 @@ class ShopTaskRail extends StatelessWidget {
           label: Text(shopCopy(myanmar, 'Sell', 'ရောင်းရန်')),
         ),
         NavigationRailDestination(
-          icon: const Icon(Icons.receipt_long_outlined),
+          icon: Semantics(
+            identifier: 'shop.open-recent-sales',
+            child: Icon(Icons.receipt_long_outlined),
+          ),
           label: Text(shopCopy(myanmar, 'Sales', 'အရောင်း')),
         ),
         NavigationRailDestination(
@@ -157,7 +196,10 @@ class ShopTaskBottomBar extends StatelessWidget {
               label: shopCopy(myanmar, 'Sell', 'ရောင်းရန်'),
             ),
             NavigationDestination(
-              icon: const Icon(Icons.receipt_long_outlined),
+              icon: Semantics(
+                identifier: 'shop.open-recent-sales',
+                child: Icon(Icons.receipt_long_outlined),
+              ),
               label: shopCopy(myanmar, 'Sales', 'အရောင်း'),
             ),
             NavigationDestination(
@@ -181,7 +223,9 @@ class ShopTodayScreen extends StatefulWidget {
     required this.onAddFirstProduct,
     required this.onSales,
     required this.onStock,
+    required this.onCashShift,
     required this.onSettings,
+    this.receiptAccess,
     this.refreshToken = 0,
     this.embeddedTaskShell = false,
     super.key,
@@ -194,7 +238,9 @@ class ShopTodayScreen extends StatefulWidget {
   final ShopTodayDestination onAddFirstProduct;
   final ShopTodayDestination onSales;
   final ShopTodayDestination onStock;
+  final ShopTodayDestination onCashShift;
   final ShopTodayDestination onSettings;
+  final ShopServiceReceiptAccess? receiptAccess;
   final int refreshToken;
   final bool embeddedTaskShell;
 
@@ -209,6 +255,8 @@ class _TodaySnapshot {
     required this.recentSales,
     required this.stockToCheck,
     required this.pendingWallet,
+    required this.openCashShift,
+    required this.serviceConfigured,
   });
 
   final ShopSalesSummary salesSummary;
@@ -216,6 +264,8 @@ class _TodaySnapshot {
   final List<ShopSaleReceipt> recentSales;
   final List<ShopProduct> stockToCheck;
   final PendingWalletCheckout? pendingWallet;
+  final ShopCashShift? openCashShift;
+  final bool serviceConfigured;
 }
 
 class _ShopTodayScreenState extends State<ShopTodayScreen> {
@@ -273,12 +323,31 @@ class _ShopTodayScreenState extends State<ShopTodayScreen> {
           });
     final recentSales = await widget.database.readRecentSales(limit: 4);
     final pendingWallet = await widget.database.readPendingWalletCheckout();
+    final openCashShift = await widget.database.readOpenCashShift();
+    var serviceConfigured = false;
+    try {
+      final catalog = (await ShopServiceBookingStore(
+        widget.database,
+      ).readCatalog()).catalog;
+      final activeServices = {
+        for (final service in catalog.services)
+          if (service.active) service.id,
+      };
+      serviceConfigured = catalog.staff.any(
+        (staff) =>
+            staff.active && staff.serviceIds.any(activeServices.contains),
+      );
+    } on Object {
+      // An unavailable or managed Service catalog must not block retail Today.
+    }
     return _TodaySnapshot(
       salesSummary: salesSummary,
       products: products.length,
       recentSales: recentSales,
       stockToCheck: stockToCheck,
       pendingWallet: pendingWallet,
+      openCashShift: openCashShift,
+      serviceConfigured: serviceConfigured,
     );
   }
 
@@ -298,6 +367,58 @@ class _ShopTodayScreenState extends State<ShopTodayScreen> {
   Future<void> _open(ShopTodayDestination destination) async {
     await destination(context);
     if (mounted) await _refresh();
+  }
+
+  bool _openingService = false;
+
+  Future<void> _openService() async {
+    if (_openingService) return;
+    _openingService = true;
+    try {
+      final store = ShopServiceBookingStore(widget.database);
+      final saved = await store.readCatalog();
+      final catalog = saved.catalog;
+      final activeServices = {
+        for (final service in catalog.services)
+          if (service.active) service.id,
+      };
+      if (!catalog.staff.any(
+        (staff) =>
+            staff.active && staff.serviceIds.any(activeServices.contains),
+      )) {
+        throw StateError('Service setup is unavailable.');
+      }
+      if (!mounted) return;
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => ShopServiceWorkspace(
+            store: store,
+            receiptAccess: widget.receiptAccess,
+            myanmar: widget.myanmar,
+            catalogRevision: saved.revision,
+            services: catalog.services,
+            staff: catalog.staff,
+            rooms: catalog.rooms,
+          ),
+        ),
+      );
+      if (mounted) await _refresh();
+    } on Object {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              _copy(
+                'Service schedule could not be opened. Refresh and try again.',
+                'ချိန်းဆိုမှုဇယားကို ဖွင့်၍မရပါ။ ပြန်ဖွင့်ပြီး ထပ်စမ်းပါ။',
+              ),
+            ),
+          ),
+        );
+      }
+    } finally {
+      _openingService = false;
+    }
   }
 
   Future<void> _openSale() => widget.onNewSale(context);
@@ -423,10 +544,12 @@ class _ShopTodayScreenState extends State<ShopTodayScreen> {
         width: smallCardWidth,
         label: _copy('Net sales today', 'ယနေ့အသားတင်ရောင်းအား'),
         value: _money(snapshot.salesSummary.netSalesMmk),
-        detail: _copy(
-          'Gross recorded: ${_money(snapshot.salesSummary.grossSalesMmk)}',
-          'စုစုပေါင်းမှတ်တမ်း: ${_money(snapshot.salesSummary.grossSalesMmk)}',
-        ),
+        detail: hasReversalMetric
+            ? _copy(
+                'Gross recorded: ${_money(snapshot.salesSummary.grossSalesMmk)}',
+                'စုစုပေါင်းမှတ်တမ်း: ${_money(snapshot.salesSummary.grossSalesMmk)}',
+              )
+            : null,
         icon: Icons.payments_outlined,
         emphasized: true,
       ),
@@ -463,7 +586,10 @@ class _ShopTodayScreenState extends State<ShopTodayScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (phoneLayout) ...[
-                  _heading(showNewSale: false),
+                  _heading(
+                    showNewSale: false,
+                    openCashShift: snapshot.openCashShift,
+                  ),
                   if (snapshot.products > 0) ...[
                     const SizedBox(height: 12),
                     FilledButton.icon(
@@ -477,7 +603,24 @@ class _ShopTodayScreenState extends State<ShopTodayScreen> {
                     ),
                   ],
                 ] else
-                  _heading(showNewSale: snapshot.products > 0),
+                  _heading(
+                    showNewSale: snapshot.products > 0,
+                    openCashShift: snapshot.openCashShift,
+                  ),
+                if (snapshot.serviceConfigured) ...[
+                  const SizedBox(height: 14),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: OutlinedButton.icon(
+                      key: const ValueKey('shop-today-service-schedule'),
+                      onPressed: _openService,
+                      icon: const Icon(Icons.event_note_outlined),
+                      label: Text(
+                        _copy('Service schedule', 'ချိန်းဆိုမှုဇယား'),
+                      ),
+                    ),
+                  ),
+                ],
                 if (snapshot.products > 0 ||
                     snapshot.salesSummary.grossSaleCount > 0 ||
                     snapshot.salesSummary.reversalCount > 0 ||
@@ -502,26 +645,26 @@ class _ShopTodayScreenState extends State<ShopTodayScreen> {
                     Wrap(spacing: 12, runSpacing: 12, children: metricCards),
                 ],
                 if (phoneLayout) ..._attentionItems(snapshot, compact: true),
+                if (phoneLayout && snapshot.recentSales.isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  _salesPreview(snapshot),
+                ],
                 if (phoneLayout &&
                     (snapshot.salesSummary.grossSaleCount > 0 ||
                         snapshot.salesSummary.reversalCount > 0)) ...[
                   const SizedBox(height: 16),
                   _paymentBreakdown(snapshot.salesSummary),
                 ],
-                if (phoneLayout && snapshot.recentSales.isNotEmpty) ...[
-                  const SizedBox(height: 16),
+                if (!phoneLayout) ..._attentionItems(snapshot),
+                if (!phoneLayout && snapshot.recentSales.isNotEmpty) ...[
+                  const SizedBox(height: 24),
                   _salesPreview(snapshot),
                 ],
-                if (!phoneLayout) ..._attentionItems(snapshot),
                 if (!phoneLayout &&
                     (snapshot.salesSummary.grossSaleCount > 0 ||
                         snapshot.salesSummary.reversalCount > 0)) ...[
                   const SizedBox(height: 24),
                   _paymentBreakdown(snapshot.salesSummary),
-                ],
-                if (!phoneLayout && snapshot.recentSales.isNotEmpty) ...[
-                  const SizedBox(height: 24),
-                  _salesPreview(snapshot),
                 ],
               ],
             ),
@@ -629,7 +772,7 @@ class _ShopTodayScreenState extends State<ShopTodayScreen> {
           action: _copy('Open stock', 'လက်ကျန်ဖွင့်ရန်'),
           onTap: () => _open(widget.onStock),
         ),
-      if (snapshot.products == 0)
+      if (snapshot.products == 0 && !snapshot.serviceConfigured)
         _actionCard(
           icon: Icons.add_box_outlined,
           title: _copy('Add your first product', 'ပထမကုန်ပစ္စည်းကို ထည့်ပါ'),
@@ -643,21 +786,35 @@ class _ShopTodayScreenState extends State<ShopTodayScreen> {
     ];
   }
 
-  Widget _heading({required bool showNewSale}) => ShopTaskPageHeader(
-    title: _copy('Today', 'ယနေ့'),
-    myanmar: widget.myanmar,
-    subtitle: MaterialLocalizations.of(context)
-        .formatMediumDate(DateTime.now()),
-    trailing: showNewSale
-        ? FilledButton.icon(
-            onPressed: () => _openSale(),
-            icon: Icon(
-              widget.hasCounterDraft ? Icons.play_arrow_rounded : Icons.add,
-            ),
-            label: Text(_saleActionLabel),
-          )
-        : null,
-  );
+  Widget _heading({
+    required bool showNewSale,
+    required ShopCashShift? openCashShift,
+  }) {
+    final date = MaterialLocalizations.of(context)
+        .formatMediumDate(DateTime.now());
+    final shiftStatus = openCashShift == null
+        ? _copy('No cash shift is open', 'ငွေသားတာဝန်ချိန် မဖွင့်ထား')
+        : _copy('Cash shift is open', 'ငွေသားတာဝန်ချိန် ဖွင့်ထား');
+    return ShopTaskPageHeader(
+      title: _copy('Today', 'ယနေ့'),
+      myanmar: widget.myanmar,
+      subtitle: '$shiftStatus · $date',
+      onSubtitleTap: () => _open(widget.onCashShift),
+      subtitleActionLabel: _copy(
+        'Manage cash shift',
+        'ငွေသားတာဝန်ချိန် စီမံရန်',
+      ),
+      trailing: showNewSale
+          ? FilledButton.icon(
+              onPressed: () => _openSale(),
+              icon: Icon(
+                widget.hasCounterDraft ? Icons.play_arrow_rounded : Icons.add,
+              ),
+              label: Text(_saleActionLabel),
+            )
+          : null,
+    );
+  }
 
   String get _saleActionLabel => widget.hasCounterDraft
       ? _copy('Continue sale', 'အရောင်းဆက်ရန်')
@@ -792,7 +949,7 @@ class _ShopTodayScreenState extends State<ShopTodayScreen> {
   }) => SizedBox(
     width: width,
     child: Card(
-      color: emphasized ? Theme.of(context).colorScheme.primaryContainer : null,
+      color: emphasized ? Theme.of(context).colorScheme.primary : null,
       child: Padding(
         padding: const EdgeInsets.all(18),
         child: Column(
@@ -805,11 +962,18 @@ class _ShopTodayScreenState extends State<ShopTodayScreen> {
                     label,
                     maxLines: 2,
                     style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      color: emphasized
+                          ? Theme.of(context).colorScheme.onPrimary
+                          : Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
                   ),
                 ),
-                Icon(icon, color: Theme.of(context).colorScheme.primary),
+                Icon(
+                  icon,
+                  color: emphasized
+                      ? Theme.of(context).colorScheme.onPrimary
+                      : Theme.of(context).colorScheme.primary,
+                ),
               ],
             ),
             const SizedBox(height: 14),
@@ -817,6 +981,10 @@ class _ShopTodayScreenState extends State<ShopTodayScreen> {
               value,
               style: Theme.of(context).textTheme.headlineSmall?.copyWith(
                 fontFeatures: const [FontFeature.tabularFigures()],
+                fontWeight: FontWeight.w700,
+                color: emphasized
+                    ? Theme.of(context).colorScheme.onPrimary
+                    : null,
               ),
             ),
             if (detail != null) ...[
@@ -824,7 +992,9 @@ class _ShopTodayScreenState extends State<ShopTodayScreen> {
               Text(
                 detail,
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  color: emphasized
+                      ? Theme.of(context).colorScheme.onPrimary
+                      : Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
               ),
             ],
@@ -835,7 +1005,7 @@ class _ShopTodayScreenState extends State<ShopTodayScreen> {
   );
 
   Widget _phoneSummary(_TodaySnapshot snapshot) => Card(
-    color: Theme.of(context).colorScheme.primaryContainer,
+    color: Theme.of(context).colorScheme.primary,
     child: Padding(
       padding: const EdgeInsets.all(16),
       child: Column(
@@ -843,27 +1013,33 @@ class _ShopTodayScreenState extends State<ShopTodayScreen> {
         children: [
           Text(
             _copy('Net sales today', 'ယနေ့အသားတင်ရောင်းအား'),
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
+            style: Theme.of(context).textTheme.bodyMedium
+                ?.copyWith(color: Theme.of(context).colorScheme.onPrimary),
           ),
           const SizedBox(height: 4),
           Text(
             _money(snapshot.salesSummary.netSalesMmk),
-            style: Theme.of(context).textTheme.headlineSmall
-                ?.copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            _copy(
-              'Gross recorded: ${_money(snapshot.salesSummary.grossSalesMmk)}',
-              'စုစုပေါင်းမှတ်တမ်း: ${_money(snapshot.salesSummary.grossSalesMmk)}',
-            ),
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+              fontFeatures: const [FontFeature.tabularFigures()],
+              fontWeight: FontWeight.w700,
+              color: Theme.of(context).colorScheme.onPrimary,
             ),
           ),
-          const Divider(height: 22),
+          if (snapshot.salesSummary.reversalCount > 0) ...[
+            const SizedBox(height: 4),
+            Text(
+              _copy(
+                'Gross recorded: ${_money(snapshot.salesSummary.grossSalesMmk)}',
+                'စုစုပေါင်းမှတ်တမ်း: ${_money(snapshot.salesSummary.grossSalesMmk)}',
+              ),
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: Theme.of(context).colorScheme.onPrimary),
+            ),
+          ],
+          Divider(
+            height: 22,
+            color: Theme.of(context).colorScheme.onPrimary.withAlpha(64),
+          ),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -919,28 +1095,35 @@ class _ShopTodayScreenState extends State<ShopTodayScreen> {
                   : 1;
               final spacing = 12.0 * (columns - 1);
               final itemWidth = (constraints.maxWidth - spacing) / columns;
+              final showAll =
+                  summary.netCashSalesMmk == 0 &&
+                  summary.netKbzpaySalesMmk == 0 &&
+                  summary.netWavepaySalesMmk == 0;
               return Wrap(
                 spacing: 12,
                 runSpacing: 12,
                 children: [
-                  _tenderTotal(
-                    width: itemWidth,
-                    keyName: 'cash',
-                    label: _copy('Cash', 'ငွေသား'),
-                    amountMmk: summary.netCashSalesMmk,
-                  ),
-                  _tenderTotal(
-                    width: itemWidth,
-                    keyName: 'kbzpay',
-                    label: 'KBZPay',
-                    amountMmk: summary.netKbzpaySalesMmk,
-                  ),
-                  _tenderTotal(
-                    width: itemWidth,
-                    keyName: 'wavepay',
-                    label: 'WavePay',
-                    amountMmk: summary.netWavepaySalesMmk,
-                  ),
+                  if (showAll || summary.netCashSalesMmk != 0)
+                    _tenderTotal(
+                      width: itemWidth,
+                      keyName: 'cash',
+                      label: _copy('Cash', 'ငွေသား'),
+                      amountMmk: summary.netCashSalesMmk,
+                    ),
+                  if (showAll || summary.netKbzpaySalesMmk != 0)
+                    _tenderTotal(
+                      width: itemWidth,
+                      keyName: 'kbzpay',
+                      label: 'KBZPay',
+                      amountMmk: summary.netKbzpaySalesMmk,
+                    ),
+                  if (showAll || summary.netWavepaySalesMmk != 0)
+                    _tenderTotal(
+                      width: itemWidth,
+                      keyName: 'wavepay',
+                      label: 'WavePay',
+                      amountMmk: summary.netWavepaySalesMmk,
+                    ),
                 ],
               );
             },
@@ -982,13 +1165,15 @@ class _ShopTodayScreenState extends State<ShopTodayScreen> {
       Text(
         label,
         style: Theme.of(context).textTheme.bodySmall
-            ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+            ?.copyWith(color: Theme.of(context).colorScheme.onPrimary),
       ),
       const SizedBox(height: 4),
       Text(
         value,
-        style: Theme.of(context).textTheme.titleLarge
-            ?.copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
+        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+          fontFeatures: const [FontFeature.tabularFigures()],
+          color: Theme.of(context).colorScheme.onPrimary,
+        ),
       ),
     ],
   );

@@ -1,0 +1,8 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <!-- Build-type manifests outrank flavor manifests. Repeat the name-independent
+         removal at combined-variant priority so this profile stays permission-free. -->
+    <uses-permission tools:node="removeAll" />
+    <uses-permission-sdk-23 tools:node="removeAll" />
+    <uses-permission-sdk-m tools:node="removeAll" />
+</manifest>

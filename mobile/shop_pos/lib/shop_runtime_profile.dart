@@ -2,6 +2,7 @@ import 'shop_build_identity.g.dart';
 
 enum ShopRuntimeProfile {
   production,
+  localPilot,
   syntheticQa;
 
   static ShopRuntimeProfile resolve() =>
@@ -14,7 +15,9 @@ class ShopRuntimeCapabilities {
     required this.correctionAuthorization,
     required this.cashMovementAuthorization,
     required this.connectedOrders,
+    required this.connectedSite,
     required this.networkPrinter,
+    required this.androidBluetoothPrinter,
     required this.camera,
     required this.gallery,
     required this.remoteImport,
@@ -27,7 +30,14 @@ class ShopRuntimeCapabilities {
   final bool correctionAuthorization;
   final bool cashMovementAuthorization;
   final bool connectedOrders;
+
+  /// Multi-device site coordination remains unavailable until the signed
+  /// lease issuer, LAN coordinator, reconciliation service, and release gates
+  /// are independently verified for one exact candidate.
+  final bool connectedSite;
   final bool networkPrinter;
+  final bool androidBluetoothPrinter;
+  bool get receiptPrinter => networkPrinter || androidBluetoothPrinter;
   final bool camera;
   final bool gallery;
   final bool remoteImport;
@@ -40,11 +50,29 @@ class ShopRuntimeCapabilities {
     correctionAuthorization: true,
     cashMovementAuthorization: false,
     connectedOrders: true,
+    connectedSite: false,
     networkPrinter: true,
+    androidBluetoothPrinter: true,
     camera: true,
     gallery: true,
     remoteImport: true,
     externalFileSaving: true,
+    syntheticEvidence: false,
+    loopbackPrinter: false,
+  );
+
+  static const localPilot = ShopRuntimeCapabilities(
+    managedAuth: false,
+    correctionAuthorization: false,
+    cashMovementAuthorization: false,
+    connectedOrders: false,
+    connectedSite: false,
+    networkPrinter: false,
+    androidBluetoothPrinter: false,
+    camera: false,
+    gallery: false,
+    remoteImport: false,
+    externalFileSaving: false,
     syntheticEvidence: false,
     loopbackPrinter: false,
   );
@@ -54,7 +82,9 @@ class ShopRuntimeCapabilities {
     correctionAuthorization: false,
     cashMovementAuthorization: false,
     connectedOrders: false,
+    connectedSite: false,
     networkPrinter: false,
+    androidBluetoothPrinter: false,
     camera: false,
     gallery: false,
     remoteImport: false,
@@ -70,7 +100,9 @@ class ShopRuntimeCapabilities {
     correctionAuthorization: false,
     cashMovementAuthorization: false,
     connectedOrders: false,
+    connectedSite: false,
     networkPrinter: false,
+    androidBluetoothPrinter: false,
     camera: false,
     gallery: false,
     remoteImport: false,
@@ -88,8 +120,13 @@ class ShopRuntimeConfiguration {
     required this.capabilities,
   });
 
+  static const localPilotRuntimeToken = 'local_pilot_v1';
+  static const localPilotProfileId = 'local-pilot-v1';
   static const qaRuntimeToken = 'synthetic_qa_v1';
   static const qaProfileId = 'synthetic-qa-v1';
+  static const localPilotPlatformIdentities = <String>{
+    'dev.supermega.supermega_shop.localpilot',
+  };
   static const qaPlatformIdentities = <String>{
     'dev.supermega.supermega_shop.qa',
     'dev.supermega.supermegaShop.qa',
@@ -107,6 +144,7 @@ class ShopRuntimeConfiguration {
   final String platformIdentity;
   final ShopRuntimeCapabilities capabilities;
 
+  bool get isLocalPilot => profile == ShopRuntimeProfile.localPilot;
   bool get isSyntheticQa => profile == ShopRuntimeProfile.syntheticQa;
 
   factory ShopRuntimeConfiguration.fromEnvironment() =>
@@ -161,6 +199,27 @@ class ShopRuntimeConfiguration {
         profileId: '',
         platformIdentity: identity,
         capabilities: ShopRuntimeCapabilities.production,
+      );
+    }
+
+    final exactLocalPilotTuple =
+        runtime == localPilotRuntimeToken &&
+        profileId == localPilotProfileId &&
+        buildProfile == localPilotRuntimeToken &&
+        buildQaProfile == localPilotProfileId &&
+        localPilotPlatformIdentities.contains(identity);
+    if (exactLocalPilotTuple) {
+      if (supabaseUrl.trim().isNotEmpty ||
+          supabaseKey.trim().isNotEmpty ||
+          apiBaseUrl.trim().isNotEmpty ||
+          connectedOrders) {
+        throw StateError('shop_local_pilot_external_io_forbidden');
+      }
+      return ShopRuntimeConfiguration._(
+        profile: ShopRuntimeProfile.localPilot,
+        profileId: localPilotProfileId,
+        platformIdentity: identity,
+        capabilities: ShopRuntimeCapabilities.localPilot,
       );
     }
 

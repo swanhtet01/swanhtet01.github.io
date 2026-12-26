@@ -1,0 +1,504 @@
+"""Admit a normal-launcher synthetic Shop QA APK on the guarded public runner."""
+
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import xml.etree.ElementTree as ET
+import zipfile
+
+SOURCE_SHA = os.environ.get("SHOP_SOURCE_SHA", "")
+SOURCE_TREE = os.environ.get("SHOP_SOURCE_TREE", "")
+SOURCE_PARENT = "0030fdf0be6577c4de3bd47cef7bcc63a88753ca"
+NATIVE_TREE = "a69ac9d0655955ca7d1c404211dcb9309ebc6dba"
+EXPECTED_CHANGED_PATHS = (
+    ".github/workflows/shop-normal-apk-qa.yml",
+    "qa/shop_normal_apk/verify_apk.py",
+)
+APP_ID = "dev.supermega.supermega_shop.qa"
+RESOURCE_PACKAGES = {APP_ID, "dev.supermega.supermega_shop"}
+ANDROID = "{http://schemas.android.com/apk/res/android}"
+DOMAINS = {"root", "file", "database", "sharedpref", "external",
+           "device_root", "device_file", "device_database", "device_sharedpref"}
+META = {
+    "dev.supermega.shop.qa.capabilityContract": "supermega.shop.android-qa-capabilities.v1",
+    "dev.supermega.shop.qa.evidenceContract": "supermega.shop.synthetic-qa-evidence.v1",
+    "dev.supermega.shop.qa.scopedEncryptedRestore": "true",
+    "dev.supermega.shop.qa.scopedSyntheticExport": "true",
+    "dev.supermega.shop.qa.generalExternalFileAccess": "false",
+}
+
+
+class Refusal(Exception):
+    pass
+
+
+def require(ok, reason):
+    if not ok:
+        raise Refusal(reason)
+
+
+def admit_source_delta(names, statuses, entries):
+    """Only the one-shot workflow and QA admission may differ from the reviewed parent."""
+    require(tuple(names) == EXPECTED_CHANGED_PATHS,
+            "normal_apk_changed_paths_invalid")
+    require(tuple(statuses) == tuple(
+                "M\t" + name for name in EXPECTED_CHANGED_PATHS),
+            "normal_apk_changed_status_invalid")
+    require(tuple(entries) == tuple("100644 blob\t" + name
+                                    for name in EXPECTED_CHANGED_PATHS),
+            "normal_apk_changed_mode_invalid")
+
+
+def check_source_delta(root):
+    require(root.is_dir() and not root.is_symlink(), "normal_apk_source_root_invalid")
+
+    def git(*args):
+        try:
+            result = subprocess.run(
+                ["git", "-C", str(root), *args], capture_output=True,
+                text=True, encoding="utf-8", errors="strict", timeout=10)
+        except (OSError, subprocess.TimeoutExpired, UnicodeError):
+            raise Refusal("normal_apk_git_probe_failed") from None
+        require(result.returncode == 0 and len(result.stdout) <= 16384
+                and len(result.stderr) <= 4096, "normal_apk_git_probe_failed")
+        return result.stdout
+
+    names = git("diff", "--name-only", "--no-renames", "HEAD^", "HEAD").splitlines()
+    statuses = git("diff", "--name-status", "--no-renames", "HEAD^", "HEAD").splitlines()
+    entries = []
+    for name in EXPECTED_CHANGED_PATHS:
+        raw = git("ls-tree", "HEAD", "--", name).rstrip("\n")
+        match = re.fullmatch(r"(\d{6}) (blob|tree|commit) [0-9a-f]{40}\t(.+)", raw)
+        require(match is not None, "normal_apk_changed_mode_invalid")
+        entries.append(match.group(1) + " " + match.group(2) + "\t" + match.group(3))
+    admit_source_delta(names, statuses, entries)
+
+
+
+def expect_refusal(reason, callback):
+    try:
+        callback()
+    except Refusal as error:
+        require(str(error) == reason, "self_test_reason_invalid")
+        return
+    raise Refusal("self_test_refusal_missing")
+
+
+def self_test():
+    names = EXPECTED_CHANGED_PATHS
+    statuses = tuple("M\t" + name for name in names)
+    entries = tuple("100644 blob\t" + name for name in names)
+    admit_source_delta(names, statuses, entries)
+    expect_refusal(
+        "normal_apk_changed_paths_invalid",
+        lambda: admit_source_delta((names[1], names[0]), statuses, entries))
+    expect_refusal(
+        "normal_apk_changed_status_invalid",
+        lambda: admit_source_delta(names, ("A\t" + names[0], statuses[1]), entries))
+    expect_refusal(
+        "normal_apk_changed_mode_invalid",
+        lambda: admit_source_delta(names, statuses, ("100755 blob\t" + names[0], entries[1])))
+
+    env = {
+        "GITHUB_REPOSITORY": "swanhtet01/swanhtet01.github.io",
+        "SHOP_REPOSITORY_ID": "1034056731",
+        "SHOP_REPOSITORY_PRIVATE": "false",
+        "GITHUB_REF": "refs/pull/752/merge",
+        "GITHUB_EVENT_NAME": "pull_request",
+        "SHOP_ACTOR_ID": "98728123",
+        "SHOP_SENDER_ID": "98728123",
+        "SHOP_SENDER_TYPE": "User",
+        "SHOP_OPT_IN": "true",
+        "GITHUB_RUN_ATTEMPT": "1",
+        "RUNNER_OS": "Linux",
+        "RUNNER_ARCH": "X64",
+        "SHOP_SOURCE_SHA": "1" * 40,
+        "SHOP_WORKFLOW_SHA": "2" * 40,
+        "SHOP_SOURCE_PARENT_SHA": SOURCE_PARENT,
+        "GITHUB_RUN_ID": "1",
+    }
+    report = {
+        "schema": "supermega.shop_normal_apk_build.v1",
+        "workflowSha": env["SHOP_WORKFLOW_SHA"],
+        "sourceCommitSha": env["SHOP_SOURCE_SHA"],
+        "runId": env["GITHUB_RUN_ID"],
+        "runAttempt": 1,
+        "sourceTree": SOURCE_TREE,
+        "nativeTree": NATIVE_TREE,
+        "apkSha256": "3" * 64,
+        "flutterToolchain": {
+            "frameworkVersion": "3.47.8",
+            "frameworkRevision": "4" * 40,
+            "dartSdkVersion": "3.13.7",
+        },
+        "internalOnly": True,
+        "promotionEligible": False,
+        "installedQa": False,
+    }
+    check_context(env, report)
+    expect_refusal(
+        "workflow_identity_invalid",
+        lambda: check_context(dict(env, SHOP_SOURCE_PARENT_SHA="5" * 40), report))
+    expect_refusal(
+        "producer_context_invalid",
+        lambda: check_context(env, dict(report, nativeTree="6" * 40)))
+
+
+def sha256(path):
+    h = hashlib.sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def file_ok(path, limit):
+    require(path.is_file() and not path.is_symlink(), "file_missing_or_link")
+    require(0 < path.stat().st_size <= limit, "file_size_invalid")
+
+
+def check_context(env, report):
+    expected = {
+        "GITHUB_REPOSITORY": "swanhtet01/swanhtet01.github.io",
+        "SHOP_REPOSITORY_ID": "1034056731",
+        "SHOP_REPOSITORY_PRIVATE": "false",
+        "GITHUB_REF": "refs/pull/752/merge",
+        "GITHUB_EVENT_NAME": "pull_request",
+        "SHOP_ACTOR_ID": "98728123",
+        "SHOP_SENDER_ID": "98728123",
+        "SHOP_SENDER_TYPE": "User",
+        "SHOP_OPT_IN": "true",
+        "GITHUB_RUN_ATTEMPT": "1",
+        "RUNNER_OS": "Linux",
+        "RUNNER_ARCH": "X64",
+    }
+    require(all(env.get(k) == v for k, v in expected.items()), "context_invalid")
+    source = env.get("SHOP_SOURCE_SHA", "")
+    workflow = env.get("SHOP_WORKFLOW_SHA", "")
+    run_id = env.get("GITHUB_RUN_ID", "")
+    require(bool(re.fullmatch(r"[0-9a-f]{40}", source))
+            and bool(re.fullmatch(r"[0-9a-f]{40}", workflow))
+            and bool(re.fullmatch(r"[0-9a-f]{40}", SOURCE_TREE))
+            and env.get("SHOP_SOURCE_PARENT_SHA") == SOURCE_PARENT,
+            "workflow_identity_invalid")
+    require(bool(re.fullmatch(r"[1-9][0-9]{0,18}", run_id)), "run_identity_invalid")
+    require(type(report) is dict and set(report) == {
+        "schema", "workflowSha", "sourceCommitSha", "runId", "runAttempt",
+        "sourceTree", "nativeTree", "apkSha256",
+        "flutterToolchain", "internalOnly", "promotionEligible", "installedQa",
+    }, "producer_context_shape_invalid")
+    require(report["schema"] == "supermega.shop_normal_apk_build.v1"
+            and report["workflowSha"] == workflow
+            and report["sourceCommitSha"] == source
+            and report["runId"] == run_id
+            and type(report["runAttempt"]) is int and report["runAttempt"] == 1
+            and report["sourceTree"] == SOURCE_TREE
+            and report["nativeTree"] == NATIVE_TREE
+            and report["internalOnly"] is True
+            and report["promotionEligible"] is False
+            and report["installedQa"] is False, "producer_context_invalid")
+    require(isinstance(report["apkSha256"], str)
+            and bool(re.fullmatch(r"[0-9a-f]{64}", report["apkSha256"])),
+            "producer_digest_invalid")
+    flutter = report["flutterToolchain"]
+    require(type(flutter) is dict and flutter.get("frameworkVersion") == "3.47.8"
+            and isinstance(flutter.get("frameworkRevision"), str)
+            and bool(re.fullmatch(r"[0-9a-f]{40}", flutter["frameworkRevision"].lower()))
+            and isinstance(flutter.get("dartSdkVersion"), str)
+            and bool(flutter["dartSdkVersion"].strip()), "producer_flutter_invalid")
+    return {"sourceCommitSha": source, "workflowSha": workflow, "runId": run_id,
+            "flutterRevisionReported": flutter["frameworkRevision"].lower()}
+
+
+def inspect_archive(path):
+    try:
+        with zipfile.ZipFile(path) as archive:
+            entries = archive.infolist()
+            names = [entry.filename for entry in entries]
+            require(0 < len(entries) <= 100000 and len(names) == len(set(names)),
+                    "apk_archive_inventory_invalid")
+            require("AndroidManifest.xml" in names
+                    and any(re.fullmatch(r"classes[0-9]*\.dex", n) for n in names),
+                    "apk_archive_required_entries_missing")
+            total = 0
+            for entry in entries:
+                name = entry.filename
+                require(name and not name.startswith("/") and "\\" not in name
+                        and not any(part in {"", ".", ".."} for part in name.rstrip("/").split("/")),
+                        "apk_archive_path_invalid")
+                total += entry.file_size
+                require(total <= 900 * 1024 * 1024
+                        and entry.file_size <= max(1024 * 1024, entry.compress_size * 1000),
+                        "apk_archive_expansion_invalid")
+    except (OSError, zipfile.BadZipFile, ValueError):
+        raise Refusal("apk_archive_invalid") from None
+
+
+def run(binary, args):
+    require(binary.is_file() and not binary.is_symlink() and os.access(binary, os.X_OK),
+            "android_tool_unavailable")
+    try:
+        result = subprocess.run([str(binary), *args], capture_output=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        raise Refusal("android_tool_failed") from None
+    require(result.returncode == 0 and 0 < len(result.stdout) <= 16 * 1024 * 1024,
+            "android_tool_failed")
+    try:
+        return result.stdout.decode("utf-8")
+    except UnicodeDecodeError:
+        raise Refusal("android_tool_output_invalid") from None
+
+
+def parse_xml(text, reason):
+    require(0 < len(text) <= 2 * 1024 * 1024, reason)
+    try:
+        return ET.fromstring(text)
+    except ET.ParseError:
+        raise Refusal(reason) from None
+
+
+def check_identity(manifest, file_list, package, min_sdk, target_sdk, version_code, version_name):
+    root = parse_xml(manifest, "manifest_invalid")
+    apps = root.findall("application")
+    require(root.tag == "manifest" and root.get("package") == APP_ID
+            and package.strip() == APP_ID and len(apps) == 1, "package_invalid")
+    app = apps[0]
+    items = app.findall("meta-data")
+    metadata = {item.get(ANDROID + "name"): item.get(ANDROID + "value") for item in items}
+    require(app.get(ANDROID + "label") == "Shop QA"
+            and len(metadata) == len(items)
+            and all(metadata.get(k) == v for k, v in META.items()),
+            "qa_capability_invalid")
+    libs = [line.strip().lstrip("/") for line in file_list.splitlines()
+            if line.strip().lstrip("/").startswith("lib/")
+            and not line.strip().endswith("/")]
+    matches = [re.fullmatch(r"lib/([^/]+)/[^/]+\.so", line) for line in libs]
+    require(bool(libs) and all(matches), "abi_inventory_invalid")
+    abis = sorted({match.group(1) for match in matches})
+    require("arm64-v8a" in abis
+            and set(abis) <= {"arm64-v8a", "armeabi-v7a", "x86_64"},
+            "abi_inventory_invalid")
+    compile_sdk = root.get("platformBuildVersionCode", "")
+    require(all(re.fullmatch(r"[0-9]{1,3}", item.strip()) for item in
+                (compile_sdk, min_sdk, target_sdk, version_code))
+            and bool(version_name.strip()) and len(version_name.strip()) <= 80,
+            "sdk_or_version_invalid")
+    minimum, target, compiled = int(min_sdk), int(target_sdk), int(compile_sdk)
+    require(21 <= minimum <= target <= compiled <= 100, "sdk_or_version_invalid")
+    return {"applicationId": APP_ID, "applicationLabel": "Shop QA", "abis": abis,
+            "minSdk": minimum, "targetSdk": target, "compileSdk": compiled,
+            "versionCode": int(version_code), "versionName": version_name.strip()}
+
+
+def excludes(root):
+    children = list(root)
+    return (len(children) == len(DOMAINS)
+            and all(child.tag == "exclude" and not list(child)
+                    and set(child.attrib) == {"domain", "path"}
+                    and child.get("path") == "." for child in children)
+            and {child.get("domain") for child in children} == DOMAINS)
+
+
+def compiled_backup_refs(tree, table):
+    seen = {}
+    current_element = None
+    element_indent = -1
+    applications = 0
+    for line in tree.splitlines():
+        element = re.fullmatch(r"( *)E: ([A-Za-z_][A-Za-z0-9_.:-]*) \(line=[0-9]+\)\s*", line)
+        if element:
+            current_element = element.group(2)
+            element_indent = len(element.group(1))
+            applications += current_element == "application"
+            continue
+        if not any(name in line for name in ("allowBackup", "fullBackupContent", "dataExtractionRules")):
+            continue
+        attr = re.fullmatch(
+            r"( *)A: http://schemas\.android\.com/apk/res/android:"
+            r"(allowBackup|fullBackupContent|dataExtractionRules)"
+            r"\(0x[0-9a-fA-F]{8}\)=(false|@(?:ref/)?0x[0-9a-fA-F]{8})"
+            r'(?: \(Raw: "[^"]*"\))?\s*', line)
+        require(attr is not None and current_element == "application"
+                and len(attr.group(1)) > element_indent
+                and attr.group(2) not in seen, "compiled_manifest_reference_invalid")
+        seen[attr.group(2)] = attr.group(3).lower()
+    require(applications == 1 and set(seen) == {
+        "allowBackup", "fullBackupContent", "dataExtractionRules"
+    } and seen["allowBackup"] == "false", "compiled_manifest_reference_invalid")
+    ids = {}
+    values = {}
+    package = None
+    selected_package = None
+    active = None
+    for line in table.splitlines():
+        p = re.fullmatch(r"\s*Package name=([A-Za-z_][A-Za-z0-9_.]*) id=(?:0x)?[0-9a-fA-F]+\s*", line)
+        if p:
+            package = p.group(1)
+            active = None
+            continue
+        require("Package name=" not in line, "backup_resource_package_invalid")
+        resource = re.fullmatch(
+            r"\s*resource 0x([0-9a-fA-F]{8}) xml/"
+            r"(shop_backup_rules|shop_data_extraction_rules)"
+            r"(?: (?:PUBLIC|_PRIVATE_))?\s*", line)
+        require(resource is not None
+                or not line.lstrip().startswith("resource ")
+                or not any("xml/" + name in line for name in
+                           ("shop_backup_rules", "shop_data_extraction_rules")),
+                "backup_resource_malformed")
+        if resource:
+            name = resource.group(2)
+            require(package in RESOURCE_PACKAGES
+                    and (selected_package is None or package == selected_package)
+                    and name not in ids
+                    and resource.group(1).lower() not in ids.values(),
+                    "backup_resource_ambiguous")
+            selected_package = package
+            ids[name] = resource.group(1).lower()
+            values[name] = 0
+            active = name
+            continue
+        if line.lstrip().startswith(("resource ", "type ")):
+            active = None
+            continue
+        if active is not None and line.lstrip().startswith("("):
+            match = re.fullmatch(
+                r"\s+\(\) \(file\) (res/xml/[A-Za-z0-9_]+\.xml) type=XML"
+                r"(?: src=[^\r\n]+)?\s*", line)
+            require(match is not None
+                    and match.group(1) == f"res/xml/{active}.xml"
+                    and values[active] == 0, "backup_resource_file_invalid")
+            values[active] = 1
+    require(set(ids) == {"shop_backup_rules", "shop_data_extraction_rules"}
+            and all(values[name] == 1 for name in ids), "backup_resource_missing")
+    require(seen["fullBackupContent"] in {
+        f"@0x{ids['shop_backup_rules']}", f"@ref/0x{ids['shop_backup_rules']}"
+    } and seen["dataExtractionRules"] in {
+        f"@0x{ids['shop_data_extraction_rules']}",
+        f"@ref/0x{ids['shop_data_extraction_rules']}"
+    }, "compiled_manifest_reference_invalid")
+    return ids, selected_package
+
+
+def check_backup(manifest, legacy_text, modern_text, xmltree, table):
+    app = parse_xml(manifest, "backup_manifest_invalid").find("application")
+    require(app is not None and app.get(ANDROID + "allowBackup") == "false",
+            "backup_flag_invalid")
+    ids, package = compiled_backup_refs(xmltree, table)
+    for field, name in (("fullBackupContent", "shop_backup_rules"),
+                        ("dataExtractionRules", "shop_data_extraction_rules")):
+        value = app.get(ANDROID + field)
+        require(value in {f"@xml/{name}", f"@{package}:xml/{name}",
+                          f"@0x{ids[name]}", f"@ref/0x{ids[name]}"},
+                "backup_reference_invalid")
+    legacy = parse_xml(legacy_text, "backup_legacy_invalid")
+    require(legacy.tag == "full-backup-content" and not legacy.attrib
+            and excludes(legacy), "backup_legacy_invalid")
+    modern = parse_xml(modern_text, "backup_modern_invalid")
+    modes = list(modern)
+    require(modern.tag == "data-extraction-rules" and not modern.attrib
+            and len(modes) == 2
+            and {mode.tag for mode in modes} == {"cloud-backup", "device-transfer"}
+            and all(not mode.attrib and excludes(mode) for mode in modes),
+            "backup_modern_invalid")
+
+
+def check_signer(text):
+    matches = re.findall(r"^Signer #(\d+) certificate SHA-256 digest: ([0-9a-fA-F]{64})$",
+                         text, re.MULTILINE)
+    subjects = re.findall(r"^Signer #(\d+) certificate DN: ([^\r\n]{1,512})$",
+                          text, re.MULTILINE)
+    require(len(matches) == 1 and matches[0][0] == "1"
+            and len(subjects) == 1 and subjects[0][0] == "1"
+            and re.search(r"(?:^|,\s*)CN=Android Debug(?:,|$)", subjects[0][1]) is not None,
+            "debug_signer_invalid")
+    return matches[0][1].lower()
+
+
+def verify(apk, build_context, sdk_root, output, env):
+    require(apk.name == "app-qa-debug.apk", "apk_name_invalid")
+    file_ok(apk, 250 * 1024 * 1024)
+    file_ok(build_context, 1024 * 1024)
+    require(not output.exists() and not output.is_symlink(), "output_exists")
+    try:
+        report = json.loads(build_context.read_text(encoding="utf-8"))
+    except (ValueError, UnicodeDecodeError):
+        raise Refusal("producer_context_invalid") from None
+    binding = check_context(env, report)
+    apk_digest = sha256(apk)
+    require(apk_digest == report["apkSha256"], "apk_digest_mismatch")
+    inspect_archive(apk)
+    sdk = sdk_root.resolve(strict=True)
+    analyzer = sdk / "cmdline-tools/latest/bin/apkanalyzer"
+    aapt2 = sdk / "build-tools/36.0.0/aapt2"
+    apksigner = sdk / "build-tools/36.0.0/apksigner"
+    signer_jar = sdk / "build-tools/36.0.0/lib/apksigner.jar"
+    props = sdk / "build-tools/36.0.0/source.properties"
+    for tool in (analyzer, aapt2, apksigner, signer_jar, props):
+        file_ok(tool, 100 * 1024 * 1024)
+    manifest = run(analyzer, ["manifest", "print", str(apk)])
+    identity = check_identity(
+        manifest, run(analyzer, ["files", "list", str(apk)]),
+        run(analyzer, ["manifest", "application-id", str(apk)]),
+        run(analyzer, ["manifest", "min-sdk", str(apk)]),
+        run(analyzer, ["manifest", "target-sdk", str(apk)]),
+        run(analyzer, ["manifest", "version-code", str(apk)]),
+        run(analyzer, ["manifest", "version-name", str(apk)]))
+    check_backup(
+        manifest,
+        run(analyzer, ["resources", "xml", "--file", "/res/xml/shop_backup_rules.xml", str(apk)]),
+        run(analyzer, ["resources", "xml", "--file", "/res/xml/shop_data_extraction_rules.xml", str(apk)]),
+        run(aapt2, ["dump", "xmltree", str(apk), "--file", "AndroidManifest.xml"]),
+        run(aapt2, ["dump", "resources", str(apk)]))
+    cert = check_signer(run(apksigner, ["verify", "--verbose", "--print-certs", str(apk)]))
+    receipt = {
+        "schema": "supermega.shop_normal_apk_admission.v1",
+        "status": "PASS",
+        "sourceBinding": "fixed_workflow_pin_and_producer_report",
+        "sourceSha": SOURCE_SHA, "sourceTree": SOURCE_TREE, "nativeTree": NATIVE_TREE,
+        **binding,
+        "apkSha256": apk_digest, "apkBytes": apk.stat().st_size,
+        "buildContextSha256": sha256(build_context), "identity": identity,
+        "compiledBackupPolicyChecked": True,
+        "signing": {"classification": "android_debug", "certificateSha256": cert,
+                    "productionSigned": False, "signatureVerified": True},
+        "androidTools": {"apkanalyzerSha256": sha256(analyzer), "aapt2Sha256": sha256(aapt2),
+                         "apksignerSha256": sha256(apksigner),
+                         "apksignerJarSha256": sha256(signer_jar),
+                         "buildToolsPropertiesSha256": sha256(props)},
+        "internalOnly": True, "promotionEligible": False, "installedQa": False,
+        "offlineQa": False, "hardwareQa": False, "merchantQa": False,
+    }
+    with output.open("x", encoding="utf-8") as stream:
+        json.dump(receipt, stream, sort_keys=True, separators=(",", ":"))
+        stream.write("\n")
+    return receipt
+
+
+def main():
+    if sys.argv[1:] == ["--self-test"]:
+        self_test()
+        print("shop_normal_apk_self_test:PASS")
+        return 0
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--apk", required=True, type=Path)
+    parser.add_argument("--build-context", required=True, type=Path)
+    parser.add_argument("--sdk-root", required=True, type=Path)
+    parser.add_argument("--output", required=True, type=Path)
+    args = parser.parse_args()
+    try:
+        result = verify(args.apk, args.build_context, args.sdk_root, args.output, os.environ)
+    except (Refusal, OSError) as error:
+        print(error if isinstance(error, Refusal) else "admission_io_failed", file=sys.stderr)
+        return 1
+    print(f"shop_normal_apk_admitted:{result['apkSha256']}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

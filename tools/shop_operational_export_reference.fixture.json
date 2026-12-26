@@ -1,5 +1,5 @@
 {
-  "contract": "supermega.shop.operational-csv.reference.fixture.v1",
+  "contract": "supermega.shop.operational-csv.reference.fixture.v2",
   "shift": {
     "id": "000042",
     "operatorLabel": "  =HYPERLINK(\"https://invalid.example\")",
@@ -16,7 +16,10 @@
     "expectedCashMmk": 10000,
     "countedCashMmk": 10000,
     "differenceMmk": 0,
-    "cashDrawerOutflowMmk": 5000
+    "cashDrawerOutflowMmk": 5000,
+    "cashMovementCount": 0,
+    "cashInTotalMmk": 0,
+    "cashOutTotalMmk": 0
   },
   "sales": [
     {
@@ -61,6 +64,7 @@
     }
   ],
   "walletReconciliations": [],
+  "cashMovements": [],
   "stockMovements": [
     {"id":"000300","saleId":"000100","productId":"0099999999999","quantityDelta":-2,"reason":"sale","createdAtMillis":1792864800000},
     {"id":"000301","saleId":"000101","productId":"000002","quantityDelta":-1,"reason":"sale","createdAtMillis":1792865100000},

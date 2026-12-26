@@ -1,0 +1,148 @@
+# Black-box journey against the exact admitted debug APK. No Flutter rebuild.
+# Each language starts from a new synthetic QA profile on the ephemeral AVD.
+appId: dev.supermega.supermega_shop.qa
+name: Shop offline first sales in English and Myanmar
+---
+- setAirplaneMode: enabled
+- launchApp:
+    clearState: true
+# A cold AVD may surface a Pixel Launcher ANR over Shop. Acknowledge this
+# exact host-system dialog once, then fail if it remains or returns. Never
+# accept a Shop tap made while the dialog covers the app.
+- runFlow:
+    when:
+      visible: "^Pixel Launcher isn't responding$"
+    commands:
+      - assertVisible:
+          id: '^android:id/aerr_wait$'
+          enabled: true
+      - tapOn:
+          id: '^android:id/aerr_wait$'
+          enabled: true
+      - assertNotVisible: "^Pixel Launcher isn't responding$"
+      - assertNotVisible:
+          id: '^android:id/aerr_wait$'
+- assertNotVisible: "^Pixel Launcher isn't responding$"
+- extendedWaitUntil:
+    visible:
+      id: shop.setup.start-new
+    timeout: 30000
+- assertNotVisible: "^Pixel Launcher isn't responding$"
+- assertVisible:
+    id: shop.setup.start-new
+    enabled: true
+- tapOn:
+    id: shop.setup.start-new
+- extendedWaitUntil:
+    visible:
+      id: shop.setup.start-new.confirm
+    timeout: 30000
+- assertVisible:
+    id: shop.setup.start-new.confirm
+    enabled: true
+- assertNotVisible: "^Pixel Launcher isn't responding$"
+- tapOn:
+    id: shop.setup.start-new.confirm
+- assertNotVisible: "^Pixel Launcher isn't responding$"
+# Wait for the enabled navigation destination exposed by Android semantics.
+# Its accessibility label includes the tab position, not just the word Sell.
+- extendedWaitUntil:
+    visible: '(?s)^Sell\s+Tab 2 of 5$'
+    timeout: 60000
+- tapOn: '(?s)^Sell\s+Tab 2 of 5$'
+- tapOn:
+    id: shop.product.empty.add
+- tapOn:
+    id: shop.product.name
+- inputText: Tea
+- hideKeyboard
+- tapOn:
+    id: shop.product.price
+- inputText: '2500'
+- hideKeyboard
+- tapOn:
+    id: shop.product.stock
+- inputText: '3'
+- hideKeyboard
+- tapOn:
+    id: shop.product.save
+- tapOn:
+    id: '^shop\.catalog\.product\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+- runFlow:
+    when:
+      visible:
+        id: shop.cart.review
+    commands:
+      - tapOn:
+          id: shop.cart.review
+- tapOn:
+    id: shop.checkout.cash
+- assertVisible: Cash received?
+- tapOn:
+    id: shop.checkout.cash.given
+- inputText: '2500'
+- tapOn:
+    id: shop.checkout.cash.confirm
+- assertVisible:
+    id: shop.sale-completion
+- tapOn:
+    id: shop.sale-completion.view-receipt
+- assertVisible:
+    id: shop.saved-receipt
+- assertVisible: '^Tea × (?:1|၁)$'
+- assertVisible: '2,500 MMK'
+
+- launchApp:
+    clearState: true
+- assertVisible:
+    id: shop.setup.start-new
+- tapOn: မြန်မာ
+- tapOn:
+    id: shop.setup.start-new
+- tapOn:
+    id: shop.setup.start-new.confirm
+- extendedWaitUntil:
+    visible: '(?s)^ရောင်းရန်\s+တဘ်\s+(?:5|၅)\s+အနက်\s+(?:2|၂)\s+ခု$'
+    timeout: 60000
+- tapOn: '(?s)^ရောင်းရန်\s+တဘ်\s+(?:5|၅)\s+အနက်\s+(?:2|၂)\s+ခု$'
+- tapOn:
+    id: shop.product.empty.add
+- tapOn:
+    id: shop.product.name
+- inputText: Tea
+- hideKeyboard
+- tapOn:
+    id: shop.product.price
+- inputText: '2500'
+- hideKeyboard
+- tapOn:
+    id: shop.product.stock
+- inputText: '3'
+- hideKeyboard
+- tapOn:
+    id: shop.product.save
+- tapOn:
+    id: '^shop\.catalog\.product\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+- runFlow:
+    when:
+      visible:
+        id: shop.cart.review
+    commands:
+      - tapOn:
+          id: shop.cart.review
+- tapOn:
+    id: shop.checkout.cash
+- assertVisible: ငွေသားရပြီလား။
+- tapOn:
+    id: shop.checkout.cash.given
+- inputText: '2500'
+- tapOn:
+    id: shop.checkout.cash.confirm
+- assertVisible:
+    id: shop.sale-completion
+- tapOn:
+    id: shop.sale-completion.view-receipt
+- assertVisible:
+    id: shop.saved-receipt
+- assertVisible: '^Tea × (?:1|၁)$'
+- assertVisible: '၂,၅၀၀ ကျပ်'

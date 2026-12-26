@@ -1,0 +1,19 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <!-- Local Pilot is deliberately permission-free. removeAll is name-independent,
+         so dependency manifests cannot add legacy or newly introduced permissions. -->
+    <uses-permission tools:node="removeAll" />
+    <uses-permission-sdk-23 tools:node="removeAll" />
+    <uses-permission-sdk-m tools:node="removeAll" />
+
+    <application
+        android:label="Shop Local Pilot"
+        tools:replace="android:label">
+        <service
+            android:name=".ConnectedCoordinatorForegroundService"
+            tools:node="remove" />
+        <meta-data
+            android:name="dev.supermega.shop.localPilot.capabilityContract"
+            android:value="supermega.shop.android-local-pilot-capabilities.v1" />
+    </application>
+</manifest>

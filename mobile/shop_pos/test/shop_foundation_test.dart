@@ -18,7 +18,10 @@ import 'package:supermega_shop/printer_services.dart';
 import 'package:supermega_shop/shop_cash_shift_screen.dart';
 import 'package:supermega_shop/shop_copy.dart';
 import 'package:supermega_shop/shop_database.dart';
+import 'package:supermega_shop/shop_runtime_profile.dart';
+import 'package:supermega_shop/shop_runtime_scope.dart';
 
+import 'historical_shop_fixture_support.dart';
 import 'managed_staff_test_support.dart';
 
 import 'package:supermega_shop/shop_models.dart';
@@ -31,6 +34,183 @@ final _testCorrectionReceiptVerifier = ShopCorrectionReceiptVerifier({
 });
 
 void main() {
+  test(
+    'printer coordinator zone boundary initializes the default instance',
+    () {
+      const range = (ip: '192.168.20.10', mask: '255.255.255.248');
+      final settings = ReceiptPrinterSettings(
+        rangeProvider: () async => range,
+        session: VerifiedPrinterSession(),
+        testOnlyAllowMissingRuntimeScope: true,
+      );
+      expect(settings, isA<ReceiptPrinterSettings>());
+    },
+  );
+
+  test(
+    'printer coordinator zone boundary skips the initial prior-zone tail',
+    () async {
+      SharedPreferences.setMockInitialValues({
+        shopReceiptBluetoothConfirmedKey: 'AA:BB:CC:DD:EE:51|mm80',
+      });
+      final preferences = await SharedPreferences.getInstance();
+      const range = (ip: '192.168.20.10', mask: '255.255.255.248');
+      var preferenceReads = 0;
+      final settings = ReceiptPrinterSettings(
+        preferences: () async {
+          preferenceReads += 1;
+          return preferences;
+        },
+        rangeProvider: () async => range,
+        session: VerifiedPrinterSession(),
+        testOnlyAllowMissingRuntimeScope: true,
+      );
+
+      final mutation = settings.requireRetest();
+      final actionStartedWithoutAwaitingPriorTail = preferenceReads == 1;
+      await mutation.timeout(const Duration(seconds: 5));
+      expect(actionStartedWithoutAwaitingPriorTail, isTrue);
+      expect(preferenceReads, 1);
+    },
+  );
+
+  test('printer coordinator zone boundary clears a completed tail', () async {
+    SharedPreferences.setMockInitialValues({
+      shopReceiptBluetoothConfirmedKey: 'AA:BB:CC:DD:EE:52|mm80',
+    });
+    final preferences = await SharedPreferences.getInstance();
+    const range = (ip: '192.168.20.10', mask: '255.255.255.248');
+    var preferenceReads = 0;
+    final settings = ReceiptPrinterSettings(
+      preferences: () async {
+        preferenceReads += 1;
+        return preferences;
+      },
+      rangeProvider: () async => range,
+      session: VerifiedPrinterSession(),
+      testOnlyAllowMissingRuntimeScope: true,
+    );
+
+    final mutation = settings.requireRetest();
+    final actionStartedWithoutAwaitingCompletedTail = preferenceReads == 1;
+    await mutation.timeout(const Duration(seconds: 5));
+    expect(actionStartedWithoutAwaitingCompletedTail, isTrue);
+    expect(preferenceReads, 1);
+  });
+
+  test(
+    'printer coordinator queues a blocked same-coordinator successor once',
+    () async {
+      SharedPreferences.setMockInitialValues({
+        shopReceiptBluetoothConfirmedKey: 'AA:BB:CC:DD:EE:53|mm80',
+      });
+      final preferences = await SharedPreferences.getInstance();
+      const range = (ip: '192.168.20.10', mask: '255.255.255.248');
+      final coordinator = ReceiptPrinterSettingsCoordinator.forTesting();
+      final firstPreferenceEntered = Completer<void>();
+      final releaseFirstPreference = Completer<void>();
+      var firstPreferenceReads = 0;
+      var successorPreferenceReads = 0;
+      final firstSettings = ReceiptPrinterSettings(
+        preferences: () async {
+          firstPreferenceReads += 1;
+          firstPreferenceEntered.complete();
+          await releaseFirstPreference.future;
+          return preferences;
+        },
+        rangeProvider: () async => range,
+        session: VerifiedPrinterSession(),
+        testOnlyAllowMissingRuntimeScope: true,
+        testOnlyCoordinator: coordinator,
+      );
+      final successorSettings = ReceiptPrinterSettings(
+        preferences: () async {
+          successorPreferenceReads += 1;
+          return preferences;
+        },
+        rangeProvider: () async => range,
+        session: VerifiedPrinterSession(),
+        testOnlyAllowMissingRuntimeScope: true,
+        testOnlyCoordinator: coordinator,
+      );
+
+      final firstMutation = firstSettings.requireRetest();
+      await firstPreferenceEntered.future.timeout(const Duration(seconds: 5));
+      Future<void>? successorMutation;
+      var successorWaitedForFirst = false;
+      try {
+        successorMutation = successorSettings.requireRetest();
+        successorWaitedForFirst = successorPreferenceReads == 0;
+      } finally {
+        if (!releaseFirstPreference.isCompleted) {
+          releaseFirstPreference.complete();
+        }
+      }
+      await firstMutation.timeout(const Duration(seconds: 5));
+      await successorMutation.timeout(const Duration(seconds: 5));
+      expect(successorWaitedForFirst, isTrue);
+      expect(firstPreferenceReads, 1);
+      expect(successorPreferenceReads, 1);
+    },
+  );
+
+  test(
+    'printer coordinator advances a successor after a mutation throws',
+    () async {
+      SharedPreferences.setMockInitialValues({
+        shopReceiptBluetoothConfirmedKey: 'AA:BB:CC:DD:EE:54|mm80',
+      });
+      final preferences = await SharedPreferences.getInstance();
+      const range = (ip: '192.168.20.10', mask: '255.255.255.248');
+      final coordinator = ReceiptPrinterSettingsCoordinator.forTesting();
+      final firstPreferenceEntered = Completer<void>();
+      final releaseFirstPreference = Completer<void>();
+      var successorPreferenceReads = 0;
+      final failingSettings = ReceiptPrinterSettings(
+        preferences: () async {
+          firstPreferenceEntered.complete();
+          await releaseFirstPreference.future;
+          throw StateError('synthetic preference failure');
+        },
+        rangeProvider: () async => range,
+        session: VerifiedPrinterSession(),
+        testOnlyAllowMissingRuntimeScope: true,
+        testOnlyCoordinator: coordinator,
+      );
+      final successorSettings = ReceiptPrinterSettings(
+        preferences: () async {
+          successorPreferenceReads += 1;
+          return preferences;
+        },
+        rangeProvider: () async => range,
+        session: VerifiedPrinterSession(),
+        testOnlyAllowMissingRuntimeScope: true,
+        testOnlyCoordinator: coordinator,
+      );
+
+      final failingMutation = failingSettings.requireRetest();
+      await firstPreferenceEntered.future.timeout(const Duration(seconds: 5));
+      final failureExpectation = expectLater(
+        failingMutation,
+        throwsA(isA<StateError>()),
+      );
+      Future<void>? successorMutation;
+      var successorWaitedForFailure = false;
+      try {
+        successorMutation = successorSettings.requireRetest();
+        successorWaitedForFailure = successorPreferenceReads == 0;
+      } finally {
+        if (!releaseFirstPreference.isCompleted) {
+          releaseFirstPreference.complete();
+        }
+      }
+      await failureExpectation.timeout(const Duration(seconds: 5));
+      await successorMutation.timeout(const Duration(seconds: 5));
+      expect(successorWaitedForFailure, isTrue);
+      expect(successorPreferenceReads, 1);
+    },
+  );
+
   test('correction authorization receipt v3 digest is stable', () {
     expect(
       shopCorrectionAuthorizationReceiptDigest(
@@ -48,6 +228,30 @@ void main() {
         expiresAtMillis: 301000,
       ),
       '5bd47b28aba9fda0f821113cad67d159c0ad94c38f052ff1a3efb42a6ce54c7a',
+    );
+  });
+
+  test('pending cash return shift-close guidance is bilingual', () {
+    final error = StateError(
+      'Finish the pending cash return before closing this shift.',
+    );
+    expect(
+      shopCashShiftErrorMessage(
+        myanmar: false,
+        error: error,
+        englishFallback: 'fallback',
+        burmeseFallback: 'fallback',
+      ),
+      'Finish the pending cash return before closing this shift.',
+    );
+    expect(
+      shopCashShiftErrorMessage(
+        myanmar: true,
+        error: error,
+        englishFallback: 'fallback',
+        burmeseFallback: 'fallback',
+      ),
+      'ဆိုင်းငံ့ထားသော ငွေသားပြန်အမ်းမှုကို အရင်ပြီးစီးစေပြီးမှ ဤတာဝန်ချိန်ကို ပိတ်ပါ။',
     );
   });
 
@@ -3596,6 +3800,22 @@ void main() {
         await _dropV16MemberSchema(database);
         await database.customStatement('DROP TABLE shop_cash_shift_sales');
         await database.customStatement('DROP TABLE shop_cash_shifts');
+        await database.customStatement(
+          'DROP TABLE IF EXISTS shop_cafe_local_preparation_baselines_v45',
+        );
+        await database.customStatement(
+          'DROP TABLE IF EXISTS shop_cafe_local_preparation_events_v45',
+        );
+        await database.customStatement(
+          'DROP TABLE IF EXISTS shop_service_cash_receipts_v44',
+        );
+        await database.customStatement(
+          'DROP TABLE IF EXISTS shop_service_bookings_v43',
+        );
+        await database.customStatement(
+          'DROP TABLE IF EXISTS shop_service_catalog_v43',
+        );
+        await requireNoPostV15SchemaObjectsInShopDatabase(database);
         await database.customStatement('PRAGMA user_version = 5');
         await database.close();
         database = ShopDatabase(NativeDatabase(file));
@@ -3696,6 +3916,90 @@ void main() {
         await database.close();
       }
     });
+
+    for (final myanmar in [false, true]) {
+      testWidgets(
+        'cash difference clearly closes the ${myanmar ? 'MY' : 'EN'} shift exactly once',
+        (tester) async {
+          tester.view.physicalSize = myanmar
+              ? const ui.Size(768, 1024)
+              : const ui.Size(390, 800);
+          tester.view.devicePixelRatio = 1;
+          final database = ShopDatabase(NativeDatabase.memory());
+          try {
+            await tester.pumpWidget(
+              MaterialApp(
+                home: ShopCashShiftScreen(database: database, myanmar: myanmar),
+              ),
+            );
+            await tester.pumpAndSettle();
+            await tester.enterText(find.byType(TextField).first, 'May');
+            await tester.enterText(find.byType(TextField).last, '10000');
+            await tester.tap(
+              find.text(myanmar ? 'တာဝန်ချိန် စတင်မည်' : 'Start shift'),
+            );
+            await tester.pumpAndSettle();
+            final outboxBeforeClose = await database.countOutboxOperations();
+
+            Future<void> requestClose() async {
+              await tester.enterText(find.byType(TextField).last, '9000');
+              final close = find.text(
+                myanmar ? 'တာဝန်ချိန် ပိတ်မည်' : 'Close shift',
+              );
+              await tester.scrollUntilVisible(
+                close,
+                240,
+                scrollable: find.byType(Scrollable).first,
+              );
+              await tester.tap(close);
+              await tester.pumpAndSettle();
+            }
+
+            await requestClose();
+            expect(
+              find.textContaining(
+                myanmar
+                    ? 'ဤကွာခြားချက်ကို မှတ်တမ်းတင်လျှင် တာဝန်ချိန်ကို ပိတ်ပါမည်။'
+                    : 'Recording this difference will close the shift.',
+              ),
+              findsOneWidget,
+            );
+            expect(
+              find.text(
+                myanmar
+                    ? 'ကွာခြားချက်မှတ်တမ်းတင်ပြီး တာဝန်ချိန်ပိတ်မည်'
+                    : 'Record difference & close shift',
+              ),
+              findsOneWidget,
+            );
+            await tester.tap(find.text(myanmar ? 'ဖွင့်ထားမည်' : 'Keep open'));
+            await tester.pumpAndSettle();
+            expect((await database.readLatestCashShift())?.state, 'open');
+            expect(await database.countOutboxOperations(), outboxBeforeClose);
+
+            await requestClose();
+            await tester.tap(
+              find.text(
+                myanmar
+                    ? 'ကွာခြားချက်မှတ်တမ်းတင်ပြီး တာဝန်ချိန်ပိတ်မည်'
+                    : 'Record difference & close shift',
+              ),
+            );
+            await tester.pumpAndSettle();
+            expect((await database.readLatestCashShift())?.state, 'closed');
+            expect(
+              await database.countOutboxOperations(),
+              outboxBeforeClose + 1,
+            );
+          } finally {
+            await tester.pumpWidget(const SizedBox());
+            await database.close();
+            tester.view.resetPhysicalSize();
+            tester.view.resetDevicePixelRatio();
+          }
+        },
+      );
+    }
 
     testWidgets('shift review separates KBZPay and WavePay records', (
       tester,
@@ -4218,6 +4522,198 @@ void main() {
       expect(ReceiptReprintService.new, throwsStateError);
     });
 
+    test(
+      'synthetic receipt capture is redacted, idempotent and side-effect free',
+      () async {
+        SharedPreferences.setMockInitialValues({});
+        final root = await Directory.systemTemp.createTemp(
+          'shop-qa-loopback-receipt-',
+        );
+        final support = await Directory('${root.path}/support').create();
+        final temporary = await Directory('${root.path}/temporary').create();
+        final configuration = ShopRuntimeConfiguration.resolve(
+          runtimeProfile: ShopRuntimeConfiguration.qaRuntimeToken,
+          qaProfile: ShopRuntimeConfiguration.qaProfileId,
+          buildIdentityProfile: ShopRuntimeConfiguration.qaRuntimeToken,
+          buildIdentityQaProfile: ShopRuntimeConfiguration.qaProfileId,
+          platformIdentity: 'dev.supermega.supermega_shop.qa',
+        );
+        final scope = await ShopRuntimeScope.resolve(
+          ShopRuntimeProfile.syntheticQa,
+          configuration: configuration,
+          supportProvider: () async => support,
+          temporaryProvider: () async => temporary,
+        );
+        final database = ShopDatabase(NativeDatabase.memory());
+        try {
+          await database.addProduct(
+            id: 'private-tea-product',
+            name: 'Private Tea Name',
+            priceMmk: 2500,
+            openingStock: 2,
+          );
+          final receipt = await database.recordManagedTestCashSale(
+            operationId: 'private-receipt-operation',
+            lines: const [
+              ShopSaleLineInput(productId: 'private-tea-product', quantity: 1),
+            ],
+          );
+          final before = (
+            sales: await database.countSales(),
+            stock: await database.countStockMovements(),
+            outbox: await database.countOutboxOperations(),
+            onHand: (await database.readActiveProducts()).single.onHand,
+          );
+          final service = ReceiptReprintService(runtimeScope: scope);
+
+          expect(await service.printIfTrusted(receipt, myanmar: false), isTrue);
+          expect(await service.printIfTrusted(receipt, myanmar: false), isTrue);
+          final store = ShopQaLoopbackReceiptCaptureStore.forRuntime(scope);
+          final english = (await store.read()).single;
+          expect(english.captureCount, 2);
+          expect(english.language, 'en');
+          expect(
+            english.receiptBindingSha256,
+            matches(RegExp(r'^[a-f0-9]{64}$')),
+          );
+          expect(
+            english.renderedReceiptSha256,
+            matches(RegExp(r'^[a-f0-9]{64}$')),
+          );
+
+          expect(await service.printIfTrusted(receipt, myanmar: true), isTrue);
+          final captures = await store.read();
+          expect(captures, hasLength(2));
+          expect(
+            captures.map((capture) => capture.language),
+            containsAll(<String>['en', 'my']),
+          );
+          expect(
+            captures.map((capture) => capture.receiptBindingSha256).toSet(),
+            hasLength(1),
+          );
+
+          final fixedReceipt = ShopSaleReceipt(
+            id: 'fixture-receipt',
+            operationId: 'fixture-operation',
+            totalMmk: 2500,
+            createdAtMillis: 42,
+            paymentMethod: 'cash',
+            cashTenderedMmk: 3000,
+            lines: const [
+              ShopSaleReceiptLine(
+                id: 'fixture-line',
+                productId: 'fixture-product',
+                productName: 'Tea',
+                unitPriceMmk: 2500,
+                quantity: 1,
+                lineTotalMmk: 2500,
+              ),
+            ],
+          );
+          final fixed = await store.capture(fixedReceipt, myanmar: false);
+          expect(
+            fixed.receiptBindingSha256,
+            'cee016243a485917a7663496a8c25f909ed2f9d799c3a67ed3609dea05edf0fe',
+          );
+          final altered = await store.capture(
+            ShopSaleReceipt(
+              id: fixedReceipt.id,
+              operationId: 'substituted-operation',
+              totalMmk: fixedReceipt.totalMmk,
+              createdAtMillis: fixedReceipt.createdAtMillis,
+              paymentMethod: fixedReceipt.paymentMethod,
+              cashTenderedMmk: fixedReceipt.cashTenderedMmk,
+              lines: fixedReceipt.lines,
+            ),
+            myanmar: false,
+          );
+          expect(
+            altered.receiptBindingSha256,
+            isNot(fixed.receiptBindingSha256),
+          );
+          await Future.wait([
+            for (var index = 0; index < 4; index++)
+              store.capture(fixedReceipt, myanmar: false),
+          ]);
+          expect(
+            (await store.read())
+                .singleWhere(
+                  (capture) =>
+                      capture.receiptBindingSha256 ==
+                      fixed.receiptBindingSha256,
+                )
+                .captureCount,
+            5,
+          );
+
+          expect(
+            store.evidenceFile.path,
+            endsWith(
+              '${Platform.pathSeparator}synthetic-evidence'
+              '${Platform.pathSeparator}'
+              'SuperMega-Shop-SYNTHETIC-QA-RECEIPTS-v1.json',
+            ),
+          );
+          final encoded = await store.evidenceFile.readAsString();
+          for (final privateValue in const [
+            'private-receipt-operation',
+            'private-tea-product',
+            'Private Tea Name',
+            '2500',
+          ]) {
+            expect(encoded, isNot(contains(privateValue)));
+          }
+          expect(await database.countSales(), before.sales);
+          expect(await database.countStockMovements(), before.stock);
+          expect(await database.countOutboxOperations(), before.outbox);
+          expect(
+            (await database.readActiveProducts()).single.onHand,
+            before.onHand,
+          );
+        } finally {
+          await database.close();
+          await root.delete(recursive: true);
+        }
+      },
+    );
+
+    test('production runtime cannot open synthetic receipt capture', () async {
+      SharedPreferences.setMockInitialValues({});
+      final root = await Directory.systemTemp.createTemp(
+        'shop-production-loopback-receipt-',
+      );
+      final documents = await Directory('${root.path}/documents').create();
+      final temporary = await Directory('${root.path}/temporary').create();
+      try {
+        final configuration = ShopRuntimeConfiguration.resolve(
+          runtimeProfile: 'production',
+          qaProfile: '',
+          buildIdentityProfile: 'production',
+          buildIdentityQaProfile: '',
+          platformIdentity: 'production-current',
+        );
+        final scope = await ShopRuntimeScope.resolve(
+          ShopRuntimeProfile.production,
+          configuration: configuration,
+          documentsProvider: () async => documents,
+          temporaryProvider: () async => temporary,
+        );
+        expect(
+          () => ShopQaLoopbackReceiptCaptureStore.forRuntime(scope),
+          throwsA(
+            isA<StateError>().having(
+              (error) => error.message,
+              'message',
+              'shop_qa_loopback_receipt_scope_required',
+            ),
+          ),
+        );
+      } finally {
+        await root.delete(recursive: true);
+      }
+    });
+
     test('injected printer callbacks still require an explicit test seam', () {
       expect(
         () => ReceiptPrinterSettings(
@@ -4584,7 +5080,7 @@ void main() {
           (await settings.readTrustedPrinter())?.paperWidth,
           ReceiptPaperWidth.mm80,
         );
-        settings.requireRetest();
+        await settings.requireRetest();
         expect(await settings.readTrustedPrinter(), isNull);
       },
     );
@@ -4643,6 +5139,741 @@ void main() {
         isFalse,
       );
       expect(sent, hasLength(1));
+    });
+
+    test('paired Bluetooth name never exposes its hardware address', () async {
+      final service = BluetoothPrinterDiscoveryService(
+        pairedDeviceProvider: () async => [
+          BluetoothPrinterDevice(
+            name: 'AA:BB:CC:DD:EE:21',
+            address: 'AA:BB:CC:DD:EE:21',
+          ),
+        ],
+        testOnlyAllowMissingRuntimeScope: true,
+      );
+      final paired = await service.scanPaired();
+      expect(paired, hasLength(1));
+      expect(paired.single.displayName, shopUnnamedBluetoothPrinterName);
+      expect(paired.single.label, shopUnnamedBluetoothPrinterName);
+    });
+
+    test('paired Bluetooth scan is explicit, canonical, deduplicated and stale-safe', () async {
+      SharedPreferences.setMockInitialValues({});
+      var providerCalls = 0;
+      var sendCalls = 0;
+      String? sentAddress;
+      final settings = ReceiptPrinterSettings(
+        rangeProvider: () async =>
+            (ip: '192.168.20.10', mask: '255.255.255.248'),
+        session: VerifiedPrinterSession(),
+        testOnlyAllowMissingRuntimeScope: true,
+      );
+      final service = BluetoothPrinterDiscoveryService(
+        pairedDeviceProvider: () async {
+          providerCalls++;
+          return [
+            BluetoothPrinterDevice(
+              name: 'Counter printer',
+              address: 'aa:bb:cc:dd:ee:01',
+            ),
+            BluetoothPrinterDevice(
+              name: 'Counter printer',
+              address: 'AA:BB:CC:DD:EE:02',
+            ),
+            BluetoothPrinterDevice(
+              name: 'Duplicate address',
+              address: 'AA:BB:CC:DD:EE:01',
+            ),
+            BluetoothPrinterDevice(name: 'Malformed', address: 'not-a-mac'),
+          ];
+        },
+        sendTicket: (device, ticket) async {
+          sendCalls++;
+          sentAddress = device.address;
+          expect(ticket.bytes, isNotEmpty);
+        },
+        testOnlyAllowMissingRuntimeScope: true,
+      );
+
+      expect(providerCalls, 0);
+      final firstScan = await service.scanPaired();
+      expect(providerCalls, 1);
+      expect(firstScan.map((printer) => printer.address), [
+        'AA:BB:CC:DD:EE:01',
+        'AA:BB:CC:DD:EE:02',
+      ]);
+      expect(firstScan.map((printer) => printer.displayName), [
+        'Counter printer',
+        'Counter printer',
+      ]);
+
+      expect(
+        await service.testAndAuthorizeForReceipts(
+          firstScan.first,
+          settings: settings,
+          confirmPaperOutput: () async => false,
+        ),
+        BluetoothPrinterActivationResult.paperNotConfirmed,
+      );
+      expect(providerCalls, 2);
+      expect(sendCalls, 1);
+      expect(sentAddress, 'AA:BB:CC:DD:EE:01');
+      expect(await settings.readSavedPrinter(), isNull);
+      await expectLater(
+        service.testAndAuthorizeForReceipts(
+          firstScan.first,
+          settings: settings,
+          confirmPaperOutput: () async => true,
+        ),
+        throwsFormatException,
+      );
+
+      await service.scanPaired();
+      await expectLater(
+        service.testAndAuthorizeForReceipts(
+          firstScan.first,
+          settings: settings,
+          confirmPaperOutput: () async => true,
+        ),
+        throwsFormatException,
+      );
+      expect(sendCalls, 1);
+
+      var failedSends = 0;
+      final failingService = BluetoothPrinterDiscoveryService(
+        pairedDeviceProvider: () async => [
+          BluetoothPrinterDevice(
+            name: 'Uncertain printer',
+            address: 'AA:BB:CC:DD:EE:03',
+          ),
+        ],
+        sendTicket: (_, _) async {
+          failedSends++;
+          throw StateError('synthetic uncertain Bluetooth write');
+        },
+        testOnlyAllowMissingRuntimeScope: true,
+      );
+      final failingCandidate = (await failingService.scanPaired()).single;
+      var confirmCalls = 0;
+      await expectLater(
+        failingService.testAndAuthorizeForReceipts(
+          failingCandidate,
+          settings: settings,
+          confirmPaperOutput: () async {
+            confirmCalls++;
+            return true;
+          },
+        ),
+        throwsStateError,
+      );
+      expect(failedSends, 1);
+      expect(confirmCalls, 0);
+      await expectLater(
+        failingService.testAndAuthorizeForReceipts(
+          failingCandidate,
+          settings: settings,
+          confirmPaperOutput: () async => true,
+        ),
+        throwsFormatException,
+      );
+      expect(failedSends, 1);
+    });
+
+    test(
+      'Bluetooth activation rechecks pairing and consumes concurrent attempts',
+      () async {
+        SharedPreferences.setMockInitialValues({});
+        final settings = ReceiptPrinterSettings(
+          rangeProvider: () async =>
+              (ip: '192.168.20.10', mask: '255.255.255.248'),
+          session: VerifiedPrinterSession(),
+          testOnlyAllowMissingRuntimeScope: true,
+        );
+        var pairedReads = 0;
+        var stillPaired = true;
+        var sends = 0;
+        var confirmations = 0;
+        final service = BluetoothPrinterDiscoveryService(
+          pairedDeviceProvider: () async {
+            pairedReads++;
+            return stillPaired
+                ? [
+                    BluetoothPrinterDevice(
+                      name: 'Counter',
+                      address: 'AA:BB:CC:DD:EE:04',
+                    ),
+                  ]
+                : [];
+          },
+          sendTicket: (_, _) async {
+            sends++;
+          },
+          testOnlyAllowMissingRuntimeScope: true,
+        );
+
+        final removed = (await service.scanPaired()).single;
+        stillPaired = false;
+        await expectLater(
+          service.testAndAuthorizeForReceipts(
+            removed,
+            settings: settings,
+            confirmPaperOutput: () async {
+              confirmations++;
+              return true;
+            },
+          ),
+          throwsA(isA<BluetoothPrinterNoLongerPaired>()),
+        );
+        expect(pairedReads, 2);
+        expect(sends, 0);
+        expect(confirmations, 0);
+        expect(await settings.readSavedPrinter(), isNull);
+        await expectLater(
+          service.testAndAuthorizeForReceipts(
+            removed,
+            settings: settings,
+            confirmPaperOutput: () async => true,
+          ),
+          throwsFormatException,
+        );
+
+        final sendStarted = Completer<void>();
+        final releaseSend = Completer<void>();
+        final racingService = BluetoothPrinterDiscoveryService(
+          pairedDeviceProvider: () async => [
+            BluetoothPrinterDevice(
+              name: 'Counter',
+              address: 'AA:BB:CC:DD:EE:05',
+            ),
+          ],
+          sendTicket: (_, _) async {
+            sends++;
+            sendStarted.complete();
+            await releaseSend.future;
+          },
+          testOnlyAllowMissingRuntimeScope: true,
+        );
+        final racingCandidate = (await racingService.scanPaired()).single;
+        final firstAttempt = racingService.testAndAuthorizeForReceipts(
+          racingCandidate,
+          settings: settings,
+          confirmPaperOutput: () async {
+            confirmations++;
+            return false;
+          },
+        );
+        await sendStarted.future;
+        await expectLater(
+          racingService.testAndAuthorizeForReceipts(
+            racingCandidate,
+            settings: settings,
+            confirmPaperOutput: () async => true,
+          ),
+          throwsFormatException,
+        );
+        releaseSend.complete();
+        expect(
+          await firstAttempt,
+          BluetoothPrinterActivationResult.paperNotConfirmed,
+        );
+        expect(sends, 1);
+        expect(confirmations, 1);
+        expect(await settings.readSavedPrinter(), isNull);
+      },
+    );
+
+    test(
+      'Bluetooth source contract is paired-only and checks bond at connect',
+      () {
+        final printerServices = File('lib/printer_services.dart')
+            .readAsStringSync();
+        expect(printerServices, isNot(contains('saveBluetoothAfterTest')));
+        expect(printerServices, contains('testAndAuthorizeForReceipts'));
+        expect(printerServices, contains('_saveConfirmedBluetooth'));
+
+        final manifest = File('android/app/src/main/AndroidManifest.xml')
+            .readAsStringSync();
+        expect(manifest, contains('android.permission.BLUETOOTH_CONNECT'));
+        expect(manifest, contains('android.permission.BLUETOOTH'));
+        expect(manifest, isNot(contains('android.permission.BLUETOOTH_SCAN')));
+        expect(manifest, isNot(contains('android.permission.BLUETOOTH_ADMIN')));
+        expect(manifest, isNot(contains('ACCESS_FINE_LOCATION')));
+        expect(manifest, isNot(contains('ACCESS_COARSE_LOCATION')));
+
+        final connector = File(
+          'vendor/unified_esc_pos_printer/lib/src/connectors/bluetooth_connector.dart',
+        ).readAsStringSync();
+        expect(
+          RegExp(r'includeDiscovery:\s*false').allMatches(connector).length,
+          2,
+        );
+
+        final native = File(
+          'vendor/unified_esc_pos_printer/android/src/main/kotlin/'
+          'com/elriztechnology/unified_esc_pos_printer/'
+          'BluetoothClassicManager.kt',
+        ).readAsStringSync();
+        final bondCheck = native.indexOf(
+          'device.bondState != BluetoothDevice.BOND_BONDED',
+        );
+        expect(bondCheck, greaterThanOrEqualTo(0));
+        expect(
+          bondCheck,
+          lessThan(native.indexOf('already connected to the same printer')),
+        );
+        expect(native, contains('"NOT_BONDED"'));
+        expect(native, contains('"PERMISSION_DENIED"'));
+      },
+    );
+
+    test(
+      'Bluetooth paper confirmation survives restart only while still paired',
+      () async {
+        SharedPreferences.setMockInitialValues({});
+        final session = VerifiedPrinterSession();
+        var stillPaired = true;
+        var permissionGranted = true;
+        Future<List<BluetoothPrinterDevice>> pairedDevices() async {
+          if (!permissionGranted) {
+            throw const PrinterPermissionException('Permission revoked');
+          }
+          return stillPaired
+              ? [
+                  const BluetoothPrinterDevice(
+                    name: 'Front counter',
+                    address: 'AA:BB:CC:DD:EE:09',
+                  ),
+                ]
+              : [];
+        }
+
+        final settings = ReceiptPrinterSettings(
+          rangeProvider: () async =>
+              (ip: '192.168.20.10', mask: '255.255.255.248'),
+          session: session,
+          pairedDeviceProvider: pairedDevices,
+          testOnlyAllowMissingRuntimeScope: true,
+        );
+        final discovery = BluetoothPrinterDiscoveryService(
+          pairedDeviceProvider: () async => [
+            BluetoothPrinterDevice(
+              name: 'Front counter',
+              address: 'aa:bb:cc:dd:ee:09',
+            ),
+          ],
+          sendTicket: (_, _) async {},
+          testOnlyAllowMissingRuntimeScope: true,
+        );
+        var candidate = (await discovery.scanPaired()).single;
+
+        expect(
+          await discovery.testAndAuthorizeForReceipts(
+            candidate,
+            settings: settings,
+            confirmPaperOutput: () async => true,
+            paperWidth: ReceiptPaperWidth.mm58,
+          ),
+          BluetoothPrinterActivationResult.saved,
+        );
+        final trusted = await settings.readTrustedPrinter();
+        expect(trusted, isA<BluetoothClassicReceiptPrinterTarget>());
+        final bluetooth = trusted! as BluetoothClassicReceiptPrinterTarget;
+        expect(bluetooth.address, 'AA:BB:CC:DD:EE:09');
+        expect(bluetooth.displayName, 'Front counter');
+        expect(bluetooth.paperWidth, ReceiptPaperWidth.mm58);
+        expect(bluetooth.senderIdentity, 'AA:BB:CC:DD:EE:09');
+        expect(
+          bluetooth.sessionIdentity,
+          'bluetooth-classic:AA:BB:CC:DD:EE:09',
+        );
+
+        final preferences = await SharedPreferences.getInstance();
+        expect(
+          preferences.getString(shopReceiptPrinterTransportKey),
+          ReceiptPrinterTransport.bluetoothClassic.name,
+        );
+        expect(
+          preferences.getString(shopReceiptBluetoothConfirmedKey),
+          'AA:BB:CC:DD:EE:09|mm58',
+        );
+        await preferences.setString(shopReceiptPaperWidthKey, 'mm80');
+        expect(await settings.readTrustedPrinter(), isNull);
+
+        candidate = (await discovery.scanPaired()).single;
+        expect(
+          await discovery.testAndAuthorizeForReceipts(
+            candidate,
+            settings: settings,
+            confirmPaperOutput: () async => true,
+            paperWidth: ReceiptPaperWidth.mm80,
+          ),
+          BluetoothPrinterActivationResult.saved,
+        );
+        expect(await settings.readTrustedPrinter(), isNotNull);
+        final afterRestart = ReceiptPrinterSettings(
+          rangeProvider: () async =>
+              (ip: '192.168.20.10', mask: '255.255.255.248'),
+          session: VerifiedPrinterSession(),
+          pairedDeviceProvider: pairedDevices,
+          testOnlyAllowMissingRuntimeScope: true,
+        );
+        expect(await afterRestart.readTrustedPrinter(), isNotNull);
+        stillPaired = false;
+        expect(await afterRestart.readTrustedPrinter(), isNull);
+        stillPaired = true;
+        permissionGranted = false;
+        expect(await afterRestart.readTrustedPrinter(), isNull);
+        permissionGranted = true;
+        expect(await afterRestart.readTrustedPrinter(), isNotNull);
+        await settings.requireRetest();
+        expect(preferences.getString(shopReceiptBluetoothConfirmedKey), isNull);
+        await preferences.setString(shopReceiptPaperWidthKey, 'mm58');
+        final freshAfterWidthChange = ReceiptPrinterSettings(
+          rangeProvider: () async =>
+              (ip: '192.168.20.10', mask: '255.255.255.248'),
+          session: VerifiedPrinterSession(),
+          pairedDeviceProvider: pairedDevices,
+          testOnlyAllowMissingRuntimeScope: true,
+        );
+        expect(await freshAfterWidthChange.readTrustedPrinter(), isNull);
+        await preferences.setString(shopReceiptPaperWidthKey, 'mm80');
+        expect(await freshAfterWidthChange.readTrustedPrinter(), isNull);
+        expect(await afterRestart.readTrustedPrinter(), isNull);
+      },
+    );
+
+    test(
+      'Bluetooth retest revocation wins over an in-flight bond read',
+      () async {
+        SharedPreferences.setMockInitialValues({});
+        const device = BluetoothPrinterDevice(
+          name: 'Counter',
+          address: 'AA:BB:CC:DD:EE:12',
+        );
+        final queryEntered = Completer<void>();
+        final releaseQuery = Completer<void>();
+        var holdBondRead = false;
+        Future<List<BluetoothPrinterDevice>> pairedDevices() async {
+          if (holdBondRead) {
+            queryEntered.complete();
+            await releaseQuery.future;
+          }
+          return [device];
+        }
+
+        ReceiptPrinterSettings newSettings() => ReceiptPrinterSettings(
+          rangeProvider: () async =>
+              (ip: '192.168.20.10', mask: '255.255.255.248'),
+          session: VerifiedPrinterSession(),
+          pairedDeviceProvider: pairedDevices,
+          testOnlyAllowMissingRuntimeScope: true,
+        );
+        final settings = newSettings();
+        final discovery = BluetoothPrinterDiscoveryService(
+          pairedDeviceProvider: pairedDevices,
+          sendTicket: (_, _) async {},
+          testOnlyAllowMissingRuntimeScope: true,
+        );
+        expect(
+          await discovery.testAndAuthorizeForReceipts(
+            (await discovery.scanPaired()).single,
+            settings: settings,
+            confirmPaperOutput: () async => true,
+          ),
+          BluetoothPrinterActivationResult.saved,
+        );
+
+        holdBondRead = true;
+        final pendingTrust = settings.readTrustedPrinter();
+        await queryEntered.future;
+        await newSettings().requireRetest();
+        holdBondRead = false;
+        releaseQuery.complete();
+        expect(await pendingTrust, isNull);
+        expect(await settings.readTrustedPrinter(), isNull);
+      },
+    );
+
+    test(
+      'Bluetooth revocation during paper confirmation cannot restore trust',
+      () async {
+        SharedPreferences.setMockInitialValues({});
+        final preferences = await SharedPreferences.getInstance();
+        const device = BluetoothPrinterDevice(
+          name: 'Counter',
+          address: 'AA:BB:CC:DD:EE:13',
+        );
+        ReceiptPrinterSettings newSettings() => ReceiptPrinterSettings(
+          preferences: () async => preferences,
+          rangeProvider: () async =>
+              (ip: '192.168.20.10', mask: '255.255.255.248'),
+          session: VerifiedPrinterSession(),
+          pairedDeviceProvider: () async => [device],
+          testOnlyAllowMissingRuntimeScope: true,
+        );
+        final settings = newSettings();
+        final discovery = BluetoothPrinterDiscoveryService(
+          pairedDeviceProvider: () async => [device],
+          sendTicket: (_, _) async {},
+          testOnlyAllowMissingRuntimeScope: true,
+        );
+        final confirmationEntered = Completer<void>();
+        final confirm = Completer<bool>();
+        final attempt = discovery.testAndAuthorizeForReceipts(
+          (await discovery.scanPaired()).single,
+          settings: settings,
+          confirmPaperOutput: () {
+            confirmationEntered.complete();
+            return confirm.future;
+          },
+        );
+        await confirmationEntered.future;
+        await newSettings().requireRetest();
+        final rejected = expectLater(
+          attempt,
+          throwsA(isA<PrinterSetupChanged>()),
+        );
+        confirm.complete(true);
+        await rejected;
+        expect(preferences.getString(shopReceiptBluetoothConfirmedKey), isNull);
+        expect(await settings.readTrustedPrinter(), isNull);
+      },
+    );
+
+    test(
+      'Bluetooth revocation during preference commit cannot restore trust',
+      () async {
+        SharedPreferences.setMockInitialValues({});
+        final preferences = await SharedPreferences.getInstance();
+        const device = BluetoothPrinterDevice(
+          name: 'Counter',
+          address: 'AA:BB:CC:DD:EE:14',
+        );
+        final preferenceReadEntered = Completer<void>();
+        final releasePreferenceRead = Completer<void>();
+        var firstPreferenceRead = true;
+        final settings = ReceiptPrinterSettings(
+          preferences: () async {
+            if (firstPreferenceRead) {
+              firstPreferenceRead = false;
+              preferenceReadEntered.complete();
+              await releasePreferenceRead.future;
+            }
+            return preferences;
+          },
+          rangeProvider: () async =>
+              (ip: '192.168.20.10', mask: '255.255.255.248'),
+          session: VerifiedPrinterSession(),
+          pairedDeviceProvider: () async => [device],
+          testOnlyAllowMissingRuntimeScope: true,
+        );
+        final otherSettings = ReceiptPrinterSettings(
+          preferences: () async => preferences,
+          rangeProvider: () async =>
+              (ip: '192.168.20.10', mask: '255.255.255.248'),
+          session: VerifiedPrinterSession(),
+          pairedDeviceProvider: () async => [device],
+          testOnlyAllowMissingRuntimeScope: true,
+        );
+        final discovery = BluetoothPrinterDiscoveryService(
+          pairedDeviceProvider: () async => [device],
+          sendTicket: (_, _) async {},
+          testOnlyAllowMissingRuntimeScope: true,
+        );
+        final attempt = discovery.testAndAuthorizeForReceipts(
+          (await discovery.scanPaired()).single,
+          settings: settings,
+          confirmPaperOutput: () async => true,
+        );
+        await preferenceReadEntered.future;
+        final revocation = otherSettings.requireRetest();
+        final rejected = expectLater(
+          attempt,
+          throwsA(isA<PrinterSetupChanged>()),
+        );
+        releasePreferenceRead.complete();
+        await rejected;
+        await revocation;
+        expect(preferences.getString(shopReceiptBluetoothConfirmedKey), isNull);
+        expect(await settings.readTrustedPrinter(), isNull);
+      },
+    );
+
+    test(
+      'network save during pending retest cannot latch Bluetooth denial',
+      () async {
+        SharedPreferences.setMockInitialValues({});
+        final preferences = await SharedPreferences.getInstance();
+        const range = (ip: '192.168.20.10', mask: '255.255.255.248');
+        final preferenceReadEntered = Completer<void>();
+        final releasePreferenceRead = Completer<void>();
+        final revoking = ReceiptPrinterSettings(
+          preferences: () async {
+            preferenceReadEntered.complete();
+            await releasePreferenceRead.future;
+            return preferences;
+          },
+          rangeProvider: () async => range,
+          session: VerifiedPrinterSession(),
+          testOnlyAllowMissingRuntimeScope: true,
+        );
+        final network = ReceiptPrinterSettings(
+          preferences: () async => preferences,
+          rangeProvider: () async => range,
+          session: VerifiedPrinterSession(),
+          testOnlyAllowMissingRuntimeScope: true,
+        );
+        final candidate = (await PrinterDiscoveryService(
+          rangeProvider: () async => range,
+          probe: (host, port) async => host == '192.168.20.9',
+          testOnlyAllowMissingRuntimeScope: true,
+        ).scan()).printers.single;
+        final revocation = revoking.requireRetest();
+        await preferenceReadEntered.future;
+        await expectLater(
+          network.saveAfterTest(candidate),
+          throwsA(isA<PrinterSetupChanged>()),
+        );
+        releasePreferenceRead.complete();
+        await revocation;
+        const device = BluetoothPrinterDevice(
+          name: 'Counter',
+          address: 'AA:BB:CC:DD:EE:15',
+        );
+        final bluetooth = ReceiptPrinterSettings(
+          preferences: () async => preferences,
+          rangeProvider: () async => range,
+          session: VerifiedPrinterSession(),
+          pairedDeviceProvider: () async => [device],
+          testOnlyAllowMissingRuntimeScope: true,
+        );
+        final discovery = BluetoothPrinterDiscoveryService(
+          pairedDeviceProvider: () async => [device],
+          sendTicket: (_, _) async {},
+          testOnlyAllowMissingRuntimeScope: true,
+        );
+        expect(
+          await discovery.testAndAuthorizeForReceipts(
+            (await discovery.scanPaired()).single,
+            settings: bluetooth,
+            confirmPaperOutput: () async => true,
+          ),
+          BluetoothPrinterActivationResult.saved,
+        );
+        expect(await bluetooth.readTrustedPrinter(), isNotNull);
+      },
+    );
+
+    test('ambiguous Bluetooth dispatch needs confirmation and never duplicates sale effects', () async {
+      SharedPreferences.setMockInitialValues({});
+      final database = ShopDatabase(NativeDatabase.memory());
+      try {
+        await database.addProduct(
+          id: 'bluetooth-tea',
+          name: 'Tea',
+          priceMmk: 2500,
+          openingStock: 3,
+        );
+        final receipt = await database.recordManagedTestCashSale(
+          operationId: 'bluetooth-sale-operation',
+          lines: const [
+            ShopSaleLineInput(productId: 'bluetooth-tea', quantity: 1),
+          ],
+        );
+        final baseline = (
+          sales: await database.countSales(),
+          stock: await database.countStockMovements(),
+          outbox: await database.countOutboxOperations(),
+          onHand: (await database.readActiveProducts()).single.onHand,
+        );
+        final settings = ReceiptPrinterSettings(
+          rangeProvider: () async =>
+              (ip: '192.168.20.10', mask: '255.255.255.248'),
+          session: VerifiedPrinterSession(),
+          pairedDeviceProvider: () async => [
+            const BluetoothPrinterDevice(
+              name: 'Counter',
+              address: 'AA:BB:CC:DD:EE:10',
+            ),
+          ],
+          testOnlyAllowMissingRuntimeScope: true,
+        );
+        final discovery = BluetoothPrinterDiscoveryService(
+          pairedDeviceProvider: () async => [
+            BluetoothPrinterDevice(
+              name: 'Counter',
+              address: 'AA:BB:CC:DD:EE:10',
+            ),
+          ],
+          sendTicket: (_, _) async {},
+          testOnlyAllowMissingRuntimeScope: true,
+        );
+        expect(
+          await discovery.testAndAuthorizeForReceipts(
+            (await discovery.scanPaired()).single,
+            settings: settings,
+            confirmPaperOutput: () async => true,
+          ),
+          BluetoothPrinterActivationResult.saved,
+        );
+        var sendCalls = 0;
+        final reprint = ReceiptReprintService(
+          settings: settings,
+          send: (address, persisted, myanmar) async {
+            sendCalls++;
+            expect(address, 'AA:BB:CC:DD:EE:10');
+            expect(persisted.id, receipt.id);
+            throw StateError('synthetic ambiguous write');
+          },
+          testOnlyAllowMissingRuntimeScope: true,
+        );
+        final coordinator = SavedReceiptPrintCoordinator(database);
+
+        expect(
+          await coordinator.printSavedReceipt(
+            receiptId: receipt.id,
+            purpose: SavedReceiptPrintPurpose.initial,
+            resolveTrustedSender: () =>
+                reprint.resolveTrustedSender(myanmar: false),
+            confirmPaper: () async => false,
+          ),
+          SavedReceiptPrintResult.ambiguous,
+        );
+        expect(sendCalls, 1);
+
+        expect(
+          await coordinator.printSavedReceipt(
+            receiptId: receipt.id,
+            purpose: SavedReceiptPrintPurpose.initial,
+            resolveTrustedSender: () =>
+                reprint.resolveTrustedSender(myanmar: false),
+            confirmPaper: () async => false,
+          ),
+          SavedReceiptPrintResult.cancelled,
+        );
+        expect(sendCalls, 1);
+
+        expect(
+          await coordinator.printSavedReceipt(
+            receiptId: receipt.id,
+            purpose: SavedReceiptPrintPurpose.initial,
+            resolveTrustedSender: () =>
+                reprint.resolveTrustedSender(myanmar: false),
+            confirmPaper: () async => true,
+          ),
+          SavedReceiptPrintResult.ambiguous,
+        );
+        expect(sendCalls, 2);
+        expect(await database.countSales(), baseline.sales);
+        expect(await database.countStockMovements(), baseline.stock);
+        expect(await database.countOutboxOperations(), baseline.outbox);
+        expect(
+          (await database.readActiveProducts()).single.onHand,
+          baseline.onHand,
+        );
+      } finally {
+        await database.close();
+      }
     });
 
     test('saved IP needs current-session printer trust', () async {
@@ -4782,6 +6013,55 @@ void main() {
 }
 
 Future<void> _dropV16MemberSchema(ShopDatabase database) async {
+  for (final definitions in [
+    shopConnectedDeviceProfileSchemaDefinitionsV42(),
+    shopConnectedCloudFeedSchemaDefinitionsV41(),
+    shopConnectedCloudFeedSchemaDefinitionsV40(),
+    shopConnectedTrustedTimeClientSchemaDefinitionsV39(),
+    shopConnectedTrustedTimeIssuerSchemaDefinitionsV38(),
+    shopConnectedTrustedTimeSchemaDefinitionsV37(),
+    shopConnectedAuthorityCheckpointSchemaDefinitionsV36(),
+    shopConnectedCloudProofSchemaDefinitionsV35(),
+    shopConnectedReplicaSchemaDefinitionsV33(),
+    shopConnectedReplicaSchemaDefinitionsV32(),
+    shopConnectedReservationSessionSchemaDefinitionsV31(),
+    shopConnectedAuthorityPayloadSchemaDefinitionsV30(),
+  ]) {
+    for (final definition in definitions.entries.toList().reversed) {
+      final type = shopSchemaObjectTypeForDefinition(definition.value);
+      await database.customStatement(
+        'DROP ${type == 'table'
+            ? 'TABLE'
+            : type == 'index'
+            ? 'INDEX'
+            : 'TRIGGER'} IF EXISTS ${definition.key}',
+      );
+    }
+  }
+  for (final definition
+      in shopConnectedEnvelopeSchemaDefinitionsV29().entries
+          .toList()
+          .reversed) {
+    final type = shopSchemaObjectTypeForDefinition(definition.value);
+    await database.customStatement(
+      'DROP ${type == 'table'
+          ? 'TABLE'
+          : type == 'index'
+          ? 'INDEX'
+          : 'TRIGGER'} IF EXISTS ${definition.key}',
+    );
+  }
+  for (final definition
+      in shopConnectedSiteSchemaDefinitionsV28().entries.toList().reversed) {
+    final type = shopSchemaObjectTypeForDefinition(definition.value);
+    await database.customStatement(
+      'DROP ${type == 'table'
+          ? 'TABLE'
+          : type == 'index'
+          ? 'INDEX'
+          : 'TRIGGER'} IF EXISTS ${definition.key}',
+    );
+  }
   await database.customStatement(
     'ALTER TABLE shop_sales DROP COLUMN cash_tendered_mmk',
   );

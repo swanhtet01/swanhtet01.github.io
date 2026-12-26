@@ -32,8 +32,13 @@ class BluetoothPlatformChannel {
   /// Request Bluetooth permissions required by the current platform.
   ///
   /// Returns `true` if all required permissions were granted.
-  Future<bool> requestBluetoothPermissions() async {
-    return await _method.invokeMethod<bool>('requestPermissions') ?? false;
+  Future<bool> requestBluetoothPermissions({
+    bool includeDiscovery = true,
+  }) async {
+    return await _method.invokeMethod<bool>('requestPermissions', {
+          'includeDiscovery': includeDiscovery,
+        }) ??
+        false;
   }
 
   /// Start a BLE scan. Results arrive via [bleScanResults].
@@ -80,8 +85,9 @@ class BluetoothPlatformChannel {
 
   /// Returns whether the connected characteristic supports write-without-response.
   Future<bool> bleSupportsWriteWithoutResponse() async {
-    return await _method
-            .invokeMethod<bool>('bleSupportsWriteWithoutResponse') ??
+    return await _method.invokeMethod<bool>(
+          'bleSupportsWriteWithoutResponse',
+        ) ??
         false;
   }
 

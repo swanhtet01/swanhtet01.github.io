@@ -13,6 +13,7 @@ const defaultOutput = resolve(
 const identities = Object.freeze({
   android: Object.freeze({
     production: 'dev.supermega.supermega_shop',
+    local_pilot_v1: 'dev.supermega.supermega_shop.localpilot',
     synthetic_qa_v1: 'dev.supermega.supermega_shop.qa',
   }),
   ios: Object.freeze({
@@ -32,7 +33,7 @@ function parseArguments(argv) {
     const value = argv[index + 1]
     if (!['--platform', '--profile', '--output'].includes(key) || !value) {
       throw new Error(
-        'usage: generate_shop_build_identity.mjs --platform android|ios|windows --profile production|synthetic_qa_v1 [--output path]',
+        'usage: generate_shop_build_identity.mjs --platform android|ios|windows --profile production|local_pilot_v1|synthetic_qa_v1 [--output path]',
       )
     }
     if (values.has(key)) throw new Error(`duplicate_argument:${key}`)
@@ -54,7 +55,7 @@ function parseArguments(argv) {
 }
 
 function assertProviderIsolation(profile, environment) {
-  if (profile !== 'synthetic_qa_v1') return
+  if (!['local_pilot_v1', 'synthetic_qa_v1'].includes(profile)) return
   for (const name of [
     'SUPABASE_URL',
     'SUPABASE_PUBLISHABLE_KEY',
@@ -62,21 +63,27 @@ function assertProviderIsolation(profile, environment) {
     'SHOP_CONNECTED_ORDERS_ENABLED',
   ]) {
     if ((environment[name] ?? '').trim()) {
-      throw new Error(`shop_qa_provider_value_forbidden:${name}`)
+      const scope = profile === 'local_pilot_v1' ? 'local_pilot' : 'qa'
+      throw new Error(`shop_${scope}_provider_value_forbidden:${name}`)
     }
   }
 }
 
 function sourceFor(platform, profile) {
-  const qaProfile = profile === 'synthetic_qa_v1' ? 'synthetic-qa-v1' : ''
+  const qaProfile = profile === 'synthetic_qa_v1'
+    ? 'synthetic-qa-v1'
+    : profile === 'local_pilot_v1'
+      ? 'local-pilot-v1'
+      : ''
   return `// GENERATED FILE. DO NOT EDIT.
 // tools/generate_shop_build_identity.mjs binds the Dart runtime tuple to the
-// platform package identity before a production or synthetic-QA build.
+// platform package identity before a production, Local Pilot, or synthetic-QA build.
 const shopBuildIdentityProfile = '${profile}';
 const shopBuildIdentityQaProfileId = '${qaProfile}';
 const shopBuildIdentityPlatformIdentity = '${identities[platform][profile]}';
 const shopBuildIdentityAllowedProfiles = <String>[
   'production',
+  'local_pilot_v1',
   'synthetic_qa_v1',
 ];
 `
