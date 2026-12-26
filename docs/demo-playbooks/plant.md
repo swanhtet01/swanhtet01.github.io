@@ -6,7 +6,7 @@ Who this is for: factories and workshops that plan jobs and record output by shi
 
 The pitch, verbatim from approved copy (eyebrow `Plant operations`):
 
-- `SuperMega builds business software. Shop is its customer-facing product and is in development; pilot access is not open yet.`
+- `SuperMega builds software for Myanmar businesses. SuperMega POS and its Shop, Café, and Service templates are in development; pilot access is closed.`
 - `Plan jobs, record output, and close shifts.`
 - `Use the working Plant sample for jobs, output, material trace, quality holds, maintenance, problems, and shift close. Machine control and live production writes stay behind review.`
 
