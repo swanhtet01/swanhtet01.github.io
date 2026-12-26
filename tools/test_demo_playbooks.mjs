@@ -40,7 +40,10 @@ const corpusPaths = [
 const corpus = corpusPaths.map(read).join('\n')
 const manifest = JSON.parse(read('site-manifest.json'))
 const generator = read('tools/create_public_vercel_output.mjs')
+const coreApp = read('showroom/src/core/CoreApp.tsx')
+const productOnboarding = read('showroom/src/core/ProductOnboardingPage.tsx')
 const productSetup = read('showroom/src/core/product-setup.ts')
+const settingsPage = read('showroom/src/core/SettingsPage.tsx')
 const accountRoutes = read('showroom/src/core/account-routes.ts')
 const packageManifest = JSON.parse(read('package.json'))
 
@@ -49,21 +52,40 @@ const packageManifest = JSON.parse(read('package.json'))
 const derived = new Set()
 
 check(manifest.release?.productionDomain === 'https://supermega.dev', 'manifest_production_domain')
-// The public surface presents products through screenshots and one Login.
-// Historical contact links below remain valid app/support routes, not public CTAs.
-check(generator.includes('href="https://app.supermega.dev/login">Login</a>'), 'generator_single_login_route')
+// The public surface presents products through screenshots and keeps account
+// access out of public navigation while login is unavailable.
+check(!generator.includes('href="https://app.supermega.dev/login"'), 'public_generator_omits_unverified_signin_route')
+check(generator.includes('href="/contact/">Contact</a>'), 'generator_contact_navigation_retained')
 check(generator.includes('class="platform-image"'), 'generator_product_screenshots')
 check(!generator.includes('function assistedSetupAction('), 'generator_setup_funnel_removed')
 check(!generator.includes('Open Shop Profit Control'), 'generator_profit_control_action_removed')
 check(generator.includes('href="/contact/">Contact</a>'), 'generator_contact_footer')
 derived.add('/contact/?product=guide&source=assisted-setup')
-// Historical deep links stay supported, but are not the current acquisition CTA.
-check(generator.includes('source.value=location.href')
-  && generator.includes('>Send message</button>')
-  && !generator.includes("submit.textContent='Request managed pilot'"), 'legacy_contact_uses_standard_form_and_preserves_source')
+// Keep the historical assisted-setup implementation recognizable to old
+// playbooks while requiring the emitted Contact journey to remain closed.
+const contactMarkup = generator.match(/const contactHtml = documentHtml\(\{[\s\S]*?content: `([\s\S]*?)`,\s*\n\}\)/)?.[1] ?? ''
+check(generator.includes('const contactFunction =') && generator.includes("'/api/contact-submissions'")
+  && contactMarkup.includes('class="contact-closed journey-panel"')
+  && contactMarkup.includes('This website isn’t taking pilot applications or support requests.')
+  && contactMarkup.includes('href="/privacy/"')
+  && !/href=["']mailto:|swanhtet@supermega\.dev|<form\b|<button\b|<input\b|<textarea\b|data-contact-form|\/api\/contact-submissions|fetch\(/i.test(contactMarkup)
+  && !generator.includes('>Send message</button>')
+  && !generator.includes("submit.textContent='Request managed pilot'"), 'legacy_intake_source_retained_but_public_contact_closed')
 
 check(productSetup.includes("utm_medium: 'guided_trial'")
-  && productSetup.includes('return `https://supermega.dev/contact/?${query.toString()}`'), 'app_contact_url_builder_pattern')
+  && productSetup.includes('return `https://supermega.dev/contact/?${query.toString()}`')
+  && coreApp.includes('return `https://supermega.dev/contact/?${query.toString()}${handoff ? `#${handoff}` : \'\'}`')
+  && productSetup.includes('export const publicContactClosedCopy = {')
+  && productOnboarding.includes('publicContactClosedCopy.en')
+  && productOnboarding.includes('publicContactClosedCopy.my')
+  && settingsPage.includes('publicContactClosedCopy.en')
+  && settingsPage.includes('publicContactClosedCopy.my')
+  && !productOnboarding.includes('managedTrialRequestUrl(')
+  && !settingsPage.includes('managedTrialRequestUrl(')
+  && !productOnboarding.includes('Ask SuperMega to set up')
+  && !settingsPage.includes('>Request managed AI</a>')
+  && !settingsPage.includes('>Request managed pilot</a>')
+  && !settingsPage.includes('>Request managed trial</a>'), 'app_closed_contact_self_service_boundary')
 check(productSetup.includes('/settings/?product=${encodeURIComponent(productContracts[product].slug)}'), 'app_guided_setup_path_pattern')
 check(accountRoutes.includes("template: 'managed-account'"), 'account_contact_template_pattern')
 
@@ -124,8 +146,8 @@ for (const file of files) {
     check(text.includes(`eyebrow \`${product.eyebrow}\``), `${file}:eyebrow_drift`)
   } else {
     check(text.includes(`\`${page.title}\``), `${file}:public_title_drift`)
-    check(text.includes('one Login'), `${file}:single_login_navigation_missing`)
   }
+  if (productId === 'shop') check(text.includes('no public login'), `${file}:unavailable_login_boundary_missing`)
   check(text.includes(`- \`${renderedDescription}\``), `${file}:description_drift`)
   check(text.includes(`\`${product.secondaryCta.label}\``), `${file}:assisted_setup_label_missing`)
   check(text.includes(`\`${product.secondaryCta.url}\``), `${file}:assisted_setup_route_missing`)

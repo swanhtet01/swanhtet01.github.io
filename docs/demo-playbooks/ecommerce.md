@@ -7,13 +7,13 @@ Current public page:
 - `Commerce | Your product catalog | SuperMega`
 - `Help customers browse your products and prepare a request. Your team confirms availability, orders and payment.`
 
-The public website shows interface screenshots and one Login. Contact is in the footer. It has no sample, trial, setup or product-launch buttons.
+The public website shows interface screenshots and links to Shop and Contact. It has no public login, sample, trial, setup or product-launch buttons.
 
 Use this as a service walkthrough. The product route is not proof of a provisioned business, published deliverable or completed customer acceptance.
 
 ## 2. Pre-demo setup
 
-Use an isolated browser profile and synthetic business details. Customer entry starts at `/ecommerce/` or `Login`; it does not require customers to configure a sample workspace. Internal legacy setup routes are retained for rehearsals only. Never reset existing customer work for a presentation.
+Use an isolated browser profile and synthetic business details. Customer-facing information starts at `/ecommerce/`; contact requests use `/contact/`. There is no public login while account access is unavailable. Internal legacy setup routes are retained for rehearsals only. Never reset existing customer work for a presentation.
 
 ## 3. Demo script
 

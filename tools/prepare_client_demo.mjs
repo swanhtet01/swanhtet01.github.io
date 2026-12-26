@@ -169,7 +169,7 @@ function normalizedClientContactEvent(event) {
   if (!/^LEAD-[A-Z0-9]{8,72}$/.test(leadId)) fail('client_contact_lead_invalid')
   const requestedProduct = CONTACT_PRODUCT[String(event.record.workflow || '').trim().toLowerCase()]
   if (!requestedProduct) fail('client_contact_product_invalid')
-  const company = boundedPrivateText(event.record.company, 'client_contact_company_invalid', 180, { singleLine: true })
+  const company = boundedPrivateText(event.record.company, 'client_contact_company_invalid', 180, { optional: true, singleLine: true })
   const goal = boundedPrivateText(event.record.goal, 'client_contact_goal_invalid', 4_000)
   const requestedTemplate = boundedPrivateText(String(event.record.requested_package || ''), 'client_contact_template_invalid', 120, { optional: true, singleLine: true })
   const submittedAt = canonicalTimestamp(event.record.submitted_at)
@@ -204,6 +204,8 @@ export function buildClientContactIntake(event, review) {
   if (review.requestDigest !== sha256(JSON.stringify(contact))) fail('client_contact_review_request_changed')
   const reviewedAt = canonicalTimestamp(review.reviewedAt)
   if (!reviewedAt || Date.parse(reviewedAt) < Date.parse(contact.submittedAt)) fail('client_contact_review_time_invalid')
+  // Review covers the presence or absence of a company name. The private workspace
+  // still requires its own explicit label and approval; no name is inferred.
   if (review.companyReviewed !== true || review.goalReviewed !== true || review.privateWorkspaceApproved !== true) fail('client_contact_review_approval_required')
 
   const workspace = reviewedContactLabel(review.workspace, 'client_contact_workspace_invalid', 60)

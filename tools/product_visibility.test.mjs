@@ -40,17 +40,35 @@ test('unavailable sign-in offers saved work and assisted setup without demo entr
 
 test('release assets require the current login choices and local workspace boundary', async () => {
   const source = await readFile(resolve(root, 'tools/verify_app_release_live.mjs'), 'utf8')
-  const body = source.slice(source.indexOf('export function verifyCurrentReleaseAssets('), source.indexOf('async function readArtifactChunk('))
-    .replace('export function', 'function')
+  const body = source.slice(source.indexOf('const knownLegacyReleaseCommit ='), source.indexOf('async function readArtifactChunk('))
+    .replaceAll('export function', 'function')
   // Extract only the pure validator: importing this CLI would make live requests.
   const validate = runInNewContext(`${body}; verifyCurrentReleaseAssets`)
   const inspectGroups = runInNewContext(`${body.replace('let checks = 0', 'return groups; let checks = 0')}; verifyCurrentReleaseAssets`)
-  const keys = ['assetCorpus', 'operationsChunk', 'productSystemNavigatorChunk', 'productOnboardingChunk', 'settingsChunk', 'ecommerceProductCorpus', 'websiteChunk', 'clientDataOnboardingChunk', 'managedLoginChunk', 'managedAccountChunk', 'companyBackupCorpus', 'activationRunbookChunk']
-  const input = { manifest: { brand: { colors: { accent: '#fixture-accent', ink: '#fixture-ink' } } }, ...Object.fromEntries(keys.map(key => [key, key])) }
+  const setupChunkReference = 'product-setup-fixture.js'
+  const keys = ['assetCorpus', 'operationsChunk', 'productSystemNavigatorChunk', 'productOnboardingChunk', 'productSetupChunk', 'settingsChunk', 'ecommerceProductCorpus', 'websiteChunk', 'clientDataOnboardingChunk', 'managedLoginChunk', 'managedAccountChunk', 'companyBackupCorpus', 'activationRunbookChunk']
+  const input = {
+    manifest: { brand: { colors: { accent: '#fixture-accent', ink: '#fixture-ink' } } },
+    ...Object.fromEntries(keys.map(key => [key, key])),
+    productSetupChunkReference: setupChunkReference,
+    expectedContactContract: 'closed-intake-v1',
+  }
+  input.productOnboardingChunk += `\n${setupChunkReference}`
+  input.settingsChunk += `\n${setupChunkReference}`
   const groups = inspectGroups(input)
+  const groupedRequirements = groups.map(([name, corpus, required]) => [
+    name,
+    keys.find(key => input[key] === corpus),
+    required,
+  ])
+  assert.ok(groupedRequirements.every(([, key]) => key), 'fixture corpus must map to one input key')
   for (const key of keys) input[key] = ''
-  for (const [, key, required] of groups) input[key] += `${required.join('\n')}\n`
+  for (const [, key, required] of groupedRequirements) input[key] += `${required.join('\n')}\n`
+  input.productOnboardingChunk += setupChunkReference
+  input.settingsChunk += setupChunkReference
   assert.doesNotThrow(() => validate(input))
+  assert.throws(() => validate({ ...input, expectedContactContract: undefined }), /unsupported_current_release_contact_contract:undefined/)
+  assert.throws(() => validate({ ...input, expectedContactContract: 'open-intake-v1' }), /unsupported_current_release_contact_contract:open-intake-v1/)
   const requiredLogin = groups.find(([name]) => name === 'company_login')[2]
   for (const label of ['Saved work on this device', 'Contact support', 'Contact support for account access. Your saved work is still available on this device.']) {
     assert.ok(requiredLogin.includes(label), `missing login contract: ${label}`)
@@ -110,31 +128,63 @@ test('saved Plant setup survives visibility projection byte-for-byte', () => {
   assert.ok(productContracts.production.templates.length > 0)
 })
 
-test('generated public home and contact offer only active products', async () => {
+test('generated public home distinguishes SuperMega from Shop and keeps other product routes internal', async () => {
   const home = main(await html('index.html')), contact = main(await html('contact/index.html'))
-  assert.equal((home.match(/class="product-story"/g)??[]).length, 3)
-  assert.doesNotMatch(home, /Plant|all four|href="[^\"]*(?:\/plant\/|product=plant)/)
-  assert.deepEqual([...contact.matchAll(/<option value="([^"]+)">/g)].map(m=>m[1]), ['guide','shop','ecommerce','website'])
-  for (const product of activeProductContracts(manifest)) {
-    const page = main(await html(product.id+'/index.html'))
-    const fullPage = await html(product.id+'/index.html')
-    assert.equal((fullPage.match(/href="https:\/\/app\.supermega\.dev\/login"/g) ?? []).length, 1)
-    assert.match(page, /class="platform-image"/)
-    assert.doesNotMatch(page, /Request assisted setup|Open Shop|Open Ecommerce|Open Website/)
-    assert.doesNotMatch(page, /product=plant|href="\/plant\//)
+  assert.match(home, /Business software for Myanmar\./)
+  assert.match(home, /Shop is a SuperMega product for counter sales, order follow-up and stock management in Myanmar\./)
+  assert.match(home, /Shop is in development\. Pilot access is not open\./)
+  assert.match(home, /href="\/shop\/">Explore Shop<\/a>/)
+  assert.match(home, /class="home-product-entry journey-panel"[^>]*id="home-shop-entry"/)
+  assert.doesNotMatch(home, /class="home-contact-link"|href="\/contact\/"/)
+  assert.match(home, /class="home-shop-proof"/)
+  assert.match(home, /shop-checkout-1200-en\.png/)
+  assert.match(home, /Shop sample screen — sample data only\. No real sale or payment occurs on this page\./)
+  assert.doesNotMatch(home, /id="(?:website|ecommerce|plant)"|href="\/(?:website|ecommerce|plant)\//)
+  const contactMy = main(await html('my/contact/index.html'))
+  assert.match(contact, /This website isn’t taking pilot applications or support requests\./)
+  assert.doesNotMatch(contact, /href="mailto:|swanhtet@supermega\.dev/)
+  assert.match(contact, /href="\/privacy\/">Privacy notice<\/a>/)
+  assert.match(contactMy, /ဤဝဘ်ဆိုက်မှ စမ်းသပ်အသုံးပြုခွင့် လျှောက်ထားမှုများ သို့မဟုတ် အကူအညီတောင်းဆိုမှုများကို လက်မခံသေးပါ။/)
+  assert.doesNotMatch(contactMy, /href="mailto:|swanhtet@supermega\.dev/)
+  assert.match(contactMy, /href="\/my\/privacy\/">ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ အသိပေးချက်<\/a>/)
+  assert.doesNotMatch(contact + contactMy, /<form\b|<button\b[^>]*type="submit|<input\b|<textarea\b|data-contact-form|\/api\/contact-submissions|fetch\(/i)
+  assert.deepEqual(manifest.publicDiscoverableProductIds, ['shop'])
+  const shop = main(await html('shop/index.html'))
+  assert.match(shop, /class="platform-image shop-checkout-visual"/)
+  assert.match(shop, /Shop is in development\. Pilot access is not open\./)
+  for (const id of ['website', 'ecommerce']) {
+    const page = await html(`${id}/index.html`)
+    assert.match(page, /name="robots" content="noindex,nofollow"/)
+    assert.match(page, /Internal review route/)
+    assert.match(page, /not a current product offer/)
+    assert.doesNotMatch(page, /<meta property="product:|"@type":"Product"/)
+    assert.doesNotMatch(home, new RegExp(`href="/${id}/`))
   }
 })
 
 test('Plant public route becomes compatibility-only, not sales or new setup', async () => {
   const page = await html('plant/index.html'), content = main(page)
-  assert.match(page, /name="robots" content="noindex,follow"/)
+  assert.match(page, /name="robots" content="noindex,nofollow"/)
   assert.match(content, /not offered for new setup/)
   assert.match(content, /Existing workspace records are preserved/)
-  assert.match(content, /href="\/#products">View current products/)
+  assert.match(content, /href="\/shop\/">View Shop/)
   assert.doesNotMatch(content, /Open retained workspace|href="[^\"]*\/plant\//)
   assert.doesNotMatch(content, /first-job-templates|Start free sample|Request assisted setup|product=plant|\?template=|\?pack=/)
   assert.doesNotMatch(await html('sitemap.xml'), /<loc>https:\/\/supermega.dev\/plant\/<\/loc>/)
   const config = JSON.parse(await readFile(resolve(root,'.vercel/output/config.json'),'utf8'))
-  assert.ok(config.routes.some(route => route.headers?.Location === '/plant/'))
-  assert.ok(!config.routes.some(route => route.headers?.Location === '/#plant'))
+  const destinations = config.routes.filter(route => route.status === 308).map(route => route.headers?.Location)
+  assert.ok(destinations.includes('/shop/'))
+  assert.ok(destinations.includes('/'))
+  assert.ok(destinations.includes('/privacy/'))
+  assert.ok(destinations.includes('/plant/'))
+  assert.ok(destinations.includes('/website/'))
+  assert.ok(destinations.includes('/ecommerce/'))
+  assert.ok(!destinations.some(destination => typeof destination === 'string' && destination.includes('#')))
+  const redirectTo = path => config.routes.find(route => route.status === 308 && new RegExp(route.src).test(path))?.headers?.Location
+  for (const [path, destination] of [
+    ['/solutions/', '/'], ['/offers/', '/'], ['/templates/example/', '/'], ['/work/example/', '/'],
+    ['/products/', '/'], ['/trust/', '/privacy/'], ['/products/shop/', '/shop/'],
+    ['/products/factory/', '/plant/'], ['/products/website/', '/website/'],
+    ['/products/ecommerce/', '/ecommerce/'], ['/ai-agent-solutions/', '/'],
+  ]) assert.equal(redirectTo(path), destination, `${path} redirect`)
 })

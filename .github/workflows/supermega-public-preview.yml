@@ -1,0 +1,214 @@
+name: SuperMega Public - Protected Preview QA
+
+on:
+  workflow_dispatch:
+    inputs:
+      preview_pull_request:
+        description: Exact open draft same-repository pull request number
+        required: true
+        type: string
+      preview_commit:
+        description: Exact 40-character pull request head commit to verify in protected Preview
+        required: true
+        type: string
+      confirmation:
+        description: Type DEPLOY SUPERMEGA PUBLIC PREVIEW
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: supermega-public-preview
+  cancel-in-progress: false
+
+jobs:
+  verify-public-preview:
+    if: ${{ github.ref == 'refs/heads/main' && github.repository == 'swanhtet01/swanhtet01.github.io' && github.workflow_ref == 'swanhtet01/swanhtet01.github.io/.github/workflows/supermega-public-preview.yml@refs/heads/main' && github.workflow_sha == github.sha }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: public-preview
+    env:
+      VERCEL_ORG_ID: team_wI4l7ZgSxcEztQPSlCCYVeJ5
+      VERCEL_PROJECT_ID: prj_Yaf0cZYbiFXcLkMcKaAm4alPWMhR
+      PUBLIC_PREVIEW_PROJECT_ID: prj_Yaf0cZYbiFXcLkMcKaAm4alPWMhR
+
+    steps:
+      - name: Require exact owner Preview instruction
+        env:
+          REQUESTED_PREVIEW_PULL_REQUEST: ${{ inputs.preview_pull_request }}
+          REQUESTED_PREVIEW_COMMIT: ${{ inputs.preview_commit }}
+          PREVIEW_CONFIRMATION: ${{ inputs.confirmation }}
+          PREVIEW_ACTOR: ${{ github.actor }}
+          PREVIEW_TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+        run: |
+          if ! [[ "$REQUESTED_PREVIEW_PULL_REQUEST" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::preview_pull_request must be a canonical positive integer."
+            exit 1
+          fi
+          if ! [[ "$REQUESTED_PREVIEW_COMMIT" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::preview_commit must be the exact 40-character lowercase commit."
+            exit 1
+          fi
+          if [ "$PREVIEW_CONFIRMATION" != "DEPLOY SUPERMEGA PUBLIC PREVIEW" ]; then
+            echo "::error::protected Preview confirmation is missing."
+            exit 1
+          fi
+          if [ "$PREVIEW_ACTOR" != "swanhtet01" ]; then
+            echo "::error::only the repository owner may authorize a protected Preview deployment."
+            exit 1
+          fi
+          if [ "$PREVIEW_TRIGGERING_ACTOR" != "swanhtet01" ]; then
+            echo "::error::only the repository owner may trigger or rerun a protected Preview deployment."
+            exit 1
+          fi
+
+      - name: Admit exact open draft PR head
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
+        env:
+          REQUESTED_PREVIEW_PULL_REQUEST: ${{ inputs.preview_pull_request }}
+          REQUESTED_PREVIEW_COMMIT: ${{ inputs.preview_commit }}
+        with:
+          script: |
+            const repository = `${context.repo.owner}/${context.repo.repo}`
+            const pullNumber = Number(process.env.REQUESTED_PREVIEW_PULL_REQUEST)
+            if (repository !== 'swanhtet01/swanhtet01.github.io') throw new Error('preview_repository_wrong')
+            if (!Number.isSafeInteger(pullNumber) || pullNumber < 1
+              || String(pullNumber) !== process.env.REQUESTED_PREVIEW_PULL_REQUEST) throw new Error('preview_pull_request_wrong')
+            const { data: pull } = await github.rest.pulls.get({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              pull_number: pullNumber,
+            })
+            if (pull.number !== pullNumber || pull.state !== 'open' || pull.draft !== true || pull.merged !== false) {
+              throw new Error('preview_pull_request_state_wrong')
+            }
+            if (pull.base?.repo?.full_name !== repository || pull.base?.ref !== 'main') {
+              throw new Error('preview_pull_request_base_wrong')
+            }
+            if (pull.head?.repo?.full_name !== repository || pull.head?.sha !== process.env.REQUESTED_PREVIEW_COMMIT) {
+              throw new Error('preview_pull_request_head_wrong')
+            }
+
+      - name: Checkout the exact Preview commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.preview_commit }}
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Assert exact Preview checkout
+        env:
+          REQUESTED_PREVIEW_COMMIT: ${{ inputs.preview_commit }}
+        run: |
+          ACTUAL_SHA="$(git rev-parse HEAD)"
+          if [ "$ACTUAL_SHA" != "$REQUESTED_PREVIEW_COMMIT" ]; then
+            echo "::error::checked-out Preview commit does not match the owner instruction."
+            exit 1
+          fi
+
+      - name: Setup Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            showroom/package-lock.json
+
+      - name: Install exact verification dependencies
+        run: |
+          npm ci --ignore-scripts
+          npm --prefix showroom ci --ignore-scripts
+
+      - name: Require protected Preview credential
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          if [ -z "$VERCEL_TOKEN" ]; then
+            echo "::error::VERCEL_TOKEN is not configured for the public-preview environment."
+            exit 1
+          fi
+
+      - name: Link the locked public Preview project
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          rm -rf -- .vercel
+          npx --yes vercel@56.1.0 pull --yes --environment=preview --token="$VERCEL_TOKEN"
+
+      - name: Verify the linked public Preview project
+        run: node tools/verify_public_preview_project_link.mjs
+
+      - name: Verify protected Preview project controls
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          npx --yes vercel@56.1.0 api "/v9/projects/$PUBLIC_PREVIEW_PROJECT_ID?teamId=$VERCEL_ORG_ID" --raw --token="$VERCEL_TOKEN" | node tools/verify_vercel_project_state.mjs public
+
+      - name: Generate and verify the exact Preview artifact
+        env:
+          SUPERMEGA_HQ_VERIFY_MODE: release-contracts
+          SUPERMEGA_RELEASE_COMMIT: ${{ inputs.preview_commit }}
+        run: npm run public:prebuilt
+
+      - name: Revalidate exact open draft PR head before deploy
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
+        env:
+          REQUESTED_PREVIEW_PULL_REQUEST: ${{ inputs.preview_pull_request }}
+          REQUESTED_PREVIEW_COMMIT: ${{ inputs.preview_commit }}
+        with:
+          script: |
+            const repository = `${context.repo.owner}/${context.repo.repo}`
+            const pullNumber = Number(process.env.REQUESTED_PREVIEW_PULL_REQUEST)
+            if (repository !== 'swanhtet01/swanhtet01.github.io') throw new Error('preview_repository_wrong')
+            if (!Number.isSafeInteger(pullNumber) || pullNumber < 1
+              || String(pullNumber) !== process.env.REQUESTED_PREVIEW_PULL_REQUEST) throw new Error('preview_pull_request_wrong')
+            const { data: pull } = await github.rest.pulls.get({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              pull_number: pullNumber,
+            })
+            if (pull.number !== pullNumber || pull.state !== 'open' || pull.draft !== true || pull.merged !== false) {
+              throw new Error('preview_pull_request_state_wrong')
+            }
+            if (pull.base?.repo?.full_name !== repository || pull.base?.ref !== 'main') {
+              throw new Error('preview_pull_request_base_wrong')
+            }
+            if (pull.head?.repo?.full_name !== repository || pull.head?.sha !== process.env.REQUESTED_PREVIEW_COMMIT) {
+              throw new Error('preview_pull_request_head_wrong')
+            }
+
+      - name: Deploy isolated protected Preview candidate
+        id: deploy
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          DEPLOYMENT_URL="$(npx --yes vercel@56.1.0 deploy --prebuilt --target=preview --yes --token="$VERCEL_TOKEN" --meta "githubCommitSha=${{ inputs.preview_commit }}" --meta "githubCommitRef=${{ github.ref_name }}")"
+          if ! [[ "$DEPLOYMENT_URL" =~ ^https://supermega-public-[a-z0-9]{9}-swanhtet01s-projects\.vercel\.app$ ]]; then
+            echo "::error::Vercel did not return the locked public Preview deployment URL."
+            exit 1
+          fi
+          printf 'url=%s\n' "$DEPLOYMENT_URL" >> "$GITHUB_OUTPUT"
+
+      - name: Inspect the immutable Preview deployment
+        id: inspect
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          PUBLIC_BASE_URL: ${{ steps.deploy.outputs.url }}
+        run: |
+          INSPECTION="$(npx --yes vercel@56.1.0 inspect "$PUBLIC_BASE_URL" --format=json --token="$VERCEL_TOKEN")"
+          DEPLOYMENT_ID="$(printf '%s' "$INSPECTION" | node -e "let input='';process.stdin.on('data',chunk=>input+=chunk);process.stdin.on('end',()=>{const value=JSON.parse(input);if(!/^dpl_[A-Za-z0-9]{8,80}$/.test(value.id||''))process.exit(1);process.stdout.write(value.id)})")"
+          printf 'deployment_id=%s\n' "$DEPLOYMENT_ID" >> "$GITHUB_OUTPUT"
+
+      - name: Verify protected Preview content and identity
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          PUBLIC_BASE_URL: ${{ steps.deploy.outputs.url }}
+          PUBLIC_PREVIEW_DEPLOYMENT_ID: ${{ steps.inspect.outputs.deployment_id }}
+          # Full shipped-route contract; the strict wrapper independently requires a Preview target.
+          PUBLIC_PREVIEW_PROFILE: production-contract
+          EXPECTED_RELEASE_COMMIT: ${{ inputs.preview_commit }}
+        run: node tools/verify_public_preview_live.mjs

@@ -313,6 +313,16 @@ test('every requirement token exists verbatim in its file at HEAD (drift guard)'
   assert.equal(verification.batches.length, 4)
 })
 
+test('onboarding integration requires self-service and the bilingual closed-contact boundary', () => {
+  const requirement = APP_SHELL_REQUIREMENTS.find((entry) => entry.id === 'upstream-onboarding-consequence-boundary')
+  assert.ok(requirement)
+  assert.ok(requirement.tokens.includes('Saves your setup, then opens the first task.'))
+  assert.ok(requirement.tokens.includes('publicContactClosedCopy.en'))
+  assert.ok(requirement.tokens.includes('publicContactClosedCopy.my'))
+  assert.ok(!requirement.tokens.some((token) => token.includes('Ask SuperMega to set up')))
+  assert.ok(!requirement.tokens.some((token) => token.includes('managedTrialRequestUrl')))
+})
+
 test('Git tree reads trust only this checkout and still fail closed', () => {
   let observedArgs
   const output = runGitRead(['show', 'HEAD:package.json'], {

@@ -165,8 +165,9 @@ export const APP_SHELL_REQUIREMENTS = [
       'Stays on this device. Nothing is sent or published.',
       'This setup affects {onboardingProduct.name} only. Your other products stay separate.',
       'Name your business, then add your products and prices. Records are saved on this device.',
-      'Ask SuperMega to set up {onboardingProduct.name}',
-      'managedTrialRequestUrl(product, onboardingTemplate.id)',
+      'Saves your setup, then opens the first task.',
+      'publicContactClosedCopy.en',
+      'publicContactClosedCopy.my',
     ],
   },
   {

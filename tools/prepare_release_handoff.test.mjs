@@ -5,7 +5,19 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 
-import { buildReleaseHandoff, collectGitHubMainProtectionSnapshotForHandoff, githubMainProtectionStatesEqual, validateReleaseCandidateAncestry, validateReleaseHandoffPacket, validateWorkflowAuthority, withReleaseHandoffOutputLock, writeExclusiveJson } from './prepare_release_handoff.mjs'
+import {
+  RELEASE_HANDOFF_TRANSPORT_ATTEMPTS,
+  boundedJson,
+  buildReleaseHandoff,
+  collectGitHubMainProtectionSnapshotForHandoff,
+  githubMainProtectionStatesEqual,
+  remoteHead,
+  validateReleaseCandidateAncestry,
+  validateReleaseHandoffPacket,
+  validateWorkflowAuthority,
+  withReleaseHandoffOutputLock,
+  writeExclusiveJson,
+} from './prepare_release_handoff.mjs'
 import {
   buildGitHubMainProtectionSnapshot,
 } from './collect_github_main_protection_snapshot.mjs'
@@ -235,15 +247,201 @@ test('protection comparison rejects real endpoint legacy-protection drift', () =
 test('handoff source rechecks remote refs after verification before binding the expected main fallback', async () => {
   const source = (await readFile(new URL('./prepare_release_handoff.mjs', import.meta.url), 'utf8')).replace(/\r\n?/g, '\n')
   const prepareSource = source.slice(source.indexOf('async function prepareReleaseHandoff'), source.indexOf('export async function verifyCurrentReleaseHandoff'))
-  const preMain = prepareSource.indexOf("const remoteMainCommit = remoteHead('main')")
+  const preMain = prepareSource.indexOf("const remoteMainCommit = await remoteHead('main')")
   const verifier = prepareSource.indexOf('const verified = process.env.SUPERMEGA_RELEASE_HANDOFF_STREAM')
-  const postMain = prepareSource.indexOf("const postVerifyRemoteMainCommit = remoteHead('main')")
+  const postMain = prepareSource.indexOf("const postVerifyRemoteMainCommit = await remoteHead('main')")
   const stabilityGate = prepareSource.indexOf("fail('release_handoff_remote_state_changed_during_verify')")
   const fallbackBinding = prepareSource.indexOf('expectedMainCommit: postVerifyRemoteMainCommit')
   assert.ok(preMain >= 0 && verifier > preMain && postMain > verifier && stabilityGate > postMain && fallbackBinding > stabilityGate)
   assert.match(prepareSource, /postVerifyRemoteCandidateCommit !== remoteCandidateCommit/)
   assert.match(prepareSource, /postVerifyLegacyCommit !== legacyCommit/)
   assert.doesNotMatch(prepareSource, /expectedMainCommit: remoteMainCommit,/)
+})
+
+test('canonical live GET retries a known transport timeout without changing destination or method', async () => {
+  const calls = []
+  const delays = []
+  const timeout = new TypeError('fetch failed')
+  timeout.cause = Object.assign(new Error('connect timeout'), { code: 'UND_ERR_CONNECT_TIMEOUT' })
+  const result = await boundedJson('https://supermega.dev/__release.json', {
+    attempts: RELEASE_HANDOFF_TRANSPORT_ATTEMPTS,
+    delay: async (milliseconds) => delays.push(milliseconds),
+    request: async (url, options) => {
+      calls.push({ url, method: options.method, redirect: options.redirect })
+      if (calls.length === 1) throw timeout
+      return new Response(JSON.stringify(identity), { status: 200 })
+    },
+  })
+  assert.deepEqual(result, identity)
+  assert.deepEqual(calls, [
+    { url: 'https://supermega.dev/__release.json', method: 'GET', redirect: 'error' },
+    { url: 'https://supermega.dev/__release.json', method: 'GET', redirect: 'error' },
+  ])
+  assert.deepEqual(delays, [250])
+
+  calls.length = 0
+  delays.length = 0
+  await assert.rejects(
+    boundedJson('https://supermega.dev/__release.json', {
+      attempts: RELEASE_HANDOFF_TRANSPORT_ATTEMPTS,
+      delay: async (milliseconds) => delays.push(milliseconds),
+      request: async (url, options) => {
+        calls.push({ url, method: options.method, redirect: options.redirect })
+        throw timeout
+      },
+    }),
+    /release_handoff_live_fetch_failed/,
+  )
+  assert.equal(calls.length, RELEASE_HANDOFF_TRANSPORT_ATTEMPTS)
+  assert.deepEqual(new Set(calls.map(({ url }) => url)), new Set(['https://supermega.dev/__release.json']))
+  assert.deepEqual(delays, [250, 500])
+})
+
+test('canonical live GET keeps alternate hosts, TLS drift, permanent HTTP and invalid bodies terminal', async () => {
+  let calls = 0
+  await assert.rejects(
+    boundedJson('https://example.com/__release.json', { request: async () => { calls += 1 } }),
+    /release_handoff_live_url_invalid/,
+  )
+  assert.equal(calls, 0)
+
+  calls = 0
+  await assert.rejects(
+    boundedJson('https://app.supermega.dev/__release.json', {
+      request: async () => {
+        calls += 1
+        return new Response('forbidden', { status: 403 })
+      },
+    }),
+    /release_handoff_live_fetch_failed:403/,
+  )
+  assert.equal(calls, 1)
+
+  calls = 0
+  const certificateError = new TypeError('fetch failed')
+  certificateError.cause = Object.assign(new Error('certificate has expired'), { code: 'CERT_HAS_EXPIRED' })
+  await assert.rejects(
+    boundedJson('https://app.supermega.dev/__release.json', {
+      request: async () => {
+        calls += 1
+        throw certificateError
+      },
+    }),
+    /release_handoff_live_fetch_failed/,
+  )
+  assert.equal(calls, 1)
+
+  calls = 0
+  await assert.rejects(
+    boundedJson('https://app.supermega.dev/__release.json', {
+      request: async () => {
+        calls += 1
+        return new Response('{', { status: 200 })
+      },
+    }),
+    /release_handoff_live_json_invalid/,
+  )
+  assert.equal(calls, 1)
+
+  calls = 0
+  await assert.rejects(
+    boundedJson('https://app.supermega.dev/__release.json', {
+      request: async () => {
+        calls += 1
+        return new Response('x'.repeat(65_537), { status: 200 })
+      },
+    }),
+    /release_handoff_live_response_too_large/,
+  )
+  assert.equal(calls, 1)
+})
+
+test('valid but changed live identity is not retried and remains subject to exact drift comparison', async () => {
+  let calls = 0
+  const changed = { ...identity, commit: main }
+  const result = await boundedJson('https://app.supermega.dev/__release.json', {
+    request: async () => {
+      calls += 1
+      return new Response(JSON.stringify(changed), { status: 200 })
+    },
+  })
+  assert.equal(calls, 1)
+  assert.deepEqual(result, changed)
+  assert.throws(
+    () => buildReleaseHandoff(valid({ live: { app: result, public: identity } })),
+    /release_handoff_live_pair_mismatch/,
+  )
+})
+
+test('read-only remote ref retries only recognized transport failures with the exact command', async () => {
+  const calls = []
+  const delays = []
+  const result = await remoteHead('main', {
+    delay: async (milliseconds) => delays.push(milliseconds),
+    runGit: (args, options) => {
+      calls.push({ args, options })
+      if (calls.length === 1) {
+        return { status: 128, stdout: '', stderr: 'fatal: Failed to connect: Connection timed out', signal: null, errorCode: null }
+      }
+      return { status: 0, stdout: `${main}\trefs/heads/main`, stderr: '', signal: null, errorCode: null }
+    },
+  })
+  assert.equal(result, main)
+  assert.deepEqual(delays, [250])
+  assert.deepEqual(calls.map(({ args }) => args), [
+    ['ls-remote', '--heads', 'origin', 'main'],
+    ['ls-remote', '--heads', 'origin', 'main'],
+  ])
+  assert.deepEqual(calls.map(({ options }) => options), [
+    { allowFailure: true, timeoutMs: 15_000 },
+    { allowFailure: true, timeoutMs: 15_000 },
+  ])
+})
+
+test('remote ref retry is bounded while auth, certificate and malformed output fail immediately', async () => {
+  let calls = 0
+  const delays = []
+  await assert.rejects(
+    remoteHead('main', {
+      delay: async (milliseconds) => delays.push(milliseconds),
+      runGit: () => {
+        calls += 1
+        return { status: null, stdout: '', stderr: '', signal: null, errorCode: 'ETIMEDOUT' }
+      },
+    }),
+    /release_handoff_remote_ref_read_failed/,
+  )
+  assert.equal(calls, RELEASE_HANDOFF_TRANSPORT_ATTEMPTS)
+  assert.deepEqual(delays, [250, 500])
+
+  for (const stderr of [
+    'fatal: unable to access repository: The requested URL returned error: 403',
+    'fatal: unable to access repository: SSL certificate problem',
+  ]) {
+    calls = 0
+    await assert.rejects(
+      remoteHead('main', {
+        runGit: () => {
+          calls += 1
+          return { status: 128, stdout: '', stderr, signal: null, errorCode: null }
+        },
+      }),
+      /release_handoff_remote_ref_read_failed/,
+    )
+    assert.equal(calls, 1)
+  }
+
+  calls = 0
+  await assert.rejects(
+    remoteHead('main', {
+      runGit: () => {
+        calls += 1
+        return { status: 0, stdout: `${main}\trefs/heads/not-main`, stderr: '', signal: null, errorCode: null }
+      },
+    }),
+    /release_handoff_remote_ref_invalid/,
+  )
+  assert.equal(calls, 1)
 })
 
 test('release handoff advances an exact remote branch to owner-gated pull request creation', () => {

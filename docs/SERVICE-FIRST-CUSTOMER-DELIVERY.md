@@ -26,9 +26,12 @@ decline or scope missing capabilities before promising delivery.
 
 ## Customer-facing sequence
 
-1. **Request setup:** name, reply email, business name, product or “help me choose”,
-   and a plain-language description of the desired result. Template IDs and trial
-   evidence are optional handoff metadata, not required customer decisions.
+1. **Send a contact request:** the visible fields are name, reply email, company,
+   and message. A reviewed route may supply product/template routing in hidden
+   fields; customers do not choose from the removed selector. The message records
+   the desired result. Template IDs and trial evidence are optional handoff
+   metadata, not required customer decisions. Submission is not account access,
+   an accepted order, or activation.
 2. **Confirm scope:** an operator reviews requirements, exclusions, price and
    timing. A submitted brief is not an accepted order or a live account.
 3. **Review preview:** provide the exact preview and a short acceptance checklist.
