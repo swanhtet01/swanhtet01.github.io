@@ -345,7 +345,7 @@ jobs:
           python3 ../../tools/diagnose_shop_android_manifest_merger_permission.py \
             --reports-dir build/app/outputs/logs \
             2>/dev/null || \
-            echo 'shop_local_pilot_manifest_merger_source_diagnostic:state=unavailable;candidate=none;regular=none;size=none;known=none;unknown_count=0;wrong_variant_count=0'
+            echo 'shop_local_pilot_manifest_merger_source_diagnostic:state=unavailable;candidate=none;regular=none;size=none;action=none;implied_reason=none;known=none;unknown_count=0;wrong_variant_count=0'
           python3 ../../tools/verify_shop_android_local_pilot_apk.py \
             --apk build/app/outputs/flutter-apk/app-localpilot-debug.apk
 

@@ -45,16 +45,79 @@ class ManifestMergerDiagnosticTests(unittest.TestCase):
         self.assertEqual(
             diagnostic.diagnose(self.root),
             diagnostic._PREFIX
-            + ":state=found;candidate=agp_base_name;regular=yes;size=small;"
+            + ":state=found;candidate=agp_base_name;regular=yes;size=small;action=added;implied_reason=none;"
             + "known=project:main,pub:file_saver;unknown_count=0;"
             + "wrong_variant_count=0",
         )
+
+    def test_explicit_implied_and_removal_actions_are_categorical(self):
+        candidate = self.candidate("agp_base_name")
+        explicit = report(
+            "/private/repository/mobile/shop_pos/android/app/src/main/"
+            "AndroidManifest.xml:8"
+        )
+        candidate.write_text(explicit, encoding="utf-8")
+        value = diagnostic.diagnose(self.root)
+        self.assertIn(";action=added;implied_reason=none;", value)
+
+        secret = "private.package.identity"
+        implied = (
+            "manifest\n"
+            "uses-permission#android.permission.READ_EXTERNAL_STORAGE\n"
+            "IMPLIED from /private/repository/mobile/shop_pos/android/app/src/"
+            "localPilotDebug/AndroidManifest.xml:2 "
+            f"reason: {secret} requested WRITE_EXTERNAL_STORAGE\n"
+            "uses-permission#android.permission.INTERNET\n"
+        )
+        candidate.write_text(implied, encoding="utf-8")
+        value = diagnostic.diagnose(self.root)
+        self.assertIn(
+            ";action=implied;"
+            "implied_reason=requested_write_external_storage;",
+            value,
+        )
+        self.assertNotIn(secret, value)
+
+        removed = (
+            "manifest\n"
+            "uses-permission#android.permission.READ_EXTERNAL_STORAGE\n"
+            "REMOVED from /private/repository/mobile/shop_pos/android/app/src/"
+            "localPilotDebug/AndroidManifest.xml:2\n"
+            "uses-permission#android.permission.INTERNET\n"
+        )
+        candidate.write_text(removed, encoding="utf-8")
+        value = diagnostic.diagnose(self.root)
+        self.assertIn(";action=removed;implied_reason=none;", value)
+        self.assertNotIn("/private/repository", value)
+
+    def test_implied_reason_target_sdk_categories_do_not_expose_subject(self):
+        candidate = self.candidate("agp_base_name")
+        for threshold, category in [
+            (4, "target_sdk_below_4"),
+            (16, "target_sdk_below_16"),
+        ]:
+            secret = f"private.subject.{threshold}"
+            source = (
+                "manifest\n"
+                "uses-permission#android.permission.READ_EXTERNAL_STORAGE\n"
+                "IMPLIED from /private/unknown/AndroidManifest.xml:2 "
+                f"reason: {secret} has a targetSdkVersion < {threshold}\n"
+                "uses-permission#android.permission.INTERNET\n"
+            )
+            candidate.write_text(source, encoding="utf-8")
+            value = diagnostic.diagnose(self.root)
+            self.assertIn(
+                f";action=implied;implied_reason={category};",
+                value,
+            )
+            self.assertNotIn(secret, value)
+            self.assertNotIn("/private/unknown", value)
 
     def test_missing_report_is_distinct_from_rejected_report(self):
         self.assertEqual(
             diagnostic.diagnose(self.root),
             diagnostic._PREFIX
-            + ":state=missing;candidate=none;regular=none;size=none;"
+            + ":state=missing;candidate=none;regular=none;size=none;action=none;implied_reason=none;"
             + "known=none;unknown_count=0;wrong_variant_count=0",
         )
 
@@ -66,7 +129,7 @@ class ManifestMergerDiagnosticTests(unittest.TestCase):
             diagnostic.diagnose(self.root),
             diagnostic._PREFIX
             + ":state=oversize;candidate=agp_base_name;regular=yes;"
-            + "size=oversize;known=none;unknown_count=0;"
+            + "size=oversize;action=none;implied_reason=none;known=none;unknown_count=0;"
             + "wrong_variant_count=0",
         )
 
@@ -79,7 +142,7 @@ class ManifestMergerDiagnosticTests(unittest.TestCase):
         self.assertEqual(
             diagnostic.diagnose(self.root),
             diagnostic._PREFIX
-            + ":state=multiple;candidate=multiple;regular=mixed;size=mixed;"
+            + ":state=multiple;candidate=multiple;regular=mixed;size=mixed;action=none;implied_reason=none;"
             + "known=none;unknown_count=0;wrong_variant_count=0",
         )
 
@@ -92,7 +155,7 @@ class ManifestMergerDiagnosticTests(unittest.TestCase):
         self.assertEqual(
             diagnostic.diagnose(self.root),
             diagnostic._PREFIX
-            + ":state=invalid;candidate=none;regular=none;size=none;"
+            + ":state=invalid;candidate=none;regular=none;size=none;action=none;implied_reason=none;"
             + "known=none;unknown_count=0;wrong_variant_count=0",
         )
 
@@ -107,7 +170,7 @@ class ManifestMergerDiagnosticTests(unittest.TestCase):
         self.assertEqual(
             value,
             diagnostic._PREFIX
-            + ":state=wrong_variant;candidate=none;regular=none;size=none;"
+            + ":state=wrong_variant;candidate=none;regular=none;size=none;action=none;implied_reason=none;"
             + "known=none;unknown_count=0;wrong_variant_count=1",
         )
         self.assertNotIn(secret, value)
@@ -123,6 +186,7 @@ class ManifestMergerDiagnosticTests(unittest.TestCase):
         value = diagnostic.diagnose(self.root)
         self.assertIn(":state=found;", value)
         self.assertIn(";candidate=combined_variant;", value)
+        self.assertIn(";action=added;implied_reason=none;", value)
         self.assertIn(";known=none;unknown_count=1;", value)
         self.assertNotIn(secret, value)
         self.assertNotIn(str(candidate), value)
@@ -133,7 +197,7 @@ class ManifestMergerDiagnosticTests(unittest.TestCase):
         self.assertEqual(
             output.getvalue(),
             diagnostic._PREFIX
-            + ":state=unavailable;candidate=none;regular=none;size=none;"
+            + ":state=unavailable;candidate=none;regular=none;size=none;action=none;implied_reason=none;"
             + "known=none;unknown_count=0;wrong_variant_count=0\n",
         )
         self.assertNotIn(str(self.root), output.getvalue())

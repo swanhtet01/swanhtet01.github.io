@@ -68,6 +68,8 @@ def _line(
     candidate="none",
     regular="none",
     size="none",
+    action="none",
+    implied_reason="none",
     known=(),
     unknown_count=0,
     wrong_variant_count=0,
@@ -97,11 +99,31 @@ def _line(
         *(token for _, token in _PROJECT_ORIGINS),
         "flutter:sdk",
     }
+    allowed_actions = {
+        "added",
+        "merged",
+        "implied",
+        "removed",
+        "rejected",
+        "multiple",
+        "unknown",
+        "none",
+    }
+    allowed_implied_reasons = {
+        "requested_write_external_storage",
+        "target_sdk_below_4",
+        "target_sdk_below_16",
+        "multiple",
+        "unknown",
+        "none",
+    }
     if (
         state not in allowed_states
         or candidate not in allowed_candidates
         or regular not in {"yes", "no", "none", "mixed"}
         or size not in {"empty", "small", "bounded", "oversize", "none", "mixed"}
+        or action not in allowed_actions
+        or implied_reason not in allowed_implied_reasons
         or any(token not in allowed_known for token in safe)
         or not isinstance(unknown_count, int)
         or unknown_count < 0
@@ -114,6 +136,8 @@ def _line(
         candidate = "none"
         regular = "none"
         size = "none"
+        action = "none"
+        implied_reason = "none"
         safe = ()
         unknown_count = 0
         wrong_variant_count = 0
@@ -122,6 +146,8 @@ def _line(
         f"candidate={candidate};"
         f"regular={regular};"
         f"size={size};"
+        f"action={action};"
+        f"implied_reason={implied_reason};"
         f"known={','.join(safe) or 'none'};"
         f"unknown_count={unknown_count};"
         f"wrong_variant_count={wrong_variant_count}"
@@ -174,6 +200,57 @@ def _read_report(candidate, expected):
             os.close(descriptor)
 
 
+def _classify_action(section):
+    actions = set()
+    implied_reasons = set()
+    markers = (
+        ("ADDED from ", "added"),
+        ("MERGED from ", "merged"),
+        ("IMPLIED from ", "implied"),
+        ("REMOVED from ", "removed"),
+        ("REJECTED from ", "rejected"),
+    )
+    for raw in section[1:]:
+        if not raw or raw != raw.lstrip():
+            continue
+        action = next(
+            (token for prefix, token in markers if raw.startswith(prefix)),
+            None,
+        )
+        if action is None:
+            continue
+        actions.add(action)
+        if action != "implied":
+            continue
+        if " reason: " not in raw:
+            implied_reasons.add("unknown")
+            continue
+        reason = raw.rsplit(" reason: ", 1)[1]
+        if reason.endswith(" requested WRITE_EXTERNAL_STORAGE"):
+            implied_reasons.add("requested_write_external_storage")
+        elif reason.endswith(" has a targetSdkVersion < 4"):
+            implied_reasons.add("target_sdk_below_4")
+        elif reason.endswith(" has a targetSdkVersion < 16"):
+            implied_reasons.add("target_sdk_below_16")
+        else:
+            implied_reasons.add("unknown")
+    action = (
+        "unknown"
+        if not actions
+        else next(iter(actions))
+        if len(actions) == 1
+        else "multiple"
+    )
+    implied_reason = (
+        "none"
+        if not implied_reasons
+        else next(iter(implied_reasons))
+        if len(implied_reasons) == 1
+        else "multiple"
+    )
+    return action, implied_reason
+
+
 def _parse(source):
     lines = source.splitlines()
     if (
@@ -181,12 +258,12 @@ def _parse(source):
         or len(lines) > _MAX_REPORT_LINES
         or any(len(line.encode("utf-8")) > _MAX_LINE_BYTES for line in lines)
     ):
-        return "invalid", (), 0
+        return "invalid", (), 0, "none", "none"
     matches = [index for index, line in enumerate(lines) if line.strip() == _NODE]
     if not matches:
-        return "permission_missing", (), 0
+        return "permission_missing", (), 0, "none", "none"
     if len(matches) != 1:
-        return "ambiguous", (), 0
+        return "ambiguous", (), 0, "none", "none"
     start = matches[0]
     end = len(lines)
     for index in range(start + 1, len(lines)):
@@ -200,7 +277,7 @@ def _parse(source):
             break
     section = lines[start:end]
     if len(section) > _MAX_SECTION_LINES:
-        return "invalid", (), 0
+        return "invalid", (), 0, "none", "none"
 
     known = set()
     unknown = set()
@@ -227,8 +304,9 @@ def _parse(source):
             continue
         unknown.add(offset)
     if manifest_lines == 0:
-        return "origin_missing", (), 0
-    return "found", known, len(unknown)
+        return "origin_missing", (), 0, "none", "none"
+    action, implied_reason = _classify_action(section)
+    return "found", known, len(unknown), action, implied_reason
 
 
 def diagnose(directory):
@@ -318,12 +396,14 @@ def diagnose(directory):
             size=size,
             wrong_variant_count=wrong_count,
         )
-    state, known, unknown_count = _parse(source)
+    state, known, unknown_count, action, implied_reason = _parse(source)
     return _line(
         state,
         candidate=token,
         regular="yes",
         size=size,
+        action=action,
+        implied_reason=implied_reason,
         known=known,
         unknown_count=unknown_count,
         wrong_variant_count=wrong_count,
