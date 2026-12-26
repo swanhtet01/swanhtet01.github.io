@@ -209,4 +209,61 @@ void main() {
       }
     });
   }
+
+  testWidgets(
+    'reschedule picker uses the current booking after a concurrent edit',
+    (tester) async {
+      final db = ShopDatabase(NativeDatabase.memory());
+      final store = ShopServiceBookingStore(db);
+      try {
+        await store.saveCatalog(
+          const ShopServiceCatalog(
+            services: [service],
+            staff: [staff],
+            rooms: [room],
+          ),
+          expectedRevision: 0,
+        );
+        final original = await store.create(fixture('one', start));
+        await tester.pumpWidget(
+          MaterialApp(
+            home: ShopServiceWorkspace(
+              store: store,
+              services: const [service],
+              staff: const [staff],
+              rooms: const [room],
+              myanmar: false,
+              nowUtc: start,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final staleCardAction = find.text('Reschedule');
+        expect(staleCardAction, findsOneWidget);
+        await store.reschedule(
+          expected: original,
+          startsAtUtc: start.add(const Duration(days: 1)),
+        );
+        await tester.ensureVisible(staleCardAction);
+        await tester.tap(staleCardAction);
+        await tester.pumpAndSettle();
+        final date = tester
+            .widget<DatePickerDialog>(find.byType(DatePickerDialog))
+            .initialDate!;
+        expect(
+          DateTime(date.year, date.month, date.day),
+          DateTime(2026, 12, 20),
+        );
+        final labels = MaterialLocalizations.of(
+          tester.element(find.byType(DatePickerDialog)),
+        );
+        await tester.tap(find.text(labels.cancelButtonLabel).last);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await db.close();
+      }
+    },
+  );
 }

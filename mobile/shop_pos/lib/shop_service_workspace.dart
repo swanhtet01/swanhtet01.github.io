@@ -487,7 +487,8 @@ class _ShopServiceWorkspaceState extends State<ShopServiceWorkspace> {
                   onUndoCheckIn: (b) => _action(b, (current) async {
                     await widget.store.undoCheckIn(current.id);
                   }),
-                  onReschedule: (b) => _action(b, (_) => _reschedule(b)),
+                  onReschedule: (b) =>
+                      _action(b, (current) => _reschedule(current)),
                   onCharge: (b) => _action(b, (current) async {
                     if (current.status != ServiceBookingStatus.checkedIn) {
                       throw StateError('Booking is not checked in.');
