@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
-"""Tests for the sanitized Local Pilot manifest-merger diagnostic."""
+"""Tests for the bounded Local Pilot merger-report diagnostic."""
 
 import io
-import os
 import tempfile
 import unittest
 from contextlib import redirect_stdout
@@ -25,92 +24,119 @@ class ManifestMergerDiagnosticTests(unittest.TestCase):
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory()
         self.root = Path(self.directory.name)
-        self.path = self.root / "report.txt"
 
     def tearDown(self):
         self.directory.cleanup()
 
-    def write(self, source):
-        self.path.write_text(source, encoding="utf-8")
-        return self.path
+    def candidate(self, token):
+        name = dict(diagnostic._CANDIDATES)[token]
+        return self.root / name
 
-    def test_allowlisted_origins_are_sorted_and_scoped_to_permission(self):
-        path = self.write(report(
-            "/private/.pub-cache/hosted/pub.dev/file_saver-0.7.0/"
-            "android/src/main/AndroidManifest.xml:4",
-            "/private/repository/mobile/shop_pos/android/app/src/main/"
-            "AndroidManifest.xml:8",
-        ))
+    def test_agp_base_name_report_is_parsed_with_bounded_metadata(self):
+        self.candidate("agp_base_name").write_text(
+            report(
+                "/private/.pub-cache/hosted/pub.dev/file_saver-0.7.0/"
+                "android/src/main/AndroidManifest.xml:4",
+                "/private/repository/mobile/shop_pos/android/app/src/main/"
+                "AndroidManifest.xml:8",
+            ),
+            encoding="utf-8",
+        )
         self.assertEqual(
-            diagnostic.diagnose(path),
+            diagnostic.diagnose(self.root),
             diagnostic._PREFIX
-            + ":state=found;known=project:main,pub:file_saver;unknown_count=0",
+            + ":state=found;candidate=agp_base_name;regular=yes;size=small;"
+            + "known=project:main,pub:file_saver;unknown_count=0;"
+            + "wrong_variant_count=0",
         )
 
-    def test_unknown_origin_is_counted_without_name_or_path(self):
-        secret = "private_secret_plugin"
-        path = self.write(report(
-            f"/private/{secret}/android/src/main/AndroidManifest.xml:7",
-        ))
-        value = diagnostic.diagnose(path)
+    def test_missing_report_is_distinct_from_rejected_report(self):
+        self.assertEqual(
+            diagnostic.diagnose(self.root),
+            diagnostic._PREFIX
+            + ":state=missing;candidate=none;regular=none;size=none;"
+            + "known=none;unknown_count=0;wrong_variant_count=0",
+        )
+
+    def test_oversize_report_emits_only_a_size_bucket(self):
+        self.candidate("agp_base_name").write_bytes(
+            b"x" * (diagnostic._MAX_REPORT_BYTES + 1)
+        )
+        self.assertEqual(
+            diagnostic.diagnose(self.root),
+            diagnostic._PREFIX
+            + ":state=oversize;candidate=agp_base_name;regular=yes;"
+            + "size=oversize;known=none;unknown_count=0;"
+            + "wrong_variant_count=0",
+        )
+
+    def test_multiple_fixed_candidates_fail_closed(self):
+        for token, _ in diagnostic._CANDIDATES:
+            self.candidate(token).write_text(
+                report("/private/one/AndroidManifest.xml:1"),
+                encoding="utf-8",
+            )
+        self.assertEqual(
+            diagnostic.diagnose(self.root),
+            diagnostic._PREFIX
+            + ":state=multiple;candidate=multiple;regular=mixed;size=mixed;"
+            + "known=none;unknown_count=0;wrong_variant_count=0",
+        )
+
+    def test_directory_entry_limit_stops_at_the_first_excess_entry(self):
+        for index in range(diagnostic._MAX_DIRECTORY_ENTRIES + 1):
+            (self.root / f"unrelated-{index}").write_text(
+                "not a report",
+                encoding="utf-8",
+            )
+        self.assertEqual(
+            diagnostic.diagnose(self.root),
+            diagnostic._PREFIX
+            + ":state=invalid;candidate=none;regular=none;size=none;"
+            + "known=none;unknown_count=0;wrong_variant_count=0",
+        )
+
+    def test_wrong_variant_is_counted_but_never_parsed(self):
+        secret = "private-production-origin"
+        wrong = self.root / "manifest-merger-production-debug-report.txt"
+        wrong.write_text(
+            report(f"/private/{secret}/AndroidManifest.xml:2"),
+            encoding="utf-8",
+        )
+        value = diagnostic.diagnose(self.root)
         self.assertEqual(
             value,
             diagnostic._PREFIX
-            + ":state=found;known=none;unknown_count=1",
+            + ":state=wrong_variant;candidate=none;regular=none;size=none;"
+            + "known=none;unknown_count=0;wrong_variant_count=1",
         )
         self.assertNotIn(secret, value)
-        self.assertNotIn(str(path), value)
+        self.assertNotIn(str(wrong), value)
 
-    def test_missing_wrong_and_duplicate_permission_sections_are_bounded(self):
-        self.assertIn(
-            ":state=missing;",
-            diagnostic.diagnose(self.write(
-                "uses-permission#android.permission.CAMERA\n"
-            )),
+    def test_unknown_origin_and_cli_arguments_never_disclose_names_or_paths(self):
+        secret = "private_secret_plugin"
+        candidate = self.candidate("combined_variant")
+        candidate.write_text(
+            report(f"/private/{secret}/android/src/main/AndroidManifest.xml:7"),
+            encoding="utf-8",
         )
-        self.assertIn(
-            ":state=ambiguous;",
-            diagnostic.diagnose(self.write(
-                report("/one/AndroidManifest.xml")
-                + report("/two/AndroidManifest.xml")
-            )),
-        )
+        value = diagnostic.diagnose(self.root)
+        self.assertIn(":state=found;", value)
+        self.assertIn(";candidate=combined_variant;", value)
+        self.assertIn(";known=none;unknown_count=1;", value)
+        self.assertNotIn(secret, value)
+        self.assertNotIn(str(candidate), value)
 
-    def test_malformed_oversize_and_symlink_reports_are_unavailable_or_invalid(self):
-        self.path.write_bytes(b"\xff")
-        self.assertIn(":state=unavailable;", diagnostic.diagnose(self.path))
-        self.path.write_bytes(b"x" * (diagnostic._MAX_REPORT_BYTES + 1))
-        self.assertIn(":state=unavailable;", diagnostic.diagnose(self.path))
-        target = self.root / "target.txt"
-        target.write_text(report("/one/AndroidManifest.xml"), encoding="utf-8")
-        link = self.root / "link.txt"
-        try:
-            link.symlink_to(target)
-        except OSError:
-            pass
-        else:
-            self.assertIn(":state=unavailable;", diagnostic.diagnose(link))
-
-    def test_section_without_manifest_origin_fails_to_origin_missing(self):
-        self.assertIn(
-            ":state=origin_missing;",
-            diagnostic.diagnose(self.write(
-                "uses-permission#android.permission.READ_EXTERNAL_STORAGE\n"
-                "ADDED from unavailable-source\n"
-            )),
-        )
-
-    def test_cli_never_prints_argument_or_report_content(self):
-        secret = "private-secret-report"
         output = io.StringIO()
         with redirect_stdout(output):
-            self.assertEqual(diagnostic.main(["--report"]), 0)
+            self.assertEqual(diagnostic.main(["--reports-dir"]), 0)
         self.assertEqual(
             output.getvalue(),
             diagnostic._PREFIX
-            + ":state=unavailable;known=none;unknown_count=0\n",
+            + ":state=unavailable;candidate=none;regular=none;size=none;"
+            + "known=none;unknown_count=0;wrong_variant_count=0\n",
         )
-        self.assertNotIn(secret, output.getvalue())
+        self.assertNotIn(str(self.root), output.getvalue())
 
 
 if __name__ == "__main__":

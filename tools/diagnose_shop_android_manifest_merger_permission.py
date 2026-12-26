@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Emit a bounded, sanitized source hint from one Android merger report."""
+"""Emit bounded, sanitized metadata and source hints for one Local Pilot merger report."""
 
 import os
 import re
@@ -7,13 +7,27 @@ import stat
 import sys
 from pathlib import Path
 
-_MAX_REPORT_BYTES = 1024 * 1024
-_MAX_REPORT_LINES = 20000
+_MAX_REPORT_BYTES = 8 * 1024 * 1024
+_SMALL_REPORT_BYTES = 1024 * 1024
+_MAX_REPORT_LINES = 100000
 _MAX_LINE_BYTES = 4096
-_MAX_SECTION_LINES = 64
+_MAX_SECTION_LINES = 128
+_MAX_DIRECTORY_ENTRIES = 256
+_MAX_WRONG_VARIANTS = 64
 _PERMISSION = "android.permission.READ_EXTERNAL_STORAGE"
 _NODE = f"uses-permission#{_PERMISSION}"
 _PREFIX = "shop_local_pilot_manifest_merger_source_diagnostic"
+_CANDIDATES = (
+    (
+        "agp_base_name",
+        "manifest-merger-localPilot-debug-report.txt",
+    ),
+    (
+        "combined_variant",
+        "manifest-merger-localPilotDebug-report.txt",
+    ),
+)
+_REPORT_NAME = re.compile(r"^manifest-merger-[A-Za-z0-9_-]+-report[.]txt$")
 _PUB_PACKAGES = frozenset({
     "app_links",
     "drift_flutter",
@@ -48,49 +62,85 @@ _PUB_MANIFEST = re.compile(
 )
 
 
-def _line(state, known=(), unknown_count=0):
+def _line(
+    state,
+    *,
+    candidate="none",
+    regular="none",
+    size="none",
+    known=(),
+    unknown_count=0,
+    wrong_variant_count=0,
+):
     safe = tuple(sorted(set(known)))
+    allowed_states = {
+        "found",
+        "missing",
+        "wrong_variant",
+        "multiple",
+        "nonregular",
+        "empty",
+        "oversize",
+        "permission_missing",
+        "ambiguous",
+        "invalid",
+        "unavailable",
+        "origin_missing",
+    }
+    allowed_candidates = {
+        *(token for token, _ in _CANDIDATES),
+        "none",
+        "multiple",
+    }
+    allowed_known = {
+        *(f"pub:{name}" for name in _PUB_PACKAGES),
+        *(token for _, token in _PROJECT_ORIGINS),
+        "flutter:sdk",
+    }
     if (
-        state not in {
-            "found",
-            "missing",
-            "ambiguous",
-            "invalid",
-            "unavailable",
-            "origin_missing",
-        }
-        or any(
-            token not in {
-                *(f"pub:{name}" for name in _PUB_PACKAGES),
-                *(token for _, token in _PROJECT_ORIGINS),
-                "flutter:sdk",
-            }
-            for token in safe
-        )
+        state not in allowed_states
+        or candidate not in allowed_candidates
+        or regular not in {"yes", "no", "none", "mixed"}
+        or size not in {"empty", "small", "bounded", "oversize", "none", "mixed"}
+        or any(token not in allowed_known for token in safe)
         or not isinstance(unknown_count, int)
         or unknown_count < 0
         or unknown_count > _MAX_SECTION_LINES
+        or not isinstance(wrong_variant_count, int)
+        or wrong_variant_count < 0
+        or wrong_variant_count > _MAX_WRONG_VARIANTS
     ):
-        state, safe, unknown_count = "invalid", (), 0
+        state = "invalid"
+        candidate = "none"
+        regular = "none"
+        size = "none"
+        safe = ()
+        unknown_count = 0
+        wrong_variant_count = 0
     return (
         f"{_PREFIX}:state={state};"
+        f"candidate={candidate};"
+        f"regular={regular};"
+        f"size={size};"
         f"known={','.join(safe) or 'none'};"
-        f"unknown_count={unknown_count}"
+        f"unknown_count={unknown_count};"
+        f"wrong_variant_count={wrong_variant_count}"
     )
 
 
-def _read_report(path):
-    candidate = Path(path)
+def _size_bucket(size):
+    if size == 0:
+        return "empty"
+    if size <= _SMALL_REPORT_BYTES:
+        return "small"
+    if size <= _MAX_REPORT_BYTES:
+        return "bounded"
+    return "oversize"
+
+
+def _read_report(candidate, expected):
     descriptor = None
     try:
-        info = candidate.lstat()
-        if (
-            candidate.is_symlink()
-            or not stat.S_ISREG(info.st_mode)
-            or info.st_size < 1
-            or info.st_size > _MAX_REPORT_BYTES
-        ):
-            raise ValueError("unavailable")
         flags = (
             os.O_RDONLY
             | getattr(os, "O_CLOEXEC", 0)
@@ -102,7 +152,8 @@ def _read_report(path):
         opened = os.fstat(descriptor)
         if (
             not stat.S_ISREG(opened.st_mode)
-            or opened.st_size != info.st_size
+            or opened.st_size != expected.st_size
+            or opened.st_size < 1
             or opened.st_size > _MAX_REPORT_BYTES
         ):
             raise ValueError("unavailable")
@@ -123,23 +174,19 @@ def _read_report(path):
             os.close(descriptor)
 
 
-def diagnose(path):
-    try:
-        source = _read_report(path)
-    except (OSError, UnicodeError, ValueError):
-        return _line("unavailable")
+def _parse(source):
     lines = source.splitlines()
     if (
         not lines
         or len(lines) > _MAX_REPORT_LINES
         or any(len(line.encode("utf-8")) > _MAX_LINE_BYTES for line in lines)
     ):
-        return _line("invalid")
+        return "invalid", (), 0
     matches = [index for index, line in enumerate(lines) if line.strip() == _NODE]
     if not matches:
-        return _line("missing")
+        return "permission_missing", (), 0
     if len(matches) != 1:
-        return _line("ambiguous")
+        return "ambiguous", (), 0
     start = matches[0]
     end = len(lines)
     for index in range(start + 1, len(lines)):
@@ -153,7 +200,7 @@ def diagnose(path):
             break
     section = lines[start:end]
     if len(section) > _MAX_SECTION_LINES:
-        return _line("invalid")
+        return "invalid", (), 0
 
     known = set()
     unknown = set()
@@ -180,12 +227,111 @@ def diagnose(path):
             continue
         unknown.add(offset)
     if manifest_lines == 0:
-        return _line("origin_missing")
-    return _line("found", known, len(unknown))
+        return "origin_missing", (), 0
+    return "found", known, len(unknown)
+
+
+def diagnose(directory):
+    root = Path(directory)
+    try:
+        root_info = root.lstat()
+        if root.is_symlink() or not stat.S_ISDIR(root_info.st_mode):
+            return _line("unavailable")
+        names = set()
+        entry_count = 0
+        with os.scandir(root) as entries:
+            for entry in entries:
+                entry_count += 1
+                if entry_count > _MAX_DIRECTORY_ENTRIES:
+                    return _line("invalid")
+                names.add(entry.name)
+    except OSError:
+        return _line("unavailable")
+    candidate_names = {name for _, name in _CANDIDATES}
+    wrong_variants = {
+        name
+        for name in names
+        if _REPORT_NAME.fullmatch(name) and name not in candidate_names
+    }
+    if len(wrong_variants) > _MAX_WRONG_VARIANTS:
+        return _line("invalid")
+    wrong_count = len(wrong_variants)
+    existing = [
+        (token, root / name)
+        for token, name in _CANDIDATES
+        if name in names
+    ]
+    if not existing:
+        return _line(
+            "wrong_variant" if wrong_count else "missing",
+            wrong_variant_count=wrong_count,
+        )
+    if len(existing) != 1:
+        return _line(
+            "multiple",
+            candidate="multiple",
+            regular="mixed",
+            size="mixed",
+            wrong_variant_count=wrong_count,
+        )
+
+    token, candidate = existing[0]
+    try:
+        info = candidate.lstat()
+    except OSError:
+        return _line(
+            "unavailable",
+            candidate=token,
+            wrong_variant_count=wrong_count,
+        )
+    if candidate.is_symlink() or not stat.S_ISREG(info.st_mode):
+        return _line(
+            "nonregular",
+            candidate=token,
+            regular="no",
+            wrong_variant_count=wrong_count,
+        )
+    size = _size_bucket(info.st_size)
+    if size == "empty":
+        return _line(
+            "empty",
+            candidate=token,
+            regular="yes",
+            size=size,
+            wrong_variant_count=wrong_count,
+        )
+    if size == "oversize":
+        return _line(
+            "oversize",
+            candidate=token,
+            regular="yes",
+            size=size,
+            wrong_variant_count=wrong_count,
+        )
+    try:
+        source = _read_report(candidate, info)
+    except (OSError, UnicodeError, ValueError):
+        return _line(
+            "unavailable",
+            candidate=token,
+            regular="yes",
+            size=size,
+            wrong_variant_count=wrong_count,
+        )
+    state, known, unknown_count = _parse(source)
+    return _line(
+        state,
+        candidate=token,
+        regular="yes",
+        size=size,
+        known=known,
+        unknown_count=unknown_count,
+        wrong_variant_count=wrong_count,
+    )
 
 
 def main(argv):
-    if len(argv) != 2 or argv[0] != "--report":
+    if len(argv) != 2 or argv[0] != "--reports-dir":
         print(_line("unavailable"))
         return 0
     print(diagnose(argv[1]))
