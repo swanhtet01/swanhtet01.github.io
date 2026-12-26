@@ -5,10 +5,10 @@ import errno
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
-BASE="5eb412f19d75290ae087f2ebf48e32e021a020e8"
-BASE_TREE="3713a05df3f2f144fcab2522294f8fe2eaaa9861"
-BASE_NATIVE_TREE="76a54b4d6d5f53e3619d74d93c5eb9622e9cc67c"
-EXPECTED_NATIVE_TREE="76a54b4d6d5f53e3619d74d93c5eb9622e9cc67c"
+BASE="23bd73d6c66f263bbbb1221d62ece713ee5cd4e3"
+BASE_TREE="40c0781838fd0e1d7ad710657f2a731444c730f6"
+BASE_NATIVE_TREE="a69ac9d0655955ca7d1c404211dcb9309ebc6dba"
+EXPECTED_NATIVE_TREE="a69ac9d0655955ca7d1c404211dcb9309ebc6dba"
 DIAGNOSTIC_PREDECESSOR="07a6cf28b8489a1b91b653c95e918a5115c4ef3d"
 BASE_REF="codex/shop-main-integration-20261022"
 BASE_SHA="4977d4caafa6921e83c97c950a154d3bd8aaf584"
@@ -22,7 +22,7 @@ LOCK_SHA="772540b8f7fee17c0e7a9f0185c0366775ce5d61f7c94a5ab894beeb69605ccb"
 # The guarded runner executes the passing source widget regression before AVD setup.
 SOURCE_WIDGET_ONLY=False
 WIDGET_TEST=APP/"test/widget_test_support.dart"
-WIDGET_TEST_SHA="f30a0faf76fd88503c8cc04cd3988a60caac5981141732ed1c8f874709ad22aa"
+WIDGET_TEST_SHA="74fa2b1f7a813dfc6bd55f325394176c9a3afadeb89556edbdd40b1838dbde03"
 ENROLLMENT_STORE_TEST=APP/"test/shop_connected_site_enrollment_store_test.dart"
 ENROLLMENT_STORE_TEST_SHA="aa9a5834857751bb5a4d2f1843b35b56b22ca3b40e321933b5771f015dcd23b0"
 CART_HEIGHT_TEST=APP/"test/cart_panel_constrained_height_test.dart"
@@ -5778,10 +5778,10 @@ def run_self_tests():
     finally:
         globals()["git"]=saved_git
         os.environ.clear(); os.environ.update(saved_environment)
-    need(BASE=="5eb412f19d75290ae087f2ebf48e32e021a020e8"
-         and BASE_TREE=="3713a05df3f2f144fcab2522294f8fe2eaaa9861"
-         and BASE_NATIVE_TREE=="76a54b4d6d5f53e3619d74d93c5eb9622e9cc67c"
-         and EXPECTED_NATIVE_TREE=="76a54b4d6d5f53e3619d74d93c5eb9622e9cc67c"
+    need(BASE=="23bd73d6c66f263bbbb1221d62ece713ee5cd4e3"
+         and BASE_TREE=="40c0781838fd0e1d7ad710657f2a731444c730f6"
+         and BASE_NATIVE_TREE=="a69ac9d0655955ca7d1c404211dcb9309ebc6dba"
+         and EXPECTED_NATIVE_TREE=="a69ac9d0655955ca7d1c404211dcb9309ebc6dba"
          and WORKFLOW==Path(".github/workflows/shop-first-sale-integration.yml")
          and WORKFLOW_SHA=="44e5578ba445b7065186b1246d8e42fb4b21d23872ea2092e58c0d1aa006252f"
          and NATIVE_WORKFLOW==Path(".github/workflows/shop-native-ci.yml")
