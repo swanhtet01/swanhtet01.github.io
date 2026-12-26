@@ -336,8 +336,12 @@ check(!home.includes('class="home-contact"')
 check(home.includes('<div class="shell home-shell">'), 'homepage_company_layout_fills_viewport')
 check(!homeMain.includes('See a sample Shop product list beside a sale summary.') && !homeMain.includes('id="products"') && !homeMain.includes('home-preview'), 'homepage_stale_preview_copy_absent')
 check(countOccurrences(homeMain, 'class="home-product-entry journey-panel"') === 1
-  && !/<(?:img|picture)\b/.test(homeMain)
-  && !homeMain.includes('shop-checkout-'), 'homepage_typography_led_without_duplicate_product_capture')
+  && countOccurrences(homeMain, 'class="home-shop-proof"') === 1
+  && countOccurrences(homeMain, 'class="shop-mobile-sale"') === 1
+  && homeMain.includes('data-shop-locale-proof="english-only"')
+  && homeMain.includes('/images/shop-checkout-820-en.png')
+  && homeMain.includes('/images/shop-checkout-1200-en.png')
+  && homeMain.includes('Shop sample screen — sample data only. No real sale or payment occurs on this page.'), 'homepage_shop_sample_is_single_and_bounded')
 check(checkoutCredits.includes('shop-checkout-820-en.png') && checkoutCredits.includes('shop-checkout-1200-en.png')
   && checkoutCredits.includes('All captures show synthetic product records and sample MMK values.'), 'shop_capture_assets_have_source_and_rights_boundary')
 check(!home.includes('id="website"') && !home.includes('id="ecommerce"'), 'homepage_internal_routes_not_customer_offerings')
@@ -557,8 +561,12 @@ check(!localizedHomeMain.includes('class="home-contact"')
   && localizedHome.includes('<a class="nav-link" href="/my/contact/">ဆက်သွယ်ရန်</a>'), 'localized_home_no_closed_contact_cta_shared_navigation_retained')
 check(!localizedHomeMain.includes('home-preview')
   && countOccurrences(localizedHomeMain, 'class="home-product-entry journey-panel"') === 1
-  && !/<(?:img|picture)\b/.test(localizedHomeMain)
-  && !localizedHomeMain.includes('shop-checkout-')
+  && countOccurrences(localizedHomeMain, 'class="home-shop-proof"') === 1
+  && countOccurrences(localizedHomeMain, 'class="shop-mobile-sale"') === 1
+  && localizedHomeMain.includes('data-shop-locale-proof="myanmar"')
+  && localizedHomeMain.includes('/images/shop-checkout-820-my.png')
+  && localizedHomeMain.includes('/images/shop-checkout-1200-my.png')
+  && !/\bMMK\b|shop-checkout-820-en|shop-checkout-1200-en/.test(localizedHomeMain)
   && !localizedHomeMain.includes('href="/my/contact/"'), 'localized_home_typography_led_entry_without_intake_action')
 check(localizedShop.includes('/images/shop-checkout-820-my.png') && localizedShop.includes('/images/shop-checkout-1200-my.png')
   && localizedShop.includes('/images/sample-banana.png') && localizedShop.includes('/images/sample-mango.png')

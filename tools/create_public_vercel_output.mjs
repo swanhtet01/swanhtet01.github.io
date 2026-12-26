@@ -529,6 +529,22 @@ const sharedStyle = `/* Generated using AppDeploy UI skill */
   @media(max-width:420px){.shop-hero-actions .button{inline-size:100%}html[lang="my"] .shop-page-hero{padding-top:24px}html[lang="my"] .shop-page-hero h1{font-size:clamp(26px,7vw,32px);line-height:1.48}}
   @media(max-width:900px){.shop-page-hero{margin-top:12px;border:0;border-radius:0;padding:30px 0 40px;background:none;box-shadow:none}.shop-checkout-visual.platform-image{border:0;padding:0;background:none;box-shadow:none}.shop-checkout-visual figcaption{padding-inline:0}}
   @media(max-width:760px){.home-identity{padding:32px 0 44px}.home-product-entry{margin-top:30px;padding:22px}}
+  .home-identity{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);align-items:center;gap:clamp(30px,4vw,64px);padding:clamp(56px,8vh,104px) 0}
+  .home-story,.home-shop-proof{min-width:0}
+  .home-identity h1{max-width:650px;margin:18px 0 0;font-size:clamp(48px,5.4vw,82px);line-height:1.05;letter-spacing:-.055em}
+  .home-product-entry.journey-panel{display:block;margin-top:clamp(26px,4vw,46px);border:0;border-top:1px solid var(--line-strong);border-radius:0;padding:20px 0 0;background:transparent}
+  .home-product-entry h2{margin:0 0 8px;font-size:clamp(30px,3vw,40px)}
+  .home-product-entry p{max-width:500px;font-size:16px;line-height:1.6}
+  .home-product-entry .home-status{border:0;padding:0;font-size:13px;line-height:1.5}
+  .home-entry-actions{align-items:flex-start;gap:14px;margin-top:16px}
+  .home-entry-actions .button{width:auto;min-width:190px}
+  .home-shop-proof .shop-checkout-visual.platform-image{border:0;padding:0;background:transparent;box-shadow:none}
+  .home-shop-proof .shop-checkout-picture img{box-shadow:0 22px 56px rgba(28,26,48,.14)}
+  .home-shop-proof .shop-checkout-visual figcaption{padding:12px 2px 0}
+  @media(max-width:1100px){.home-identity{grid-template-columns:minmax(0,1fr) minmax(0,1fr);padding:48px 0 60px}}
+  @media(max-width:760px){.home-identity{grid-template-columns:minmax(0,1fr);gap:28px;padding:28px 0 44px}.home-identity h1{font-size:clamp(44px,10vw,58px)}.home-product-entry.journey-panel{margin-top:26px;padding-top:18px}.home-product-entry p{font-size:17px}.home-entry-actions .button{width:100%}}
+  @media(max-width:420px){html[lang="my"] .home-identity h1{font-size:clamp(32px,8vw,40px);line-height:1.42}}
+  @media(min-width:1101px){.shop-page-hero{grid-template-columns:minmax(330px,.65fr) minmax(0,1.35fr);align-items:center;margin-top:0;border:0;border-radius:0;padding:74px 0 88px;background:none;box-shadow:none}.shop-page-hero h1{font-size:clamp(54px,5vw,72px)}.shop-checkout-visual.platform-image{padding:12px;box-shadow:0 18px 60px rgba(28,26,48,.12)}}
 
 `
 
@@ -664,7 +680,7 @@ function productStory(id, standalone = false, story = stories[id]) {
 }
 const homeHtml = documentHtml({route:'/',title:homePage.title,description:APP_DESCRIPTION,
  schema:{'@type':'Organization',name:'SuperMega',url:canonical('/'),description:APP_DESCRIPTION},
-  content:`<main class="frame" id="content"><section class="editorial-hero home-identity"><span class="eyebrow">SuperMega</span><h1>${escapeHtml(manifest.company.positioning)}</h1><div class="home-product-entry journey-panel" id="home-shop-entry"><h2>Shop</h2><p>Shop is a SuperMega product for counter sales, order follow-up and stock management in Myanmar.</p><div class="home-entry-actions"><p class="home-status">Shop is in development. Pilot access is not open.</p><a class="button primary" href="/shop/">Explore Shop</a></div></div></section></main>`,
+  content:`<main class="frame" id="content"><section class="editorial-hero home-identity"><div class="home-story"><span class="eyebrow">SuperMega</span><h1>${escapeHtml(manifest.company.positioning)}</h1><div class="home-product-entry journey-panel" id="home-shop-entry"><h2>Shop</h2><p>Shop is a SuperMega product for counter sales, order follow-up and stock management in Myanmar.</p><div class="home-entry-actions"><p class="home-status">Shop is in development. Pilot access is not open.</p><a class="button primary" href="/shop/">Explore Shop</a></div></div></div><div class="home-shop-proof">${shopSaleVisual('en')}</div></section></main>`,
 
 })
 
@@ -1457,7 +1473,7 @@ function localizeMyanmarPage(englishHtml, pair) {
   if (pair.englishRoute === '/' || pair.englishRoute === '/shop/') {
     html = html.replace(/<section class="product-story" id="shop">[\s\S]*?<\/section>/, '')
   }
-  if (pair.englishRoute === '/shop/') {
+  if (pair.englishRoute === '/' || pair.englishRoute === '/shop/') {
     const myanmarProof = shopSaleVisual('my')
     const proofOpen = '<div class="shop-hero-proof" data-shop-locale-proof="english-only">'
     const proofClose = '</figure></div>'

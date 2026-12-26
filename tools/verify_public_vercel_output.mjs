@@ -211,12 +211,13 @@ for (const [route, page] of pages) {
   const expectedCurrent = route === '/shop/' ? 'href="/shop/" aria-current="page"' : route === '/contact/' ? 'href="/contact/" aria-current="page"' : null
   if (expectedCurrent && !page.html.includes(expectedCurrent)) fail('primary_navigation_current_page_missing', { route })
   let priceCheckHtml = page.html
-  if (route === '/shop/') {
+  if (route === '/' || route === '/shop/') {
     const sampleSales = [...page.html.matchAll(/<!-- shop-sample-sale:start -->([\s\S]*?)<!-- shop-sample-sale:end -->/g)]
     if (sampleSales.length !== 1
       || !sampleSales[0][1].includes('class="shop-mobile-sale"')
       || (sampleSales[0][1].match(/\bMMK\b/g) || []).length !== 5
       || !page.html.includes('Shop sample screen — sample data only. No real sale or payment occurs on this page.')) fail('shop_sample_sale_price_boundary_invalid', { route })
+    if (route === '/' && !page.html.includes('<div class="home-shop-proof"><div class="shop-hero-proof" data-shop-locale-proof="english-only">')) fail('home_sample_proof_boundary_missing')
     priceCheckHtml = page.html.replace(sampleSales[0][0], '')
   }
   if (/\b(?:USD|MMK)\b|\$\s*\d|\d[\d,]*\s*(?:MMK|kyat)/i.test(priceCheckHtml)) fail('public_price_present', { route })
@@ -336,8 +337,11 @@ if (classTokenCount(homeMain, 'home-product-entry') !== 1
   || countOccurrences(homeMain, 'class="button primary"') !== 1
   || !homeMain.includes('<a class="button primary" href="/shop/">Explore Shop</a>')
   || homeMain.includes('href="/contact/"')
-  || /<(?:img|picture)\b/.test(homeMain)
-  || homeMain.includes('shop-checkout-')) fail('homepage_typography_led_product_entry_missing')
+  || classTokenCount(homeMain, 'home-shop-proof') !== 1
+  || classTokenCount(homeMain, 'shop-checkout-visual') !== 1
+  || classTokenCount(homeMain, 'shop-mobile-sale') !== 1
+  || !homeMain.includes('/images/shop-checkout-820-en.png')
+  || !homeMain.includes('/images/shop-checkout-1200-en.png')) fail('homepage_product_entry_or_sample_proof_missing')
 if (!home.includes('<main class="frame" id="content">')) fail('homepage_contract_missing', { token: 'company layout wrapper' })
 if (home.includes('id="website"') || home.includes('id="ecommerce"')) fail('homepage_internal_product_pitch_present')
 if (home.includes('Sites is managed internally') || home.includes('Commerce is managed internally')) fail('homepage_internal_product_pitch_present')
@@ -405,7 +409,9 @@ for (const [route, html] of [['/', home], ...publicProducts.map(product => [`/${
     if (body.includes('class="home-contact"') || !body.includes(route === '/my/' ? 'href="/my/contact/"' : 'href="/contact/"')) fail('homepage_closed_contact_cta_or_shared_navigation_invalid', { route })
     if (body.includes('See a sample Shop product list beside a sale summary.') || body.includes('id="products"') || body.includes('class="home-preview-picture"')
       || classTokenCount(body, 'home-product-entry') !== 1
-      || body.includes('shop-checkout-')) fail('homepage_redundant_product_capture_present', { route })
+      || classTokenCount(body, 'home-shop-proof') !== 1
+      || classTokenCount(body, 'shop-checkout-visual') !== 1
+      || classTokenCount(body, 'shop-mobile-sale') !== 1) fail('homepage_bounded_product_capture_missing', { route })
     if (body.includes('id="website"') || body.includes('id="ecommerce"')) fail('homepage_internal_product_pitch_present', { route })
     if (body.includes('class="feature-line"')) fail('homepage_feature_availability_claim_present', { route })
   } else if (internalDirectRoute) {
@@ -534,7 +540,16 @@ if (localizedHomeMain.includes('home-preview') || classTokenCount(localizedHomeM
   || countOccurrences(localizedHomeMain, 'class="button primary"') !== 1
   || !localizedHomeMain.includes('<a class="button primary" href="/my/shop/">Shop ကို ကြည့်ရန်</a>')
   || localizedHomeMain.includes('href="/my/contact/"')
-  || /<(?:img|picture)\b/.test(localizedHomeMain) || localizedHomeMain.includes('shop-checkout-')) fail('localized_home_typography_led_entry_invalid')
+  || classTokenCount(localizedHomeMain, 'home-shop-proof') !== 1
+  || classTokenCount(localizedHomeMain, 'shop-mobile-sale') !== 1
+  || !localizedHomeMain.includes('data-shop-locale-proof="myanmar"')
+  || !localizedHomeMain.includes('/images/shop-checkout-820-my.png')
+  || !localizedHomeMain.includes('/images/shop-checkout-1200-my.png')
+  || /\bMMK\b|shop-checkout-820-en|shop-checkout-1200-en/.test(localizedHomeMain)) fail('localized_home_entry_or_sample_proof_invalid')
+const localizedHomeSampleSales = [...localizedHomeMain.matchAll(/<!-- shop-sample-sale:start -->([\s\S]*?)<!-- shop-sample-sale:end -->/g)]
+if (localizedHomeSampleSales.length !== 1
+  || (localizedHomeSampleSales[0][1].match(/ကျပ်/g) || []).length !== 5
+  || /ကျပ်/.test(localizedHomeMain.replace(localizedHomeSampleSales[0][0], ''))) fail('localized_home_sample_price_boundary_invalid')
 if (localizedHomeMain.includes('class="home-contact"') || !localizedHome.includes('<a class="nav-link" href="/my/contact/">ဆက်သွယ်ရန်</a>')) fail('localized_home_closed_contact_cta_or_navigation_invalid')
 const localizedShop = readStatic('my/shop/index.html')
 if (localizedShop.includes('href="#shop-focus"') || localizedShop.includes('id="shop-focus"') || localizedShop.includes('class="shop-guide-list"')) fail('localized_shop_redundant_basket_guide_present')

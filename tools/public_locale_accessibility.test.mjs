@@ -58,7 +58,7 @@ test('Shop page uses a readable mobile sale and locale-matched tablet and deskto
   assert.doesNotMatch(read('my/index.html'), /id="shop"/)
 })
 
-test('Myanmar company home offers a localized Shop entry without a duplicate product screen', () => {
+test('Myanmar company home offers a localized Shop entry and bounded sample screen', () => {
   const home = read('my/index.html')
   const shop = read('my/shop/index.html')
   const body = home.match(/<main\b[\s\S]*?<\/main>/)?.[0] || ''
@@ -72,7 +72,11 @@ test('Myanmar company home offers a localized Shop entry without a duplicate pro
   assert.doesNotMatch(body, /class="home-contact-link"|href="\/my\/contact\/"/)
   assert.doesNotMatch(body, /id="products"|id="shop"|id="home-shop-preview"|home-preview-picture/)
   assert.match(body, /class="home-product-entry journey-panel" id="home-shop-entry"/)
-  assert.doesNotMatch(body, /<img\b|<picture\b|shop-checkout-/)
+  assert.match(body, /class="home-shop-proof"/)
+  assert.match(body, /data-shop-locale-proof="myanmar"/)
+  assert.match(body, /shop-checkout-820-my\.png|shop-checkout-1200-my\.png/)
+  assert.match(body, /Shop နမူနာမျက်နှာပြင် — နမူနာဒေတာသာ ဖြစ်သည်။/)
+  assert.doesNotMatch(body, /\bMMK\b|shop-checkout-820-en|shop-checkout-1200-en/)
   assert.match(shop, /SuperMega/)
   assert.match(shop, /Shop ကောင်တာ နမူနာမြင်ကွင်း/)
   assert.match(shop, /ဆက်သွယ်ရန်/)
