@@ -1793,7 +1793,13 @@ void main() {
             ),
             findsOneWidget,
           );
-          expect(find.text(shopMmk(2500, myanmar: myanmar)), findsOneWidget);
+          expect(
+            find.descendant(
+              of: find.byKey(const ValueKey('cafe-sale-completion')),
+              matching: find.text(shopMmk(2500, myanmar: myanmar)),
+            ),
+            findsOneWidget,
+          );
           expect(
             find.text(
               '${myanmar ? 'ပြန်အမ်းငွေ' : 'Change'}: '
@@ -2344,7 +2350,7 @@ void main() {
                   .getSingle())
               .read<String>('ticket_json');
       expect(json, isNot(contains('preparationStation')));
-      expect(find.textContaining('Pending locally'), findsNothing);
+      expect(find.textContaining('Counter · Pending locally'), findsOneWidget);
     } finally {
       await database.close();
     }
@@ -2537,8 +2543,11 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('cafe-product:coffee')));
       await tester.pumpAndSettle();
-      expect(find.textContaining('အခြေခံမှာစာသာ သုံးနိုင်သည်'), findsOneWidget);
-      expect(find.textContaining('Premium'), findsOneWidget);
+      final entitlementCopy = tester.widget<Text>(
+        find.byKey(const ValueKey('cafe-kitchen-entitlement-unavailable')),
+      );
+      expect(entitlementCopy.data, contains('ကောင်တာပြင်ဆင်မှု ပါဝင်သည်'));
+      expect(entitlementCopy.data, contains('Premium'));
     } finally {
       await database.close();
     }
