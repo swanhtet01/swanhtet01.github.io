@@ -919,22 +919,6 @@ const inFlightRequests = new Map()
 const rateBuckets = new Map()
 
 const text = (value, max = 4000) => String(value || '').trim().slice(0, max)
-// Preserve Unicode names while preventing line/control injection into display fields.
-const notificationLabel = (value, max = 120) => {
-  const clean = String(value || '')
-    .replace(/[\\p{Cc}\\p{Bidi_Control}\\u206a-\\u206f]/gu, ' ')
-    .replace(/\\s+/gu, ' ')
-    .trim()
-  // Array.from splits by code point; discard any lone surrogate inherited from
-  // the request field's UTF-16 length bound before using it in a display field.
-  return Array.from(clean)
-    .filter((character) => {
-      const point = character.codePointAt(0)
-      return point < 0xd800 || point > 0xdfff
-    })
-    .slice(0, max)
-    .join('')
-}
 const env = (name) => text(process.env[name], 2000)
 const emailOk = (value) => /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(value)
 const idempotencySecret = () => {
@@ -1319,10 +1303,10 @@ async function sendResend(record) {
   if (!key) return { status: 'skipped' }
   const to = env('SUPERMEGA_CONTACT_NOTIFY_EMAIL') || 'swanhtet@supermega.dev'
   const from = env('SUPERMEGA_CONTACT_FROM_EMAIL') || 'SuperMega <leads@supermega.dev>'
-  const displayName = notificationLabel(record.name) || record.lead_id
-  const displayCompany = notificationLabel(record.company)
-  const body = ['New SuperMega request', '', 'Product: ' + record.workflow, 'Template: ' + (record.requested_package || 'not selected'), 'Company: ' + (displayCompany || 'Not provided'), 'Name: ' + displayName, 'Email: ' + record.email].concat(record.raw.trial_claim_code ? ['Trial claim code: ' + record.raw.trial_claim_code] : []).concat(['', 'Operator next step: ' + record.next_step, '', 'Customer brief:', record.goal, '', 'Source: ' + record.source_url, 'Lead: ' + record.lead_id]).join('\\n')
-  const response = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { authorization: 'Bearer ' + key, 'content-type': 'application/json', 'idempotency-key': 'supermega-contact-email/' + record.lead_id }, body: JSON.stringify({ from, to: [to], reply_to: record.email, subject: 'SuperMega request — ' + (displayCompany || displayName), text: body }), redirect: 'error', signal: AbortSignal.timeout(9000) })
+  // Mailbox copies have separate retention from the lead database. Notify with
+  // only an opaque reference; operators use restricted storage for the brief.
+  const body = ['New SuperMega enquiry', '', 'Reference: ' + record.lead_id, 'Open the restricted lead inbox to review and close.'].join('\\n')
+  const response = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { authorization: 'Bearer ' + key, 'content-type': 'application/json', 'idempotency-key': 'supermega-contact-email/' + record.lead_id }, body: JSON.stringify({ from, to: [to], subject: 'SuperMega enquiry ' + record.lead_id, text: body }), redirect: 'error', signal: AbortSignal.timeout(9000) })
   if (!response.ok) throw new Error('email_' + response.status)
   return { status: 'ready', channel: 'email' }
 }
@@ -1331,9 +1315,7 @@ async function sendTelegram(record) {
   const token = env('TELEGRAM_BOT_TOKEN')
   const chatId = env('TELEGRAM_CHAT_ID')
   if (!token || !chatId) return { status: 'skipped' }
-  const displayName = notificationLabel(record.name) || record.lead_id
-  const displayCompany = notificationLabel(record.company)
-  const message = ['New SuperMega request', (displayCompany ? displayCompany + ' · ' : '') + displayName, record.email, 'Product: ' + record.workflow, 'Template: ' + (record.requested_package || 'not selected')].concat(record.raw.trial_claim_code ? ['Claim: ' + record.raw.trial_claim_code] : []).concat(['', 'Next: ' + record.next_step, '', 'Customer brief:', record.goal, '', record.lead_id]).join('\\n').slice(0, 3900)
+  const message = ['New SuperMega enquiry', 'Reference: ' + record.lead_id, 'Open the restricted lead inbox to review and close.'].join('\\n')
   const response = await fetch('https://api.telegram.org/bot' + token + '/sendMessage', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ chat_id: chatId, text: message, disable_web_page_preview: true }), redirect: 'error', signal: AbortSignal.timeout(9000) })
   if (!response.ok) throw new Error('telegram_' + response.status)
   return { status: 'ready', channel: 'telegram' }
@@ -1343,38 +1325,15 @@ async function sendWebhook(record) {
   const url = env('SUPERMEGA_LEAD_WEBHOOK_URL')
   if (!url) return { status: 'skipped' }
   const secret = env('SUPERMEGA_LEAD_WEBHOOK_SECRET')
-  const response = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', 'idempotency-key': 'supermega.contact.created/' + record.lead_id, ...(secret ? { authorization: 'Bearer ' + secret } : {}) }, body: JSON.stringify({ event: 'supermega.contact.created', record }), redirect: 'error', signal: AbortSignal.timeout(9000) })
+  const response = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', 'idempotency-key': 'supermega.contact.created/' + record.lead_id, ...(secret ? { authorization: 'Bearer ' + secret } : {}) }, body: JSON.stringify({ event: 'supermega.contact.created', lead_id: record.lead_id }), redirect: 'error', signal: AbortSignal.timeout(9000) })
   if (!response.ok) throw new Error('webhook_' + response.status)
   return { status: 'ready', channel: 'webhook' }
 }
 
-function acknowledgementPlan(workflow) {
-  const plans = {
-    commerce: 'For Shop, we prepare your catalog, stock and sales workflow.',
-    website: 'For Sites, we prepare your pages, content and responsive layout for your review.',
-    ecommerce: 'For Commerce, we prepare your catalog, storefront and order workflow for your review.',
-    production: 'For Plant, we prepare the operating workflow and role boundaries for your review.',
-    guide: 'For a guided recommendation, we review the brief and recommend the suitable product.',
-  }
-  return plans[recordWorkflow(workflow)] || plans.guide
-}
-
-function recordWorkflow(value) {
-  return text(value, 40).toLowerCase()
-}
-
-async function sendCustomerAcknowledgement(record) {
-  const key = env('RESEND_API_KEY')
-  if (!key) return { status: 'skipped' }
-  if (!emailOk(record.email)) return { status: 'skipped' }
-  const from = env('SUPERMEGA_CONTACT_FROM_EMAIL') || 'SuperMega <leads@supermega.dev>'
-  const replyTo = env('SUPERMEGA_CONTACT_NOTIFY_EMAIL') || 'swanhtet@supermega.dev'
-  const displayName = notificationLabel(record.name) || record.lead_id
-  const displayCompany = notificationLabel(record.company)
-  const body = ['Hi ' + displayName + ',', '', 'We received your request' + (displayCompany ? ' for ' + displayCompany : '') + '.', '', acknowledgementPlan(record.workflow), '', 'Keep this reference if you follow up.', '', 'Reference: ' + record.lead_id].concat(record.raw.trial_claim_code ? ['Workspace reference: ' + record.raw.trial_claim_code] : []).concat(['', 'Reply to this email with questions or corrections. Please do not include passwords or customer records.', '', 'SuperMega - https://supermega.dev']).join('\\n')
-  const response = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { authorization: 'Bearer ' + key, 'content-type': 'application/json', 'idempotency-key': 'supermega-contact-ack/' + record.lead_id }, body: JSON.stringify({ from, to: [record.email], reply_to: replyTo, subject: 'We received your request - SuperMega', text: body }), redirect: 'error', signal: AbortSignal.timeout(9000) })
-  if (!response.ok) throw new Error('ack_email_' + response.status)
-  return { status: 'ready', channel: 'ack_email' }
+async function sendCustomerAcknowledgement(_record) {
+  // A third-party email copy would retain the recipient address outside the
+  // reviewed 30-day-after-closure database rule. Keep this channel off.
+  return { status: 'skipped' }
 }
 
 module.exports = async function handler(req, res) {

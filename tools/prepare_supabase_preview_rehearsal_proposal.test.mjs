@@ -65,11 +65,11 @@ test('builds a clean empty Supabase preview rehearsal proposal', async () => {
   assert.equal(built.previewBranch.productionRefsAllowed, false)
   assert.equal(built.previewBranch.privilegedRuntimeCredentialsAllowed, false)
   assert.equal(built.previewBranch.deleteAfterEvidence, true)
-  assert.equal(built.migrationPlan.migrationCount, 24)
-  assert.equal(built.migrationPlan.privateMigrationCount, 23)
+  assert.equal(built.migrationPlan.migrationCount, 25)
+  assert.equal(built.migrationPlan.privateMigrationCount, 24)
   assert.equal(built.migrationPlan.schemaVersion, 13)
   assert.equal(built.migrationPlan.publicBaseline, '20260711081300_public_legacy_baseline.sql')
-  assert.equal(built.migrationPlan.finalMigration, '20260930010000_app_rls_initplan_optimization.sql')
+  assert.equal(built.migrationPlan.finalMigration, '20261226192243_supermega_contact_retention.sql')
   assert.equal(built.migrationPlan.sourceAheadOfLiveProduction, true)
   assert.equal(built.productionBaseline.evidenceClassification, 'historical-audit-only')
   assert.equal(built.productionBaseline.currentStateRevalidated, false)
@@ -78,6 +78,7 @@ test('builds a clean empty Supabase preview rehearsal proposal', async () => {
   assert.equal(built.gates.previewRehearsal.proofComplete, false)
   assert.ok(built.requiredEvidence.includes('metadata-only-schema-fingerprint-comparison'))
   assert.ok(built.requiredEvidence.includes('private-storage-six-request-privacy-proof'))
+  assert.ok(built.requiredEvidence.includes('contact-retention-closure-redaction-role-and-notification-privacy-proof'))
   assert.equal(built.controls.supabaseBranchCreationApproved, false)
   assert.equal(built.controls.supabaseBranchCreated, false)
   assert.equal(built.controls.productionProjectMutated, false)
@@ -86,10 +87,10 @@ test('builds a clean empty Supabase preview rehearsal proposal', async () => {
   assert.match(built.digest, /^sha256:[0-9a-f]{64}$/)
 })
 
-test('binds exact ordered public baseline and twenty-three private migrations through RLS optimization', async () => {
+test('binds exact ordered public baseline and twenty-four later migrations through Contact retention', async () => {
   const built = await proposal()
   const entries = built.migrationPlan.migrations
-  assert.deepEqual(entries.slice(-9).map(entry => entry.name), [
+  assert.deepEqual(entries.slice(-10).map(entry => entry.name), [
     '20260907024457_self_serve_durable_attempt_budget.sql',
     '20260915184728_website_customer_review_storage.sql',
     '20260915191528_website_review_entitlement_proof.sql',
@@ -99,6 +100,7 @@ test('binds exact ordered public baseline and twenty-three private migrations th
     '20260924231714_ecommerce_customer_decisions.sql',
     '20260929171000_ecommerce_decision_review_fk_index.sql',
     '20260930010000_app_rls_initplan_optimization.sql',
+    '20261226192243_supermega_contact_retention.sql',
   ])
   assert.equal(validatePreviewMigrationEntries(entries), entries)
   for (const mutate of [list => list.pop(), list => list.push({ ...list.at(-1) }),
@@ -120,7 +122,8 @@ test('rehashing cannot hide omitted budget or Website evidence or turn historica
     p => { p.requiredEvidence = p.requiredEvidence.filter(e => e !== 'website-review-recipient-isolation-entitlement-and-session-revocation') },
     p => { p.requiredEvidence = p.requiredEvidence.filter(e => e !== 'website-review-and-feedback-nonempty-backup-restore') },
     p => { p.requiredEvidence = p.requiredEvidence.filter(e => e !== 'website-acceptance-exact-revision-idempotency-and-decision-race-proof') },
-    p => { p.requiredEvidence = p.requiredEvidence.filter(e => e !== 'website-acceptance-nonempty-backup-restore-and-no-publication-authority') }]) {
+    p => { p.requiredEvidence = p.requiredEvidence.filter(e => e !== 'website-acceptance-nonempty-backup-restore-and-no-publication-authority') },
+    p => { p.requiredEvidence = p.requiredEvidence.filter(e => e !== 'contact-retention-closure-redaction-role-and-notification-privacy-proof') }]) {
     const altered = structuredClone(await proposal())
     mutate(altered)
     const { digest: ignored, ...body } = altered

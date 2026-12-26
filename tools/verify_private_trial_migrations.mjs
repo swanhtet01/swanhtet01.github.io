@@ -14,7 +14,13 @@ const migrationDirectory = resolve(root, 'supabase', 'migrations')
 // not part of the private-trial backend contract these checks cover, and it requires
 // pgvector, which PGlite does not provide — applying it here would fail for reasons
 // unrelated to what is being verified.
-const outOfScopeMigrations = ['20260711081300_public_legacy_baseline.sql']
+const outOfScopeMigrations = [
+  '20260711081300_public_legacy_baseline.sql',
+  // Contact retention targets the legacy public.supermega_leads table omitted by
+  // this PGlite fixture. Its role and redaction behavior has a separate Preview
+  // rehearsal; this exact filename remains pinned in the directory inventory.
+  '20261226192243_supermega_contact_retention.sql',
+]
 const expectedMigrations = [
   '20260722004500_private_trial_backend_role_preflight.sql',
   '20260722005134_private_trial_backend_foundation.sql',

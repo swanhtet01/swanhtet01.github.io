@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
+import './test_retired_contact_notification_minimization.mjs'
 
 const require = createRequire(import.meta.url)
 const functionsDir = resolve('.vercel', 'output', 'functions', 'api')
@@ -23,10 +24,11 @@ const functionNames = readdirSync(functionsDir, { withFileTypes: true })
 check(functionNames.join(',') === 'health.js.func,not-found.js.func', 'contact_retirement_function_set')
 check(!existsSync(resolve(functionsDir, 'contact-submissions.js.func')), 'contact_function_bundle_absent')
 check(!existsSync(resolve(functionsDir, 'contact-submissions.js.func', 'index.js')), 'contact_handler_absent')
+check(!existsSync(resolve(functionsDir, 'contact.js.func')), 'contact_operator_function_absent')
 check(!config.routes.some(entry => /contact-submissions/.test(entry.src || '') || /contact-submissions/.test(entry.dest || '')), 'contact_route_absent')
 
 const firstApiMatch = path => config.routes.find(entry => typeof entry.src === 'string' && entry.continue !== true && new RegExp(entry.src).test(path))
-const paths = ['/api/contact-submissions', '/api/contact-submissions/status']
+const paths = ['/api/contact', '/api/contact-submissions', '/api/contact-submissions/status']
 for (const path of paths) check(firstApiMatch(path)?.dest === '/api/not-found.js', `contact_api_routes_to_not_found:${path}`)
 
 const handler = require(resolve(functionsDir, 'not-found.js.func', 'index.js'))

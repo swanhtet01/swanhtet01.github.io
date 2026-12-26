@@ -55,11 +55,11 @@
   },
   "migrationPlan": {
     "schemaVersion": 13,
-    "migrationCount": 24,
-    "privateMigrationCount": 23,
+    "migrationCount": 25,
+    "privateMigrationCount": 24,
     "publicBaseline": "20260711081300_public_legacy_baseline.sql",
-    "finalMigration": "20260930010000_app_rls_initplan_optimization.sql",
-    "chainDigest": "sha256:d569fc4dfdad1d97b31c3684b991807ea258aa44b6cc0391e930cc4d13b00e2a",
+    "finalMigration": "20261226192243_supermega_contact_retention.sql",
+    "chainDigest": "sha256:e1749a4703084f55e87838106e2c1b32470a4e60af24376c4146d1706c366171",
     "migrations": [
       {
         "name": "20260711081300_public_legacy_baseline.sql",
@@ -180,6 +180,11 @@
         "name": "20260930010000_app_rls_initplan_optimization.sql",
         "path": "supabase/migrations/20260930010000_app_rls_initplan_optimization.sql",
         "digest": "sha256:eda938f781a7e854c9d83567600ad912bd07cadc27f4479b1bf7ee410d451a57"
+      },
+      {
+        "name": "20261226192243_supermega_contact_retention.sql",
+        "path": "supabase/migrations/20261226192243_supermega_contact_retention.sql",
+        "digest": "sha256:d908da9285c446a8c9dfa2f8c190c34c1b183c8ea97f0eae1ba3c95b94678487"
       }
     ],
     "browserQuarantine": {
@@ -219,6 +224,7 @@
     "private-schema-backend-role-policy-and-no-browser-grants",
     "tenant-a-b-isolation-and-active-session-revocation",
     "private-storage-six-request-privacy-proof",
+    "contact-retention-closure-redaction-role-and-notification-privacy-proof",
     "backup-and-clean-restore",
     "security-and-performance-advisors-rerun",
     "branch-deleted-after-evidence",
@@ -262,7 +268,7 @@
     "customerContactAllowed": false,
     "paymentOrStockActionAllowed": false
   },
-  "ownerApprovalTemplate": "I approve one Supabase preview rehearsal setup for swanhtet01/swanhtet01.github.io using migration chain sha256:d569fc4dfdad1d97b31c3684b991807ea258aa44b6cc0391e930cc4d13b00e2a on a clean empty maximum-24-hour non-production preview branch only, with deletion after evidence. I do not approve production refs, production data, production writes, managed activation, credential change, Vercel deploy, GitHub push or PR or merge, customer contact, payment, stock, domain, hosted-write, or scheduler activation.",
+  "ownerApprovalTemplate": "I approve one Supabase preview rehearsal setup for swanhtet01/swanhtet01.github.io using migration chain sha256:e1749a4703084f55e87838106e2c1b32470a4e60af24376c4146d1706c366171 on a clean empty maximum-24-hour non-production preview branch only, with deletion after evidence. I do not approve production refs, production data, production writes, managed activation, credential change, Vercel deploy, GitHub push or PR or merge, customer contact, payment, stock, domain, hosted-write, or scheduler activation.",
   "sourceReceipts": [
     {
       "path": "package.json",
@@ -270,15 +276,15 @@
     },
     {
       "path": "tools/prepare_supabase_preview_rehearsal_proposal.mjs",
-      "digest": "sha256:1f78a1f119c2d74228799f29178c4c3e7c371c8a2a6e704e7f2af3b19865a06f"
+      "digest": "sha256:17dfd06b3004526576efe0c6b95231338ff3b4ef1215cc7f798c97857d60ce63"
     },
     {
       "path": "tools/prepare_supabase_rehearsal_packet.mjs",
-      "digest": "sha256:a3a562c3baaf5fda8f9dc10637367699e11dee9ab6c12448c671e8a592b4a324"
+      "digest": "sha256:669d525c46c1dc46c3e31efbd0190cd49815587f018b3ecf22e688d5b9913f39"
     },
     {
       "path": "tools/verify_private_trial_migrations.mjs",
-      "digest": "sha256:31ace4c67db71d77a2555ec17cb806bf2c52c3905e334c91232f3831aa5bbcaf"
+      "digest": "sha256:9df80ffc71eeef69f64db3ceb2c57c50936226cf3d10e5226b0e8a311c9e99ff"
     },
     {
       "path": "tools/verify_public_browser_quarantine.mjs",
@@ -301,5 +307,5 @@
       "digest": "sha256:5c1e1c1e220467b0731911a5a7ed7bbca18023c7f62f040393f9868ea79a2981"
     }
   ],
-  "digest": "sha256:54c44d2a6e59edfc60ce7cc6131f3453fc8fc5d8bd67acafe1789ff988afc331"
+  "digest": "sha256:9b89003c4a8694e80c25dda4c2e03867a2b8d6b9c8c05ac964a3178c474df76f"
 }
