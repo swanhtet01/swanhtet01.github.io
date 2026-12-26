@@ -679,6 +679,29 @@ void main() {
         await tester.pump();
       }
 
+      Future<void> waitForShopAfterNewStore() async {
+        final sell = find.text(shopCopy(myanmar, 'Sell', 'ရောင်းရန်'));
+        final waiting = Stopwatch()..start();
+        // Creating and verifying a fresh store can take longer on a cold AVD.
+        // Keep every other control's 20-second wait unchanged.
+        while (waiting.elapsed < const Duration(seconds: 50)) {
+          final matches = sell.evaluate().length;
+          if (matches > 1) fail('shop_setup_sell_ambiguous');
+          if (matches == 1 && sell.hitTestable().evaluate().length == 1) {
+            return;
+          }
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        final startupBusy =
+            find.byType(LinearProgressIndicator).evaluate().isNotEmpty ||
+            find.byType(CircularProgressIndicator).evaluate().isNotEmpty;
+        fail(
+          startupBusy
+              ? 'shop_setup_to_sell_busy_timeout'
+              : 'shop_setup_to_sell_unavailable_timeout',
+        );
+      }
+
       Future<void> tapId(String id) => tapOnce(find.bySemanticsIdentifier(id));
 
       Map<String, Object> viewportSnapshot(
@@ -992,6 +1015,7 @@ void main() {
       debugPrint('SUPERMEGA_FIRST_SALE_STAGE_V1:setup_start_tapped');
       await tapId('shop.setup.start-new.confirm');
       debugPrint('SUPERMEGA_FIRST_SALE_STAGE_V1:setup_confirm_tapped');
+      await waitForShopAfterNewStore();
       await tapOnce(find.text(shopCopy(myanmar, 'Sell', 'ရောင်းရန်')));
       debugPrint('SUPERMEGA_FIRST_SALE_STAGE_V1:sell_tapped');
       await tapId('shop.product.empty.add');

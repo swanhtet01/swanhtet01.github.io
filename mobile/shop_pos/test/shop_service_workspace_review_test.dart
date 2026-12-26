@@ -86,10 +86,7 @@ void main() {
 
         await press('New booking');
         await choose(const ValueKey('service-booking-service'), 'Massage');
-        await choose(
-          const ValueKey('service-booking-staff-massage'),
-          'Staff A',
-        );
+        await choose(const ValueKey('service-booking-staff-s'), 'Staff A');
         await press('2026-12-19');
         final next = find.descendant(
           of: find.byType(CalendarDatePicker),
