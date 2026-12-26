@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import 'shop_copy.dart';
 import 'shop_database.dart';
+import 'shop_service_booking_store.dart';
+import 'shop_service_workspace.dart';
 
 typedef ShopTodayDestination = Future<void> Function(BuildContext context);
 
@@ -223,6 +225,7 @@ class ShopTodayScreen extends StatefulWidget {
     required this.onStock,
     required this.onCashShift,
     required this.onSettings,
+    this.receiptAccess,
     this.refreshToken = 0,
     this.embeddedTaskShell = false,
     super.key,
@@ -237,6 +240,7 @@ class ShopTodayScreen extends StatefulWidget {
   final ShopTodayDestination onStock;
   final ShopTodayDestination onCashShift;
   final ShopTodayDestination onSettings;
+  final ShopServiceReceiptAccess? receiptAccess;
   final int refreshToken;
   final bool embeddedTaskShell;
 
@@ -252,6 +256,7 @@ class _TodaySnapshot {
     required this.stockToCheck,
     required this.pendingWallet,
     required this.openCashShift,
+    required this.serviceConfigured,
   });
 
   final ShopSalesSummary salesSummary;
@@ -260,6 +265,7 @@ class _TodaySnapshot {
   final List<ShopProduct> stockToCheck;
   final PendingWalletCheckout? pendingWallet;
   final ShopCashShift? openCashShift;
+  final bool serviceConfigured;
 }
 
 class _ShopTodayScreenState extends State<ShopTodayScreen> {
@@ -318,6 +324,22 @@ class _ShopTodayScreenState extends State<ShopTodayScreen> {
     final recentSales = await widget.database.readRecentSales(limit: 4);
     final pendingWallet = await widget.database.readPendingWalletCheckout();
     final openCashShift = await widget.database.readOpenCashShift();
+    var serviceConfigured = false;
+    try {
+      final catalog = (await ShopServiceBookingStore(
+        widget.database,
+      ).readCatalog()).catalog;
+      final activeServices = {
+        for (final service in catalog.services)
+          if (service.active) service.id,
+      };
+      serviceConfigured = catalog.staff.any(
+        (staff) =>
+            staff.active && staff.serviceIds.any(activeServices.contains),
+      );
+    } on Object {
+      // An unavailable or managed Service catalog must not block retail Today.
+    }
     return _TodaySnapshot(
       salesSummary: salesSummary,
       products: products.length,
@@ -325,6 +347,7 @@ class _ShopTodayScreenState extends State<ShopTodayScreen> {
       stockToCheck: stockToCheck,
       pendingWallet: pendingWallet,
       openCashShift: openCashShift,
+      serviceConfigured: serviceConfigured,
     );
   }
 
@@ -344,6 +367,58 @@ class _ShopTodayScreenState extends State<ShopTodayScreen> {
   Future<void> _open(ShopTodayDestination destination) async {
     await destination(context);
     if (mounted) await _refresh();
+  }
+
+  bool _openingService = false;
+
+  Future<void> _openService() async {
+    if (_openingService) return;
+    _openingService = true;
+    try {
+      final store = ShopServiceBookingStore(widget.database);
+      final saved = await store.readCatalog();
+      final catalog = saved.catalog;
+      final activeServices = {
+        for (final service in catalog.services)
+          if (service.active) service.id,
+      };
+      if (!catalog.staff.any(
+        (staff) =>
+            staff.active && staff.serviceIds.any(activeServices.contains),
+      )) {
+        throw StateError('Service setup is unavailable.');
+      }
+      if (!mounted) return;
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => ShopServiceWorkspace(
+            store: store,
+            receiptAccess: widget.receiptAccess,
+            myanmar: widget.myanmar,
+            catalogRevision: saved.revision,
+            services: catalog.services,
+            staff: catalog.staff,
+            rooms: catalog.rooms,
+          ),
+        ),
+      );
+      if (mounted) await _refresh();
+    } on Object {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              _copy(
+                'Service schedule could not be opened. Refresh and try again.',
+                'ချိန်းဆိုမှုဇယားကို ဖွင့်၍မရပါ။ ပြန်ဖွင့်ပြီး ထပ်စမ်းပါ။',
+              ),
+            ),
+          ),
+        );
+      }
+    } finally {
+      _openingService = false;
+    }
   }
 
   Future<void> _openSale() => widget.onNewSale(context);
@@ -532,6 +607,20 @@ class _ShopTodayScreenState extends State<ShopTodayScreen> {
                     showNewSale: snapshot.products > 0,
                     openCashShift: snapshot.openCashShift,
                   ),
+                if (snapshot.serviceConfigured) ...[
+                  const SizedBox(height: 14),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: OutlinedButton.icon(
+                      key: const ValueKey('shop-today-service-schedule'),
+                      onPressed: _openService,
+                      icon: const Icon(Icons.event_note_outlined),
+                      label: Text(
+                        _copy('Service schedule', 'ချိန်းဆိုမှုဇယား'),
+                      ),
+                    ),
+                  ),
+                ],
                 if (snapshot.products > 0 ||
                     snapshot.salesSummary.grossSaleCount > 0 ||
                     snapshot.salesSummary.reversalCount > 0 ||
@@ -683,7 +772,7 @@ class _ShopTodayScreenState extends State<ShopTodayScreen> {
           action: _copy('Open stock', 'လက်ကျန်ဖွင့်ရန်'),
           onTap: () => _open(widget.onStock),
         ),
-      if (snapshot.products == 0)
+      if (snapshot.products == 0 && !snapshot.serviceConfigured)
         _actionCard(
           icon: Icons.add_box_outlined,
           title: _copy('Add your first product', 'ပထမကုန်ပစ္စည်းကို ထည့်ပါ'),

@@ -1,9 +1,16 @@
 import 'package:sqlite3/sqlite3.dart' as sqlite;
 import 'package:supermega_shop/shop_database.dart';
+import 'package:supermega_shop/shop_cafe_local_preparation_schema.dart';
+import 'package:supermega_shop/shop_service_booking_schema.dart';
+import 'package:supermega_shop/shop_service_cash_schema.dart';
+import 'package:supermega_shop/shop_service_catalog.dart';
 
-const historicalShopFixtureSupportedSchemaVersion = 42;
+const historicalShopFixtureSupportedSchemaVersion = 45;
 
 Set<String> historicalShopPostV15SchemaObjectNames() => <String>{
+  ...shopCafeLocalPreparationDefinitionsV45.keys,
+  ...shopServiceCashDefinitionsV44.keys,
+  ...shopServiceBookingDefinitionsV43.keys,
   ...shopConnectedDeviceProfileSchemaDefinitionsV42().keys,
   ...shopConnectedCloudFeedSchemaDefinitionsV41().keys,
   ...shopConnectedCloudFeedSchemaDefinitionsV40().keys,
@@ -30,6 +37,22 @@ void dropHistoricalShopSchemaDefinitionGroup(
   sqlite.Database connection,
   Map<String, String> definitions,
 ) {
+  // A synthetic older store cannot retain newer local-preparation objects.
+  for (final definition
+      in shopCafeLocalPreparationDefinitionsV45.entries.toList().reversed) {
+    final type = shopSchemaObjectTypeForDefinition(definition.value);
+    connection.execute(
+      'DROP ${type == 'table'
+          ? 'TABLE'
+          : type == 'index'
+          ? 'INDEX'
+          : 'TRIGGER'} IF EXISTS ${definition.key}',
+    );
+  }
+  // A synthetic older store cannot retain the newer Service table or indexes.
+  connection.execute('DROP TABLE IF EXISTS $shopServiceCashTableV44');
+  connection.execute('DROP TABLE IF EXISTS $shopServiceBookingTableV43');
+  connection.execute('DROP TABLE IF EXISTS $shopServiceCatalogTableV43');
   if (definitions.keys.toSet().containsAll(
         shopConnectedCloudFeedSchemaDefinitionsV41().keys,
       ) &&
@@ -90,6 +113,26 @@ Future<void> dropHistoricalShopSchemaDefinitionGroupInDatabase(
   ShopDatabase database,
   Map<String, String> definitions,
 ) async {
+  for (final definition
+      in shopCafeLocalPreparationDefinitionsV45.entries.toList().reversed) {
+    final type = shopSchemaObjectTypeForDefinition(definition.value);
+    await database.customStatement(
+      'DROP ${type == 'table'
+          ? 'TABLE'
+          : type == 'index'
+          ? 'INDEX'
+          : 'TRIGGER'} IF EXISTS ${definition.key}',
+    );
+  }
+  await database.customStatement(
+    'DROP TABLE IF EXISTS $shopServiceCashTableV44',
+  );
+  await database.customStatement(
+    'DROP TABLE IF EXISTS $shopServiceBookingTableV43',
+  );
+  await database.customStatement(
+    'DROP TABLE IF EXISTS $shopServiceCatalogTableV43',
+  );
   if (definitions.keys.toSet().containsAll(
         shopConnectedCloudFeedSchemaDefinitionsV41().keys,
       ) &&

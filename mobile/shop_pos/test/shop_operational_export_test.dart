@@ -14,9 +14,9 @@ void main() {
     expect(first.bytes, second.bytes);
     expect(
       sha256.convert(first.bytes).toString(),
-      '1e77c94a809a466455a2b58f844506d9368d4cc09b496e8dbb0124a6f08d2b0a',
+      '2632f5af569ba53b4a97a3347a47a6ce9895906bc5d2274ccaf9fb8ba25f9294',
     );
-    expect(first.bytes.length, 6312);
+    expect(first.bytes.length, 6572);
     expect(first.rows.length, 13);
     expect(first.rows.map((row) => row['row_type']), [
       'shift_summary',
@@ -290,6 +290,133 @@ void main() {
     );
   });
 
+  test('exports a typed Service-only cash sale without product semantics', () {
+    const serviceSale = ShopOperationalSale(
+      id: 'service-sale-1',
+      paymentMethod: ShopOperationalPaymentMethod.cash,
+      totalMmk: 2500,
+      createdAtMillis: 1792864800000,
+      lines: [],
+      service: ShopOperationalServiceSale(
+        bookingId: 'service-booking-1',
+        serviceId: 'massage',
+        serviceName: '=Fictional massage',
+        staffId: 'staff-a',
+        staffName: 'Aye',
+        priceMmk: 2500,
+      ),
+    );
+    final snapshot = _fixture(
+      shift: _shift(
+        cashSalesCount: 1,
+        cashSalesTotalMmk: 2500,
+        walletSalesCount: 0,
+        walletSalesTotalMmk: 0,
+        expectedCashMmk: 12500,
+        countedCashMmk: 12500,
+        cashDrawerOutflowMmk: 0,
+        cashReversalCount: 0,
+        cashReversalTotalMmk: 0,
+      ),
+      sales: const [serviceSale],
+      reversals: const [],
+      stockMovements: const [],
+    );
+
+    final encoded = exporter.encode(snapshot);
+    final preview = exporter.preview(snapshot, ShopOperationalPreviewLocale.en);
+    expect(preview.values.grossMmk, 2500);
+    expect(preview.values.netMmk, 2500);
+    expect(preview.values.expectedCashMmk, 12500);
+    expect(encoded.rows.map((row) => row['row_type']), [
+      'shift_summary',
+      'sale',
+      'service_sale',
+    ]);
+    final service = encoded.rows.last;
+    expect(service['booking_id'], 'service-booking-1');
+    expect(service['service_id'], 'massage');
+    expect(service['service_name'], '=Fictional massage');
+    expect(service['staff_id'], 'staff-a');
+    expect(service['staff_name'], 'Aye');
+    expect(service['product_id'], isNull);
+    expect(service['product_name'], isNull);
+    expect(service['quantity'], isNull);
+    expect(service['stock_delta'], isNull);
+    expect(utf8.decode(encoded.bytes), contains("'=Fictional massage"));
+  });
+
+  test('rejects missing, invalid or product-bearing Service evidence', () {
+    const validService = ShopOperationalServiceSale(
+      bookingId: 'service-booking-1',
+      serviceId: 'massage',
+      serviceName: 'Fictional massage',
+      staffId: 'staff-a',
+      staffName: 'Aye',
+      priceMmk: 5000,
+    );
+    expect(
+      () => exporter.encode(
+        _fixture(
+          sales: [
+            ShopOperationalSale(
+              id: _sales.first.id,
+              paymentMethod: _sales.first.paymentMethod,
+              totalMmk: _sales.first.totalMmk,
+              createdAtMillis: _sales.first.createdAtMillis,
+              lines: _sales.first.lines,
+              service: validService,
+            ),
+            _sales.last,
+          ],
+        ),
+      ),
+      throwsA(_code('reference_service_sale_product_lines_forbidden')),
+    );
+    expect(
+      () => exporter.encode(
+        _fixture(
+          sales: [
+            const ShopOperationalSale(
+              id: '000100',
+              paymentMethod: ShopOperationalPaymentMethod.cash,
+              totalMmk: 5000,
+              createdAtMillis: 1792864800000,
+              lines: [],
+              service: ShopOperationalServiceSale(
+                bookingId: 'service-booking-1',
+                serviceId: '',
+                serviceName: 'Fictional massage',
+                staffId: 'staff-a',
+                staffName: 'Aye',
+                priceMmk: 5000,
+              ),
+            ),
+            _sales.last,
+          ],
+        ),
+      ),
+      throwsA(_code('reference_service_id_invalid')),
+    );
+    final missing = _fixture(
+      shift: _shift(cashSalesCount: 2),
+      sales: [
+        ..._sales,
+        const ShopOperationalSale(
+          id: '000102',
+          paymentMethod: ShopOperationalPaymentMethod.cash,
+          totalMmk: 0,
+          createdAtMillis: 1792865500000,
+          lines: [],
+        ),
+      ],
+    );
+    expect(
+      () => exporter.encode(missing),
+      throwsA(_code('reference_sale_lines_required')),
+    );
+  });
+
   test('requires closed shift and in-window operational events', () {
     expect(
       () => exporter.encode(_fixture(shift: _shift(isClosed: false))),
@@ -476,13 +603,13 @@ void main() {
     () {
       expect(
         shopOperationalExportContract,
-        'supermega.shop.operational-csv.reference.v1',
+        'supermega.shop.operational-csv.reference.v2',
       );
       expect(
         shopOperationalExportDataScope,
         'device_local_closed_shift_event_window',
       );
-      expect(shopOperationalExportHeaders, hasLength(43));
+      expect(shopOperationalExportHeaders, hasLength(48));
     },
   );
 }
@@ -514,6 +641,7 @@ ShopOperationalShift _shift({
   int countedCashMmk = 10000,
   int cashDrawerOutflowMmk = 5000,
   int cashReversalCount = 1,
+  int cashReversalTotalMmk = 5000,
   bool isClosed = true,
 }) => ShopOperationalShift(
   id: '000042',
@@ -526,7 +654,7 @@ ShopOperationalShift _shift({
   walletSalesCount: walletSalesCount,
   walletSalesTotalMmk: walletSalesTotalMmk,
   cashReversalCount: cashReversalCount,
-  cashReversalTotalMmk: 5000,
+  cashReversalTotalMmk: cashReversalTotalMmk,
   expectedCashMmk: expectedCashMmk,
   countedCashMmk: countedCashMmk,
   differenceMmk: countedCashMmk - expectedCashMmk,

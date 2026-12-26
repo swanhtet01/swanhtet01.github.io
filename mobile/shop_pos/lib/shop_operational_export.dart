@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 const shopOperationalExportContract =
-    'supermega.shop.operational-csv.reference.v1';
+    'supermega.shop.operational-csv.reference.v2';
 const shopOperationalExportDataScope = 'device_local_closed_shift_event_window';
 const _maxMmk = 200000000000000;
 const _maxSafeInteger = 9007199254740991;
@@ -51,6 +51,11 @@ const shopOperationalExportHeaders = <String>[
   'difference_mmk',
   'pending_wallet_count',
   'pending_wallet_mmk',
+  'booking_id',
+  'service_id',
+  'service_name',
+  'staff_id',
+  'staff_name',
 ];
 
 enum ShopOperationalPaymentMethod { cash, kbzpay, wavepay }
@@ -121,6 +126,24 @@ final class ShopOperationalSaleLine {
   final int lineTotalMmk;
 }
 
+final class ShopOperationalServiceSale {
+  const ShopOperationalServiceSale({
+    required this.bookingId,
+    required this.serviceId,
+    required this.serviceName,
+    required this.staffId,
+    required this.staffName,
+    required this.priceMmk,
+  });
+
+  final String bookingId;
+  final String serviceId;
+  final String serviceName;
+  final String staffId;
+  final String staffName;
+  final int priceMmk;
+}
+
 final class ShopOperationalSale {
   const ShopOperationalSale({
     required this.id,
@@ -128,6 +151,7 @@ final class ShopOperationalSale {
     required this.totalMmk,
     required this.createdAtMillis,
     required this.lines,
+    this.service,
   });
 
   final String id;
@@ -135,6 +159,7 @@ final class ShopOperationalSale {
   final int totalMmk;
   final int createdAtMillis;
   final List<ShopOperationalSaleLine> lines;
+  final ShopOperationalServiceSale? service;
 }
 
 final class ShopOperationalReversalLine {
@@ -379,6 +404,7 @@ final class ShopOperationalExporter {
     _money(shift.cashReversalTotalMmk, 'shift_cash_reversal_total');
 
     final events = <Map<String, Object?>>[];
+    final serviceBookingIds = <String>{};
     var gross = 0;
     for (final sale in snapshot.sales) {
       _text(sale.id, 'sale_id');
@@ -386,13 +412,32 @@ final class ShopOperationalExporter {
         _fail('reference_linked_sale_outside_shift_window');
       }
       _money(sale.totalMmk, 'sale_total');
-      if (sale.lines.isEmpty) _fail('reference_sale_lines_required');
-      var lineTotal = 0;
-      for (final line in sale.lines) {
-        _validateSaleLine(line);
-        lineTotal += line.lineTotalMmk;
+      final service = sale.service;
+      if (service == null) {
+        if (sale.lines.isEmpty) _fail('reference_sale_lines_required');
+        var lineTotal = 0;
+        for (final line in sale.lines) {
+          _validateSaleLine(line);
+          lineTotal += line.lineTotalMmk;
+        }
+        if (lineTotal != sale.totalMmk) {
+          _fail('reference_sale_total_invalid');
+        }
+      } else {
+        if (sale.lines.isNotEmpty) {
+          _fail('reference_service_sale_product_lines_forbidden');
+        }
+        _validateServiceSale(service);
+        if (sale.paymentMethod != ShopOperationalPaymentMethod.cash) {
+          _fail('reference_service_sale_payment_invalid');
+        }
+        if (service.priceMmk != sale.totalMmk) {
+          _fail('reference_service_sale_total_invalid');
+        }
+        if (!serviceBookingIds.add(service.bookingId)) {
+          _fail('reference_service_booking_duplicate');
+        }
       }
-      if (lineTotal != sale.totalMmk) _fail('reference_sale_total_invalid');
       gross += sale.totalMmk;
       events.add({
         ..._baseRow(shift, 'sale', sale.id, sale.createdAtMillis),
@@ -400,17 +445,36 @@ final class ShopOperationalExporter {
         'payment_method': sale.paymentMethod.name,
         'amount_mmk': sale.totalMmk,
       });
-      for (final line in sale.lines) {
+      if (service != null) {
         events.add({
-          ..._baseRow(shift, 'sale_line', line.id, sale.createdAtMillis),
+          ..._baseRow(
+            shift,
+            'service_sale',
+            service.bookingId,
+            sale.createdAtMillis,
+          ),
           'sale_id': sale.id,
           'payment_method': sale.paymentMethod.name,
-          'product_id': line.productId,
-          'product_name': line.productName,
-          'quantity': line.quantity,
-          'unit_price_mmk': line.unitPriceMmk,
-          'amount_mmk': line.lineTotalMmk,
+          'amount_mmk': sale.totalMmk,
+          'booking_id': service.bookingId,
+          'service_id': service.serviceId,
+          'service_name': service.serviceName,
+          'staff_id': service.staffId,
+          'staff_name': service.staffName,
         });
+      } else {
+        for (final line in sale.lines) {
+          events.add({
+            ..._baseRow(shift, 'sale_line', line.id, sale.createdAtMillis),
+            'sale_id': sale.id,
+            'payment_method': sale.paymentMethod.name,
+            'product_id': line.productId,
+            'product_name': line.productName,
+            'quantity': line.quantity,
+            'unit_price_mmk': line.unitPriceMmk,
+            'amount_mmk': line.lineTotalMmk,
+          });
+        }
       }
     }
 
@@ -661,6 +725,7 @@ final class ShopOperationalExporter {
     const ranks = <String, int>{
       'sale': 10,
       'sale_line': 20,
+      'service_sale': 20,
       'reversal': 30,
       'reversal_line': 40,
       'wallet_reconciliation': 50,
@@ -780,6 +845,15 @@ Map<String, Object?> _baseRow(
   'occurred_at_epoch_ms': occurredAtMillis,
   'occurred_at_yangon': shopOperationalYangonTimestamp(occurredAtMillis),
 };
+
+void _validateServiceSale(ShopOperationalServiceSale service) {
+  _text(service.bookingId, 'service_booking_id');
+  _text(service.serviceId, 'service_id');
+  _text(service.serviceName, 'service_name');
+  _text(service.staffId, 'service_staff_id');
+  _text(service.staffName, 'service_staff_name');
+  _money(service.priceMmk, 'service_price');
+}
 
 void _validateSaleLine(ShopOperationalSaleLine line) {
   _text(line.id, 'sale_line_id');

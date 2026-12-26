@@ -933,6 +933,7 @@ class SavedReceiptPrintCoordinator {
   SavedReceiptPrintCoordinator(this._database);
 
   final ShopDatabase _database;
+  bool isBoundTo(ShopDatabase database) => identical(_database, database);
   final Set<String> _inFlightReceiptIds = <String>{};
   final Set<String> _dispatchReachedReceiptIds = <String>{};
   bool _printerOperationInFlight = false;
@@ -1094,9 +1095,19 @@ List<String> shopReceiptTextLines(
   required bool myanmar,
 }) => [
   'SHOP',
-  myanmar ? 'အရောင်းပြေစာ' : 'SALE RECEIPT',
+  receipt.isService
+      ? (myanmar ? 'ဝန်ဆောင်မှု ပြေစာ' : 'SERVICE RECEIPT')
+      : (myanmar ? 'အရောင်းပြေစာ' : 'SALE RECEIPT'),
   '${myanmar ? 'အရောင်းအမှတ်' : 'Sale'} ${receipt.id}',
   _formatReceiptTimestamp(receipt.createdAtMillis),
+  if (receipt.serviceBooking case final booking?) ...[
+    "${myanmar ? 'ချိန်းဆိုမှု' : 'Booking'}: ${booking.id}",
+    if (booking.label != null)
+      "${myanmar ? 'အမည်' : 'Reference'}: ${booking.label}",
+    "${myanmar ? 'ဝန်ထမ်း' : 'Staff'}: ${booking.staffName}",
+    if (booking.roomName != null)
+      "${myanmar ? 'အခန်း' : 'Room'}: ${booking.roomName}",
+  ],
   '',
   for (final line in receipt.lines) ...[
     '${line.productName} x${line.quantity}',

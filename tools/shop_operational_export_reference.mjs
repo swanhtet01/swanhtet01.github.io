@@ -1,20 +1,24 @@
 import { createHash } from 'node:crypto'
 
 // REFERENCE CONTRACT ONLY. This does not implement the native Shop export UI.
-export const REFERENCE_CONTRACT = 'supermega.shop.operational-csv.reference.v1'
+export const REFERENCE_CONTRACT = 'supermega.shop.operational-csv.reference.v2'
 export const DATA_SCOPE = 'device_local_closed_shift_event_window'
 export const SOURCE_SCHEMA_MAP = Object.freeze({
   shift: 'shop_cash_shifts', shiftSales: 'shop_cash_shift_sales',
   sales: 'shop_sales', saleLines: 'shop_sale_lines',
-  stockMovements: 'shop_stock_movements', reversals: 'shop_sale_reversals',
-  reversalLines: 'shop_sale_reversal_lines',
+  serviceCashReceipts: 'shop_service_cash_receipts_v44',
+  serviceBookings: 'shop_service_bookings_v43', syncOutbox: 'shop_sync_outbox',
+  stockMovements: 'shop_stock_movements', cashMovements: 'shop_cash_movements',
+  reversals: 'shop_sale_reversals', reversalLines: 'shop_sale_reversal_lines',
   walletReconciliations: 'shop_wallet_reversal_reconciliations',
 })
 export const SELECTION_RULES = Object.freeze({
   sales: 'shop_cash_shift_sales linkage',
+  serviceEvidence: 'validated immutable Service receipt snapshot',
   shiftCloseTotals: 'persisted shop_cash_shifts snapshot',
   corrections: 'created_at_millis within closed shift window',
   stock: 'created_at_millis within closed shift window',
+  cashMovements: 'shop_cash_movements linkage to closed shift',
   walletOutcome: 'reconciliation created_at_millis at or before shift close',
 })
 
@@ -30,11 +34,13 @@ export const CSV_HEADERS = Object.freeze([
   'cash_sales_total_mmk', 'wallet_sales_count', 'wallet_sales_total_mmk',
   'cash_reversal_count', 'cash_reversal_total_mmk',
   'gross_sales_mmk', 'reversal_total_mmk', 'net_sales_mmk',
-  'cash_drawer_outflow_mmk', 'expected_cash_mmk', 'counted_cash_mmk',
+  'cash_drawer_outflow_mmk', 'cash_movement_count', 'cash_in_total_mmk',
+  'cash_out_total_mmk', 'expected_cash_mmk', 'counted_cash_mmk',
   'difference_mmk', 'pending_wallet_count', 'pending_wallet_mmk',
+  'booking_id', 'service_id', 'service_name', 'staff_id', 'staff_name',
 ])
 
-const ROW_RANK = Object.freeze({ sale: 10, sale_line: 20, reversal: 30, reversal_line: 40, wallet_reconciliation: 50, stock_movement: 60 })
+const ROW_RANK = Object.freeze({ sale: 10, sale_line: 20, service_sale: 20, reversal: 30, reversal_line: 40, wallet_reconciliation: 50, stock_movement: 60, cash_movement: 70 })
 const INTEGER_FIELDS = new Set(CSV_HEADERS.filter(header => header.endsWith('_mmk') || header.endsWith('_count') || header.endsWith('_quantity') || header.endsWith('_delta') || header.endsWith('_epoch_ms')).concat(['quantity', 'unit_price_mmk', 'stock_delta']))
 const MONEY_FIELDS = new Set(CSV_HEADERS.filter(header => header.endsWith('_mmk')))
 const SIGNED_MONEY_FIELDS = new Set(['difference_mmk', 'net_sales_mmk'])
@@ -93,30 +99,47 @@ export function buildReferenceRows(fixture) {
   if (!shift || shift.state !== 'closed') throw new Error('reference_closed_shift_required')
   text(shift.id, 'shift_id'); text(shift.operatorLabel, 'operator_label')
   integer(shift.openedAtMillis, 'shift_opened_at', 0); integer(shift.closedAtMillis, 'shift_closed_at', shift.openedAtMillis)
-  for (const field of ['openingFloatMmk', 'cashSalesTotalMmk', 'walletSalesTotalMmk', 'expectedCashMmk', 'countedCashMmk', 'cashDrawerOutflowMmk']) money(shift[field], `shift_${field}`)
+  for (const field of ['openingFloatMmk', 'cashSalesTotalMmk', 'walletSalesTotalMmk', 'expectedCashMmk', 'countedCashMmk', 'cashDrawerOutflowMmk', 'cashInTotalMmk', 'cashOutTotalMmk']) money(shift[field], `shift_${field}`)
   integer(shift.differenceMmk, 'shift_difference', -MAX_MMK, MAX_MMK)
   integer(shift.cashSalesCount, 'shift_cash_count', 0); integer(shift.walletSalesCount, 'shift_wallet_count', 0)
   integer(shift.cashReversalCount, 'shift_cash_reversal_count', 0); money(shift.cashReversalTotalMmk, 'shift_cash_reversal_total')
+  integer(shift.cashMovementCount, 'shift_cash_movement_count', 0)
 
-  const events = [], sales = fixture.sales ?? [], reversals = fixture.reversals ?? [], movements = fixture.stockMovements ?? [], walletReconciliations = fixture.walletReconciliations ?? []
+  const events = [], sales = fixture.sales ?? [], reversals = fixture.reversals ?? [], movements = fixture.stockMovements ?? [], cashMovements = fixture.cashMovements ?? [], walletReconciliations = fixture.walletReconciliations ?? []
+  const serviceBookingIds = new Set()
   let gross = 0
   for (const sale of sales) {
     text(sale.id, 'sale_id')
     if (!isEventInWindow(shift, sale.createdAtMillis)) throw new Error('reference_linked_sale_outside_shift_window')
     if (!['cash', 'kbzpay', 'wavepay'].includes(sale.paymentMethod)) throw new Error('reference_payment_method_invalid')
     money(sale.totalMmk, 'sale_total')
-    if (!Array.isArray(sale.lines) || sale.lines.length === 0) throw new Error('reference_sale_lines_required')
-    const lineTotal = (sale.lines ?? []).reduce((sum, line) => {
-      text(line.id, 'sale_line_id'); text(line.productId, 'sale_line_product_id'); text(line.productName, 'sale_line_product_name')
-      integer(line.quantity, 'sale_line_quantity', 1, 1000); money(line.unitPriceMmk, 'sale_line_price', 0)
-      money(line.lineTotalMmk, 'sale_line_total', 0)
-      if (line.lineTotalMmk !== line.quantity * line.unitPriceMmk) throw new Error('reference_sale_line_arithmetic_invalid')
-      return sum + line.lineTotalMmk
-    }, 0)
-    if (lineTotal !== sale.totalMmk) throw new Error('reference_sale_total_invalid')
+    const service = sale.service
+    if (service === undefined || service === null) {
+      if (!Array.isArray(sale.lines) || sale.lines.length === 0) throw new Error('reference_sale_lines_required')
+      const lineTotal = sale.lines.reduce((sum, line) => {
+        text(line.id, 'sale_line_id'); text(line.productId, 'sale_line_product_id'); text(line.productName, 'sale_line_product_name')
+        integer(line.quantity, 'sale_line_quantity', 1, 1000); money(line.unitPriceMmk, 'sale_line_price', 0)
+        money(line.lineTotalMmk, 'sale_line_total', 0)
+        if (line.lineTotalMmk !== line.quantity * line.unitPriceMmk) throw new Error('reference_sale_line_arithmetic_invalid')
+        return sum + line.lineTotalMmk
+      }, 0)
+      if (lineTotal !== sale.totalMmk) throw new Error('reference_sale_total_invalid')
+    } else {
+      if (!Array.isArray(sale.lines) || sale.lines.length !== 0) throw new Error('reference_service_sale_product_lines_forbidden')
+      text(service.bookingId, 'service_booking_id'); text(service.serviceId, 'service_id'); text(service.serviceName, 'service_name')
+      text(service.staffId, 'service_staff_id'); text(service.staffName, 'service_staff_name'); money(service.priceMmk, 'service_price')
+      if (sale.paymentMethod !== 'cash') throw new Error('reference_service_sale_payment_invalid')
+      if (service.priceMmk !== sale.totalMmk) throw new Error('reference_service_sale_total_invalid')
+      if (serviceBookingIds.has(service.bookingId)) throw new Error('reference_service_booking_duplicate')
+      serviceBookingIds.add(service.bookingId)
+    }
     gross += sale.totalMmk
     events.push({ ...baseRow(shift, 'sale', sale.id, sale.createdAtMillis), sale_id: sale.id, payment_method: sale.paymentMethod, amount_mmk: sale.totalMmk })
-    for (const line of sale.lines ?? []) events.push({ ...baseRow(shift, 'sale_line', line.id, sale.createdAtMillis), sale_id: sale.id, payment_method: sale.paymentMethod, product_id: line.productId, product_name: line.productName, quantity: line.quantity, unit_price_mmk: line.unitPriceMmk, amount_mmk: line.lineTotalMmk })
+    if (service !== undefined && service !== null) {
+      events.push({ ...baseRow(shift, 'service_sale', service.bookingId, sale.createdAtMillis), sale_id: sale.id, payment_method: sale.paymentMethod, amount_mmk: sale.totalMmk, booking_id: service.bookingId, service_id: service.serviceId, service_name: service.serviceName, staff_id: service.staffId, staff_name: service.staffName })
+    } else {
+      for (const line of sale.lines) events.push({ ...baseRow(shift, 'sale_line', line.id, sale.createdAtMillis), sale_id: sale.id, payment_method: sale.paymentMethod, product_id: line.productId, product_name: line.productName, quantity: line.quantity, unit_price_mmk: line.unitPriceMmk, amount_mmk: line.lineTotalMmk })
+    }
   }
 
   let reversalTotal = 0, cashDrawerOutflow = 0, pendingWalletCount = 0, pendingWalletMmk = 0
@@ -176,14 +199,23 @@ export function buildReferenceRows(fixture) {
     events.push({ ...baseRow(shift, 'stock_movement', movement.id, movement.createdAtMillis), sale_id: movement.saleId ?? '', product_id: movement.productId, stock_delta: integer(movement.quantityDelta, 'stock_delta'), reason: movement.reason })
   }
 
+  for (const movement of cashMovements) {
+    text(movement.id, 'cash_movement_id'); text(movement.reason, 'cash_movement_reason'); text(movement.actorLabel, 'cash_movement_actor')
+    if (!isEventInWindow(shift, movement.createdAtMillis) || !['cash_in', 'cash_out'].includes(movement.kind)) throw new Error('reference_cash_movement_invalid')
+    money(movement.amountMmk, 'cash_movement_amount')
+    events.push({ ...baseRow(shift, 'cash_movement', movement.id, movement.createdAtMillis), payment_method: movement.kind, amount_mmk: movement.amountMmk, reason: movement.reason, actor_label: movement.actorLabel })
+  }
+
   const cashSales = sales.filter(sale => sale.paymentMethod === 'cash'), walletSales = sales.filter(sale => sale.paymentMethod !== 'cash')
   const cashReversals = reversals.filter(reversal => isEventInWindow(shift, reversal.createdAtMillis) && reversal.originalPaymentMethod === 'cash')
   const cashTotal = cashSales.reduce((sum, sale) => sum + sale.totalMmk, 0), walletTotal = walletSales.reduce((sum, sale) => sum + sale.totalMmk, 0)
   const cashReversalTotal = cashReversals.reduce((sum, reversal) => sum + reversal.originalTotalMmk, 0)
-  const expectedCash = shift.openingFloatMmk + cashTotal - cashDrawerOutflow
-  if (cashSales.length !== shift.cashSalesCount || walletSales.length !== shift.walletSalesCount || cashTotal !== shift.cashSalesTotalMmk || walletTotal !== shift.walletSalesTotalMmk || cashReversals.length !== shift.cashReversalCount || cashReversalTotal !== shift.cashReversalTotalMmk || cashDrawerOutflow !== shift.cashDrawerOutflowMmk || expectedCash !== shift.expectedCashMmk || shift.countedCashMmk - shift.expectedCashMmk !== shift.differenceMmk) throw new Error('reference_shift_reconciliation_invalid')
+  const cashInTotal = cashMovements.filter(movement => movement.kind === 'cash_in').reduce((sum, movement) => sum + movement.amountMmk, 0)
+  const cashOutTotal = cashMovements.filter(movement => movement.kind === 'cash_out').reduce((sum, movement) => sum + movement.amountMmk, 0)
+  const expectedCash = shift.openingFloatMmk + cashTotal + cashInTotal - cashDrawerOutflow - cashOutTotal
+  if (cashSales.length !== shift.cashSalesCount || walletSales.length !== shift.walletSalesCount || cashTotal !== shift.cashSalesTotalMmk || walletTotal !== shift.walletSalesTotalMmk || cashReversals.length !== shift.cashReversalCount || cashReversalTotal !== shift.cashReversalTotalMmk || cashDrawerOutflow !== shift.cashDrawerOutflowMmk || cashMovements.length !== shift.cashMovementCount || cashInTotal !== shift.cashInTotalMmk || cashOutTotal !== shift.cashOutTotalMmk || expectedCash !== shift.expectedCashMmk || shift.countedCashMmk - shift.expectedCashMmk !== shift.differenceMmk) throw new Error('reference_shift_reconciliation_invalid')
 
-  const summary = { ...baseRow(shift, 'shift_summary', shift.id, shift.closedAtMillis), actor_label: shift.operatorLabel, opening_float_mmk: shift.openingFloatMmk, cash_sales_count: shift.cashSalesCount, cash_sales_total_mmk: cashTotal, wallet_sales_count: shift.walletSalesCount, wallet_sales_total_mmk: walletTotal, cash_reversal_count: shift.cashReversalCount, cash_reversal_total_mmk: shift.cashReversalTotalMmk, gross_sales_mmk: gross, reversal_total_mmk: reversalTotal, net_sales_mmk: gross - reversalTotal, cash_drawer_outflow_mmk: cashDrawerOutflow, expected_cash_mmk: shift.expectedCashMmk, counted_cash_mmk: shift.countedCashMmk, difference_mmk: shift.differenceMmk, pending_wallet_count: pendingWalletCount, pending_wallet_mmk: pendingWalletMmk }
+  const summary = { ...baseRow(shift, 'shift_summary', shift.id, shift.closedAtMillis), actor_label: shift.operatorLabel, opening_float_mmk: shift.openingFloatMmk, cash_sales_count: shift.cashSalesCount, cash_sales_total_mmk: cashTotal, wallet_sales_count: shift.walletSalesCount, wallet_sales_total_mmk: walletTotal, cash_reversal_count: shift.cashReversalCount, cash_reversal_total_mmk: shift.cashReversalTotalMmk, gross_sales_mmk: gross, reversal_total_mmk: reversalTotal, net_sales_mmk: gross - reversalTotal, cash_drawer_outflow_mmk: cashDrawerOutflow, cash_movement_count: shift.cashMovementCount, cash_in_total_mmk: cashInTotal, cash_out_total_mmk: cashOutTotal, expected_cash_mmk: shift.expectedCashMmk, counted_cash_mmk: shift.countedCashMmk, difference_mmk: shift.differenceMmk, pending_wallet_count: pendingWalletCount, pending_wallet_mmk: pendingWalletMmk }
   events.sort((left, right) => left.occurred_at_epoch_ms - right.occurred_at_epoch_ms || ROW_RANK[left.row_type] - ROW_RANK[right.row_type] || (String(left.event_id) < String(right.event_id) ? -1 : String(left.event_id) > String(right.event_id) ? 1 : 0))
   const eventKeys = new Set()
   for (const event of events) {

@@ -12,6 +12,7 @@ import 'package:drift_flutter/drift_flutter.dart';
 
 import 'shop_models.dart';
 import 'shop_cafe_order_contract.dart';
+import 'shop_cafe_local_preparation_schema.dart';
 import 'shop_connected_site_contracts.dart';
 import 'shop_connected_site_v42_enrollment_verifier.dart';
 import 'shop_connected_cloud_feed_schema.dart';
@@ -32,6 +33,10 @@ import 'shop_correction_consumption.dart';
 import 'shop_correction_receipt.dart';
 import 'shop_operational_export.dart';
 import 'shop_staff_authorization.dart';
+import 'shop_service_booking_schema.dart';
+import 'shop_service_booking_contract.dart';
+import 'shop_service_catalog.dart';
+import 'shop_service_cash_schema.dart';
 
 export 'shop_correction_consumption.dart';
 export 'shop_correction_receipt.dart';
@@ -298,6 +303,7 @@ class ShopSaleReceipt {
     required this.createdAtMillis,
     required this.paymentMethod,
     this.cashTenderedMmk,
+    this.serviceBooking,
     this.lines = const [],
     this.reversal,
     this.member,
@@ -309,6 +315,8 @@ class ShopSaleReceipt {
   final int createdAtMillis;
   final String paymentMethod;
   final int? cashTenderedMmk;
+  final ServiceBooking? serviceBooking;
+  bool get isService => serviceBooking != null;
   int? get cashChangeMmk =>
       cashTenderedMmk == null ? null : cashTenderedMmk! - totalMmk;
   final List<ShopSaleReceiptLine> lines;
@@ -6907,7 +6915,7 @@ class ShopDatabase extends _$ShopDatabase {
   }
 
   @override
-  int get schemaVersion => _testOnlyLegacyCloudFeedV40 ? 40 : 42;
+  int get schemaVersion => _testOnlyLegacyCloudFeedV40 ? 40 : 45;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -6970,9 +6978,45 @@ class ShopDatabase extends _$ShopDatabase {
       if (!_testOnlyLegacyCloudFeedV40) {
         await _createConnectedDeviceProfileSchemaV42();
         await _requireUnifiedV42Schema();
+        await _createServiceBookingSchemaV43();
+        await _requireUnifiedV43Schema();
+        await _createServiceCashSchemaV44();
+        await _requireUnifiedV44Schema();
+        await _createCafeLocalPreparationSchemaV45();
+        await _requireUnifiedV45Schema();
       }
     }),
     onUpgrade: (migrator, from, to) => transaction(() async {
+      if (from < 45 && to >= 45) {
+        await _requireNoCafeLocalPreparationSchemaBeforeV45();
+      }
+      if (from < 44) {
+        await _requireNoServiceCashSchemaBeforeV44();
+      }
+      if (from == 44 && to == 45) {
+        await _requireUnifiedV44Schema();
+        await _createCafeLocalPreparationSchemaV45();
+        await _requireUnifiedV45Schema();
+        return;
+      }
+      if (from == 43 && to == 45) {
+        await _requireUnifiedV43Schema();
+        await _createServiceCashSchemaV44();
+        await _requireUnifiedV44Schema();
+        await _createCafeLocalPreparationSchemaV45();
+        await _requireUnifiedV45Schema();
+        return;
+      }
+      if (from == 42 && to == 45) {
+        await _requireUnifiedV42Schema();
+        await _createServiceBookingSchemaV43();
+        await _requireUnifiedV43Schema();
+        await _createServiceCashSchemaV44();
+        await _requireUnifiedV44Schema();
+        await _createCafeLocalPreparationSchemaV45();
+        await _requireUnifiedV45Schema();
+        return;
+      }
       // Version 11 has two historical meanings. Classify the complete reserved
       // schema before the first DDL statement so a branch-hop database cannot
       // be silently relabelled or partially repaired.
@@ -6981,6 +7025,12 @@ class ShopDatabase extends _$ShopDatabase {
         await _requireUnifiedV41Schema();
         await _createConnectedDeviceProfileSchemaV42();
         await _requireUnifiedV42Schema();
+        await _createServiceBookingSchemaV43();
+        await _requireUnifiedV43Schema();
+        await _createServiceCashSchemaV44();
+        await _requireUnifiedV44Schema();
+        await _createCafeLocalPreparationSchemaV45();
+        await _requireUnifiedV45Schema();
         return;
       }
       await _requireNoDeviceProfileSchemaBeforeV42();
@@ -6991,6 +7041,7 @@ class ShopDatabase extends _$ShopDatabase {
         await _createConnectedCloudFeedSchemaV41();
         await _createConnectedDeviceProfileSchemaV42();
         await _requireUnifiedV42Schema();
+        await _finishServiceBookingUpgradeV43();
         return;
       }
       await _requireNoCloudFeedSchemaBeforeV40();
@@ -6999,6 +7050,7 @@ class ShopDatabase extends _$ShopDatabase {
         await _requireUnifiedV39Schema();
         await _createConnectedCloudFeedSchemaV40();
         await _requireUnifiedV40Schema();
+        await _finishServiceBookingUpgradeV43();
         return;
       }
       if (from == 38) {
@@ -7007,6 +7059,7 @@ class ShopDatabase extends _$ShopDatabase {
         await _requireUnifiedV39Schema();
         await _createConnectedCloudFeedSchemaV40();
         await _requireUnifiedV40Schema();
+        await _finishServiceBookingUpgradeV43();
         return;
       }
       if (from == 37) {
@@ -7017,6 +7070,7 @@ class ShopDatabase extends _$ShopDatabase {
         await _requireUnifiedV39Schema();
         await _createConnectedCloudFeedSchemaV40();
         await _requireUnifiedV40Schema();
+        await _finishServiceBookingUpgradeV43();
         return;
       }
       if (from == 36) {
@@ -7029,6 +7083,7 @@ class ShopDatabase extends _$ShopDatabase {
         await _requireUnifiedV39Schema();
         await _createConnectedCloudFeedSchemaV40();
         await _requireUnifiedV40Schema();
+        await _finishServiceBookingUpgradeV43();
         return;
       }
       if (from == 35) {
@@ -7043,6 +7098,7 @@ class ShopDatabase extends _$ShopDatabase {
         await _requireUnifiedV39Schema();
         await _createConnectedCloudFeedSchemaV40();
         await _requireUnifiedV40Schema();
+        await _finishServiceBookingUpgradeV43();
         return;
       }
       if (from == 34) {
@@ -7061,6 +7117,7 @@ class ShopDatabase extends _$ShopDatabase {
         await _requireUnifiedV39Schema();
         await _createConnectedCloudFeedSchemaV40();
         await _requireUnifiedV40Schema();
+        await _finishServiceBookingUpgradeV43();
         return;
       }
       if (from == 33) {
@@ -7079,6 +7136,7 @@ class ShopDatabase extends _$ShopDatabase {
         await _requireUnifiedV39Schema();
         await _createConnectedCloudFeedSchemaV40();
         await _requireUnifiedV40Schema();
+        await _finishServiceBookingUpgradeV43();
         return;
       }
       if (from == 32) {
@@ -7100,6 +7158,7 @@ class ShopDatabase extends _$ShopDatabase {
         await _requireUnifiedV39Schema();
         await _createConnectedCloudFeedSchemaV40();
         await _requireUnifiedV40Schema();
+        await _finishServiceBookingUpgradeV43();
         return;
       }
       if (from == 31) {
@@ -7122,6 +7181,7 @@ class ShopDatabase extends _$ShopDatabase {
         await _requireUnifiedV39Schema();
         await _createConnectedCloudFeedSchemaV40();
         await _requireUnifiedV40Schema();
+        await _finishServiceBookingUpgradeV43();
         return;
       }
       if (from == 30) {
@@ -7147,6 +7207,7 @@ class ShopDatabase extends _$ShopDatabase {
         await _requireUnifiedV39Schema();
         await _createConnectedCloudFeedSchemaV40();
         await _requireUnifiedV40Schema();
+        await _finishServiceBookingUpgradeV43();
         return;
       }
       final origin = await _classifyUpgradeOrigin(from);
@@ -7175,6 +7236,7 @@ class ShopDatabase extends _$ShopDatabase {
         await _requireUnifiedV39Schema();
         await _createConnectedCloudFeedSchemaV40();
         await _requireUnifiedV40Schema();
+        await _finishServiceBookingUpgradeV43();
         return;
       }
       if (from == 28) {
@@ -7217,6 +7279,7 @@ class ShopDatabase extends _$ShopDatabase {
         await _requireUnifiedV39Schema();
         await _createConnectedCloudFeedSchemaV40();
         await _requireUnifiedV40Schema();
+        await _finishServiceBookingUpgradeV43();
         return;
       }
       if (from < 2) {
@@ -7458,6 +7521,12 @@ class ShopDatabase extends _$ShopDatabase {
       if (!_testOnlyLegacyCloudFeedV40) {
         await _createConnectedDeviceProfileSchemaV42();
         await _requireUnifiedV42Schema();
+        await _createServiceBookingSchemaV43();
+        await _requireUnifiedV43Schema();
+        await _createServiceCashSchemaV44();
+        await _requireUnifiedV44Schema();
+        await _createCafeLocalPreparationSchemaV45();
+        await _requireUnifiedV45Schema();
       }
     }),
     beforeOpen: (_) async {
@@ -7466,9 +7535,9 @@ class ShopDatabase extends _$ShopDatabase {
         await _requireUnifiedV40Schema();
       } else if (_testOnlyCloudFeedV41Trust != null ||
           _historicalCloudFeedTrust != null) {
-        await transaction(_requireUnifiedV42Schema);
+        await transaction(_requireUnifiedV45Schema);
       } else {
-        await _requireUnifiedV42Schema();
+        await _requireUnifiedV45Schema();
       }
     },
   );
@@ -7476,8 +7545,8 @@ class ShopDatabase extends _$ShopDatabase {
   Future<void> verifyReadyForUse() => _testOnlyLegacyCloudFeedV40
       ? _requireUnifiedV40Schema()
       : _testOnlyCloudFeedV41Trust != null || _historicalCloudFeedTrust != null
-      ? transaction(_requireUnifiedV42Schema)
-      : _requireUnifiedV42Schema();
+      ? transaction(_requireUnifiedV45Schema)
+      : _requireUnifiedV45Schema();
 
   Future<void> verifyConnectedReplicaEvidence() async {
     if (!await _v32ConnectedReplicaRowsValid() ||
@@ -10444,7 +10513,8 @@ class ShopDatabase extends _$ShopDatabase {
         'sale.cash_tendered_mmk, outbox.payload_json '
         'FROM shop_sales sale LEFT JOIN shop_sync_outbox outbox '
         'ON outbox.operation_id = sale.operation_id AND outbox.event_type IN '
-        "('shop.cash_sale.completed.v1', 'shop.cafe_cash_sale.completed.v1') "
+        "('shop.cash_sale.completed.v1', 'shop.cafe_cash_sale.completed.v1', "
+        "'shop.service_cash_sale.completed.v1') "
         "WHERE sale.payment_method = 'cash'",
       ).get();
       for (final sale in sales) {
@@ -11212,6 +11282,163 @@ class ShopDatabase extends _$ShopDatabase {
         'mismatches=$mismatches).',
       );
     }
+  }
+
+  Future<void> _requireNoCafeLocalPreparationSchemaBeforeV45() async {
+    final names = shopCafeLocalPreparationDefinitionsV45.keys.toList();
+    final rows = await customSelect(
+      'SELECT name FROM sqlite_master WHERE name IN (${List.filled(names.length, '?').join(',')})',
+      variables: names.map(Variable<String>.new).toList(),
+    ).get();
+    if (rows.isNotEmpty) {
+      throw StateError(
+        'A pre-v45 database contains Café local preparation schema.',
+      );
+    }
+  }
+
+  Future<void> _createCafeLocalPreparationSchemaV45() async {
+    for (final sql in shopCafeLocalPreparationDefinitionsV45.values) {
+      await customStatement(sql);
+    }
+    final completedRows = await customSelect(
+      "SELECT id, ticket_version, last_command_fingerprint, ticket_json "
+      "FROM shop_cafe_orders WHERE state = 'completed' "
+      'AND completed_sale_id IS NOT NULL',
+    ).get();
+    for (final row in completedRows) {
+      final ticketJson = row.read<String>('ticket_json');
+      final ticket = CafeOrderTicket.fromJson(jsonDecode(ticketJson));
+      if (ticket.lines.any((line) => line.hasPreparationRoute)) continue;
+      await customInsert(
+        'INSERT INTO $shopCafeLocalPreparationBaselineTableV45 '
+        '(order_id, ticket_version, ticket_fingerprint, ticket_json) '
+        'VALUES (?, ?, ?, ?)',
+        variables: [
+          Variable<String>(row.read<String>('id')),
+          Variable<int>(row.read<int>('ticket_version')),
+          Variable<String>(row.read<String>('last_command_fingerprint')),
+          Variable<String>(ticketJson),
+        ],
+      );
+    }
+  }
+
+  Future<void> _requireUnifiedV45Schema() async {
+    final objects = await _readSchemaObjects();
+    final definitionsValid = _definitionGroupExact(
+      objects,
+      shopCafeLocalPreparationDefinitionsV45,
+      shopCafeLocalPreparationDefinitionsV45.keys.toSet(),
+    );
+    final rowsValid = cafeLocalPreparationStorageRowsValid(
+      events: (await customSelect(
+        'SELECT * FROM $shopCafeLocalPreparationTableV45',
+      ).get()).map((row) => row.data),
+      orders: (await customSelect(
+        'SELECT id, state, completed_sale_id, ticket_json '
+        'FROM shop_cafe_orders',
+      ).get()).map((row) => row.data),
+      baselines: (await customSelect(
+        'SELECT * FROM $shopCafeLocalPreparationBaselineTableV45',
+      ).get()).map((row) => row.data),
+    );
+    if (!definitionsValid || !rowsValid) {
+      throw StateError(
+        'The unified Shop v45 Café local preparation schema failed verification.',
+      );
+    }
+    await runZoned(
+      _requireUnifiedV44Schema,
+      zoneValues: const {#shopAllowV45NestedSchemaVerification: true},
+    );
+  }
+
+  Future<void> _requireNoServiceCashSchemaBeforeV44() async {
+    final names = shopServiceCashDefinitionsV44.keys.toList();
+    final rows = await customSelect(
+      'SELECT name FROM sqlite_master WHERE name IN (${List.filled(names.length, '?').join(',')})',
+      variables: names.map(Variable<String>.new).toList(),
+    ).get();
+    if (rows.isNotEmpty) {
+      throw StateError('A pre-v44 database contains Service cash schema.');
+    }
+  }
+
+  Future<void> _createServiceCashSchemaV44() async {
+    for (final sql in shopServiceCashDefinitionsV44.values) {
+      await customStatement(sql);
+    }
+  }
+
+  Future<void> _requireUnifiedV44Schema() async {
+    final objects = await _readSchemaObjects();
+    final evidence = await customSelect(shopServiceCashEvidenceQueryV44).get();
+    final orphan = await customSelect(
+      'SELECT 1 FROM shop_sync_outbox o LEFT JOIN $shopServiceCashTableV44 '
+      'r ON r.sale_id = o.operation_id WHERE o.event_type = ? '
+      'AND r.sale_id IS NULL LIMIT 1',
+      variables: [const Variable<String>(shopServiceCashEventV44)],
+    ).getSingleOrNull();
+    if (!_definitionGroupExact(
+          objects,
+          shopServiceCashDefinitionsV44,
+          shopServiceCashDefinitionsV44.keys.toSet(),
+        ) ||
+        orphan != null ||
+        !evidence.every((row) => serviceCashEvidenceValid(row.data))) {
+      throw StateError(
+        'The Service cash receipt evidence failed verification.',
+      );
+    }
+    await runZoned(
+      _requireUnifiedV43Schema,
+      zoneValues: const {#shopAllowV44NestedSchemaVerification: true},
+    );
+  }
+
+  Future<void> _createServiceBookingSchemaV43() async {
+    for (final sql in shopServiceBookingDefinitionsV43.values) {
+      await customStatement(sql);
+    }
+  }
+
+  Future<void> _finishServiceBookingUpgradeV43() async {
+    if (_testOnlyLegacyCloudFeedV40) return;
+    await _requireUnifiedV42Schema();
+    await _createServiceBookingSchemaV43();
+    await _requireUnifiedV43Schema();
+    await _createServiceCashSchemaV44();
+    await _requireUnifiedV44Schema();
+    await _createCafeLocalPreparationSchemaV45();
+    await _requireUnifiedV45Schema();
+  }
+
+  Future<void> _requireUnifiedV43Schema() async {
+    final objects = await _readSchemaObjects();
+    if (!_definitionGroupExact(
+          objects,
+          shopServiceBookingDefinitionsV43,
+          shopServiceBookingDefinitionsV43.keys.toSet(),
+        ) ||
+        !serviceBookingStorageRowsValid(
+          (await customSelect(
+            'SELECT * FROM $shopServiceBookingTableV43',
+          ).get()).map((row) => row.data),
+        ) ||
+        !serviceCatalogStorageRowsValid(
+          (await customSelect(
+            'SELECT * FROM $shopServiceCatalogTableV43',
+          ).get()).map((row) => row.data),
+        )) {
+      throw StateError(
+        'The unified Shop v43 service bookings failed verification.',
+      );
+    }
+    await runZoned(
+      _requireUnifiedV42Schema,
+      zoneValues: const {#shopAllowV43NestedSchemaVerification: true},
+    );
   }
 
   Future<void> _requireUnifiedV42Schema() async {
@@ -14103,6 +14330,18 @@ class ShopDatabase extends _$ShopDatabase {
     final objects = <String, _ShopSchemaObject>{};
     for (final row in rows) {
       final name = row.read<String>('name').toLowerCase();
+      if (Zone.current[#shopAllowV45NestedSchemaVerification] == true &&
+          shopCafeLocalPreparationDefinitionsV45.containsKey(name)) {
+        continue;
+      }
+      if (Zone.current[#shopAllowV44NestedSchemaVerification] == true &&
+          shopServiceCashDefinitionsV44.containsKey(name)) {
+        continue;
+      }
+      if (Zone.current[#shopAllowV43NestedSchemaVerification] == true &&
+          shopServiceBookingDefinitionsV43.containsKey(name)) {
+        continue;
+      }
       if (Zone.current[#shopAllowV38NestedSchemaVerification] == true &&
           (shopConnectedTrustedTimeIssuerSchemaDefinitionsV38().containsKey(
                 name,
@@ -18318,6 +18557,30 @@ class ShopDatabase extends _$ShopDatabase {
           'ORDER BY id',
           variables: [Variable<String>(saleId)],
         ).get();
+        final serviceRows = await customSelect(
+          '$shopServiceCashEvidenceQueryV44 WHERE r.sale_id = ?',
+          variables: [Variable<String>(saleId)],
+        ).get();
+        if (lineRows.isNotEmpty && serviceRows.isNotEmpty) {
+          throw StateError('shop_operational_service_product_lines_invalid');
+        }
+        ShopOperationalServiceSale? service;
+        if (lineRows.isEmpty) {
+          if (serviceRows.length != 1 ||
+              serviceRows.single.data['shift_id'] != cleanShiftId ||
+              !serviceCashEvidenceValid(serviceRows.single.data)) {
+            throw StateError('shop_operational_service_evidence_invalid');
+          }
+          final booking = readServiceBookingStorageRow(serviceRows.single.data);
+          service = ShopOperationalServiceSale(
+            bookingId: booking.id,
+            serviceId: booking.serviceId,
+            serviceName: booking.serviceName,
+            staffId: booking.staffId,
+            staffName: booking.staffName,
+            priceMmk: booking.priceMmk,
+          );
+        }
         sales.add(
           ShopOperationalSale(
             id: saleId,
@@ -18337,6 +18600,7 @@ class ShopDatabase extends _$ShopDatabase {
                   lineTotalMmk: line.read<int>('line_total_mmk'),
                 ),
             ],
+            service: service,
           ),
         );
       }
@@ -21618,6 +21882,19 @@ class ShopDatabase extends _$ShopDatabase {
                 ..where((line) => line.saleId.equals(cleanSaleId))
                 ..orderBy([(line) => OrderingTerm.asc(line.id)]))
               .get();
+      ServiceBooking? serviceBooking;
+      if (savedLines.isEmpty && !_testOnlyLegacyCloudFeedV40) {
+        final evidence = await customSelect(
+          '$shopServiceCashEvidenceQueryV44 WHERE r.sale_id = ?',
+          variables: [Variable<String>(cleanSaleId)],
+        ).getSingleOrNull();
+        if (evidence != null) {
+          if (!serviceCashEvidenceValid(evidence.data)) {
+            throw StateError('Service receipt evidence is invalid.');
+          }
+          serviceBooking = readServiceBookingStorageRow(evidence.data);
+        }
+      }
       return ShopSaleReceipt(
         id: sale.id,
         operationId: sale.operationId,
@@ -21625,7 +21902,16 @@ class ShopDatabase extends _$ShopDatabase {
         createdAtMillis: sale.createdAtMillis,
         paymentMethod: sale.paymentMethod,
         cashTenderedMmk: sale.cashTenderedMmk,
+        serviceBooking: serviceBooking,
         lines: [
+          if (serviceBooking != null)
+            ShopSaleReceiptLine(
+              id: '$cleanSaleId:service',
+              productName: serviceBooking.serviceName,
+              unitPriceMmk: serviceBooking.priceMmk,
+              quantity: 1,
+              lineTotalMmk: serviceBooking.priceMmk,
+            ),
           for (final line in savedLines)
             ShopSaleReceiptLine(
               id: line.id,
@@ -21661,15 +21947,22 @@ class ShopDatabase extends _$ShopDatabase {
     final conditions = <String>[];
     final variables = <Variable>[];
     if (search.isNotEmpty) {
+      final serviceSearch = _testOnlyLegacyCloudFeedV40
+          ? ''
+          : r" OR EXISTS (SELECT 1 FROM shop_service_cash_receipts_v44 AS receipt "
+                r"JOIN shop_service_bookings_v43 AS booking ON booking.booking_id = receipt.booking_id "
+                r"WHERE receipt.sale_id = sale.id AND "
+                r"instr(lower(json_extract(booking.snapshot_json, '$.bookings[0].serviceName')), lower(?)) > 0)";
       conditions.add(
         '(instr(lower(sale.id), lower(?)) > 0 OR EXISTS '
         '(SELECT 1 FROM shop_sale_lines AS line '
         'WHERE line.sale_id = sale.id '
-        'AND instr(lower(line.product_name), lower(?)) > 0))',
+        'AND instr(lower(line.product_name), lower(?)) > 0)$serviceSearch)',
       );
       variables.addAll([
         Variable.withString(search),
         Variable.withString(search),
+        if (!_testOnlyLegacyCloudFeedV40) Variable.withString(search),
       ]);
     }
     switch (filter) {

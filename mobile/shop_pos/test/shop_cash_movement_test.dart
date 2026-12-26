@@ -448,6 +448,15 @@ Future<ShopCorrectionAuthorization> _authorization(
 void _downgradeEmptyV18ToV17(File store) {
   final connection = sqlite3.open(store.path);
   try {
+    connection.execute(
+      'DROP TABLE IF EXISTS shop_cafe_local_preparation_baselines_v45',
+    );
+    connection.execute(
+      'DROP TABLE IF EXISTS shop_cafe_local_preparation_events_v45',
+    );
+    connection.execute('DROP TABLE IF EXISTS shop_service_cash_receipts_v44');
+    connection.execute('DROP TABLE IF EXISTS shop_service_bookings_v43');
+    connection.execute('DROP TABLE IF EXISTS shop_service_catalog_v43');
     for (final definitions in [
       shopConnectedDeviceProfileSchemaDefinitionsV42(),
       shopConnectedCloudFeedSchemaDefinitionsV41(),

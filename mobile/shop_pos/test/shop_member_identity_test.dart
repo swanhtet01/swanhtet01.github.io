@@ -16,7 +16,7 @@ void main() {
       final database = ShopDatabase(NativeDatabase.memory());
       try {
         await database.verifyReadyForUse();
-        expect(database.schemaVersion, 42);
+        expect(database.schemaVersion, 45);
         final storeRef = await database.readStoreRef();
         expect(storeRef, matches(RegExp(r'^[0-9a-f]{64}$')));
         await expectLater(
@@ -544,7 +544,7 @@ void main() {
           final upgraded = ShopDatabase(NativeDatabase(snapshot));
           try {
             await upgraded.verifyReadyForUse();
-            expect(upgraded.schemaVersion, 42);
+            expect(upgraded.schemaVersion, 45);
             expect(await upgraded.countSales(), 1);
             expect(await upgraded.countStockMovements(), 2);
             expect(await upgraded.countOutboxOperations(), 2);
@@ -620,7 +620,7 @@ void main() {
           final upgraded = ShopDatabase(NativeDatabase(snapshot));
           try {
             await upgraded.verifyReadyForUse();
-            expect(upgraded.schemaVersion, 42);
+            expect(upgraded.schemaVersion, 45);
             final product = (await upgraded.readActiveProducts()).single;
             expect(product.sku, 'smc1.legacy-merchant-code');
             expect(product.onHand, 1);
@@ -717,7 +717,7 @@ void main() {
         final upgraded = ShopDatabase(NativeDatabase(snapshot));
         try {
           await upgraded.verifyReadyForUse();
-          expect(upgraded.schemaVersion, 42);
+          expect(upgraded.schemaVersion, 45);
           expect(await upgraded.memberCardIdentificationAvailable(), isFalse);
           await _seedMember(
             upgraded,
@@ -1483,6 +1483,15 @@ String _syntheticStaticMmqr() {
 }
 
 void _removePostV15SchemaObjects(Database connection) {
+  connection.execute(
+    'DROP TABLE IF EXISTS shop_cafe_local_preparation_baselines_v45',
+  );
+  connection.execute(
+    'DROP TABLE IF EXISTS shop_cafe_local_preparation_events_v45',
+  );
+  connection.execute('DROP TABLE IF EXISTS shop_service_cash_receipts_v44');
+  connection.execute('DROP TABLE IF EXISTS shop_service_bookings_v43');
+  connection.execute('DROP TABLE IF EXISTS shop_service_catalog_v43');
   for (final definitions in [
     shopConnectedDeviceProfileSchemaDefinitionsV42(),
     shopConnectedCloudFeedSchemaDefinitionsV41(),

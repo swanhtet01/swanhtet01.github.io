@@ -68,6 +68,7 @@ class _ShopCafeOrderScreenState extends State<ShopCafeOrderScreen> {
   bool _busy = false;
   bool _cashConfirming = false;
   bool _choosingProduct = false;
+  bool _localPreparationAllowed = false;
   String? _error;
   String _searchQuery = '';
 
@@ -110,7 +111,11 @@ class _ShopCafeOrderScreenState extends State<ShopCafeOrderScreen> {
       order.ticket.id,
       _displayOrderId(order.ticket.id),
       order.state,
-      order.state == 'held' ? 'held ခဏသိမ်း' : 'open ဖွင့်ထား',
+      switch (order.state) {
+        'completed' => 'paid preparation ငွေချေပြီး ပြင်ဆင်နေ',
+        'held' => 'held ခဏသိမ်း',
+        _ => 'open ဖွင့်ထား',
+      },
       if (context != null) context.areaLabel,
       if (context != null) context.tableLabel,
       for (final line in order.ticket.lines) ...[
@@ -130,14 +135,16 @@ class _ShopCafeOrderScreenState extends State<ShopCafeOrderScreen> {
     if (mounted) setState(() => _loading = true);
     try {
       final results = await Future.wait<Object>([
-        _store.readActive(),
+        _store.readPreparationQueue(),
         widget.database.readActiveProducts(),
         _store.readSplitReversalCandidates(),
+        _store.localPreparationAllowed(),
       ]);
       final orders = results[0] as List<StoredCafeOrder>;
       final products = results[1] as List<ShopProduct>;
       final splitReversals =
           results[2] as List<CafeOrderSplitReversalCandidate>;
+      final localPreparationAllowed = results[3] as bool;
       if (!mounted) return;
       setState(() {
         _orders = orders;
@@ -146,6 +153,7 @@ class _ShopCafeOrderScreenState extends State<ShopCafeOrderScreen> {
         _splitReversals = {
           for (final item in splitReversals) item.source.ticket.id: item,
         };
+        _localPreparationAllowed = localPreparationAllowed;
         _error = null;
         _loading = false;
       });
@@ -379,8 +387,8 @@ class _ShopCafeOrderScreenState extends State<ShopCafeOrderScreen> {
                 else
                   Text(
                     _copy(
-                      'Basic order only. Kitchen tickets require verified Premium access.',
-                      'အခြေခံမှာစာသာ သုံးနိုင်သည်။ မီးဖိုချောင်လက်မှတ်အတွက် အတည်ပြုထားသော Premium အသုံးပြုခွင့်လိုသည်။',
+                      'Counter preparation is included. Connected kitchen or bar tickets require verified Premium access.',
+                      'ကောင်တာပြင်ဆင်မှု ပါဝင်သည်။ ချိတ်ဆက်ထားသော မီးဖိုချောင် သို့မဟုတ် ဘားလက်မှတ်အတွက် အတည်ပြုထားသော Premium အသုံးပြုခွင့်လိုသည်။',
                     ),
                     key: const ValueKey('cafe-kitchen-entitlement-unavailable'),
                   ),
@@ -632,6 +640,20 @@ class _ShopCafeOrderScreenState extends State<ShopCafeOrderScreen> {
       operationId: 'kitchen-status-${_uuid.v4()}',
       expectedTicketVersion: order.ticket.version,
       expectedStatus: order.kitchenStatusByLine[line.id]!,
+    );
+    await _reload();
+  });
+
+  Future<void> _advanceLocalPreparationStatus(
+    StoredCafeOrder order,
+    CafeOrderLine line,
+  ) => _guard(() async {
+    await _store.advanceLocalPreparationStatus(
+      orderId: order.ticket.id,
+      lineId: line.id,
+      operationId: 'local-preparation-${_uuid.v4()}',
+      expectedTicketVersion: order.ticket.version,
+      expectedStatus: order.localPreparationStatusByLine[line.id]!,
     );
     await _reload();
   });
@@ -1235,6 +1257,31 @@ class _ShopCafeOrderScreenState extends State<ShopCafeOrderScreen> {
     },
   );
 
+  Future<void> _showPaidOrderReceipt(StoredCafeOrder order) => _guard(() async {
+    final saleId = order.completedSaleId;
+    if (saleId == null) {
+      throw StateError('The paid café receipt is unavailable.');
+    }
+    final presentation = await _store.readSavedReceiptPresentation(
+      saleId,
+      myanmar: widget.myanmar,
+    );
+    if (presentation == null ||
+        !presentation.verifiedCafeBinding ||
+        presentation.receipt.id != saleId ||
+        presentation.receipt.operationId != saleId ||
+        presentation.receipt.paymentMethod != 'cash' ||
+        presentation.receipt.reversal != null) {
+      throw StateError(
+        _copy(
+          'The paid receipt could not be verified. Refresh and review it.',
+          'ငွေချေပြီးပြေစာကို အတည်မပြုနိုင်ပါ။ ပြန်ဖတ်ပြီး စစ်ဆေးပါ။',
+        ),
+      );
+    }
+    await _showSavedReceipt(presentation);
+  });
+
   Future<void> _complete(StoredCafeOrder order) async {
     if (_cashConfirming || _busy) return;
     var startNewOrder = false;
@@ -1298,91 +1345,11 @@ class _ShopCafeOrderScreenState extends State<ShopCafeOrderScreen> {
       var cashGiven = '';
       final confirmed = await showDialog<bool>(
         context: context,
-        builder: (dialogContext) => StatefulBuilder(
-          builder: (context, update) {
-            final entered = cashGiven.trim();
-            final tendered = entered.isEmpty
-                ? null
-                : parseShopMmkInput(entered);
-            final invalid = entered.isNotEmpty && tendered == null;
-            final short = tendered != null && tendered < order.totalMmk;
-            return AlertDialog(
-              scrollable: true,
-              title: Text(_copy('Take cash?', 'ငွေသားလက်ခံမည်လား')),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '${_copy('Review total', 'စုစုပေါင်းစစ်ပါ')}: '
-                    '${shopMmk(order.totalMmk, myanmar: widget.myanmar)}',
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    key: const ValueKey('cafe-cash-given'),
-                    autofocus: true,
-                    keyboardType: TextInputType.number,
-                    onChanged: (value) => update(() => cashGiven = value),
-                    decoration: InputDecoration(
-                      labelText: _copy(
-                        'Cash given (optional)',
-                        'ပေးငွေ (မထည့်လည်းရ)',
-                      ),
-                    ),
-                  ),
-                  if (tendered != null && !short) ...[
-                    const SizedBox(height: 12),
-                    Text(_copy('Change', 'ပြန်အမ်းငွေ')),
-                    Semantics(
-                      liveRegion: true,
-                      child: Text(
-                        shopMmk(
-                          tendered - order.totalMmk,
-                          myanmar: widget.myanmar,
-                        ),
-                        key: const ValueKey('cafe-cash-change'),
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
-                    ),
-                  ],
-                  if (short || invalid) ...[
-                    const SizedBox(height: 8),
-                    Semantics(
-                      liveRegion: true,
-                      child: Text(
-                        _copy(
-                          short
-                              ? 'Cash given is less than the amount due.'
-                              : 'Enter a valid amount.',
-                          short
-                              ? 'ပေးထားသော ငွေသားမှာ ကျသင့်ငွေထက် နည်းပါသည်။'
-                              : 'မှန်ကန်သော ငွေပမာဏကို ထည့်ပါ။',
-                        ),
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.error,
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(dialogContext, false),
-                  child: Text(_copy('Not yet', 'မလုပ်သေးပါ')),
-                ),
-                FilledButton(
-                  key: const ValueKey('cafe-complete-cash-confirm'),
-                  onPressed: short || invalid
-                      ? null
-                      : () => Navigator.pop(dialogContext, true),
-                  child: Text(
-                    _copy('Complete cash sale', 'ငွေသားအရောင်းပြီးစီးမည်'),
-                  ),
-                ),
-              ],
-            );
-          },
+        builder: (dialogContext) => _CafeCashDialog(
+          totalMmk: order.totalMmk,
+          myanmar: widget.myanmar,
+          copy: _copy,
+          onCashChanged: (value) => cashGiven = value,
         ),
       );
       if (confirmed != true) return;
@@ -1495,6 +1462,19 @@ class _ShopCafeOrderScreenState extends State<ShopCafeOrderScreen> {
     appBar: AppBar(
       title: Text(_copy('Cafe orders', 'ကော်ဖီဆိုင် မှာစာများ')),
       actions: [
+        if (MediaQuery.sizeOf(context).width >= 600)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: FilledButton.icon(
+              key: const ValueKey('cafe-new-order'),
+              style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
+              onPressed: _cashConfirming || _busy || _choosingProduct
+                  ? null
+                  : () => _chooseProduct(),
+              icon: const Icon(Icons.add),
+              label: Text(_copy('New order', 'မှာစာသစ်')),
+            ),
+          ),
         IconButton(
           tooltip: _copy('Refresh orders', 'မှာစာများ ပြန်ဖတ်ပါ'),
           onPressed: _busy ? null : _reload,
@@ -1502,19 +1482,25 @@ class _ShopCafeOrderScreenState extends State<ShopCafeOrderScreen> {
         ),
       ],
     ),
-    floatingActionButton: _cashConfirming
-        ? null
-        : FloatingActionButton.extended(
-            key: const ValueKey('cafe-new-order'),
-            onPressed: _busy || _choosingProduct
-                ? null
-                : () => _chooseProduct(),
-            icon: const Icon(Icons.add),
-            label: Text(_copy('New order', 'မှာစာသစ်')),
-          ),
     body: SafeArea(
       child: Column(
         children: [
+          if (MediaQuery.sizeOf(context).width < 600)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+              child: SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  key: const ValueKey('cafe-new-order'),
+                  style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
+                  onPressed: _cashConfirming || _busy || _choosingProduct
+                      ? null
+                      : () => _chooseProduct(),
+                  icon: const Icon(Icons.add),
+                  label: Text(_copy('New order', 'မှာစာသစ်')),
+                ),
+              ),
+            ),
           if (_error != null)
             MaterialBanner(
               key: const ValueKey('cafe-error'),
@@ -1545,12 +1531,12 @@ class _ShopCafeOrderScreenState extends State<ShopCafeOrderScreen> {
                           icon: const Icon(Icons.clear),
                         ),
                   labelText: _copy(
-                    'Find table or order',
-                    'စားပွဲ သို့မဟုတ် မှာစာ ရှာရန်',
+                    'Find table, order, or paid preparation',
+                    'စားပွဲ၊ မှာစာ သို့မဟုတ် ငွေချေပြီး ပြင်ဆင်နေမှု ရှာရန်',
                   ),
                   hintText: _copy(
-                    'Order ID, table, item, or remark',
-                    'မှာစာ ID၊ စားပွဲ၊ ပစ္စည်း သို့မဟုတ် မှတ်ချက်',
+                    'Order ID, table, item, remark, or paid status',
+                    'မှာစာ ID၊ စားပွဲ၊ ပစ္စည်း၊ မှတ်ချက် သို့မဟုတ် ငွေချေပြီးအခြေအနေ',
                   ),
                   border: const OutlineInputBorder(),
                 ),
@@ -1565,8 +1551,8 @@ class _ShopCafeOrderScreenState extends State<ShopCafeOrderScreen> {
                       padding: const EdgeInsets.all(24),
                       child: Text(
                         _copy(
-                          'No open cafe orders. Start one when the customer orders.',
-                          'ဖွင့်ထားသော ကော်ဖီဆိုင်မှာစာ မရှိသေးပါ။ ဖောက်သည်မှာလျှင် စတင်ပါ။',
+                          'No open, held, or paid preparation orders.',
+                          'ဖွင့်ထားသော၊ ခဏသိမ်းထားသော သို့မဟုတ် ငွေချေပြီး ပြင်ဆင်နေသော မှာစာ မရှိပါ။',
                         ),
                         textAlign: TextAlign.center,
                       ),
@@ -1581,8 +1567,8 @@ class _ShopCafeOrderScreenState extends State<ShopCafeOrderScreen> {
                         children: [
                           Text(
                             _copy(
-                              'No open or held order matches this search.',
-                              'ဤရှာဖွေမှုနှင့် ကိုက်ညီသော ဖွင့်ထားသည့် သို့မဟုတ် ခဏသိမ်းထားသည့် မှာစာမရှိပါ။',
+                              'No open, held, or paid preparation order matches this search.',
+                              'ဤရှာဖွေမှုနှင့် ကိုက်ညီသော ဖွင့်ထားသည့်၊ ခဏသိမ်းထားသည့် သို့မဟုတ် ငွေချေပြီး ပြင်ဆင်နေသည့် မှာစာမရှိပါ။',
                             ),
                             key: const ValueKey('cafe-order-search-empty'),
                             textAlign: TextAlign.center,
@@ -1630,11 +1616,11 @@ class _ShopCafeOrderScreenState extends State<ShopCafeOrderScreen> {
                 ),
               ),
               Chip(
-                label: Text(
-                  order.state == 'held'
-                      ? _copy('Held', 'ခဏသိမ်း')
-                      : _copy('Open', 'ဖွင့်ထား'),
-                ),
+                label: Text(switch (order.state) {
+                  'completed' => _copy('Paid', 'ငွေချေပြီး'),
+                  'held' => _copy('Held', 'ခဏသိမ်း'),
+                  _ => _copy('Open', 'ဖွင့်ထား'),
+                }),
               ),
             ],
           ),
@@ -1655,6 +1641,9 @@ class _ShopCafeOrderScreenState extends State<ShopCafeOrderScreen> {
                         (item) => item.lineId == line.id,
                       )
                     : null;
+                final preparationStatus = line.hasPreparationRoute
+                    ? order.kitchenStatusByLine[line.id]!
+                    : order.localPreparationStatusByLine[line.id]!;
                 return Padding(
                   padding: const EdgeInsets.symmetric(vertical: 5),
                   child: Row(
@@ -1670,43 +1659,52 @@ class _ShopCafeOrderScreenState extends State<ShopCafeOrderScreen> {
                                 line.remark,
                                 style: Theme.of(context).textTheme.bodySmall,
                               ),
-                            if (line.hasPreparationRoute)
-                              Wrap(
-                                key: ValueKey('cafe-kitchen-ticket:${line.id}'),
-                                spacing: 8,
-                                runSpacing: 4,
-                                crossAxisAlignment: WrapCrossAlignment.center,
-                                children: [
-                                  Text(
-                                    '${_stationLabel(line.preparationStation)} · '
-                                    '#${dispatch!.sequence} · '
-                                    '${_kitchenStatusLabel(order.kitchenStatusByLine[line.id]!)}',
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .labelSmall,
-                                  ),
-                                  if (cafeKitchenNextState(
-                                        order.kitchenStatusByLine[line.id]!,
-                                      ) !=
-                                      null)
-                                    OutlinedButton(
-                                      key: ValueKey(
-                                        'cafe-kitchen-advance:${line.id}',
-                                      ),
-                                      onPressed: _busy
-                                          ? null
-                                          : () => _advanceKitchenStatus(
-                                              order,
-                                              line,
-                                            ),
-                                      child: Text(
-                                        _kitchenActionLabel(
-                                          order.kitchenStatusByLine[line.id]!,
-                                        ),
-                                      ),
-                                    ),
-                                ],
+                            Wrap(
+                              key: ValueKey(
+                                line.hasPreparationRoute
+                                    ? 'cafe-kitchen-ticket:${line.id}'
+                                    : 'cafe-local-preparation:${line.id}',
                               ),
+                              spacing: 8,
+                              runSpacing: 4,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                Text(
+                                  line.hasPreparationRoute
+                                      ? '${_stationLabel(line.preparationStation)} · '
+                                            '#${dispatch!.sequence} · '
+                                            '${_kitchenStatusLabel(preparationStatus)}'
+                                      : '${_copy('Counter', 'ကောင်တာ')} · '
+                                            '${_kitchenStatusLabel(preparationStatus)}',
+                                  style: Theme.of(context).textTheme.labelSmall,
+                                ),
+                                if (cafeKitchenNextState(preparationStatus) !=
+                                        null &&
+                                    (line.hasPreparationRoute ||
+                                        _localPreparationAllowed))
+                                  OutlinedButton(
+                                    key: ValueKey(
+                                      line.hasPreparationRoute
+                                          ? 'cafe-kitchen-advance:${line.id}'
+                                          : 'cafe-local-preparation-advance:${line.id}',
+                                    ),
+                                    onPressed: _busy
+                                        ? null
+                                        : () => line.hasPreparationRoute
+                                              ? _advanceKitchenStatus(
+                                                  order,
+                                                  line,
+                                                )
+                                              : _advanceLocalPreparationStatus(
+                                                  order,
+                                                  line,
+                                                ),
+                                    child: Text(
+                                      _kitchenActionLabel(preparationStatus),
+                                    ),
+                                  ),
+                              ],
+                            ),
                           ],
                         ),
                       ),
@@ -1746,66 +1744,77 @@ class _ShopCafeOrderScreenState extends State<ShopCafeOrderScreen> {
             spacing: 8,
             runSpacing: 8,
             children: [
-              OutlinedButton.icon(
-                key: ValueKey('cafe-hold-resume:${order.ticket.id}'),
-                onPressed: _busy ? null : () => _holdOrResume(order),
-                icon: Icon(
-                  order.state == 'held' ? Icons.play_arrow : Icons.pause,
-                ),
-                label: Text(
-                  order.state == 'held'
-                      ? _copy('Resume', 'ပြန်ဖွင့်')
-                      : _copy('Hold', 'ခဏသိမ်း'),
-                ),
-              ),
-              if (order.state == 'open' &&
-                  (order.ticket.lines.length > 1 ||
-                      order.ticket.lines.any((line) => line.quantity > 1)) &&
-                  !order.ticket.lines.any((line) => line.hasPreparationRoute))
+              if (order.state == 'completed')
                 OutlinedButton.icon(
-                  key: ValueKey('cafe-split:${order.ticket.id}'),
-                  onPressed: _busy ? null : () => _splitOrder(order),
-                  icon: const Icon(Icons.call_split),
-                  label: Text(_copy('Split bill', 'ဘေလ်ခွဲ')),
+                  key: ValueKey('cafe-paid-receipt:${order.ticket.id}'),
+                  onPressed: _busy ? null : () => _showPaidOrderReceipt(order),
+                  icon: const Icon(Icons.receipt_long_outlined),
+                  label: Text(
+                    _copy('View saved receipt', 'သိမ်းထားသောပြေစာ ကြည့်ရန်'),
+                  ),
                 ),
-              if (_splitReversals[order.ticket.id] case final candidate?)
+              if (order.state != 'completed') ...[
                 OutlinedButton.icon(
-                  key: ValueKey('cafe-unsplit:${order.ticket.id}'),
-                  onPressed: _busy ? null : () => _undoSplit(candidate),
-                  icon: const Icon(Icons.undo),
-                  label: Text(_copy('Undo split', 'ဘေလ်ခွဲမှု ပြန်ဖျက်')),
+                  key: ValueKey('cafe-hold-resume:${order.ticket.id}'),
+                  onPressed: _busy ? null : () => _holdOrResume(order),
+                  icon: Icon(
+                    order.state == 'held' ? Icons.play_arrow : Icons.pause,
+                  ),
+                  label: Text(
+                    order.state == 'held'
+                        ? _copy('Resume', 'ပြန်ဖွင့်')
+                        : _copy('Hold', 'ခဏသိမ်း'),
+                  ),
                 ),
-              OutlinedButton.icon(
-                key: ValueKey('cafe-move:${order.ticket.id}'),
-                onPressed: _busy ? null : () => _moveOrder(order),
-                icon: const Icon(Icons.swap_horiz),
-                label: Text(
-                  order.ticket.serviceContext == null
-                      ? _copy('Assign table', 'စားပွဲသတ်မှတ်')
-                      : _copy('Move table', 'စားပွဲပြောင်း'),
-                ),
-              ),
-              OutlinedButton.icon(
-                key: ValueKey('cafe-cancel-order:${order.ticket.id}'),
-                onPressed: _busy ? null : () => _cancelOrder(order),
-                icon: const Icon(Icons.cancel_outlined),
-                label: Text(_copy('Cancel order', 'မှာစာပယ်ဖျက်')),
-              ),
-              if (order.state == 'open') ...[
+                if (order.state == 'open' &&
+                    (order.ticket.lines.length > 1 ||
+                        order.ticket.lines.any((line) => line.quantity > 1)) &&
+                    !order.ticket.lines.any((line) => line.hasPreparationRoute))
+                  OutlinedButton.icon(
+                    key: ValueKey('cafe-split:${order.ticket.id}'),
+                    onPressed: _busy ? null : () => _splitOrder(order),
+                    icon: const Icon(Icons.call_split),
+                    label: Text(_copy('Split bill', 'ဘေလ်ခွဲ')),
+                  ),
+                if (_splitReversals[order.ticket.id] case final candidate?)
+                  OutlinedButton.icon(
+                    key: ValueKey('cafe-unsplit:${order.ticket.id}'),
+                    onPressed: _busy ? null : () => _undoSplit(candidate),
+                    icon: const Icon(Icons.undo),
+                    label: Text(_copy('Undo split', 'ဘေလ်ခွဲမှု ပြန်ဖျက်')),
+                  ),
                 OutlinedButton.icon(
-                  key: ValueKey('cafe-add-line:${order.ticket.id}'),
-                  onPressed: _busy || _choosingProduct
-                      ? null
-                      : () => _chooseProduct(order: order),
-                  icon: const Icon(Icons.add),
-                  label: Text(_copy('Add item', 'ပစ္စည်းထည့်')),
+                  key: ValueKey('cafe-move:${order.ticket.id}'),
+                  onPressed: _busy ? null : () => _moveOrder(order),
+                  icon: const Icon(Icons.swap_horiz),
+                  label: Text(
+                    order.ticket.serviceContext == null
+                        ? _copy('Assign table', 'စားပွဲသတ်မှတ်')
+                        : _copy('Move table', 'စားပွဲပြောင်း'),
+                  ),
                 ),
-                FilledButton.icon(
-                  key: ValueKey('cafe-complete:${order.ticket.id}'),
-                  onPressed: _busy ? null : () => _complete(order),
-                  icon: const Icon(Icons.payments_outlined),
-                  label: Text(_copy('Take cash', 'ငွေသားယူ')),
+                OutlinedButton.icon(
+                  key: ValueKey('cafe-cancel-order:${order.ticket.id}'),
+                  onPressed: _busy ? null : () => _cancelOrder(order),
+                  icon: const Icon(Icons.cancel_outlined),
+                  label: Text(_copy('Cancel order', 'မှာစာပယ်ဖျက်')),
                 ),
+                if (order.state == 'open') ...[
+                  OutlinedButton.icon(
+                    key: ValueKey('cafe-add-line:${order.ticket.id}'),
+                    onPressed: _busy || _choosingProduct
+                        ? null
+                        : () => _chooseProduct(order: order),
+                    icon: const Icon(Icons.add),
+                    label: Text(_copy('Add item', 'ပစ္စည်းထည့်')),
+                  ),
+                  FilledButton.icon(
+                    key: ValueKey('cafe-complete:${order.ticket.id}'),
+                    onPressed: _busy ? null : () => _complete(order),
+                    icon: const Icon(Icons.payments_outlined),
+                    label: Text(_copy('Take cash', 'ငွေသားယူ')),
+                  ),
+                ],
               ],
             ],
           ),
@@ -1860,6 +1869,203 @@ class _ShopCafeOrderScreenState extends State<ShopCafeOrderScreen> {
         '${_copy('Table', 'စားပွဲ')}: ${context.tableLabel}',
     ];
     return labels.join(' · ');
+  }
+}
+
+class _CafeCashDialog extends StatefulWidget {
+  const _CafeCashDialog({
+    required this.totalMmk,
+    required this.myanmar,
+    required this.copy,
+    required this.onCashChanged,
+  });
+
+  final int totalMmk;
+  final bool myanmar;
+  final String Function(String, String) copy;
+  final ValueChanged<String> onCashChanged;
+
+  @override
+  State<_CafeCashDialog> createState() => _CafeCashDialogState();
+}
+
+class _CafeCashDialogState extends State<_CafeCashDialog> {
+  final _cashFieldKey = GlobalKey();
+  late final TextEditingController _cashController;
+  late final FocusNode _cashFocusNode;
+
+  @override
+  void initState() {
+    super.initState();
+    _cashController = TextEditingController();
+    _cashFocusNode = FocusNode();
+  }
+
+  @override
+  void dispose() {
+    _cashController.dispose();
+    _cashFocusNode.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final entered = _cashController.text.trim();
+    final tendered = entered.isEmpty ? null : parseShopMmkInput(entered);
+    final invalid = entered.isNotEmpty && tendered == null;
+    final short = tendered != null && tendered < widget.totalMmk;
+    final media = MediaQuery.of(context);
+    final compact = media.size.height - media.viewInsets.bottom <= 320;
+    final theme = Theme.of(context);
+
+    final cashField = KeyedSubtree(
+      key: _cashFieldKey,
+      child: TextField(
+        key: const ValueKey('cafe-cash-given'),
+        controller: _cashController,
+        focusNode: _cashFocusNode,
+        autofocus: true,
+        keyboardType: TextInputType.number,
+        onChanged: (value) {
+          widget.onCashChanged(value);
+          setState(() {});
+        },
+        decoration: InputDecoration(
+          labelText: widget.copy(
+            'Cash given (optional)',
+            'ပေးငွေ (မထည့်လည်းရ)',
+          ),
+        ),
+      ),
+    );
+
+    Widget changeAmount(TextStyle? style) => Semantics(
+      liveRegion: true,
+      child: Text(
+        shopMmk(tendered! - widget.totalMmk, myanmar: widget.myanmar),
+        key: const ValueKey('cafe-cash-change'),
+        style: style,
+      ),
+    );
+
+    Widget validationMessage() => Semantics(
+      liveRegion: true,
+      child: Text(
+        widget.copy(
+          short
+              ? 'Cash given is less than the amount due.'
+              : 'Enter a valid amount.',
+          short
+              ? 'ပေးထားသော ငွေသားမှာ ကျသင့်ငွေထက် နည်းပါသည်။'
+              : 'မှန်ကန်သော ငွေပမာဏကို ထည့်ပါ။',
+        ),
+        style: TextStyle(color: theme.colorScheme.error),
+      ),
+    );
+
+    return AlertDialog(
+      insetPadding: compact
+          ? const EdgeInsets.symmetric(horizontal: 16, vertical: 8)
+          : null,
+      titlePadding: compact ? const EdgeInsets.fromLTRB(24, 12, 24, 4) : null,
+      contentPadding: compact ? const EdgeInsets.fromLTRB(24, 8, 24, 8) : null,
+      actionsPadding: compact ? const EdgeInsets.fromLTRB(24, 0, 24, 8) : null,
+      title: Text(widget.copy('Take cash?', 'ငွေသားလက်ခံမည်လား')),
+      content: compact
+          ? SizedBox(
+              width: media.size.width - 80,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    flex: 4,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          widget.copy('Review total', 'စုစုပေါင်းစစ်ပါ'),
+                          style: theme.textTheme.labelSmall,
+                        ),
+                        Text(
+                          shopMmk(widget.totalMmk, myanmar: widget.myanmar),
+                          style: theme.textTheme.titleMedium,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(flex: 5, child: cashField),
+                  const SizedBox(width: 12),
+                  if (tendered != null && !short)
+                    Expanded(
+                      flex: 4,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            widget.copy('Change', 'ပြန်အမ်းငွေ'),
+                            style: theme.textTheme.labelSmall,
+                          ),
+                          changeAmount(theme.textTheme.titleMedium),
+                        ],
+                      ),
+                    )
+                  else if (short || invalid)
+                    Expanded(
+                      flex: 4,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxHeight: 64),
+                        child: SingleChildScrollView(
+                          child: validationMessage(),
+                        ),
+                      ),
+                    )
+                  else
+                    const Spacer(flex: 4),
+                ],
+              ),
+            )
+          : SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${widget.copy('Review total', 'စုစုပေါင်းစစ်ပါ')}: '
+                    '${shopMmk(widget.totalMmk, myanmar: widget.myanmar)}',
+                  ),
+                  const SizedBox(height: 12),
+                  cashField,
+                  if (tendered != null && !short) ...[
+                    const SizedBox(height: 12),
+                    Text(widget.copy('Change', 'ပြန်အမ်းငွေ')),
+                    changeAmount(theme.textTheme.titleLarge),
+                  ],
+                  if (short || invalid) ...[
+                    const SizedBox(height: 8),
+                    validationMessage(),
+                  ],
+                ],
+              ),
+            ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: Text(widget.copy('Not yet', 'မလုပ်သေးပါ')),
+        ),
+        FilledButton(
+          key: const ValueKey('cafe-complete-cash-confirm'),
+          onPressed: short || invalid
+              ? null
+              : () => Navigator.pop(context, true),
+          child: Text(
+            widget.copy('Complete cash sale', 'ငွေသားအရောင်းပြီးစီးမည်'),
+          ),
+        ),
+      ],
+    );
   }
 }
 

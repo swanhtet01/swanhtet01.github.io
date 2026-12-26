@@ -5539,6 +5539,15 @@ void _removeV14AuthorizationProofsForLegacyFixture(Database connection) {
 }
 
 void _removeV17CorrectionConsumptionObjects(Database connection) {
+  connection.execute(
+    'DROP TABLE IF EXISTS shop_cafe_local_preparation_baselines_v45',
+  );
+  connection.execute(
+    'DROP TABLE IF EXISTS shop_cafe_local_preparation_events_v45',
+  );
+  connection.execute('DROP TABLE IF EXISTS shop_service_cash_receipts_v44');
+  connection.execute('DROP TABLE IF EXISTS shop_service_bookings_v43');
+  connection.execute('DROP TABLE IF EXISTS shop_service_catalog_v43');
   for (final definitions in [
     shopConnectedDeviceProfileSchemaDefinitionsV42(),
     shopConnectedCloudFeedSchemaDefinitionsV41(),

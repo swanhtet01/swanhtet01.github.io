@@ -549,14 +549,22 @@ void main() {
           revocationResults.removeAt(0).complete(values[1] as String?);
         }
       });
+      final revocationExited = ReceivePort();
+      final revocationExit = revocationExited.first;
       final revocationWorker = await Isolate.spawn(
         _v41SignedRevocationWorker,
         <Object>[file.path, ownerKey, revocationReplies.sendPort],
+        onExit: revocationExited.sendPort,
       );
       addTearDown(() async {
         revocationWorker.kill();
-        await revocationMessages.cancel();
-        revocationReplies.close();
+        try {
+          await revocationExit.timeout(const Duration(seconds: 10));
+        } finally {
+          revocationExited.close();
+          await revocationMessages.cancel();
+          revocationReplies.close();
+        }
       });
       final revocationCommand = await revocationReady.future.timeout(
         const Duration(seconds: 10),
@@ -687,7 +695,7 @@ void main() {
       approval.observedAtMillis,
     );
     expect(
-      () => ShopBackup.verifySnapshot(file, expectedSchemaVersion: 42),
+      () => ShopBackup.verifySnapshot(file, expectedSchemaVersion: ShopBackup.supportedSchemaVersion),
       returnsNormally,
     );
     final preRevocationFile = File('${root.path}/pre-revocation.sqlite');
@@ -706,7 +714,7 @@ void main() {
     await database.verifyReadyForUse();
     await database.close();
     expect(
-      () => ShopBackup.verifySnapshot(file, expectedSchemaVersion: 42),
+      () => ShopBackup.verifySnapshot(file, expectedSchemaVersion: ShopBackup.supportedSchemaVersion),
       returnsNormally,
     );
     database = ShopDatabase(NativeDatabase(file));
@@ -1335,7 +1343,7 @@ void main() {
       await twoPageFile.copy(destination.path);
       ShopBackup.verifySnapshot(
         destination,
-        expectedSchemaVersion: 42,
+        expectedSchemaVersion: ShopBackup.supportedSchemaVersion,
         testOnlyCloudFeedV41Trust: trust,
       );
       return;
@@ -1525,12 +1533,12 @@ void main() {
     for (final clientFile in [onlineFile, offlineFile]) {
       ShopBackup.verifySnapshot(
         clientFile,
-        expectedSchemaVersion: 42,
+        expectedSchemaVersion: ShopBackup.supportedSchemaVersion,
         testOnlyCloudFeedV41Trust: trust,
       );
     }
+    await database.close();
     if (secondary || stopAfterRecovery) {
-      await database.close();
       return;
     }
     final contendedFile = await twoPageFile.copy(
@@ -1703,7 +1711,7 @@ void main() {
     expect(
       () => ShopBackup.verifySnapshot(
         contendedFile,
-        expectedSchemaVersion: 42,
+        expectedSchemaVersion: ShopBackup.supportedSchemaVersion,
         testOnlyCloudFeedV41Trust: trust,
       ),
       returnsNormally,
@@ -1779,7 +1787,7 @@ void main() {
     expect(
       () => ShopBackup.verifySnapshot(
         twoPageFile,
-        expectedSchemaVersion: 42,
+        expectedSchemaVersion: ShopBackup.supportedSchemaVersion,
         testOnlyCloudFeedV41Trust: trust,
       ),
       returnsNormally,
@@ -1955,7 +1963,7 @@ void main() {
     expect(
       () => ShopBackup.verifySnapshot(
         twoPageRestoredFile,
-        expectedSchemaVersion: 42,
+        expectedSchemaVersion: ShopBackup.supportedSchemaVersion,
         testOnlyCloudFeedV41Trust: trust,
       ),
       returnsNormally,
@@ -2211,13 +2219,13 @@ void main() {
       );
       expect(
         () =>
-            ShopBackup.verifySnapshot(pageGateFile, expectedSchemaVersion: 42),
+            ShopBackup.verifySnapshot(pageGateFile, expectedSchemaVersion: ShopBackup.supportedSchemaVersion),
         throwsFormatException,
       );
       expect(
         () => ShopBackup.verifySnapshot(
           pageGateFile,
-          expectedSchemaVersion: 42,
+          expectedSchemaVersion: ShopBackup.supportedSchemaVersion,
           historicalCloudFeedTrustSource: source,
         ),
         returnsNormally,
@@ -2354,7 +2362,7 @@ void main() {
     }
     await rollbackDatabase.close();
     expect(
-      () => ShopBackup.verifySnapshot(rollbackFile, expectedSchemaVersion: 42),
+      () => ShopBackup.verifySnapshot(rollbackFile, expectedSchemaVersion: ShopBackup.supportedSchemaVersion),
       returnsNormally,
     );
     final raceFile = await preRevocationFile.copy('${root.path}/race.sqlite');
@@ -2455,7 +2463,7 @@ void main() {
     expect(
       () => ShopBackup.verifySnapshot(
         raceFile,
-        expectedSchemaVersion: 42,
+        expectedSchemaVersion: ShopBackup.supportedSchemaVersion,
         testOnlyCloudFeedV41Trust: trust,
       ),
       returnsNormally,
@@ -2473,7 +2481,7 @@ void main() {
     expect(
       () => ShopBackup.verifySnapshot(
         advancingFile,
-        expectedSchemaVersion: 42,
+        expectedSchemaVersion: ShopBackup.supportedSchemaVersion,
         testOnlyCloudFeedV41Trust: trust,
       ),
       returnsNormally,
@@ -2542,7 +2550,7 @@ void main() {
     expect(
       () => ShopBackup.verifySnapshot(
         delayedFile,
-        expectedSchemaVersion: 42,
+        expectedSchemaVersion: ShopBackup.supportedSchemaVersion,
         testOnlyCloudFeedV41Trust: trust,
       ),
       returnsNormally,
@@ -2640,7 +2648,7 @@ void main() {
     expect(
       () => ShopBackup.verifySnapshot(
         preRevocationFile,
-        expectedSchemaVersion: 42,
+        expectedSchemaVersion: ShopBackup.supportedSchemaVersion,
         testOnlyCloudFeedV41Trust: trust,
       ),
       returnsNormally,
@@ -2768,7 +2776,7 @@ void main() {
     expect(
       () => ShopBackup.verifySnapshot(
         file,
-        expectedSchemaVersion: 42,
+        expectedSchemaVersion: ShopBackup.supportedSchemaVersion,
         testOnlyCloudFeedPinnedKeys: {'feed_fixture': feedPublic},
       ),
       throwsFormatException,
@@ -2789,7 +2797,7 @@ void main() {
     expect(
       () => ShopBackup.verifySnapshot(
         file,
-        expectedSchemaVersion: 42,
+        expectedSchemaVersion: ShopBackup.supportedSchemaVersion,
         testOnlyCloudFeedV41Trust: trust,
       ),
       returnsNormally,
@@ -2821,7 +2829,7 @@ void main() {
     expect(
       () => ShopBackup.verifySnapshot(
         missingHistory,
-        expectedSchemaVersion: 42,
+        expectedSchemaVersion: ShopBackup.supportedSchemaVersion,
         testOnlyCloudFeedV41Trust: trust,
       ),
       throwsFormatException,
@@ -2844,7 +2852,7 @@ void main() {
     expect(
       () => ShopBackup.verifySnapshot(
         file,
-        expectedSchemaVersion: 42,
+        expectedSchemaVersion: ShopBackup.supportedSchemaVersion,
         testOnlyCloudFeedV41Trust: trust,
       ),
       throwsFormatException,
@@ -3921,7 +3929,7 @@ void main() {
       final file = File('${directory.path}/shop.sqlite');
       final database = ShopDatabase(NativeDatabase(file));
       await database.verifyReadyForUse();
-      expect(database.schemaVersion, 42);
+      expect(database.schemaVersion, 45);
       final evidenceColumns = await database
           .customSelect(
             'PRAGMA table_info(shop_connected_cloud_feed_page_evidence)',
@@ -3941,7 +3949,7 @@ void main() {
         }),
       );
       await database.close();
-      ShopBackup.verifySnapshot(file, expectedSchemaVersion: 42);
+      ShopBackup.verifySnapshot(file, expectedSchemaVersion: 45);
     },
   );
 
@@ -3965,7 +3973,7 @@ void main() {
 
       database = ShopDatabase(NativeDatabase(file));
       await database.verifyReadyForUse();
-      expect(database.schemaVersion, 42);
+      expect(database.schemaVersion, 45);
       final rows = await database
           .customSelect(
             'SELECT COUNT(*) AS total FROM shop_connected_cloud_feed_streams',
@@ -3973,7 +3981,7 @@ void main() {
           .getSingle();
       expect(rows.read<int>('total'), 0);
       await database.close();
-      ShopBackup.verifySnapshot(file, expectedSchemaVersion: 42);
+      ShopBackup.verifySnapshot(file, expectedSchemaVersion: 45);
     },
   );
 
@@ -3994,7 +4002,7 @@ void main() {
 
     final database = ShopDatabase(NativeDatabase(file));
     await database.verifyReadyForUse();
-    expect(database.schemaVersion, 42);
+    expect(database.schemaVersion, 45);
     final evidence = await database
         .customSelect(
           'SELECT COUNT(*) AS total FROM shop_connected_cloud_feed_page_evidence',
@@ -4009,14 +4017,14 @@ void main() {
       scratchRoot: directory,
     );
     await database.close();
-    ShopBackup.verifySnapshot(file, expectedSchemaVersion: 42);
+    ShopBackup.verifySnapshot(file, expectedSchemaVersion: ShopBackup.supportedSchemaVersion);
     final restored = File('${directory.path}/restored.sqlite');
     await ShopBackup.restoreIntoEmptyDatabase(
       archive: archive,
       target: restored,
       password: 'synthetic-v41-restore-only',
     );
-    ShopBackup.verifySnapshot(restored, expectedSchemaVersion: 42);
+    ShopBackup.verifySnapshot(restored, expectedSchemaVersion: ShopBackup.supportedSchemaVersion);
     final reopened = ShopDatabase(NativeDatabase(restored));
     await reopened.verifyReadyForUse();
     await reopened.close();
@@ -4138,7 +4146,7 @@ void main() {
       raw.close();
     }
     expect(
-      () => ShopBackup.verifySnapshot(file, expectedSchemaVersion: 42),
+      () => ShopBackup.verifySnapshot(file, expectedSchemaVersion: ShopBackup.supportedSchemaVersion),
       throwsFormatException,
     );
     database = ShopDatabase(NativeDatabase(file));

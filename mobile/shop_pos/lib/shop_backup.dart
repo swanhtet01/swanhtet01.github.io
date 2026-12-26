@@ -10,6 +10,10 @@ import 'package:ffi/ffi.dart';
 import 'package:sqlite3/sqlite3.dart';
 
 import 'shop_database.dart';
+import 'shop_cafe_local_preparation_schema.dart';
+import 'shop_service_booking_schema.dart';
+import 'shop_service_cash_schema.dart';
+import 'shop_service_catalog.dart';
 import 'shop_connected_cloud_feed_v41_verifier.dart';
 import 'shop_cafe_order_contract.dart';
 import 'shop_connected_site_contracts.dart';
@@ -69,7 +73,7 @@ class _SnapshotSchemaObject {
 /// the database so an interrupted export or restore cannot retain plaintext.
 abstract final class ShopBackup {
   static const formatVersion = 1;
-  static const supportedSchemaVersion = 42;
+  static const supportedSchemaVersion = 45;
   static const oldestSupportedSchemaVersion = 6;
   static const oldestRuntimeStoreSchemaVersion = 5;
   static const maxSnapshotBytes = 64 * 1024 * 1024;
@@ -1229,7 +1233,11 @@ abstract final class ShopBackup {
       final objects = _readSnapshotSchemaObjects(connection);
       final baseSchemaValid =
           objects != null &&
-          _snapshotBaseSchemaExact(connection, schemaVersion, objects);
+          _snapshotBaseSchemaExact(
+            connection,
+            schemaVersion >= 43 ? 42 : schemaVersion,
+            objects,
+          );
       final schemaValid =
           baseSchemaValid &&
           (schemaVersion < 7 ||
@@ -1565,7 +1573,86 @@ abstract final class ShopBackup {
         objects.values.any((object) => object.type == 'view')) {
       return null;
     }
-    if (!_snapshotBaseSchemaExact(connection, schemaVersion, objects)) {
+    if (schemaVersion >= 45) {
+      if (!_snapshotDefinitionGroupExact(
+            objects,
+            shopCafeLocalPreparationDefinitionsV45,
+            shopCafeLocalPreparationDefinitionsV45.keys.toSet(),
+          ) ||
+          !cafeLocalPreparationStorageRowsValid(
+            events: connection
+                .select('SELECT * FROM $shopCafeLocalPreparationTableV45')
+                .map((row) => Map<String, Object?>.from(row)),
+            orders: connection
+                .select(
+                  'SELECT id, state, completed_sale_id, ticket_json '
+                  'FROM shop_cafe_orders',
+                )
+                .map((row) => Map<String, Object?>.from(row)),
+            baselines: connection
+                .select(
+                  'SELECT * FROM '
+                  '$shopCafeLocalPreparationBaselineTableV45',
+                )
+                .map((row) => Map<String, Object?>.from(row)),
+          )) {
+        return null;
+      }
+      for (final name in shopCafeLocalPreparationDefinitionsV45.keys) {
+        objects.remove(name);
+      }
+    }
+    if (schemaVersion >= 44) {
+      if (!_snapshotDefinitionGroupExact(
+            objects,
+            shopServiceCashDefinitionsV44,
+            shopServiceCashDefinitionsV44.keys.toSet(),
+          ) ||
+          !connection
+              .select(shopServiceCashEvidenceQueryV44)
+              .every(
+                (row) =>
+                    serviceCashEvidenceValid(Map<String, Object?>.from(row)),
+              ) ||
+          connection.select(
+            'SELECT 1 FROM shop_sync_outbox o LEFT JOIN $shopServiceCashTableV44 '
+            'r ON r.sale_id = o.operation_id WHERE o.event_type = ? '
+            'AND r.sale_id IS NULL LIMIT 1',
+            [shopServiceCashEventV44],
+          ).isNotEmpty) {
+        return null;
+      }
+      for (final name in shopServiceCashDefinitionsV44.keys) {
+        objects.remove(name);
+      }
+    }
+    if (schemaVersion >= 43) {
+      if (!_snapshotDefinitionGroupExact(
+            objects,
+            shopServiceBookingDefinitionsV43,
+            shopServiceBookingDefinitionsV43.keys.toSet(),
+          ) ||
+          !serviceBookingStorageRowsValid(
+            connection
+                .select('SELECT * FROM $shopServiceBookingTableV43')
+                .map((row) => Map<String, Object?>.from(row)),
+          ) ||
+          !serviceCatalogStorageRowsValid(
+            connection
+                .select('SELECT * FROM $shopServiceCatalogTableV43')
+                .map((row) => Map<String, Object?>.from(row)),
+          )) {
+        return null;
+      }
+      for (final name in shopServiceBookingDefinitionsV43.keys) {
+        objects.remove(name);
+      }
+    }
+    if (!_snapshotBaseSchemaExact(
+      connection,
+      schemaVersion >= 43 ? 42 : schemaVersion,
+      objects,
+    )) {
       return null;
     }
     final auditDefinitions = _v11SchemaDefinitions;
@@ -2137,7 +2224,10 @@ abstract final class ShopBackup {
             schemaVersion == 39 ||
             schemaVersion == 40 ||
             schemaVersion == 41 ||
-            schemaVersion == 42) &&
+            schemaVersion == 42 ||
+            schemaVersion == 43 ||
+            schemaVersion == 44 ||
+            schemaVersion == 45) &&
         auditExact &&
         workspaceExact &&
         profileExact &&
@@ -2310,7 +2400,9 @@ abstract final class ShopBackup {
           if (schemaVersion >= 42) deviceProfileDefinitions,
         ]) &&
         _snapshotObjectNamesExact(objects, {
-          ..._snapshotExpectedBaseObjectNames(schemaVersion),
+          ..._snapshotExpectedBaseObjectNames(
+            schemaVersion >= 43 ? 42 : schemaVersion,
+          ),
           ...auditDefinitions.keys,
           ...workspaceDefinitions.keys,
           ...proofDefinitions.keys,
@@ -3601,7 +3693,8 @@ abstract final class ShopBackup {
         'sale.cash_tendered_mmk, outbox.payload_json '
         'FROM shop_sales sale LEFT JOIN shop_sync_outbox outbox '
         'ON outbox.operation_id = sale.operation_id AND outbox.event_type IN '
-        "('shop.cash_sale.completed.v1', 'shop.cafe_cash_sale.completed.v1') "
+        "('shop.cash_sale.completed.v1', 'shop.cafe_cash_sale.completed.v1', "
+        "'shop.service_cash_sale.completed.v1') "
         "WHERE sale.payment_method = 'cash'",
       );
       for (final sale in sales) {

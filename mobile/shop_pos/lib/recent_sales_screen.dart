@@ -663,7 +663,7 @@ class _RecentSalesScreenState extends State<RecentSalesScreen> {
     ShopSaleReceipt sale, {
     bool Function()? stillRequested,
   }) async {
-    final correctionBinding = sale.reversal == null
+    final correctionBinding = sale.reversal == null && !sale.isService
         ? await _correctionBinding()
         : null;
     if (!mounted || (stillRequested != null && !stillRequested())) return;
@@ -714,6 +714,18 @@ class _RecentSalesScreenState extends State<RecentSalesScreen> {
                     color: Theme.of(dialogContext).colorScheme.onSurfaceVariant,
                   ),
                 ),
+                if (sale.serviceBooking case final booking?) ...[
+                  Text(
+                    "${shopCopy(widget.myanmar, 'Booking', 'ချိန်းဆိုမှု')}: ${booking.id}",
+                  ),
+                  Text(
+                    "${shopCopy(widget.myanmar, 'Staff', 'ဝန်ထမ်း')}: ${booking.staffName}",
+                  ),
+                  if (booking.roomName != null)
+                    Text(
+                      "${shopCopy(widget.myanmar, 'Room', 'အခန်း')}: ${booking.roomName}",
+                    ),
+                ],
                 const Divider(height: 24),
                 for (final line in sale.lines)
                   Padding(

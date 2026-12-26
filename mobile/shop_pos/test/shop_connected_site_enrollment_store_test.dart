@@ -466,12 +466,12 @@ void main() {
       });
       await database.verifyReadyForUse();
       expect(
-        () => ShopBackup.verifySnapshot(source, expectedSchemaVersion: 42),
+        () => ShopBackup.verifySnapshot(source, expectedSchemaVersion: ShopBackup.supportedSchemaVersion),
         throwsFormatException,
       );
       ShopBackup.verifySnapshot(
         source,
-        expectedSchemaVersion: 42,
+        expectedSchemaVersion: ShopBackup.supportedSchemaVersion,
         v42EnrollmentTrustSource: trust,
       );
       await ShopBackup.exportEncrypted(
@@ -704,7 +704,7 @@ void main() {
       );
       ShopBackup.verifySnapshot(
         file,
-        expectedSchemaVersion: 42,
+        expectedSchemaVersion: ShopBackup.supportedSchemaVersion,
         v42EnrollmentTrustSource: trust,
       );
     } finally {
@@ -949,7 +949,7 @@ void main() {
 
         database = ShopDatabase(NativeDatabase(file));
         await database.verifyReadyForUse();
-        expect(database.schemaVersion, 42);
+        expect(database.schemaVersion, 45);
         for (final table in const [
           'shop_site_v2_pending_enrollments',
           'shop_site_v2_enrollment_evidence',
@@ -978,8 +978,8 @@ void main() {
         );
         database = ShopDatabase(NativeDatabase(restored));
         await database.verifyReadyForUse();
-        expect(database.schemaVersion, 42);
-        ShopBackup.verifySnapshot(restored, expectedSchemaVersion: 42);
+        expect(database.schemaVersion, 45);
+        ShopBackup.verifySnapshot(restored, expectedSchemaVersion: 45);
       } finally {
         await database.close();
         await root.delete(recursive: true);
@@ -1008,7 +1008,7 @@ void main() {
       await database.close();
       database = ShopDatabase(NativeDatabase(file));
       await database.verifyReadyForUse();
-      expect(database.schemaVersion, 42);
+      expect(database.schemaVersion, 45);
       expect(
         (await database
                 .customSelect('SELECT COUNT(*) AS n FROM shop_site_devices')
@@ -1016,7 +1016,7 @@ void main() {
             .read<int>('n'),
         1,
       );
-      ShopBackup.verifySnapshot(file, expectedSchemaVersion: 42);
+      ShopBackup.verifySnapshot(file, expectedSchemaVersion: 45);
     } finally {
       await database.close();
       await root.delete(recursive: true);
@@ -1056,7 +1056,7 @@ void main() {
       );
       await expectLater(database.verifyReadyForUse(), throwsStateError);
       expect(
-        () => ShopBackup.verifySnapshot(file, expectedSchemaVersion: 42),
+        () => ShopBackup.verifySnapshot(file, expectedSchemaVersion: ShopBackup.supportedSchemaVersion),
         throwsFormatException,
       );
       await database.close();
@@ -1308,7 +1308,7 @@ void main() {
 
       database = ShopDatabase(NativeDatabase(file));
       await database.verifyReadyForUse();
-      expect(database.schemaVersion, 42);
+      expect(database.schemaVersion, 45);
       for (final table in const [
         'shop_site_pairing_nonces',
         'shop_site_pending_enrollments',

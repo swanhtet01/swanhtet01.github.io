@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 
 import 'shop_cafe_order_contract.dart';
+import 'shop_cafe_local_preparation_schema.dart';
 import 'shop_cafe_kitchen_entitlement.dart';
 import 'shop_connected_site_contracts.dart';
 import 'shop_connected_stock_reservation.dart';
@@ -20,6 +21,7 @@ class StoredCafeOrder {
     required this.updatedAtMillis,
     required this.kitchenDispatchLines,
     required this.kitchenStatusByLine,
+    required this.localPreparationStatusByLine,
   });
 
   final CafeOrderTicket ticket;
@@ -31,6 +33,7 @@ class StoredCafeOrder {
   final int updatedAtMillis;
   final List<CafeKitchenDispatchLine> kitchenDispatchLines;
   final Map<String, String> kitchenStatusByLine;
+  final Map<String, String> localPreparationStatusByLine;
 }
 
 /// A saved sale line prepared for display without changing its immutable
@@ -229,14 +232,95 @@ class ShopCafeOrderStore {
     for (final event in statusEvents) {
       statusEventsByOrder.putIfAbsent(event.orderId, () => []).add(event);
     }
+    final localEvents = await _readLocalPreparationEvents();
+    final localEventsByOrder = <String, List<CafeLocalPreparationEvent>>{};
+    for (final event in localEvents) {
+      localEventsByOrder.putIfAbsent(event.orderId, () => []).add(event);
+    }
     final orders = [for (final row in rows) _fromRow(row)];
     return Future.wait([
       for (final order in orders)
         _attachKitchenDispatch(
           order,
           statusEvents: statusEventsByOrder[order.ticket.id] ?? const [],
+          localPreparationEvents:
+              localEventsByOrder[order.ticket.id] ?? const [],
         ),
     ]);
+  }
+
+  Future<List<StoredCafeOrder>> readPreparationQueue() async {
+    final rows = await database
+        .customSelect(
+          "SELECT * FROM shop_cafe_orders WHERE state IN ('open', 'held', 'completed') "
+          'AND NOT EXISTS (SELECT 1 FROM shop_cafe_order_cancellations '
+          'WHERE order_id = shop_cafe_orders.id) '
+          'ORDER BY updated_at_millis DESC, id',
+        )
+        .get();
+    final statusEvents = await _readKitchenStatusEvents();
+    final statusEventsByOrder = <String, List<CafeKitchenStatusEvent>>{};
+    for (final event in statusEvents) {
+      statusEventsByOrder.putIfAbsent(event.orderId, () => []).add(event);
+    }
+    final localEvents = await _readLocalPreparationEvents();
+    final localEventsByOrder = <String, List<CafeLocalPreparationEvent>>{};
+    for (final event in localEvents) {
+      localEventsByOrder.putIfAbsent(event.orderId, () => []).add(event);
+    }
+    final historicalCompletedRows = await database
+        .customSelect(
+          'SELECT order_id FROM '
+          '$shopCafeLocalPreparationBaselineTableV45',
+        )
+        .get();
+    final historicalCompletedOrderIds = {
+      for (final row in historicalCompletedRows) row.read<String>('order_id'),
+    };
+    final orders = [for (final row in rows) _fromRow(row)];
+    final queue = <StoredCafeOrder>[];
+    for (final order in orders) {
+      final attached = await _attachKitchenDispatch(
+        order,
+        statusEvents: statusEventsByOrder[order.ticket.id] ?? const [],
+        localPreparationEvents: localEventsByOrder[order.ticket.id] ?? const [],
+      );
+      if (attached.state != 'completed') {
+        queue.add(attached);
+        continue;
+      }
+      if (historicalCompletedOrderIds.contains(attached.ticket.id)) {
+        continue;
+      }
+      final preparationComplete = attached.ticket.lines.every(
+        (line) =>
+            (line.hasPreparationRoute
+                ? attached.kitchenStatusByLine[line.id]
+                : attached.localPreparationStatusByLine[line.id]) ==
+            'served_local',
+      );
+      if (preparationComplete) continue;
+      if (await _hasVerifiedPaidReceipt(attached)) {
+        queue.add(attached);
+      }
+    }
+    return List.unmodifiable(queue);
+  }
+
+  Future<bool> _hasVerifiedPaidReceipt(StoredCafeOrder order) async {
+    final saleId = order.completedSaleId;
+    if (order.state != 'completed' || saleId == null) return false;
+    final presentation = await readSavedReceiptPresentation(
+      saleId,
+      myanmar: false,
+    );
+    final receipt = presentation?.receipt;
+    return presentation != null &&
+        presentation.verifiedCafeBinding &&
+        receipt!.id == saleId &&
+        receipt.operationId == saleId &&
+        receipt.paymentMethod == 'cash' &&
+        receipt.reversal == null;
   }
 
   Future<StoredCafeOrder> applyCommand(
@@ -720,6 +804,138 @@ class ShopCafeOrderStore {
     expectedStatus: expectedStatus,
   );
 
+  Future<bool> localPreparationAllowed() async =>
+      await database
+          .customSelect(
+            'SELECT 1 FROM shop_connected_scope_binding '
+            'WHERE singleton = 1',
+          )
+          .getSingleOrNull() ==
+      null;
+
+  Future<void> _requireLocalPreparationAllowed() async {
+    if (!await localPreparationAllowed()) {
+      throw StateError(
+        'Local café preparation is unavailable in a connected scope.',
+      );
+    }
+  }
+
+  /// Advances one ordinary single-counter Café line without creating a
+  /// connected command, kitchen dispatch, or sync-outbox record.
+  Future<StoredCafeOrder> advanceLocalPreparationStatus({
+    required String orderId,
+    required String lineId,
+    required String operationId,
+    required int expectedTicketVersion,
+    required String expectedStatus,
+  }) => database.transaction(() async {
+    final cleanOrderId = _operationId(orderId, 'order');
+    final cleanLineId = _operationId(lineId, 'line');
+    final cleanOperationId = _operationId(operationId, 'operation');
+    final targetStatus = cafeLocalPreparationNextState(expectedStatus);
+    if (targetStatus == null) {
+      throw StateError('This counter item is already served.');
+    }
+
+    // Connected scope has no authority for this device-local append-only
+    // workflow. Reject before staff authorization, replay, or mutation.
+    await _requireLocalPreparationAllowed();
+    final historicalBaseline = await database
+        .customSelect(
+          'SELECT 1 FROM $shopCafeLocalPreparationBaselineTableV45 '
+          'WHERE order_id = ?',
+          variables: [Variable<String>(cleanOrderId)],
+        )
+        .getSingleOrNull();
+    if (historicalBaseline != null) {
+      throw StateError('Historical paid café preparation is already closed.');
+    }
+    await database.authorizeManagedStaffCommand(
+      authorizer: staffAuthorizer,
+      capability: ShopStaffCapability.cafeKitchenStatus,
+      commandId: cleanOperationId,
+      expectedVersion: expectedTicketVersion,
+      claimedActorId: staffActorId,
+    );
+
+    final replayRow = await database
+        .customSelect(
+          'SELECT * FROM $shopCafeLocalPreparationTableV45 '
+          'WHERE operation_id = ?',
+          variables: [Variable<String>(cleanOperationId)],
+        )
+        .getSingleOrNull();
+    if (replayRow != null) {
+      final replay = CafeLocalPreparationEvent.fromStorageRow(replayRow.data);
+      if (!replay.matches(
+        expectedOperationId: cleanOperationId,
+        expectedOrderId: cleanOrderId,
+        expectedLineId: cleanLineId,
+        expectedTicketVersion: expectedTicketVersion,
+        expectedFromState: expectedStatus,
+      )) {
+        throw StateError(
+          'A local preparation operation ID was reused differently.',
+        );
+      }
+      return (await read(cleanOrderId))!;
+    }
+
+    final order = await read(cleanOrderId);
+    if (order == null || order.ticket.version != expectedTicketVersion) {
+      throw StateError('The café order changed. Refresh and try again.');
+    }
+    if (order.state == 'completed') {
+      if (!await _hasVerifiedPaidReceipt(order)) {
+        throw StateError(
+          'The paid café receipt could not be verified. Refresh and review it.',
+        );
+      }
+    } else if (order.state != 'open' && order.state != 'held') {
+      throw StateError('The café order changed. Refresh and try again.');
+    }
+    final line = order.ticket.lines
+        .where((item) => item.id == cleanLineId && !item.hasPreparationRoute)
+        .singleOrNull;
+    if (line == null ||
+        order.localPreparationStatusByLine[cleanLineId] != expectedStatus) {
+      throw StateError(
+        'The local preparation status changed. Refresh and try again.',
+      );
+    }
+
+    final event = CafeLocalPreparationEvent(
+      operationId: cleanOperationId,
+      orderId: cleanOrderId,
+      lineId: cleanLineId,
+      ticket: order.ticket,
+      sequence: cafeLocalPreparationNextSequence(expectedStatus),
+      fromState: expectedStatus,
+      toState: targetStatus,
+      createdAtMillis: _now(),
+    );
+    await database.customInsert(
+      'INSERT INTO $shopCafeLocalPreparationTableV45 '
+      '(operation_id, order_id, line_id, ticket_version, '
+      'ticket_fingerprint, ticket_json, sequence, from_state, to_state, '
+      'created_at_millis) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      variables: [
+        Variable<String>(event.operationId),
+        Variable<String>(event.orderId),
+        Variable<String>(event.lineId),
+        Variable<int>(event.ticketVersion),
+        Variable<String>(event.ticketFingerprint),
+        Variable<String>(event.ticketJson),
+        Variable<int>(event.sequence),
+        Variable<String>(event.fromState),
+        Variable<String>(event.toState),
+        Variable<int>(event.createdAtMillis),
+      ],
+    );
+    return (await read(cleanOrderId))!;
+  });
+
   Future<StoredCafeOrder> advanceKitchenStatusConnected({
     required String orderId,
     required String lineId,
@@ -797,9 +1013,26 @@ class ShopCafeOrderStore {
       return (await read(cleanOrderId))!;
     }
     final order = await read(cleanOrderId);
-    if (order == null ||
-        (order.state != 'open' && order.state != 'held') ||
-        order.ticket.version != expectedTicketVersion) {
+    if (order == null || order.ticket.version != expectedTicketVersion) {
+      if (connectedContext != null) {
+        throw const ShopCafeConnectedConflictException(
+          'cafe_kitchen_order_version_conflict',
+        );
+      }
+      throw StateError('The café order changed. Refresh and try again.');
+    }
+    if (order.state == 'completed') {
+      if (!await _hasVerifiedPaidReceipt(order)) {
+        if (connectedContext != null) {
+          throw const ShopCafeConnectedConflictException(
+            'cafe_kitchen_order_version_conflict',
+          );
+        }
+        throw StateError(
+          'The paid café receipt could not be verified. Refresh and review it.',
+        );
+      }
+    } else if (order.state != 'open' && order.state != 'held') {
       if (connectedContext != null) {
         throw const ShopCafeConnectedConflictException(
           'cafe_kitchen_order_version_conflict',
@@ -1727,17 +1960,32 @@ class ShopCafeOrderStore {
     CafeOrderTicket next,
   ) async {
     final nextById = {for (final line in next.lines) line.id: line};
+    final startedLocalRows = await database
+        .customSelect(
+          'SELECT DISTINCT line_id FROM '
+          '$shopCafeLocalPreparationTableV45 WHERE order_id = ?',
+          variables: [Variable<String>(prior.ticket.id)],
+        )
+        .get();
+    final startedLocalLineIds = {
+      for (final row in startedLocalRows) row.read<String>('line_id'),
+    };
     final changedRoutedLineIds = <String>[];
-    for (final line in prior.ticket.lines) {
-      if (!line.hasPreparationRoute) continue;
-      final replacement = nextById[line.id];
-      if (replacement == null ||
-          jsonEncode(replacement.toJson()) != jsonEncode(line.toJson())) {
-        changedRoutedLineIds.add(line.id);
-      }
-    }
-    if (changedRoutedLineIds.isEmpty) return;
 
+    for (final line in prior.ticket.lines) {
+      final replacement = nextById[line.id];
+      final changed =
+          replacement == null ||
+          jsonEncode(replacement.toJson()) != jsonEncode(line.toJson());
+      if (!changed) continue;
+      if (!line.hasPreparationRoute && startedLocalLineIds.contains(line.id)) {
+        throw const ShopCafeStartedKitchenLineException();
+      }
+      if (line.hasPreparationRoute) changedRoutedLineIds.add(line.id);
+    }
+
+    // The local guard above must run even when no routed line changed.
+    if (changedRoutedLineIds.isEmpty) return;
     final projected = await _attachKitchenDispatch(prior);
     for (final lineId in changedRoutedLineIds) {
       if (projected.kitchenStatusByLine[lineId] != 'pending_local') {
@@ -1819,6 +2067,7 @@ class ShopCafeOrderStore {
     updatedAtMillis: row.read<int>('updated_at_millis'),
     kitchenDispatchLines: const [],
     kitchenStatusByLine: const {},
+    localPreparationStatusByLine: const {},
   );
 
   Future<StoredCafeOrder> _projectCancellation(StoredCafeOrder order) async {
@@ -1840,6 +2089,7 @@ class ShopCafeOrderStore {
       updatedAtMillis: cancellation.read<int>('created_at_millis'),
       kitchenDispatchLines: order.kitchenDispatchLines,
       kitchenStatusByLine: order.kitchenStatusByLine,
+      localPreparationStatusByLine: order.localPreparationStatusByLine,
     );
   }
 
@@ -1970,9 +2220,26 @@ class ShopCafeOrderStore {
   Future<StoredCafeOrder> _attachKitchenDispatch(
     StoredCafeOrder order, {
     List<CafeKitchenStatusEvent>? statusEvents,
+    List<CafeLocalPreparationEvent>? localPreparationEvents,
   }) async {
+    final localStatusByLine = _projectLocalPreparationStatuses(
+      order.ticket,
+      localPreparationEvents ??
+          await _readLocalPreparationEvents(orderId: order.ticket.id),
+    );
     if (!order.ticket.lines.any((line) => line.hasPreparationRoute)) {
-      return order;
+      return StoredCafeOrder(
+        ticket: order.ticket,
+        state: order.state,
+        stateRevision: order.stateRevision,
+        totalMmk: order.totalMmk,
+        completedSaleId: order.completedSaleId,
+        createdAtMillis: order.createdAtMillis,
+        updatedAtMillis: order.updatedAtMillis,
+        kitchenDispatchLines: const [],
+        kitchenStatusByLine: const {},
+        localPreparationStatusByLine: localStatusByLine,
+      );
     }
     final row = await database
         .customSelect(
@@ -2003,7 +2270,59 @@ class ShopCafeOrderStore {
       updatedAtMillis: order.updatedAtMillis,
       kitchenDispatchLines: dispatch.lines,
       kitchenStatusByLine: statusByLine,
+      localPreparationStatusByLine: localStatusByLine,
     );
+  }
+
+  Map<String, String> _projectLocalPreparationStatuses(
+    CafeOrderTicket ticket,
+    List<CafeLocalPreparationEvent> events,
+  ) {
+    final localLines = {
+      for (final line in ticket.lines)
+        if (!line.hasPreparationRoute) line.id: line,
+    };
+    final statuses = {
+      for (final lineId in localLines.keys) lineId: 'pending_local',
+    };
+    final nextSequences = {for (final lineId in localLines.keys) lineId: 1};
+    for (final event in events) {
+      if (event.orderId != ticket.id) continue;
+      final currentLine = localLines[event.lineId];
+      if (currentLine == null) {
+        throw StateError(
+          'The local café preparation event target is unavailable.',
+        );
+      }
+      final currentStatus = statuses[event.lineId]!;
+      if (event.ticketVersion > ticket.version ||
+          event.sequence != nextSequences[event.lineId] ||
+          event.fromState != currentStatus ||
+          event.toState != cafeLocalPreparationNextState(currentStatus) ||
+          jsonEncode(event.line.toJson()) != jsonEncode(currentLine.toJson())) {
+        throw StateError('The local café preparation history is inconsistent.');
+      }
+      statuses[event.lineId] = event.toState;
+      nextSequences[event.lineId] = event.sequence + 1;
+    }
+    return Map.unmodifiable(statuses);
+  }
+
+  Future<List<CafeLocalPreparationEvent>> _readLocalPreparationEvents({
+    String? orderId,
+  }) async {
+    final rows = await database
+        .customSelect(
+          'SELECT * FROM $shopCafeLocalPreparationTableV45 '
+          '${orderId == null ? '' : 'WHERE order_id = ? '}'
+          'ORDER BY order_id, line_id, sequence, operation_id',
+          variables: orderId == null ? const [] : [Variable<String>(orderId)],
+        )
+        .get();
+    return List.unmodifiable([
+      for (final row in rows)
+        CafeLocalPreparationEvent.fromStorageRow(row.data),
+    ]);
   }
 
   Map<String, String> _projectKitchenStatuses(

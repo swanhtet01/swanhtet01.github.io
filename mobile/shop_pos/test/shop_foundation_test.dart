@@ -3800,6 +3800,21 @@ void main() {
         await _dropV16MemberSchema(database);
         await database.customStatement('DROP TABLE shop_cash_shift_sales');
         await database.customStatement('DROP TABLE shop_cash_shifts');
+        await database.customStatement(
+          'DROP TABLE IF EXISTS shop_cafe_local_preparation_baselines_v45',
+        );
+        await database.customStatement(
+          'DROP TABLE IF EXISTS shop_cafe_local_preparation_events_v45',
+        );
+        await database.customStatement(
+          'DROP TABLE IF EXISTS shop_service_cash_receipts_v44',
+        );
+        await database.customStatement(
+          'DROP TABLE IF EXISTS shop_service_bookings_v43',
+        );
+        await database.customStatement(
+          'DROP TABLE IF EXISTS shop_service_catalog_v43',
+        );
         await requireNoPostV15SchemaObjectsInShopDatabase(database);
         await database.customStatement('PRAGMA user_version = 5');
         await database.close();

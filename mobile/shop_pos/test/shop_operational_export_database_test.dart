@@ -6,7 +6,12 @@ import 'package:drift/drift.dart' show Variable;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
+import 'package:supermega_shop/shop_cafe_order_contract.dart';
+import 'package:supermega_shop/shop_cafe_order_store.dart';
 import 'package:supermega_shop/shop_database.dart';
+import 'package:supermega_shop/shop_service_booking_contract.dart';
+import 'package:supermega_shop/shop_service_booking_store.dart';
+import 'package:supermega_shop/shop_service_cash_store.dart';
 
 import 'historical_shop_fixture_support.dart';
 import 'managed_staff_test_support.dart';
@@ -164,6 +169,222 @@ void main() {
   });
 
   test(
+    'closed mixed Shop Cafe Service shift exports typed Service evidence',
+    () async {
+      final database = ShopDatabase(NativeDatabase.memory());
+      try {
+        await database.addProduct(
+          id: 'retail-tea',
+          name: 'Retail tea',
+          priceMmk: 1000,
+          openingStock: 5,
+        );
+        await database.addProduct(
+          id: 'cafe-tea',
+          name: 'Cafe tea',
+          priceMmk: 2500,
+          openingStock: 5,
+        );
+        final openingMovement = await database
+            .customSelect(
+              'SELECT MAX(created_at_millis) AS created_at_millis '
+              'FROM shop_stock_movements',
+            )
+            .getSingle();
+        final openingMovementAt = openingMovement.read<int>(
+          'created_at_millis',
+        );
+        while (DateTime.now().millisecondsSinceEpoch <= openingMovementAt) {
+          await Future<void>.delayed(const Duration(milliseconds: 1));
+        }
+
+        final shift = await database.openManagedTestCashShift(
+          operationId: 'mixed-export-open',
+          operatorLabel: 'Fictional operator',
+          openingFloatMmk: 10000,
+        );
+        final retailReceipt = await database.recordManagedTestCashSale(
+          operationId: 'mixed-retail-sale',
+          lines: const [
+            ShopSaleLineInput(productId: 'retail-tea', quantity: 1),
+          ],
+        );
+
+        final cafeStore = ShopCafeOrderStore(database);
+        final cafeOrder = await cafeStore.applyCommand(
+          CafeOrderCommand(
+            id: 'mixed-cafe-create',
+            ticketId: 'mixed-cafe-order',
+            expectedVersion: 0,
+            lines: [
+              CafeOrderLine.local(
+                id: 'mixed-cafe-line',
+                productId: 'cafe-tea',
+                productName: 'Cafe tea',
+                quantity: 1,
+                baseUnitPriceMmk: 2500,
+                remark: '',
+                modifiers: const [],
+              ),
+            ],
+          ),
+          const {},
+        );
+        final cafeReceipt = await cafeStore.completeCash(
+          orderId: cafeOrder.ticket.id,
+          operationId: 'mixed-cafe-sale',
+          expectedTicketVersion: cafeOrder.ticket.version,
+          expectedStateRevision: cafeOrder.stateRevision,
+          cashTenderedMmk: 3000,
+        );
+
+        const service = ServiceOffering(
+          id: 'service-massage',
+          name: 'Fictional massage',
+          durationMinutes: 30,
+          priceMmk: 3000,
+        );
+        const staff = ServiceStaff(
+          id: 'staff-a',
+          name: 'Aye',
+          serviceIds: {'service-massage'},
+        );
+        const room = ServiceRoom(id: 'room-a', name: 'Room A');
+        final bookings = ShopServiceBookingStore(database);
+        await bookings.create(
+          bookService(
+            id: 'mixed-service-booking',
+            service: service,
+            staff: staff,
+            room: room,
+            startsAtUtc: DateTime.utc(2026, 12, 20, 3),
+            existing: const [],
+          ),
+        );
+        await bookings.checkIn('mixed-service-booking');
+        final stockBeforeService = await database.countStockMovements();
+        final serviceReceipt = await ShopServiceCashStore(database)
+            .completeCash(
+              bookingId: 'mixed-service-booking',
+              operationId: 'mixed-service-sale',
+              cashTenderedMmk: 3500,
+            );
+        expect(await database.countStockMovements(), stockBeforeService);
+        expect(await database.countSales(), 3);
+
+        final review = await database.readCashShiftReview(shift.id);
+        expect(review.saleCount, 3);
+        expect(review.cashSalesTotalMmk, 6500);
+        await database.closeManagedTestCashShift(
+          shiftId: shift.id,
+          operationId: 'mixed-export-close',
+          seenSaleCount: review.saleCount,
+          seenCashTotalMmk: review.cashSalesTotalMmk,
+          countedCashMmk: 16500,
+        );
+
+        final salesBefore = await database.countSales();
+        final movementsBefore = await database.countStockMovements();
+        final snapshot = await database.readClosedCashShiftOperationalExport(
+          shift.id,
+        );
+        expect(snapshot.shift.cashSalesCount, 3);
+        expect(snapshot.shift.cashSalesTotalMmk, 6500);
+        expect(snapshot.shift.expectedCashMmk, 16500);
+        expect(snapshot.shift.countedCashMmk, 16500);
+        expect(snapshot.sales, hasLength(3));
+        final exportedService = snapshot.sales.singleWhere(
+          (sale) => sale.id == serviceReceipt.id,
+        );
+        expect(exportedService.lines, isEmpty);
+        expect(exportedService.service!.bookingId, 'mixed-service-booking');
+        expect(exportedService.service!.serviceId, 'service-massage');
+        expect(exportedService.service!.serviceName, 'Fictional massage');
+        expect(exportedService.service!.staffId, 'staff-a');
+        expect(exportedService.service!.staffName, 'Aye');
+        expect(exportedService.service!.priceMmk, 3000);
+        expect(
+          snapshot.sales
+              .where((sale) => sale.id != serviceReceipt.id)
+              .every((sale) => sale.lines.isNotEmpty && sale.service == null),
+          isTrue,
+        );
+        expect(snapshot.stockMovements, hasLength(2));
+        expect(
+          snapshot.stockMovements.map((movement) => movement.saleId).toSet(),
+          {retailReceipt.id, cafeReceipt.id},
+        );
+        expect(
+          snapshot.stockMovements.any(
+            (movement) => movement.saleId == serviceReceipt.id,
+          ),
+          isFalse,
+        );
+        final savedService = await database.readSavedSaleReceipt(
+          serviceReceipt.id,
+        );
+        expect(savedService!.isService, isTrue);
+        expect(savedService.lines.single.productId, isNull);
+        expect(savedService.lines.single.productName, 'Fictional massage');
+
+        const exporter = ShopOperationalExporter();
+        final preview = exporter.preview(
+          snapshot,
+          ShopOperationalPreviewLocale.en,
+        );
+        expect(preview.values.grossMmk, 6500);
+        expect(preview.values.netMmk, 6500);
+        expect(preview.values.expectedCashMmk, 16500);
+        final encoded = exporter.encode(snapshot);
+        final serviceRow = encoded.rows.singleWhere(
+          (row) => row['row_type'] == 'service_sale',
+        );
+        expect(serviceRow['sale_id'], serviceReceipt.id);
+        expect(serviceRow['booking_id'], 'mixed-service-booking');
+        expect(serviceRow['service_id'], 'service-massage');
+        expect(serviceRow['service_name'], 'Fictional massage');
+        expect(serviceRow['staff_id'], 'staff-a');
+        expect(serviceRow['staff_name'], 'Aye');
+        expect(serviceRow['amount_mmk'], 3000);
+        expect(serviceRow['product_id'], isNull);
+        expect(serviceRow['quantity'], isNull);
+        expect(serviceRow['stock_delta'], isNull);
+        expect(await database.countSales(), salesBefore);
+        expect(await database.countStockMovements(), movementsBefore);
+
+        final triggerRows = await database
+            .customSelect(
+              "SELECT name FROM sqlite_master WHERE type = 'trigger' "
+              "AND tbl_name = 'shop_service_cash_receipts_v44'",
+            )
+            .get();
+        for (final trigger in triggerRows) {
+          await database.customStatement(
+            'DROP TRIGGER ${trigger.read<String>('name')}',
+          );
+        }
+        await database.customStatement(
+          'UPDATE shop_service_cash_receipts_v44 '
+          "SET booking_snapshot_json = '{}' WHERE sale_id = ?",
+          [serviceReceipt.id],
+        );
+        await expectLater(
+          database.readClosedCashShiftOperationalExport(shift.id),
+          throwsA(
+            isA<StateError>().having(
+              (error) => error.message,
+              'message',
+              'shop_operational_service_evidence_invalid',
+            ),
+          ),
+        );
+      } finally {
+        await database.close();
+      }
+    },
+  );
+
+  test(
     'v15 upgrade member-linked CSV omits member card and linkage internals',
     () async {
       final directory = await Directory.systemTemp.createTemp(
@@ -198,7 +419,7 @@ void main() {
       final memberToken = _memberToken(17);
       try {
         await database.verifyReadyForUse();
-        expect(database.schemaVersion, 42);
+        expect(database.schemaVersion, 45);
         final storeRef = await database.readStoreRef();
         await _seedPseudonymousMember(
           database,
@@ -543,6 +764,15 @@ Future<ShopCorrectionAuthorization> _authorization({
 }
 
 void _removePostV15SchemaObjects(Database connection) {
+  connection.execute(
+    'DROP TABLE IF EXISTS shop_cafe_local_preparation_baselines_v45',
+  );
+  connection.execute(
+    'DROP TABLE IF EXISTS shop_cafe_local_preparation_events_v45',
+  );
+  connection.execute('DROP TABLE IF EXISTS shop_service_cash_receipts_v44');
+  connection.execute('DROP TABLE IF EXISTS shop_service_bookings_v43');
+  connection.execute('DROP TABLE IF EXISTS shop_service_catalog_v43');
   for (final definitions in [
     shopConnectedDeviceProfileSchemaDefinitionsV42(),
     shopConnectedCloudFeedSchemaDefinitionsV41(),

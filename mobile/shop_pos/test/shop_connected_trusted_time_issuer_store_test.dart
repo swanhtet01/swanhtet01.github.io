@@ -110,6 +110,21 @@ void main() {
     await database.customStatement(
       'DROP TABLE shop_connected_time_issuer_state',
     );
+    await database.customStatement(
+      'DROP TABLE IF EXISTS shop_cafe_local_preparation_baselines_v45',
+    );
+    await database.customStatement(
+      'DROP TABLE IF EXISTS shop_cafe_local_preparation_events_v45',
+    );
+    await database.customStatement(
+      'DROP TABLE IF EXISTS shop_service_cash_receipts_v44',
+    );
+    await database.customStatement(
+      'DROP TABLE IF EXISTS shop_service_bookings_v43',
+    );
+    await database.customStatement(
+      'DROP TABLE IF EXISTS shop_service_catalog_v43',
+    );
     await database.customStatement('PRAGMA user_version = 37');
     await database.close();
 
@@ -120,7 +135,7 @@ void main() {
           'SELECT COUNT(*) AS total FROM shop_connected_time_issuer_streams',
         )
         .getSingle();
-    expect(database.schemaVersion, 42);
+    expect(database.schemaVersion, 45);
     expect(streams.read<int>('total'), 0);
     await database.close();
     await directory.delete(recursive: true);
@@ -301,7 +316,10 @@ void main() {
       await store.attachSignature(entry.canonicalBytes);
       await database.close();
 
-      ShopBackup.verifySnapshot(file, expectedSchemaVersion: 42);
+      ShopBackup.verifySnapshot(
+        file,
+        expectedSchemaVersion: ShopBackup.supportedSchemaVersion,
+      );
       await ShopDatabase.migrateAndVerifyRestoreFile(file);
       database = ShopDatabase(NativeDatabase(file));
       await database.verifyReadyForUse();
@@ -388,7 +406,10 @@ void main() {
       enabled: true,
     ).reserve(utf8.encode(_entry().canonicalSigningPayload));
     await database.close();
-    ShopBackup.verifySnapshot(file, expectedSchemaVersion: 42);
+    ShopBackup.verifySnapshot(
+      file,
+      expectedSchemaVersion: ShopBackup.supportedSchemaVersion,
+    );
     final raw = sqlite.sqlite3.open(file.path);
     try {
       raw.execute(
@@ -401,7 +422,10 @@ void main() {
       raw.close();
     }
     expect(
-      () => ShopBackup.verifySnapshot(file, expectedSchemaVersion: 42),
+      () => ShopBackup.verifySnapshot(
+        file,
+        expectedSchemaVersion: ShopBackup.supportedSchemaVersion,
+      ),
       throwsFormatException,
     );
     await directory.delete(recursive: true);
