@@ -975,8 +975,11 @@ test('default-profile test shards run serially with fail-closed shard and total 
     ['behavior_shell_budget="$(calculate_shard_budget 900)" || exit "$?"',
       'behavior_shell_budget="$(calculate_shard_budget 600)" || exit "$?"',
       'native_behavior_shell_remaining_total_budget_not_applied'],
-    ['behavior_checkout_budget="$(calculate_shard_budget)" || exit "$?"',
-      'behavior_checkout_budget="$(calculate_shard_budget 900)" || exit "$?"',
+    ['behavior_checkout_budget="$(calculate_shard_budget 900)" || exit "$?"',
+      'behavior_checkout_budget="$(calculate_shard_budget 901)" || exit "$?"',
+      'native_behavior_checkout_remaining_total_budget_not_applied'],
+    ['behavior_checkout_budget="$(calculate_shard_budget 900)" || exit "$?"',
+      'behavior_checkout_budget="$(calculate_shard_budget 600)" || exit "$?"',
       'native_behavior_checkout_remaining_total_budget_not_applied'],
     ['behavior_shell_budget="$(calculate_shard_budget 900)" || exit "$?"',
       'behavior_shell_budget="$(calculate_shard_budget 900)" || exit "$?"\n          behavior_shell_budget=901',
@@ -1014,7 +1017,7 @@ test('default-profile test shards run serially with fail-closed shard and total 
 
   const unappliedRemainingBudget = verifyShopNativeCiContract(
     workflow.replace(
-      'behavior_checkout_budget="$(calculate_shard_budget)" || exit "$?"',
+      'behavior_checkout_budget="$(calculate_shard_budget 900)" || exit "$?"',
       'behavior_checkout_budget="$SHOP_FLUTTER_TEST_SHARD_BUDGET_SECONDS"',
     ),
     gradleWrapper,

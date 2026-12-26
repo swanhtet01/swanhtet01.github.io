@@ -872,7 +872,7 @@ export function verifyShopNativeCiContract(source, gradleWrapperSource = '', act
   }
   const shards = ['behavior_core', 'behavior_foundation', 'behavior_shell', 'behavior_checkout', 'behavior_checkout_second', 'persistence_backup', 'persistence_a', 'persistence_b', 'persistence_c', 'visual', 'connected', 'connected_b', 'connected_successor', 'trusted_time']
   const expectedBudgetAssignments = shards.map(shard => (
-    `${shard}_budget="$(calculate_shard_budget${shard === 'behavior_shell' ? ' 900' : ''})" || exit "$?"`
+    `${shard}_budget="$(calculate_shard_budget${['behavior_shell', 'behavior_checkout'].includes(shard) ? ' 900' : ''})" || exit "$?"`
   ))
   const observedBudgetAssignments = isolatedShardBlock.split(/\r?\n/)
     .map(line => line.trim())

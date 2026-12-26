@@ -424,7 +424,7 @@ jobs:
           fi
           test "$behavior_shell_status" -eq 0
 
-          behavior_checkout_budget="$(calculate_shard_budget)" || exit "$?"
+          behavior_checkout_budget="$(calculate_shard_budget 900)" || exit "$?"
           behavior_checkout_started_at="$(date +%s)"
           set +e
           (
