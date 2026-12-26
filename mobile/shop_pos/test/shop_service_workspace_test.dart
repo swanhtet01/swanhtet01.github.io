@@ -222,4 +222,140 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'operator cash flow saves and reopens only the selected lookalike booking',
+    (tester) async {
+      const service = ServiceOffering(
+        id: 'massage',
+        name: 'Massage',
+        durationMinutes: 30,
+        priceMmk: 2500,
+      );
+      const staff = ServiceStaff(
+        id: 'a',
+        name: 'Staff A',
+        serviceIds: {'massage'},
+      );
+      final start = DateTime.utc(2026, 12, 19, 2, 30);
+      final db = ShopDatabase(NativeDatabase.memory());
+      final store = ShopServiceBookingStore(db);
+      addTearDown(db.close);
+      await tester.runAsync(() async {
+        for (final id in ['first', 'second']) {
+          await store.create(
+            bookService(
+              id: id,
+              label: 'Same customer',
+              service: service,
+              staff: staff,
+              room: null,
+              startsAtUtc: id == 'first'
+                  ? start
+                  : start.add(const Duration(hours: 1)),
+              existing: const [],
+            ),
+          );
+          await store.checkIn(id);
+        }
+      });
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ShopServiceWorkspace(
+            store: store,
+            services: const [service],
+            staff: const [staff],
+            rooms: const [],
+            myanmar: false,
+            nowUtc: start,
+          ),
+        ),
+      );
+      Future<void> settle() async {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 30)),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      await settle();
+      expect(find.text('Booking: first'), findsOneWidget);
+      expect(find.text('Booking: second'), findsOneWidget);
+      Finder secondCard() => find
+          .ancestor(
+            of: find.text('Booking: second'),
+            matching: find.byType(Card),
+          )
+          .first;
+      await tester.ensureVisible(find.text('Booking: second'));
+      final charge = find.descendant(
+        of: secondCard(),
+        matching: find.text('Charge'),
+      );
+      await tester.ensureVisible(charge);
+      await tester.tap(charge);
+      await settle();
+      expect(find.text('Receive cash'), findsOneWidget);
+      await tester.enterText(find.byType(TextFormField).last, '3000');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Confirm cash received'));
+      await settle();
+
+      final second = await tester.runAsync(() => store.read('second'));
+      final first = await tester.runAsync(() => store.read('first'));
+      expect(second!.status, ServiceBookingStatus.completed);
+      expect(second.saleId, isNotNull);
+      expect(first!.status, ServiceBookingStatus.checkedIn);
+      expect(first.saleId, isNull);
+      final saved = await tester.runAsync(
+        () => db.readSavedSaleReceipt(second.saleId!),
+      );
+      expect(saved!.id, second.saleId);
+      expect(saved.serviceBooking?.id, 'second');
+      expect(saved.totalMmk, 2500);
+      expect(saved.cashTenderedMmk, 3000);
+      expect(saved.cashChangeMmk, 500);
+      expect(await tester.runAsync(db.countSales), 1);
+
+      Finder receiptDialog() => find.ancestor(
+        of: find.text('Saved receipt'),
+        matching: find.byType(AlertDialog),
+      );
+      expect(
+        find.descendant(
+          of: receiptDialog(),
+          matching: find.text('Booking: second'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: receiptDialog(),
+          matching: find.text('Receipt ID: ${second.saleId}'),
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(
+        find.descendant(of: receiptDialog(), matching: find.text('Close')),
+      );
+      await settle();
+      final viewSale = find.descendant(
+        of: secondCard(),
+        matching: find.text('View sale'),
+      );
+      await tester.ensureVisible(viewSale);
+      await tester.tap(viewSale);
+      await settle();
+      expect(
+        find.descendant(
+          of: receiptDialog(),
+          matching: find.text('Receipt ID: ${second.saleId}'),
+        ),
+        findsOneWidget,
+      );
+      expect(await tester.runAsync(db.countSales), 1);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
