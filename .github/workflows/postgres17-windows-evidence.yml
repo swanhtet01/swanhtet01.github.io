@@ -43,9 +43,9 @@ jobs:
       PR_BASE_REF: ${{ github.event.pull_request.base.ref }}
       EXACT_SHA: ${{ github.event.pull_request.head.sha }}
       SELECTED_REF: refs/heads/codex/postgres17-provenance-integration-20261031
-      EXPECTED_PARENT_SHA: 4bd15f6fc0a45cf6bcacc7df1238c569ed2bf5d6
-      EXPECTED_PARENT_TREE: 699dae5143fe4107798d56e9369f0957ff270147
-      EXPECTED_WORKFLOW_PREIMAGE_BLOB: 87a21d9febb761bbc482491f0d3c11b8c2fda26a
+      EXPECTED_PARENT_SHA: 2cd7d6818c7886c615d1adbb5658b2c6516ba865
+      EXPECTED_PARENT_TREE: 1046a7c8231e6b2fbd2cd8eb6d2bdebf734776d8
+      EXPECTED_WORKFLOW_PREIMAGE_BLOB: ffb65d79564f25b2fb676a726bb4574d20e94a54
       EVIDENCE_STAGE: capture
       PGUSER: ''
       PGPASSWORD: ''
@@ -109,10 +109,9 @@ jobs:
           $changed = @(git diff-tree --no-commit-id --name-only -r HEAD | Sort-Object)
           $expectedChanged = @(
             '.github/workflows/postgres17-windows-evidence.yml',
-            'tools/postgres17_windows_evidence_bootstrap.ps1',
             'tools/postgres17_windows_evidence_bootstrap.test.mjs'
           )
-          if ($LASTEXITCODE -ne 0 -or $changed.Count -ne 3 -or
+          if ($LASTEXITCODE -ne 0 -or $changed.Count -ne 2 -or
               ($changed -join "`n") -cne ($expectedChanged -join "`n")) {
             throw 'capture_changed_paths_invalid'
           }
