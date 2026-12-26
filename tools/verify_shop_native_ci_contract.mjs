@@ -619,6 +619,20 @@ export function verifyShopNativeCiContract(source, gradleWrapperSource = '', act
     'native_test_inventory_not_verified_before_shards',
     failures,
   )
+  requireOrder(
+    source,
+    'name: Verify Flutter test shard inventory',
+    'name: Build and inspect isolated Android Local Pilot',
+    'native_local_pilot_not_after_test_inventory',
+    failures,
+  )
+  requireOrder(
+    source,
+    'name: Build and inspect isolated Android Local Pilot',
+    'name: Run isolated Flutter test shards',
+    'native_local_pilot_not_before_flutter_shards',
+    failures,
+  )
   requireToken(
     source,
     "find test -maxdepth 1 -type f -name '*_test.dart'",
@@ -872,7 +886,7 @@ export function verifyShopNativeCiContract(source, gradleWrapperSource = '', act
   }
   const shards = ['behavior_core', 'behavior_foundation', 'behavior_shell', 'behavior_checkout', 'behavior_checkout_second', 'persistence_backup', 'persistence_a', 'persistence_b', 'persistence_c', 'visual', 'connected', 'connected_b', 'connected_successor', 'trusted_time']
   const expectedBudgetAssignments = shards.map(shard => (
-    `${shard}_budget="$(calculate_shard_budget${['behavior_shell', 'behavior_checkout'].includes(shard) ? ' 900' : ''})" || exit "$?"`
+    `${shard}_budget="$(calculate_shard_budget${['behavior_shell', 'behavior_checkout', 'persistence_backup'].includes(shard) ? ' 900' : ''})" || exit "$?"`
   ))
   const observedBudgetAssignments = isolatedShardBlock.split(/\r?\n/)
     .map(line => line.trim())

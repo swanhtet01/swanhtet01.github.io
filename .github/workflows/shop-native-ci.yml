@@ -299,6 +299,51 @@ jobs:
       - name: Verify Android sqlite3 integrity retry decision
         run: python3 "$GITHUB_WORKSPACE/tools/run_shop_android_debug_integrity_retry_test.py" -q
 
+      - name: Build and inspect isolated Android Local Pilot
+        env:
+          ORG_GRADLE_PROJECT_SHOP_ANDROID_KEYSTORE_PATH: ''
+          ORG_GRADLE_PROJECT_SHOP_ANDROID_KEY_ALIAS: ''
+          ORG_GRADLE_PROJECT_SHOP_ANDROID_STORE_PASSWORD: ''
+          ORG_GRADLE_PROJECT_SHOP_ANDROID_KEY_PASSWORD: ''
+        run: |
+          set -euo pipefail
+          cleanup() {
+            local status=$?
+            trap - EXIT
+            if [ -d build ]; then
+              while IFS= read -r -d '' apk; do
+                rm -f -- "$apk" || status=1
+              done < <(find build -type f -iname '*localpilot*.apk' -print0)
+              if find build -type f -iname '*localpilot*.apk' -print -quit |
+                grep -q .; then
+                status=1
+              fi
+            fi
+            git show HEAD:mobile/shop_pos/lib/shop_build_identity.g.dart \
+              > lib/shop_build_identity.g.dart || status=1
+            git diff --quiet -- lib/shop_build_identity.g.dart || status=1
+            exit "$status"
+          }
+          trap cleanup EXIT
+
+          git diff --exit-code
+          git diff --cached --exit-code
+          test -z "$(git ls-files --others --exclude-standard)"
+
+          python3 ../../tools/verify_shop_android_local_pilot_apk_test.py -q
+          node ../../tools/generate_shop_build_identity.mjs \
+            --platform android \
+            --profile local_pilot_v1
+          flutter build apk \
+            --debug \
+            --no-pub \
+            --flavor localPilot \
+            --dart-define=SHOP_RUNTIME_PROFILE=local_pilot_v1 \
+            --dart-define=SHOP_QA_PROFILE_ID=local-pilot-v1
+
+          python3 ../../tools/verify_shop_android_local_pilot_apk.py \
+            --apk build/app/outputs/flutter-apk/app-localpilot-debug.apk
+
       - name: Run isolated Flutter test shards
         run: |
           overall_started_at="$(date +%s)"
@@ -479,7 +524,9 @@ jobs:
           fi
           test "$behavior_checkout_second_status" -eq 0
 
-          persistence_backup_budget="$(calculate_shard_budget)" || exit "$?"
+          # Backup and cross-template recovery reached case 105 at the 600s cap
+          # on run 52003844707. Keep the 5400s aggregate and a bounded 900s cap.
+          persistence_backup_budget="$(calculate_shard_budget 900)" || exit "$?"
           persistence_backup_started_at="$(date +%s)"
           set +e
           (
@@ -780,51 +827,6 @@ jobs:
           flutter_bin="$(readlink -f "$(command -v flutter)")"
           test -x "$flutter_bin"
           FLUTTER_BIN="$flutter_bin" timeout --signal=TERM --kill-after=10s 360s python3 scripts/test_cloud_feed_process_interruption.py
-
-      - name: Build and inspect isolated Android Local Pilot
-        env:
-          ORG_GRADLE_PROJECT_SHOP_ANDROID_KEYSTORE_PATH: ''
-          ORG_GRADLE_PROJECT_SHOP_ANDROID_KEY_ALIAS: ''
-          ORG_GRADLE_PROJECT_SHOP_ANDROID_STORE_PASSWORD: ''
-          ORG_GRADLE_PROJECT_SHOP_ANDROID_KEY_PASSWORD: ''
-        run: |
-          set -euo pipefail
-          cleanup() {
-            local status=$?
-            trap - EXIT
-            if [ -d build ]; then
-              while IFS= read -r -d '' apk; do
-                rm -f -- "$apk" || status=1
-              done < <(find build -type f -iname '*localpilot*.apk' -print0)
-              if find build -type f -iname '*localpilot*.apk' -print -quit |
-                grep -q .; then
-                status=1
-              fi
-            fi
-            git show HEAD:mobile/shop_pos/lib/shop_build_identity.g.dart \
-              > lib/shop_build_identity.g.dart || status=1
-            git diff --quiet -- lib/shop_build_identity.g.dart || status=1
-            exit "$status"
-          }
-          trap cleanup EXIT
-
-          git diff --exit-code
-          git diff --cached --exit-code
-          test -z "$(git ls-files --others --exclude-standard)"
-
-          python3 ../../tools/verify_shop_android_local_pilot_apk_test.py -q
-          node ../../tools/generate_shop_build_identity.mjs \
-            --platform android \
-            --profile local_pilot_v1
-          flutter build apk \
-            --debug \
-            --no-pub \
-            --flavor localPilot \
-            --dart-define=SHOP_RUNTIME_PROFILE=local_pilot_v1 \
-            --dart-define=SHOP_QA_PROFILE_ID=local-pilot-v1
-
-          python3 ../../tools/verify_shop_android_local_pilot_apk.py \
-            --apk build/app/outputs/flutter-apk/app-localpilot-debug.apk
 
       - name: Generate Android production identity
         working-directory: ${{ github.workspace }}

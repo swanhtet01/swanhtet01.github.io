@@ -171,6 +171,19 @@ test('held-sale layout runs as a bounded isolated gate before Flutter shards', (
   assert.doesNotMatch(block, /continue-on-error:|\n        if:/)
 })
 
+test('compiled Local Pilot contract runs before the expensive Flutter shards', () => {
+  const localPilot = '      - name: Build and inspect isolated Android Local Pilot\n'
+  const shards = '      - name: Run isolated Flutter test shards\n'
+  assert.ok(workflow.indexOf(localPilot) >= 0)
+  assert.ok(workflow.indexOf(localPilot) < workflow.indexOf(shards))
+  const reordered = workflow
+    .replace(localPilot, '      - name: TEMP_SHARDS\n')
+    .replace(shards, localPilot)
+    .replace('      - name: TEMP_SHARDS\n', shards)
+  assert.ok(verifyShopNativeCiContract(reordered, gradleWrapper, actualTestPaths)
+    .failures.includes('native_local_pilot_not_before_flutter_shards'))
+})
+
 test('both built Android flavors must pass the compiled backup check before retention', () => {
   const productionStep = [
     '      - name: Verify compiled Android production backup policy',
@@ -981,6 +994,12 @@ test('default-profile test shards run serially with fail-closed shard and total 
     ['behavior_checkout_budget="$(calculate_shard_budget 900)" || exit "$?"',
       'behavior_checkout_budget="$(calculate_shard_budget 600)" || exit "$?"',
       'native_behavior_checkout_remaining_total_budget_not_applied'],
+    ['persistence_backup_budget="$(calculate_shard_budget 900)" || exit "$?"',
+      'persistence_backup_budget="$(calculate_shard_budget 901)" || exit "$?"',
+      'native_test_shard_budget_assignments_invalid'],
+    ['persistence_backup_budget="$(calculate_shard_budget 900)" || exit "$?"',
+      'persistence_backup_budget="$(calculate_shard_budget 600)" || exit "$?"',
+      'native_test_shard_budget_assignments_invalid'],
     ['behavior_shell_budget="$(calculate_shard_budget 900)" || exit "$?"',
       'behavior_shell_budget="$(calculate_shard_budget 900)" || exit "$?"\n          behavior_shell_budget=901',
       'native_test_shard_budget_assignments_invalid'],
