@@ -815,7 +815,10 @@ void main() {
       final gapTampered = File('${root.path}/gap.sqlite');
       await database.exportVerifiedLocalSnapshot(scopeTampered);
       await scopeTampered.copy(gapTampered.path);
-      ShopBackup.verifySnapshot(scopeTampered, expectedSchemaVersion: ShopBackup.supportedSchemaVersion);
+      ShopBackup.verifySnapshot(
+        scopeTampered,
+        expectedSchemaVersion: ShopBackup.supportedSchemaVersion,
+      );
       var raw = sqlite.sqlite3.open(scopeTampered.path);
       try {
         raw.execute('DROP TRIGGER shop_site_replica_event_envelopes_no_update');
@@ -827,8 +830,10 @@ void main() {
         raw.close();
       }
       expect(
-        () =>
-            ShopBackup.verifySnapshot(scopeTampered, expectedSchemaVersion: ShopBackup.supportedSchemaVersion),
+        () => ShopBackup.verifySnapshot(
+          scopeTampered,
+          expectedSchemaVersion: ShopBackup.supportedSchemaVersion,
+        ),
         throwsFormatException,
       );
       raw = sqlite.sqlite3.open(gapTampered.path);
@@ -841,7 +846,10 @@ void main() {
         raw.close();
       }
       expect(
-        () => ShopBackup.verifySnapshot(gapTampered, expectedSchemaVersion: ShopBackup.supportedSchemaVersion),
+        () => ShopBackup.verifySnapshot(
+          gapTampered,
+          expectedSchemaVersion: ShopBackup.supportedSchemaVersion,
+        ),
         throwsFormatException,
       );
     } finally {

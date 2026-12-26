@@ -515,7 +515,10 @@ void main() {
       await expectLater(database.verifyReadyForUse(), throwsStateError);
       await database.close();
       expect(
-        () => ShopBackup.verifySnapshot(file, expectedSchemaVersion: ShopBackup.supportedSchemaVersion),
+        () => ShopBackup.verifySnapshot(
+          file,
+          expectedSchemaVersion: ShopBackup.supportedSchemaVersion,
+        ),
         throwsA(anything),
       );
     } finally {
@@ -912,7 +915,10 @@ void main() {
         await database.verifyReadyForUse();
         final snapshot = File('${root.path}/revoked-snapshot.sqlite');
         await database.exportVerifiedLocalSnapshot(snapshot);
-        ShopBackup.verifySnapshot(snapshot, expectedSchemaVersion: ShopBackup.supportedSchemaVersion);
+        ShopBackup.verifySnapshot(
+          snapshot,
+          expectedSchemaVersion: ShopBackup.supportedSchemaVersion,
+        );
         await expectLater(
           ShopConnectedSiteReconciliationStore(
             database: database,

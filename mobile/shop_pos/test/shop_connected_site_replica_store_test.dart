@@ -870,7 +870,10 @@ void main() {
     addTearDown(() => directory.delete(recursive: true));
     final file = File('${directory.path}/tampered.sqlite');
     await database.exportVerifiedLocalSnapshot(file);
-    ShopBackup.verifySnapshot(file, expectedSchemaVersion: ShopBackup.supportedSchemaVersion);
+    ShopBackup.verifySnapshot(
+      file,
+      expectedSchemaVersion: ShopBackup.supportedSchemaVersion,
+    );
     final raw = sqlite.sqlite3.open(file.path);
     try {
       raw.execute('DROP TRIGGER shop_connected_replica_deliveries_no_update');
@@ -881,7 +884,10 @@ void main() {
       raw.close();
     }
     expect(
-      () => ShopBackup.verifySnapshot(file, expectedSchemaVersion: ShopBackup.supportedSchemaVersion),
+      () => ShopBackup.verifySnapshot(
+        file,
+        expectedSchemaVersion: ShopBackup.supportedSchemaVersion,
+      ),
       throwsFormatException,
     );
   });

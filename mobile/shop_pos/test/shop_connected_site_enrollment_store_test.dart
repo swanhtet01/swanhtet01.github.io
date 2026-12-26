@@ -466,7 +466,10 @@ void main() {
       });
       await database.verifyReadyForUse();
       expect(
-        () => ShopBackup.verifySnapshot(source, expectedSchemaVersion: ShopBackup.supportedSchemaVersion),
+        () => ShopBackup.verifySnapshot(
+          source,
+          expectedSchemaVersion: ShopBackup.supportedSchemaVersion,
+        ),
         throwsFormatException,
       );
       ShopBackup.verifySnapshot(
@@ -1056,7 +1059,10 @@ void main() {
       );
       await expectLater(database.verifyReadyForUse(), throwsStateError);
       expect(
-        () => ShopBackup.verifySnapshot(file, expectedSchemaVersion: ShopBackup.supportedSchemaVersion),
+        () => ShopBackup.verifySnapshot(
+          file,
+          expectedSchemaVersion: ShopBackup.supportedSchemaVersion,
+        ),
         throwsFormatException,
       );
       await database.close();
