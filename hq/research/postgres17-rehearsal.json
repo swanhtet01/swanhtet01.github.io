@@ -1,15 +1,16 @@
 {
   "schemaVersion": "supermega.hq.database-rehearsal.v3",
-  "recordedAt": "2026-09-29T18:51:02.652Z",
+  "recordedAt": "2026-12-26T20:15:31.803Z",
   "runner": "tools/rehearse_supermega_postgres17.py",
-  "implementationCommit": "02d744790f624587eb987fd603fabb4928bde8a2",
-  "implementationTree": "2be33f834f36a1b32ec6868449b7a0cb7fa94265",
+  "implementationCommit": "43027d63464345ad6f2e274b365b2f3b5918aa84",
+  "implementationTree": "73256a3c7a4762669e392a3221fe09e275ea911a",
   "sourceCleanBeforeAndAfter": true,
-  "rawReportDigest": "sha256:f5aeac4f5e56e4fab60c0ee9e7c81fa7c44f5b056f232ad246ef3940809fd4bb",
+  "rawReportDigest": "sha256:ae0ebb157990af90303f81f2b78dae97508565691c526ac9df29f01c60aa97e6",
   "implementation": {
-    "digest": "sha256:8a1966eedbf8490168c4ffb94b17683293882c6f0b79e488a62bcba5f234b5ca",
+    "digest": "sha256:3e567c4f92508cdc627737cef847fc83a962338298521c64e62af9c5656b4439",
     "paths": [
       "kernel/database-rehearsal-evidence.mjs",
+      "supabase/migrations/20260711081300_public_legacy_baseline.sql",
       "supabase/migrations/20260722004500_private_trial_backend_role_preflight.sql",
       "supabase/migrations/20260722005134_private_trial_backend_foundation.sql",
       "supabase/migrations/20260722142801_private_trial_backend_v2.sql",
@@ -33,6 +34,7 @@
       "supabase/migrations/20260924231714_ecommerce_customer_decisions.sql",
       "supabase/migrations/20260929171000_ecommerce_decision_review_fk_index.sql",
       "supabase/migrations/20260930010000_app_rls_initplan_optimization.sql",
+      "supabase/migrations/20261226192243_supermega_contact_retention.sql",
       "supabase/rehearsal/20260804_public_browser_quarantine.sql",
       "supermega_runtime/billing_rail.py",
       "supermega_runtime/core_security_catalog.py",
@@ -62,8 +64,8 @@
       "tools/verify_public_browser_quarantine.mjs"
     ]
   },
-  "implementationDigest": "sha256:8a1966eedbf8490168c4ffb94b17683293882c6f0b79e488a62bcba5f234b5ca",
-  "implementationFileCount": 51,
+  "implementationDigest": "sha256:3e567c4f92508cdc627737cef847fc83a962338298521c64e62af9c5656b4439",
+  "implementationFileCount": 53,
   "localVerification": {
     "command": "npm run database:postgres17:record",
     "conclusion": "success",
@@ -280,8 +282,8 @@
     "backupNonempty": true,
     "format": "pg_dump_custom",
     "restoredSchemaVersion": 13,
-    "privateSnapshotBefore": "sha256:2a54655627b8bb1b35b8e8e7f1cee1308cc46126834c9a4922bbaf9fbed088de",
-    "privateSnapshotAfter": "sha256:2a54655627b8bb1b35b8e8e7f1cee1308cc46126834c9a4922bbaf9fbed088de"
+    "privateSnapshotBefore": "sha256:86bf9cbe14a978659121c356c5b5f825609d4c4dfb3057f794865e89bae6706c",
+    "privateSnapshotAfter": "sha256:86bf9cbe14a978659121c356c5b5f825609d4c4dfb3057f794865e89bae6706c"
   },
   "storage": {
     "catalogMode": "local_private_fixture",
@@ -305,5 +307,5 @@
     "Prove real Auth signup, verified email, account recovery, admin MFA and revocation on the hosted target.",
     "Keep production writes disabled until founder approval."
   ],
-  "receiptDigest": "sha256:014a392e146e3c700c66415d251904b22c2edcdf8468b0e7351f9b00a978f044"
+  "receiptDigest": "sha256:2d30a2944c3334170e802bc30cb46ed48ac6707179e462f7b16a8620a3654956"
 }

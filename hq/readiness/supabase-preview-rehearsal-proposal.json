@@ -296,7 +296,7 @@
     },
     {
       "path": "hq/readiness/managed-pilot-readiness.json",
-      "digest": "sha256:a42c801ee048e836b02955d2851e7b58d4aa56969d7f6d14a7ae1df5c856e114"
+      "digest": "sha256:fa76d27dff90077885f7bdb1831555b0fc9b861babb9f1d44993588753352d9b"
     },
     {
       "path": "hq/readiness/github-main-protection-proposal.json",
@@ -307,5 +307,5 @@
       "digest": "sha256:5c1e1c1e220467b0731911a5a7ed7bbca18023c7f62f040393f9868ea79a2981"
     }
   ],
-  "digest": "sha256:9b89003c4a8694e80c25dda4c2e03867a2b8d6b9c8c05ac964a3178c474df76f"
+  "digest": "sha256:2fa9f43f67e8d25ee746d42b7617b6ad4cf70c0bdbb67b6ec89d47b31e0f3143"
 }
