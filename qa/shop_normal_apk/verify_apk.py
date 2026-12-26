@@ -13,8 +13,8 @@ import zipfile
 
 SOURCE_SHA = os.environ.get("SHOP_SOURCE_SHA", "")
 SOURCE_TREE = os.environ.get("SHOP_SOURCE_TREE", "")
-SOURCE_PARENT = "e3b78f1dd936cf0f64fed1691b67bb3593d9ec01"
-NATIVE_TREE = "7f7f3f6b7bcefa03727ab10f9367e2c12e439792"
+SOURCE_PARENT = "0030fdf0be6577c4de3bd47cef7bcc63a88753ca"
+NATIVE_TREE = "a69ac9d0655955ca7d1c404211dcb9309ebc6dba"
 EXPECTED_CHANGED_PATHS = (
     ".github/workflows/shop-normal-apk-qa.yml",
     "qa/shop_normal_apk/verify_apk.py",
