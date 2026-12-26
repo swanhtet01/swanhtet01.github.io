@@ -16,6 +16,24 @@ _EXPECTED_LABEL = "Shop Local Pilot"
 _CAPABILITY_NAME = "dev.supermega.shop.localPilot.capabilityContract"
 _CAPABILITY_VALUE = "supermega.shop.android-local-pilot-capabilities.v1"
 _CONNECTED_SERVICE = ".ConnectedCoordinatorForegroundService"
+_PERMISSION_DIAGNOSTIC_ALLOWLIST = frozenset({
+    "android.permission.ACCESS_NETWORK_STATE",
+    "android.permission.ACCESS_WIFI_STATE",
+    "android.permission.BLUETOOTH",
+    "android.permission.BLUETOOTH_CONNECT",
+    "android.permission.CAMERA",
+    "android.permission.CHANGE_WIFI_STATE",
+    "android.permission.FOREGROUND_SERVICE",
+    "android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE",
+    "android.permission.INTERNET",
+    "android.permission.POST_NOTIFICATIONS",
+    "android.permission.READ_EXTERNAL_STORAGE",
+    "android.permission.WRITE_EXTERNAL_STORAGE",
+    (
+        "dev.supermega.supermega_shop.localpilot."
+        "DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+    ),
+})
 _ALLOWED_FAILURE_CODES = frozenset({
     "analyzer_failed",
     "analyzer_invalid",
@@ -35,7 +53,16 @@ _ALLOWED_FAILURE_CODES = frozenset({
 
 
 class ContractError(Exception):
-    pass
+    def __init__(
+        self,
+        code,
+        *,
+        permission_names=(),
+        unknown_permission_count=0,
+    ):
+        super().__init__(code)
+        self.permission_names = tuple(permission_names)
+        self.unknown_permission_count = unknown_permission_count
 
 
 def _local_name(tag):
@@ -119,7 +146,25 @@ def _verify_outputs(application_id_output, manifest_output):
         if _local_name(child.tag).startswith("uses-permission")
     ]
     if permissions:
-        raise ContractError("permission_present")
+        permission_names = {
+            child.get(android + "name")
+            for child in permissions
+        }
+        known = tuple(sorted(
+            name
+            for name in permission_names
+            if name in _PERMISSION_DIAGNOSTIC_ALLOWLIST
+        ))
+        unknown_count = sum(
+            child.get(android + "name")
+            not in _PERMISSION_DIAGNOSTIC_ALLOWLIST
+            for child in permissions
+        )
+        raise ContractError(
+            "permission_present",
+            permission_names=known,
+            unknown_permission_count=unknown_count,
+        )
 
     services = [
         child.get(android + "name")
@@ -190,6 +235,27 @@ def verify(apk_path, environment=os.environ, runner=subprocess.run):
     _verify_outputs(application_id, manifest)
 
 
+def _permission_diagnostic_line(error):
+    if (
+        type(error) is not ContractError
+        or error.args != ("permission_present",)
+        or type(error.permission_names) is not tuple
+        or type(error.unknown_permission_count) is not int
+        or error.unknown_permission_count < 0
+        or tuple(sorted(set(error.permission_names))) != error.permission_names
+        or any(
+            name not in _PERMISSION_DIAGNOSTIC_ALLOWLIST
+            for name in error.permission_names
+        )
+    ):
+        return None
+    names = ",".join(error.permission_names) or "none"
+    return (
+        "shop_local_pilot_apk_permission_diagnostic:"
+        f"known={names};unknown_count={error.unknown_permission_count}"
+    )
+
+
 def _diagnostic_code(error):
     if (
         type(error) is ContractError
@@ -208,6 +274,9 @@ def main(argv):
         verify(arguments.apk)
     except (ContractError, OSError, ValueError) as error:
         code = _diagnostic_code(error)
+        diagnostic = _permission_diagnostic_line(error)
+        if diagnostic is not None:
+            print(diagnostic, file=sys.stderr)
         raise SystemExit(
             f"shop_local_pilot_apk_contract_invalid:{code}"
         ) from None

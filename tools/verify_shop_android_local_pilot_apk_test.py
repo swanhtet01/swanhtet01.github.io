@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Synthetic, no-SDK tests for the Local Pilot APK admission parser."""
 
+import io
 import subprocess
 import unittest
 from unittest import mock
@@ -15,6 +16,7 @@ from verify_shop_android_local_pilot_apk import (
     _ALLOWED_FAILURE_CODES,
     _bounded_analyzer_call,
     _diagnostic_code,
+    _permission_diagnostic_line,
     _verify_outputs,
 )
 import xml.etree.ElementTree as ET
@@ -60,6 +62,52 @@ class LocalPilotApkVerifierTests(unittest.TestCase):
                         )
                     ),
                 )
+
+    def test_permission_diagnostic_is_sorted_and_redacts_unknown_names(self):
+        source = manifest(
+            before_app=(
+                '<uses-permission android:name="android.permission.INTERNET" />'
+                '<uses-permission '
+                'android:name="android.permission.READ_EXTERNAL_STORAGE" />'
+                '<uses-permission android:name="private.permission.SECRET" />'
+                '<uses-permission-sdk-23 />'
+            )
+        )
+        with self.assertRaises(ContractError) as context:
+            _verify_outputs(APPLICATION_ID, source)
+        error = context.exception
+        self.assertEqual(
+            error.permission_names,
+            (
+                "android.permission.INTERNET",
+                "android.permission.READ_EXTERNAL_STORAGE",
+            ),
+        )
+        self.assertEqual(error.unknown_permission_count, 2)
+        diagnostic = _permission_diagnostic_line(error)
+        self.assertEqual(
+            diagnostic,
+            "shop_local_pilot_apk_permission_diagnostic:"
+            "known=android.permission.INTERNET,"
+            "android.permission.READ_EXTERNAL_STORAGE;unknown_count=2",
+        )
+        self.assertNotIn("private.permission.SECRET", diagnostic)
+
+    def test_duplicate_known_permission_elements_are_each_rejected(self):
+        source = manifest(
+            before_app=(
+                '<uses-permission android:name="android.permission.INTERNET" />'
+                '<uses-permission-sdk-m '
+                'android:name="android.permission.INTERNET" />'
+            )
+        )
+        with self.assertRaises(ContractError) as context:
+            _verify_outputs(APPLICATION_ID, source)
+        self.assertEqual(
+            context.exception.permission_names,
+            ("android.permission.INTERNET",),
+        )
+        self.assertEqual(context.exception.unknown_permission_count, 0)
 
     def test_duplicate_capability_metadata_fails(self):
         with self.assertRaises(ContractError):
@@ -132,18 +180,50 @@ class LocalPilotApkVerifierTests(unittest.TestCase):
         ):
             with self.subTest(error=type(error).__name__):
                 self.assertEqual(_diagnostic_code(error), "unexpected_failure")
+                self.assertIsNone(_permission_diagnostic_line(error))
+        forged = (
+            ContractError(
+                "permission_present",
+                permission_names=("private.permission.SECRET",),
+            ),
+            ContractError(
+                "permission_present",
+                permission_names=(
+                    "android.permission.WRITE_EXTERNAL_STORAGE",
+                    "android.permission.INTERNET",
+                ),
+            ),
+            ContractError(
+                "permission_present",
+                unknown_permission_count=-1,
+            ),
+        )
+        for error in forged:
+            with self.subTest(permission_names=error.permission_names):
+                self.assertIsNone(_permission_diagnostic_line(error))
 
     def test_cli_emits_only_allowlisted_clause_code(self):
-        with mock.patch.object(
-            verifier,
-            "verify",
-            side_effect=ContractError("permission_present"),
-        ):
-            with self.assertRaises(SystemExit) as context:
-                verifier.main(["--apk", "synthetic.apk"])
+        error = ContractError(
+            "permission_present",
+            permission_names=(
+                "android.permission.INTERNET",
+                "android.permission.WRITE_EXTERNAL_STORAGE",
+            ),
+            unknown_permission_count=1,
+        )
+        with mock.patch.object(verifier, "verify", side_effect=error):
+            with mock.patch("sys.stderr", new_callable=io.StringIO) as stderr:
+                with self.assertRaises(SystemExit) as context:
+                    verifier.main(["--apk", "synthetic.apk"])
         self.assertEqual(
             str(context.exception),
             "shop_local_pilot_apk_contract_invalid:permission_present",
+        )
+        self.assertEqual(
+            stderr.getvalue(),
+            "shop_local_pilot_apk_permission_diagnostic:"
+            "known=android.permission.INTERNET,"
+            "android.permission.WRITE_EXTERNAL_STORAGE;unknown_count=1\n",
         )
 
         with mock.patch.object(
