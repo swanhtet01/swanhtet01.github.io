@@ -330,6 +330,7 @@ jobs:
           git diff --cached --exit-code
           test -z "$(git ls-files --others --exclude-standard)"
 
+          python3 ../../tools/diagnose_shop_android_manifest_merger_permission_test.py -q
           python3 ../../tools/verify_shop_android_local_pilot_apk_test.py -q
           node ../../tools/generate_shop_build_identity.mjs \
             --platform android \
@@ -341,6 +342,10 @@ jobs:
             --dart-define=SHOP_RUNTIME_PROFILE=local_pilot_v1 \
             --dart-define=SHOP_QA_PROFILE_ID=local-pilot-v1
 
+          python3 ../../tools/diagnose_shop_android_manifest_merger_permission.py \
+            --report build/app/outputs/logs/manifest-merger-localPilotDebug-report.txt \
+            2>/dev/null || \
+            echo 'shop_local_pilot_manifest_merger_source_diagnostic:state=unavailable;known=none;unknown_count=0'
           python3 ../../tools/verify_shop_android_local_pilot_apk.py \
             --apk build/app/outputs/flutter-apk/app-localpilot-debug.apk
 
