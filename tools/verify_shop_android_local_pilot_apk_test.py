@@ -247,10 +247,13 @@ PERMISSION_TAGS = {
     "uses-permission-sdk-23",
     "uses-permission-sdk-m",
 }
-VARIANT_MANIFESTS = (
-    ROOT / "mobile/shop_pos/android/app/src/localPilot/AndroidManifest.xml",
-    ROOT / "mobile/shop_pos/android/app/src/localPilotDebug/AndroidManifest.xml",
+LOCAL_PILOT_MANIFEST = (
+    ROOT / "mobile/shop_pos/android/app/src/localPilot/AndroidManifest.xml"
 )
+LOCAL_PILOT_DEBUG_MANIFEST = (
+    ROOT / "mobile/shop_pos/android/app/src/localPilotDebug/AndroidManifest.xml"
+)
+VARIANT_MANIFESTS = (LOCAL_PILOT_MANIFEST, LOCAL_PILOT_DEBUG_MANIFEST)
 
 
 class LocalPilotManifestContractTests(unittest.TestCase):
@@ -264,23 +267,59 @@ class LocalPilotManifestContractTests(unittest.TestCase):
                     for child in root
                     if child.tag.rsplit("}", 1)[-1] in PERMISSION_TAGS
                 ]
+                remove_all = [
+                    child
+                    for child in permission_nodes
+                    if child.get(TOOLS + "node") == "removeAll"
+                ]
+                self.assertEqual(len(remove_all), len(PERMISSION_TAGS))
                 self.assertEqual(
-                    {child.tag.rsplit("}", 1)[-1] for child in permission_nodes},
+                    {child.tag.rsplit("}", 1)[-1] for child in remove_all},
                     PERMISSION_TAGS,
                 )
                 self.assertTrue(
-                    all(child.get(TOOLS + "node") == "removeAll"
-                        for child in permission_nodes)
-                )
-                self.assertTrue(
                     all(child.get(ANDROID + "name") is None
-                        for child in permission_nodes)
+                        for child in remove_all)
                 )
-                for dependency_permission in (
-                    "android.permission.WRITE_EXTERNAL_STORAGE",
+                self.assertNotIn(
                     "android.permission.READ_CALENDAR",
-                ):
-                    self.assertNotIn(dependency_permission, source)
+                    source,
+                )
+
+    def test_combined_variant_removes_legacy_write_and_implied_read(self):
+        legacy_storage = {
+            "android.permission.READ_EXTERNAL_STORAGE",
+            "android.permission.WRITE_EXTERNAL_STORAGE",
+        }
+        flavor_source = LOCAL_PILOT_MANIFEST.read_text(encoding="utf-8")
+        root = ET.parse(LOCAL_PILOT_DEBUG_MANIFEST).getroot()
+        permission_nodes = [
+            child
+            for child in root
+            if child.tag.rsplit("}", 1)[-1] in PERMISSION_TAGS
+        ]
+        named = [
+            child
+            for child in permission_nodes
+            if child.get(ANDROID + "name") is not None
+        ]
+        self.assertEqual(len(named), len(legacy_storage))
+        self.assertEqual(
+            {child.get(ANDROID + "name") for child in named},
+            legacy_storage,
+        )
+        self.assertTrue(
+            all(
+                child.tag.rsplit("}", 1)[-1] == "uses-permission"
+                and child.get(TOOLS + "node") == "remove"
+                and child.get(ANDROID + "maxSdkVersion") is None
+                for child in named
+            )
+        )
+        self.assertTrue(
+            all(permission not in flavor_source
+                for permission in legacy_storage)
+        )
 
 
 if __name__ == "__main__":
