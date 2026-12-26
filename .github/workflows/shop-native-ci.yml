@@ -67,6 +67,50 @@ jobs:
           dart format lib/shop_connected_application_boundary.dart test/shop_connected_application_boundary_test.dart test/shop_startup_cleanup_test.dart
           git diff --exit-code -- lib/shop_connected_application_boundary.dart test/shop_connected_application_boundary_test.dart test/shop_startup_cleanup_test.dart
 
+      - name: Check three-template Dart formatting
+        run: |
+          dart format --output=none --set-exit-if-changed \
+            lib/shop_cafe_local_preparation_schema.dart \
+            lib/shop_service_agenda.dart \
+            lib/shop_service_booking_contract.dart \
+            lib/shop_service_booking_editor.dart \
+            lib/shop_service_booking_schema.dart \
+            lib/shop_service_booking_snapshot.dart \
+            lib/shop_service_booking_store.dart \
+            lib/shop_service_cash_schema.dart \
+            lib/shop_service_cash_store.dart \
+            lib/shop_service_catalog.dart \
+            lib/shop_service_catalog_screen.dart \
+            lib/shop_service_starter.dart \
+            lib/shop_service_workspace.dart \
+            test/shop_cafe_cash_dialog_accessibility_test.dart \
+            test/shop_cafe_local_preparation_legacy_upgrade_test.dart \
+            test/shop_cafe_local_preparation_migration_test.dart \
+            test/shop_cafe_local_preparation_schema_test.dart \
+            test/shop_cafe_local_preparation_store_test.dart \
+            test/shop_cafe_normal_entry_test.dart \
+            test/shop_cafe_operator_combined_test.dart \
+            test/shop_cafe_paid_preparation_test.dart \
+            test/shop_cross_template_restore_test.dart \
+            test/shop_first_sale_process_restart_test.dart \
+            test/shop_service_agenda_query_test.dart \
+            test/shop_service_agenda_test.dart \
+            test/shop_service_booking_contract_test.dart \
+            test/shop_service_booking_editor_test.dart \
+            test/shop_service_booking_snapshot_test.dart \
+            test/shop_service_booking_store_test.dart \
+            test/shop_service_cash_store_test.dart \
+            test/shop_service_cash_widget_test.dart \
+            test/shop_service_catalog_test.dart \
+            test/shop_service_checkin_recovery_test.dart \
+            test/shop_service_reschedule_test.dart \
+            test/shop_service_starter_test.dart \
+            test/shop_service_starter_widget_test.dart \
+            test/shop_service_today_entry_test.dart \
+            test/shop_service_workspace_review_test.dart \
+            test/shop_service_workspace_test.dart \
+            test/shop_short_tablet_cart_visibility_test.dart
+
       - name: Check connected attempt-store formatting
         run: |
           dart format lib/shop_connected_site_attempt_store.dart test/shop_connected_site_attempt_store_test.dart
@@ -146,10 +190,18 @@ jobs:
           test/shop_add_product_test.dart
           test/shop_backup_test.dart
           test/shop_bluetooth_connector_privacy_test.dart
+          test/shop_cafe_cash_dialog_accessibility_test.dart
           test/shop_cafe_kitchen_entitlement_test.dart
+          test/shop_cafe_local_preparation_legacy_upgrade_test.dart
+          test/shop_cafe_local_preparation_migration_test.dart
+          test/shop_cafe_local_preparation_schema_test.dart
+          test/shop_cafe_local_preparation_store_test.dart
+          test/shop_cafe_normal_entry_test.dart
+          test/shop_cafe_operator_combined_test.dart
           test/shop_cafe_order_contract_test.dart
           test/shop_cafe_order_screen_test.dart
           test/shop_cafe_order_store_test.dart
+          test/shop_cafe_paid_preparation_test.dart
           test/shop_cafe_table_kitchen_test.dart
           test/shop_cash_movement_authorized_flow_test.dart
           test/shop_cash_movement_test.dart
@@ -197,6 +249,8 @@ jobs:
           test/shop_core_internal_acceptance_test.dart
           test/shop_correction_authorization_service_test.dart
           test/shop_correction_consumption_test.dart
+          test/shop_cross_template_restore_test.dart
+          test/shop_first_sale_process_restart_test.dart
           test/shop_foundation_test.dart
           test/shop_member_identity_test.dart
           test/shop_mmk_input_test.dart
@@ -212,6 +266,23 @@ jobs:
           test/shop_responsiveness_test.dart
           test/shop_runtime_profile_test.dart
           test/shop_runtime_scope_test.dart
+          test/shop_service_agenda_query_test.dart
+          test/shop_service_agenda_test.dart
+          test/shop_service_booking_contract_test.dart
+          test/shop_service_booking_editor_test.dart
+          test/shop_service_booking_snapshot_test.dart
+          test/shop_service_booking_store_test.dart
+          test/shop_service_cash_store_test.dart
+          test/shop_service_cash_widget_test.dart
+          test/shop_service_catalog_test.dart
+          test/shop_service_checkin_recovery_test.dart
+          test/shop_service_reschedule_test.dart
+          test/shop_service_starter_test.dart
+          test/shop_service_starter_widget_test.dart
+          test/shop_service_today_entry_test.dart
+          test/shop_service_workspace_review_test.dart
+          test/shop_service_workspace_test.dart
+          test/shop_short_tablet_cart_visibility_test.dart
           test/shop_site_coordinator_test.dart
           test/shop_sqlite_full_recovery_test.dart
           test/shop_staff_authorization_test.dart
@@ -306,7 +377,9 @@ jobs:
           (
             TMPDIR="$behavior_foundation_tmp" timeout --signal=TERM --kill-after=10s "${behavior_foundation_budget}s" flutter test --no-pub --concurrency=1 --reporter expanded --timeout 2m \
               test/shop_today_cash_shift_test.dart \
-              test/shop_foundation_test.dart
+              test/shop_foundation_test.dart \
+              test/shop_service_starter_test.dart \
+              test/shop_service_catalog_test.dart
           )
           behavior_foundation_status="$?"
           set -e
@@ -357,7 +430,9 @@ jobs:
           (
             TMPDIR="$behavior_checkout_tmp" timeout --signal=TERM --kill-after=10s "${behavior_checkout_budget}s" flutter test --no-pub --concurrency=1 --reporter expanded --timeout 2m \
               test/cart_panel_constrained_height_test.dart \
-              test/widget_checkout_test.dart
+              test/widget_checkout_test.dart \
+              test/shop_cafe_cash_dialog_accessibility_test.dart \
+              test/shop_short_tablet_cart_visibility_test.dart
           )
           behavior_checkout_status="$?"
           set -e
@@ -381,7 +456,11 @@ jobs:
           set +e
           (
             TMPDIR="$behavior_checkout_second_tmp" timeout --signal=TERM --kill-after=10s "${behavior_checkout_second_budget}s" flutter test --no-pub --concurrency=1 --reporter expanded --timeout 2m \
-              test/widget_checkout_second_test.dart
+              test/widget_checkout_second_test.dart \
+              test/shop_cafe_normal_entry_test.dart \
+              test/shop_cafe_operator_combined_test.dart \
+              test/shop_service_cash_widget_test.dart \
+              test/shop_service_booking_editor_test.dart
           )
           behavior_checkout_second_status="$?"
           set -e
@@ -405,7 +484,9 @@ jobs:
           set +e
           (
             TMPDIR="$persistence_backup_tmp" timeout --signal=TERM --kill-after=10s "${persistence_backup_budget}s" flutter test --no-pub --concurrency=1 --reporter expanded --timeout 2m \
-              test/shop_backup_test.dart
+              test/shop_backup_test.dart \
+              test/shop_cross_template_restore_test.dart \
+              test/shop_first_sale_process_restart_test.dart
           )
           persistence_backup_status="$?"
           set -e
@@ -435,7 +516,10 @@ jobs:
               test/shop_cafe_table_kitchen_test.dart \
               test/shop_cash_movement_authorized_flow_test.dart \
               test/shop_cash_movement_test.dart \
-              test/shop_core_internal_acceptance_test.dart
+              test/shop_core_internal_acceptance_test.dart \
+              test/shop_cafe_local_preparation_schema_test.dart \
+              test/shop_cafe_local_preparation_migration_test.dart \
+              test/shop_cafe_local_preparation_store_test.dart
           )
           persistence_a_status="$?"
           set -e
@@ -463,7 +547,11 @@ jobs:
               test/shop_member_identity_test.dart \
               test/shop_mmk_input_test.dart \
               test/shop_operational_export_database_test.dart \
-              test/shop_pending_cash_checkout_test.dart
+              test/shop_pending_cash_checkout_test.dart \
+              test/shop_cafe_local_preparation_legacy_upgrade_test.dart \
+              test/shop_cafe_paid_preparation_test.dart \
+              test/shop_service_booking_contract_test.dart \
+              test/shop_service_booking_snapshot_test.dart
           )
           persistence_b_status="$?"
           set -e
@@ -490,7 +578,13 @@ jobs:
               test/shop_qa_evidence_store_test.dart \
               test/shop_qa_metrics_evidence_test.dart \
               test/shop_sqlite_full_recovery_test.dart \
-              test/shop_staff_authorization_test.dart
+              test/shop_staff_authorization_test.dart \
+              test/shop_service_agenda_query_test.dart \
+              test/shop_service_agenda_test.dart \
+              test/shop_service_booking_store_test.dart \
+              test/shop_service_cash_store_test.dart \
+              test/shop_service_checkin_recovery_test.dart \
+              test/shop_service_reschedule_test.dart
           )
           persistence_c_status="$?"
           set -e
@@ -514,7 +608,11 @@ jobs:
           set +e
           (
             TMPDIR="$visual_tmp" timeout --signal=TERM --kill-after=10s "${visual_budget}s" flutter test --no-pub --concurrency=1 --reporter expanded --timeout 2m \
-              test/visual_capture_test.dart
+              test/visual_capture_test.dart \
+              test/shop_service_starter_widget_test.dart \
+              test/shop_service_today_entry_test.dart \
+              test/shop_service_workspace_review_test.dart \
+              test/shop_service_workspace_test.dart
           )
           visual_status="$?"
           set -e

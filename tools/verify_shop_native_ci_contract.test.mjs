@@ -769,7 +769,7 @@ test('production identity is generated only after every default-profile test sha
   assert.ok(omittedMmkShard.failures.includes('native_test_shard_missing:test/shop_mmk_input_test.dart'))
 
   const omittedPendingCashShard = verifyShopNativeCiContract(
-    workflow.replace('              test/shop_pending_cash_checkout_test.dart\n', ''),
+    workflow.replace('              test/shop_pending_cash_checkout_test.dart \\\n', ''),
     gradleWrapper,
   )
   assert.ok(
@@ -1047,13 +1047,13 @@ test('default-profile test shards run serially with fail-closed shard and total 
   )
 
   const missingFoundation = verifyShopNativeCiContract(
-    workflow.replace('              test/shop_foundation_test.dart\n', ''),
+    workflow.replace('              test/shop_foundation_test.dart \\\n', ''),
     gradleWrapper,
   )
   assert.ok(missingFoundation.failures.includes('native_behavior_foundation_shard_inventory_or_order_wrong'))
 
   const missingCheckoutSecond = verifyShopNativeCiContract(
-    workflow.replace('              test/widget_checkout_second_test.dart\n', ''),
+    workflow.replace('              test/widget_checkout_second_test.dart \\\n', ''),
     gradleWrapper,
   )
   assert.ok(missingCheckoutSecond.failures.includes('native_behavior_checkout_second_shard_inventory_or_order_wrong'))
@@ -1345,7 +1345,7 @@ test('default-profile test shards run serially with fail-closed shard and total 
   )
 
   const missingVisualTest = verifyShopNativeCiContract(
-    workflow.replace('              test/visual_capture_test.dart\n', ''),
+    workflow.replace('              test/visual_capture_test.dart \\\n', ''),
     gradleWrapper,
   )
   assert.ok(
@@ -1533,4 +1533,29 @@ test('Android jobs use exact dependency-only Gradle caches before locked resolut
     const failures = verifyShopNativeCiContract(mutation, gradleWrapper, actualTestPaths).failures
     assert.ok(failures.includes('android_gradle_dependency_cache_invalid') || failures.includes('android_qa_gradle_dependency_cache_invalid'))
   }
+})
+
+test('three-template formatting and new shard admission fail closed', () => {
+  assert.deepEqual(verifyShopNativeCiContract(workflow, gradleWrapper, actualTestPaths).failures, [])
+  const missingFormat = verifyShopNativeCiContract(
+    workflow.replace('            lib/shop_service_cash_store.dart', '            lib/shop_service_cash_store_omitted.dart'),
+    gradleWrapper,
+    actualTestPaths,
+  )
+  assert.ok(missingFormat.failures.includes('three_template_format_gate_missing:lib/shop_service_cash_store.dart'))
+
+  const mutatingFormat = verifyShopNativeCiContract(
+    workflow.replace('      - name: Check three-template Dart formatting\n        run: |\n          dart format --output=none --set-exit-if-changed',
+      '      - name: Check three-template Dart formatting\n        run: |\n          dart format'),
+    gradleWrapper,
+    actualTestPaths,
+  )
+  assert.ok(mutatingFormat.failures.includes('three_template_format_gate_not_fail_closed'))
+
+  const missingServiceShard = verifyShopNativeCiContract(
+    workflow.replace('              test/shop_service_cash_store_test.dart', '              test/shop_service_cash_store_omitted_test.dart'),
+    gradleWrapper,
+    actualTestPaths,
+  )
+  assert.ok(missingServiceShard.failures.includes('native_test_shard_assignment_missing:test/shop_service_cash_store_test.dart'))
 })

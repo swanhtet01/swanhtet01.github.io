@@ -6,53 +6,55 @@ import 'package:supermega_shop/shop_cafe_order_contract.dart';
 
 void main() {
   group('Cafe local preparation storage history', () {
-    test('accepts contiguous preparation across line-preserving table moves',
-        () {
-      final first = _createTicket();
-      final second = _moveTicket(first, commandId: 'move-1', table: 'T-09');
-      final third = _moveTicket(second, commandId: 'move-2', table: 'T-12');
+    test(
+      'accepts contiguous preparation across line-preserving table moves',
+      () {
+        final first = _createTicket();
+        final second = _moveTicket(first, commandId: 'move-1', table: 'T-09');
+        final third = _moveTicket(second, commandId: 'move-2', table: 'T-12');
 
-      final events = [
-        _row(
-          _event(
-            operationId: 'prepare-start',
-            ticket: first,
-            lineId: 'tea',
-            sequence: 1,
-            fromState: 'pending_local',
-            toState: 'preparing_local',
+        final events = [
+          _row(
+            _event(
+              operationId: 'prepare-start',
+              ticket: first,
+              lineId: 'tea',
+              sequence: 1,
+              fromState: 'pending_local',
+              toState: 'preparing_local',
+            ),
           ),
-        ),
-        _row(
-          _event(
-            operationId: 'prepare-ready',
-            ticket: second,
-            lineId: 'tea',
-            sequence: 2,
-            fromState: 'preparing_local',
-            toState: 'ready_local',
+          _row(
+            _event(
+              operationId: 'prepare-ready',
+              ticket: second,
+              lineId: 'tea',
+              sequence: 2,
+              fromState: 'preparing_local',
+              toState: 'ready_local',
+            ),
           ),
-        ),
-        _row(
-          _event(
-            operationId: 'prepare-served',
-            ticket: third,
-            lineId: 'tea',
-            sequence: 3,
-            fromState: 'ready_local',
-            toState: 'served_local',
+          _row(
+            _event(
+              operationId: 'prepare-served',
+              ticket: third,
+              lineId: 'tea',
+              sequence: 3,
+              fromState: 'ready_local',
+              toState: 'served_local',
+            ),
           ),
-        ),
-      ];
+        ];
 
-      expect(
-        cafeLocalPreparationStorageRowsValid(
-          events: events,
-          orders: [_orderRow(third)],
-        ),
-        isTrue,
-      );
-    });
+        expect(
+          cafeLocalPreparationStorageRowsValid(
+            events: events,
+            orders: [_orderRow(third)],
+          ),
+          isTrue,
+        );
+      },
+    );
 
     test('rejects an event snapshot newer than the stored order', () {
       final first = _createTicket();
@@ -114,16 +116,8 @@ void main() {
 
     test('rejects conflicting canonical snapshots at one order version', () {
       final first = _createTicket();
-      final branchA = _moveTicket(
-        first,
-        commandId: 'move-a',
-        table: 'T-09',
-      );
-      final branchB = _moveTicket(
-        first,
-        commandId: 'move-b',
-        table: 'T-10',
-      );
+      final branchA = _moveTicket(first, commandId: 'move-a', table: 'T-09');
+      final branchB = _moveTicket(first, commandId: 'move-b', table: 'T-10');
       final current = _moveTicket(
         branchA,
         commandId: 'move-current',
@@ -131,7 +125,10 @@ void main() {
       );
 
       expect(branchA.version, branchB.version);
-      expect(branchA.lastCommandFingerprint, isNot(branchB.lastCommandFingerprint));
+      expect(
+        branchA.lastCommandFingerprint,
+        isNot(branchB.lastCommandFingerprint),
+      );
       expect(
         cafeLocalPreparationStorageRowsValid(
           events: [
@@ -162,40 +159,34 @@ void main() {
       );
     });
 
-    test('requires an event at the current version to equal current ticket',
-        () {
-      final first = _createTicket();
-      final branchA = _moveTicket(
-        first,
-        commandId: 'move-a',
-        table: 'T-09',
-      );
-      final branchB = _moveTicket(
-        first,
-        commandId: 'move-b',
-        table: 'T-10',
-      );
+    test(
+      'requires an event at the current version to equal current ticket',
+      () {
+        final first = _createTicket();
+        final branchA = _moveTicket(first, commandId: 'move-a', table: 'T-09');
+        final branchB = _moveTicket(first, commandId: 'move-b', table: 'T-10');
 
-      expect(branchA.version, branchB.version);
-      expect(
-        cafeLocalPreparationStorageRowsValid(
-          events: [
-            _row(
-              _event(
-                operationId: 'prepare',
-                ticket: branchA,
-                lineId: 'tea',
-                sequence: 1,
-                fromState: 'pending_local',
-                toState: 'preparing_local',
+        expect(branchA.version, branchB.version);
+        expect(
+          cafeLocalPreparationStorageRowsValid(
+            events: [
+              _row(
+                _event(
+                  operationId: 'prepare',
+                  ticket: branchA,
+                  lineId: 'tea',
+                  sequence: 1,
+                  fromState: 'pending_local',
+                  toState: 'preparing_local',
+                ),
               ),
-            ),
-          ],
-          orders: [_orderRow(branchB)],
-        ),
-        isFalse,
-      );
-    });
+            ],
+            orders: [_orderRow(branchB)],
+          ),
+          isFalse,
+        );
+      },
+    );
 
     test('rejects unknown and missing current orders', () {
       final ticket = _createTicket();
@@ -211,10 +202,7 @@ void main() {
       );
 
       expect(
-        cafeLocalPreparationStorageRowsValid(
-          events: [event],
-          orders: const [],
-        ),
+        cafeLocalPreparationStorageRowsValid(events: [event], orders: const []),
         isFalse,
       );
 
@@ -455,8 +443,7 @@ void main() {
       );
 
       final noncanonicalOrder = _orderRow(ticket);
-      noncanonicalOrder['ticket_json'] =
-          '${noncanonicalOrder['ticket_json']} ';
+      noncanonicalOrder['ticket_json'] = '${noncanonicalOrder['ticket_json']} ';
 
       expect(
         cafeLocalPreparationStorageRowsValid(
@@ -515,60 +502,55 @@ void main() {
 CafeOrderTicket _createTicket({
   String ticketId = 'fictional-order',
   String commandId = 'create',
-}) =>
-    applyCafeOrderCommand(
-      null,
-      CafeOrderCommand(
-        id: commandId,
-        ticketId: ticketId,
-        expectedVersion: 0,
-        serviceContext: const CafeServiceContext(
-          areaLabel: 'Hall',
-          tableLabel: 'T-04',
-        ),
-        lines: [
-          CafeOrderLine.local(
-            id: 'tea',
-            productId: 'tea',
-            productName: 'Tea',
-            quantity: 1,
-            baseUnitPriceMmk: 2500,
-            remark: '',
-            modifiers: const [],
-          ),
-          CafeOrderLine.local(
-            id: 'coffee',
-            productId: 'coffee',
-            productName: 'Coffee',
-            quantity: 1,
-            baseUnitPriceMmk: 3000,
-            remark: '',
-            modifiers: const [],
-          ),
-        ],
+}) => applyCafeOrderCommand(
+  null,
+  CafeOrderCommand(
+    id: commandId,
+    ticketId: ticketId,
+    expectedVersion: 0,
+    serviceContext: const CafeServiceContext(
+      areaLabel: 'Hall',
+      tableLabel: 'T-04',
+    ),
+    lines: [
+      CafeOrderLine.local(
+        id: 'tea',
+        productId: 'tea',
+        productName: 'Tea',
+        quantity: 1,
+        baseUnitPriceMmk: 2500,
+        remark: '',
+        modifiers: const [],
       ),
-      const {},
-    );
+      CafeOrderLine.local(
+        id: 'coffee',
+        productId: 'coffee',
+        productName: 'Coffee',
+        quantity: 1,
+        baseUnitPriceMmk: 3000,
+        remark: '',
+        modifiers: const [],
+      ),
+    ],
+  ),
+  const {},
+);
 
 CafeOrderTicket _moveTicket(
   CafeOrderTicket current, {
   required String commandId,
   required String table,
-}) =>
-    applyCafeOrderCommand(
-      current,
-      CafeOrderCommand(
-        id: commandId,
-        ticketId: current.id,
-        expectedVersion: current.version,
-        lines: current.lines,
-        serviceContext: CafeServiceContext(
-          areaLabel: 'Hall',
-          tableLabel: table,
-        ),
-      ),
-      const {},
-    );
+}) => applyCafeOrderCommand(
+  current,
+  CafeOrderCommand(
+    id: commandId,
+    ticketId: current.id,
+    expectedVersion: current.version,
+    lines: current.lines,
+    serviceContext: CafeServiceContext(areaLabel: 'Hall', tableLabel: table),
+  ),
+  const {},
+);
 
 CafeLocalPreparationEvent _event({
   required String operationId,
@@ -577,17 +559,16 @@ CafeLocalPreparationEvent _event({
   required int sequence,
   required String fromState,
   required String toState,
-}) =>
-    CafeLocalPreparationEvent(
-      operationId: operationId,
-      orderId: ticket.id,
-      lineId: lineId,
-      ticket: ticket,
-      sequence: sequence,
-      fromState: fromState,
-      toState: toState,
-      createdAtMillis: 1000 + sequence,
-    );
+}) => CafeLocalPreparationEvent(
+  operationId: operationId,
+  orderId: ticket.id,
+  lineId: lineId,
+  ticket: ticket,
+  sequence: sequence,
+  fromState: fromState,
+  toState: toState,
+  createdAtMillis: 1000 + sequence,
+);
 
 Map<String, Object?> _row(CafeLocalPreparationEvent event) => {
   'operation_id': event.operationId,

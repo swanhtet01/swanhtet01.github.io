@@ -111,6 +111,48 @@ const QA_DART_FORMAT_PATHS = Object.freeze([
   'test/widget_shell_test.dart',
   'test/widget_test_support.dart',
 ])
+const THREE_TEMPLATE_DART_FORMAT_PATHS = Object.freeze([
+  'lib/shop_cafe_local_preparation_schema.dart',
+  'lib/shop_service_agenda.dart',
+  'lib/shop_service_booking_contract.dart',
+  'lib/shop_service_booking_editor.dart',
+  'lib/shop_service_booking_schema.dart',
+  'lib/shop_service_booking_snapshot.dart',
+  'lib/shop_service_booking_store.dart',
+  'lib/shop_service_cash_schema.dart',
+  'lib/shop_service_cash_store.dart',
+  'lib/shop_service_catalog.dart',
+  'lib/shop_service_catalog_screen.dart',
+  'lib/shop_service_starter.dart',
+  'lib/shop_service_workspace.dart',
+  'test/shop_cafe_cash_dialog_accessibility_test.dart',
+  'test/shop_cafe_local_preparation_legacy_upgrade_test.dart',
+  'test/shop_cafe_local_preparation_migration_test.dart',
+  'test/shop_cafe_local_preparation_schema_test.dart',
+  'test/shop_cafe_local_preparation_store_test.dart',
+  'test/shop_cafe_normal_entry_test.dart',
+  'test/shop_cafe_operator_combined_test.dart',
+  'test/shop_cafe_paid_preparation_test.dart',
+  'test/shop_cross_template_restore_test.dart',
+  'test/shop_first_sale_process_restart_test.dart',
+  'test/shop_service_agenda_query_test.dart',
+  'test/shop_service_agenda_test.dart',
+  'test/shop_service_booking_contract_test.dart',
+  'test/shop_service_booking_editor_test.dart',
+  'test/shop_service_booking_snapshot_test.dart',
+  'test/shop_service_booking_store_test.dart',
+  'test/shop_service_cash_store_test.dart',
+  'test/shop_service_cash_widget_test.dart',
+  'test/shop_service_catalog_test.dart',
+  'test/shop_service_checkin_recovery_test.dart',
+  'test/shop_service_reschedule_test.dart',
+  'test/shop_service_starter_test.dart',
+  'test/shop_service_starter_widget_test.dart',
+  'test/shop_service_today_entry_test.dart',
+  'test/shop_service_workspace_review_test.dart',
+  'test/shop_service_workspace_test.dart',
+  'test/shop_short_tablet_cart_visibility_test.dart',
+])
 const CONNECTED_SUCCESSOR_DART_FORMAT_PATHS = Object.freeze([
   'lib/shop_connected_cloud_feed_current_gate.dart',
   'lib/shop_connected_cloud_feed_http.dart',
@@ -523,6 +565,23 @@ export function verifyShopNativeCiContract(source, gradleWrapperSource = '', act
       failures.push(`qa_dart_format_gate_duplicate:${path}`)
     }
   }
+  const templateFormatMatch = source.match(
+    /- name: Check three-template Dart formatting[\s\S]*?(?=\n      - name:)/,
+  )
+  const templateFormatBlock = templateFormatMatch?.[0] ?? ''
+  requireToken(
+    templateFormatBlock,
+    'dart format --output=none --set-exit-if-changed',
+    'three_template_format_gate_not_fail_closed',
+    failures,
+  )
+  for (const path of THREE_TEMPLATE_DART_FORMAT_PATHS) {
+    const count = templateFormatBlock.split(/\s+/).filter(token => token.replace(/\\$/, '') === path).length
+    if (count === 0) failures.push(`three_template_format_gate_missing:${path}`)
+    else if (count !== 1) failures.push(`three_template_format_gate_duplicate:${path}`)
+  }
+  requireOrder(source, 'name: Resolve locked dependencies', 'name: Check three-template Dart formatting', 'three_template_format_before_dependencies', failures)
+  requireOrder(source, 'name: Check three-template Dart formatting', 'name: Run isolated Flutter test shards', 'three_template_format_after_shards', failures)
   const successorFormatMatch = source.match(
     /- name: Check connected successor formatting[\s\S]*?(?=\n      - name:)/,
   )
@@ -851,23 +910,51 @@ export function verifyShopNativeCiContract(source, gradleWrapperSource = '', act
   const expectedBehaviorCheckoutPaths = [
     'test/cart_panel_constrained_height_test.dart',
     'test/widget_checkout_test.dart',
+    'test/shop_cafe_cash_dialog_accessibility_test.dart',
+    'test/shop_short_tablet_cart_visibility_test.dart',
   ]
-  const expectedBehaviorCheckoutSecondPaths = ['test/widget_checkout_second_test.dart']
-  const expectedPersistenceBackupPaths = ['test/shop_backup_test.dart']
+  const expectedBehaviorCheckoutSecondPaths = [
+    'test/widget_checkout_second_test.dart',
+    'test/shop_cafe_normal_entry_test.dart',
+    'test/shop_cafe_operator_combined_test.dart',
+    'test/shop_service_cash_widget_test.dart',
+    'test/shop_service_booking_editor_test.dart',
+  ]
+  const expectedPersistenceBackupPaths = [
+    'test/shop_backup_test.dart',
+    'test/shop_cross_template_restore_test.dart',
+    'test/shop_first_sale_process_restart_test.dart',
+  ]
   const expectedPersistenceBPaths = [
     'test/shop_correction_consumption_test.dart',
     'test/shop_member_identity_test.dart',
     'test/shop_mmk_input_test.dart',
     'test/shop_operational_export_database_test.dart',
     'test/shop_pending_cash_checkout_test.dart',
+    'test/shop_cafe_local_preparation_legacy_upgrade_test.dart',
+    'test/shop_cafe_paid_preparation_test.dart',
+    'test/shop_service_booking_contract_test.dart',
+    'test/shop_service_booking_snapshot_test.dart',
   ]
   const expectedPersistenceCPaths = [
     'test/shop_qa_evidence_store_test.dart',
     'test/shop_qa_metrics_evidence_test.dart',
     'test/shop_sqlite_full_recovery_test.dart',
     'test/shop_staff_authorization_test.dart',
+    'test/shop_service_agenda_query_test.dart',
+    'test/shop_service_agenda_test.dart',
+    'test/shop_service_booking_store_test.dart',
+    'test/shop_service_cash_store_test.dart',
+    'test/shop_service_checkin_recovery_test.dart',
+    'test/shop_service_reschedule_test.dart',
   ]
-  const expectedVisualPaths = ['test/visual_capture_test.dart']
+  const expectedVisualPaths = [
+    'test/visual_capture_test.dart',
+    'test/shop_service_starter_widget_test.dart',
+    'test/shop_service_today_entry_test.dart',
+    'test/shop_service_workspace_review_test.dart',
+    'test/shop_service_workspace_test.dart',
+  ]
   const expectedConnectedPaths = [
     'test/shop_connected_application_boundary_test.dart',
     'test/shop_connected_coordinator_host_test.dart',
@@ -929,6 +1016,8 @@ export function verifyShopNativeCiContract(source, gradleWrapperSource = '', act
   )) !== JSON.stringify([
     'test/shop_today_cash_shift_test.dart',
     'test/shop_foundation_test.dart',
+    'test/shop_service_starter_test.dart',
+    'test/shop_service_catalog_test.dart',
   ])) {
     failures.push('native_behavior_foundation_shard_inventory_or_order_wrong')
   }
