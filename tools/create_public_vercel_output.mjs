@@ -527,6 +527,8 @@ const sharedStyle = `/* Generated using AppDeploy UI skill */
   @media(max-width:760px){.home-identity{padding:54px 0 70px}.home-identity h1{font-size:clamp(46px,10vw,68px);line-height:1.1;letter-spacing:-.045em}.journey-panel{border-radius:16px}.home-product-entry{grid-template-columns:1fr;gap:18px;margin-top:64px}.home-entry-actions{grid-column:auto;flex-wrap:wrap}.home-product-entry p{font-size:17px}}
   @media(max-width:420px){html[lang="my"] .home-identity h1{font-size:clamp(32px,8vw,40px);line-height:1.42}.home-entry-actions .button{width:100%}}
   @media(max-width:420px){.shop-hero-actions .button{inline-size:100%}html[lang="my"] .shop-page-hero{padding-top:24px}html[lang="my"] .shop-page-hero h1{font-size:clamp(26px,7vw,32px);line-height:1.48}}
+  @media(max-width:900px){.shop-page-hero{margin-top:12px;border:0;border-radius:0;padding:30px 0 40px;background:none;box-shadow:none}.shop-checkout-visual.platform-image{border:0;padding:0;background:none;box-shadow:none}.shop-checkout-visual figcaption{padding-inline:0}}
+  @media(max-width:760px){.home-identity{padding:32px 0 44px}.home-product-entry{margin-top:30px;padding:22px}}
 
 `
 
