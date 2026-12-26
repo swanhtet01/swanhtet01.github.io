@@ -5,16 +5,16 @@ import errno
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
-BASE="23bd73d6c66f263bbbb1221d62ece713ee5cd4e3"
-BASE_TREE="40c0781838fd0e1d7ad710657f2a731444c730f6"
-BASE_NATIVE_TREE="a69ac9d0655955ca7d1c404211dcb9309ebc6dba"
-EXPECTED_NATIVE_TREE="a69ac9d0655955ca7d1c404211dcb9309ebc6dba"
+BASE="71280485ecb08167ed8ce4b7126a419c5fb9c4d1"
+BASE_TREE="f01fa8f433d16a678c1a8c755ce8e77f100aaec3"
+BASE_NATIVE_TREE="b70a12c024f270b4a741e05252bc103ed5c58207"
+EXPECTED_NATIVE_TREE="b70a12c024f270b4a741e05252bc103ed5c58207"
 DIAGNOSTIC_PREDECESSOR="07a6cf28b8489a1b91b653c95e918a5115c4ef3d"
 BASE_REF="codex/shop-main-integration-20261022"
 BASE_SHA="4977d4caafa6921e83c97c950a154d3bd8aaf584"
 APP=Path("mobile/shop_pos")
 TEST=APP/"integration_test/first_sale_persistence_test.dart"
-TEST_SHA="f18d64b1e77bfaad934e8968d75907c73af7a4373cc8e0d2837c31517989ab99"
+TEST_SHA="09ceb7b8230029f393810c16d17be0ad103772c25c715d3d2f95f55399ad4300"
 PUB=APP/"pubspec.yaml"
 PUB_SHA="228f2c2b2d1478d0546a80dbedf4c4393dd8d6700f01ff350b6ebe58a68c1f8a"
 LOCK=APP/"pubspec.lock"
@@ -5778,10 +5778,10 @@ def run_self_tests():
     finally:
         globals()["git"]=saved_git
         os.environ.clear(); os.environ.update(saved_environment)
-    need(BASE=="23bd73d6c66f263bbbb1221d62ece713ee5cd4e3"
-         and BASE_TREE=="40c0781838fd0e1d7ad710657f2a731444c730f6"
-         and BASE_NATIVE_TREE=="a69ac9d0655955ca7d1c404211dcb9309ebc6dba"
-         and EXPECTED_NATIVE_TREE=="a69ac9d0655955ca7d1c404211dcb9309ebc6dba"
+    need(BASE=="71280485ecb08167ed8ce4b7126a419c5fb9c4d1"
+         and BASE_TREE=="f01fa8f433d16a678c1a8c755ce8e77f100aaec3"
+         and BASE_NATIVE_TREE=="b70a12c024f270b4a741e05252bc103ed5c58207"
+         and EXPECTED_NATIVE_TREE=="b70a12c024f270b4a741e05252bc103ed5c58207"
          and WORKFLOW==Path(".github/workflows/shop-first-sale-integration.yml")
          and WORKFLOW_SHA=="44e5578ba445b7065186b1246d8e42fb4b21d23872ea2092e58c0d1aa006252f"
          and NATIVE_WORKFLOW==Path(".github/workflows/shop-native-ci.yml")
