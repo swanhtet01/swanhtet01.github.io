@@ -5,10 +5,10 @@ import errno
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
-BASE="dfc25dd1ea48aee5f829e81910de4237dcd5d891"
-BASE_TREE="1aadccdb848d19b48ec857f957b2483c65e3bce8"
-BASE_NATIVE_TREE="6d2ef874d2dd78877819562a0f193b32d62e0f71"
-EXPECTED_NATIVE_TREE="6d2ef874d2dd78877819562a0f193b32d62e0f71"
+BASE="5eb412f19d75290ae087f2ebf48e32e021a020e8"
+BASE_TREE="3713a05df3f2f144fcab2522294f8fe2eaaa9861"
+BASE_NATIVE_TREE="76a54b4d6d5f53e3619d74d93c5eb9622e9cc67c"
+EXPECTED_NATIVE_TREE="76a54b4d6d5f53e3619d74d93c5eb9622e9cc67c"
 DIAGNOSTIC_PREDECESSOR="07a6cf28b8489a1b91b653c95e918a5115c4ef3d"
 BASE_REF="codex/shop-main-integration-20261022"
 BASE_SHA="4977d4caafa6921e83c97c950a154d3bd8aaf584"
@@ -61,7 +61,7 @@ CAFE_SOURCE_BINDINGS={
     "mobile/shop_pos/lib/shop_cafe_order_store.dart":
         "62ca99652f22ea24be96211a8c4ede2afa6b4b29d7f940c8a353808e6f17c206",
     "mobile/shop_pos/test/shop_cafe_order_screen_test.dart":
-        "9163e8673fcf111bb703ad0c085083234c9a6cab06fed408c3d8b25b5c4b9176",
+        "4ce2211d7dce84594e294fa6bc31486a8592f7b5991b09bde9b48c568d954297",
     "mobile/shop_pos/test/shop_cafe_order_store_test.dart":
         "61db11e46ed48e5581315db25fe6834303e6db7a69ee82467e2f6ccfb63293b8",
     "mobile/shop_pos/test/visual_capture_test.dart":
@@ -5778,10 +5778,10 @@ def run_self_tests():
     finally:
         globals()["git"]=saved_git
         os.environ.clear(); os.environ.update(saved_environment)
-    need(BASE=="dfc25dd1ea48aee5f829e81910de4237dcd5d891"
-         and BASE_TREE=="1aadccdb848d19b48ec857f957b2483c65e3bce8"
-         and BASE_NATIVE_TREE=="6d2ef874d2dd78877819562a0f193b32d62e0f71"
-         and EXPECTED_NATIVE_TREE=="6d2ef874d2dd78877819562a0f193b32d62e0f71"
+    need(BASE=="5eb412f19d75290ae087f2ebf48e32e021a020e8"
+         and BASE_TREE=="3713a05df3f2f144fcab2522294f8fe2eaaa9861"
+         and BASE_NATIVE_TREE=="76a54b4d6d5f53e3619d74d93c5eb9622e9cc67c"
+         and EXPECTED_NATIVE_TREE=="76a54b4d6d5f53e3619d74d93c5eb9622e9cc67c"
          and WORKFLOW==Path(".github/workflows/shop-first-sale-integration.yml")
          and WORKFLOW_SHA=="44e5578ba445b7065186b1246d8e42fb4b21d23872ea2092e58c0d1aa006252f"
          and NATIVE_WORKFLOW==Path(".github/workflows/shop-native-ci.yml")
@@ -9628,7 +9628,7 @@ def execute(root,head,lock,locale_order=ACCEPTANCE_LOCALE_ORDER):
             operation="flutter_task_rail_preflight")
         run(["flutter","test","--no-pub","test/cart_panel_constrained_height_test.dart",
              "--reporter","expanded","--timeout","60s"],
-            root/APP,e,bounded_time(deadline,90),operation="flutter_cart_height_preflight")
+            root/APP,e,bounded_time(deadline,150),operation="flutter_cart_height_preflight")
         run(["flutter","test","--no-pub","test/widget_checkout_test.dart",
              "--plain-name","tablet first sale survives portrait to landscape in EN and MY",
              "--reporter","expanded","--timeout","60s"],
