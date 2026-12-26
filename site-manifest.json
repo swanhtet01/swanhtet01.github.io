@@ -1004,7 +1004,7 @@
       "route": "/",
       "file": "index.html",
       "title": "SuperMega | Business software",
-      "description": "SuperMega builds software for Myanmar businesses. Shop is a SuperMega product focused on sales, orders and stock. Pilot access is not open yet."
+      "description": "SuperMega is building point-of-sale software for Myanmar businesses. Shop is in development; pilot access is not open."
     },
     {
       "route": "/shop/",

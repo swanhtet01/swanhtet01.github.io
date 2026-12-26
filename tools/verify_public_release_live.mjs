@@ -250,13 +250,24 @@ async function verifyOnce() {
   for (const route of ['/', '/my/']) {
     const main = pages.get(route)?.match(/<main\b[\s\S]*?<\/main>/)?.[0] || ''
     const contact = route === '/' ? '/contact/' : '/my/contact/'
+    const isMyanmar = route === '/my/'
+    const sampleLocale = isMyanmar ? 'myanmar' : 'english-only'
+    const sampleAsset = isMyanmar ? 'my' : 'en'
+    const sampleCaption = isMyanmar
+      ? 'Shop နမူနာမျက်နှာပြင် — နမူနာဒေတာသာ ဖြစ်သည်။'
+      : 'Shop sample screen — sample data only. No real sale or payment occurs on this page.'
     assert(main.includes('class="editorial-hero home-identity"')
       && main.includes('class="home-product-entry journey-panel"')
       && main.includes('id="home-shop-entry"')
       && !main.includes('home-contact-link')
       && !main.includes(`href="${contact}"`)
-      && !/<(?:img|picture)\b/.test(main)
-      && !main.includes('shop-checkout-'), 'homepage_company_product_distinction_missing', { route })
+      && (main.match(/class="home-shop-proof"/g) || []).length === 1
+      && (main.match(/<picture\b/g) || []).length === 1
+      && (main.match(/<img\b/g) || []).length === 3
+      && (main.match(/<!-- shop-sample-sale:start -->/g) || []).length === 1
+      && main.includes(`data-shop-locale-proof="${sampleLocale}"`)
+      && main.includes(`/images/shop-checkout-1200-${sampleAsset}.png`)
+      && main.includes(sampleCaption), 'homepage_company_product_distinction_missing', { route })
   }
   assert(!/href="\/(?:website|ecommerce|plant)\//.test(homepage), 'internal_product_link_marketed')
   const shop = publicProducts.find(product => product.id === 'shop')
