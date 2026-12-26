@@ -12671,14 +12671,21 @@ END
           tester.getSize(find.byType(SegmentedButton<bool>)).height,
           greaterThanOrEqualTo(48),
         );
-        expect(
-          find.text(
-            myanmar
-                ? 'ဤစက်တွင်သာ သိမ်းသည်။ အွန်လိုင်းအရန်ကူး မရှိပါ။'
-                : 'On this device only. No online backup.',
-          ),
-          findsOneWidget,
+        final deviceOnlyNotice = find.text(
+          myanmar
+              ? 'ဤစက်တွင်သာ သိမ်းသည်။ အွန်လိုင်းအရန်ကူး မရှိပါ။'
+              : 'On this device only. No online backup.',
         );
+        await tester.scrollUntilVisible(
+          deviceOnlyNotice,
+          120,
+          scrollable: find.descendant(
+            of: find.byType(ShopSettingsScreen),
+            matching: find.byType(Scrollable),
+          ),
+          maxScrolls: 12,
+        );
+        expect(deviceOnlyNotice, findsOneWidget);
         expect(tester.takeException(), isNull);
         await database.close();
       });
