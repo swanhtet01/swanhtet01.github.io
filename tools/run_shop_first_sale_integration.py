@@ -5,10 +5,10 @@ import errno
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
-BASE="4656bb82e567851d1ae583c46d1df3744e929083"
+BASE="0b8725183f924450ed29b7d7833b4a26708eb9d7"
 BASE_TREE="ddfff8d78d9bb40d5774862fe3b7656578e6c46d"
 BASE_NATIVE_TREE="bda2f1fcba789888e4d6c4a099e90830e496c012"
-EXPECTED_NATIVE_TREE="0ef15a23a286dec0b71ed852ffc42623f41a67ed"
+EXPECTED_NATIVE_TREE="7d1bc47b1f46cc249fa9066a2af0e6aeadec8af8"
 DIAGNOSTIC_PREDECESSOR="07a6cf28b8489a1b91b653c95e918a5115c4ef3d"
 BASE_REF="codex/shop-main-integration-20261022"
 BASE_SHA="4977d4caafa6921e83c97c950a154d3bd8aaf584"
@@ -24,17 +24,17 @@ SOURCE_WIDGET_ONLY=False
 WIDGET_TEST=APP/"test/widget_test_support.dart"
 WIDGET_TEST_SHA="f30a0faf76fd88503c8cc04cd3988a60caac5981141732ed1c8f874709ad22aa"
 ENROLLMENT_STORE_TEST=APP/"test/shop_connected_site_enrollment_store_test.dart"
-ENROLLMENT_STORE_TEST_SHA="c2e6e8070dabb4702f68e078b26a17838013f7c66a94badbc98e6a3f84f2eaf6"
+ENROLLMENT_STORE_TEST_SHA="c5f98089354db7dbef066940f9d9665a4df83b6516fac2605b28ba0f1a828ec3"
 CART_HEIGHT_TEST=APP/"test/cart_panel_constrained_height_test.dart"
 CART_HEIGHT_TEST_SHA="d4266dbb27df67650d87fba02d18ee11729df27f64fdd0e6cdbbbce388b68244"
 SHOP_TODAY=APP/"lib/shop_today_screen.dart"
-SHOP_TODAY_SHA="e8ff3d78b9be4d525d3b2dd73d1bc336c3b38a36b1defaecaf9b54a21d280601"
+SHOP_TODAY_SHA="278f8ce9105f50acbbc9f84420a750ca8aba2b63f9744f64a3fc6be2d890bf9f"
 MAIN=APP/"lib/main.dart"
-MAIN_SHA="7046f948bf644fc1cfaa4948a1eef734fc950d4ba7048ab16cc4bcb43fc44030"
+MAIN_SHA="4aaead0239fdd4e3e61af3cd62de96555389879f0048623eb21bdaa172c48c2b"
 PRINTER_SERVICES=APP/"lib/printer_services.dart"
-PRINTER_SERVICES_SHA="f308ac4d7035bbd0da5ec529d65eae47f3d06db7b11b5196c3b47c43a05aeea9"
+PRINTER_SERVICES_SHA="19186d4ec8c88a9b05a01f92a35fa3ff06685221f5c8c6108700618a2b6c1bdb"
 RECENT_SALES=APP/"lib/recent_sales_screen.dart"
-RECENT_SALES_SHA="5fc845efc89d21403f83caebe172e783cdbc4db750fad76c360b7a77d852389c"
+RECENT_SALES_SHA="ab0b2ac93f6334d380eed0f242898242d873f4171f12fe1d06c8fec6fae3d632"
 CATALOG_SEARCH=APP/"lib/shop_catalog_search.dart"
 CATALOG_SEARCH_SHA="90a2d179ebb579c5ed57d64989a24b46077409c734aba5ba2d079aefa236f78d"
 STOCK_SCREEN=APP/"lib/stock_screen.dart"
@@ -44,7 +44,7 @@ CATALOG_SEARCH_TEST_SHA="89a4c8279337df8f25779a1eb5e233f44282596da5642508dc18df2
 SHOP_TODAY_CASH_SHIFT_TEST=APP/"test/shop_today_cash_shift_test.dart"
 SHOP_TODAY_CASH_SHIFT_TEST_SHA="b2d4773881698efd8c0f0aeb23336613b7b41e9ad717f569237b8250c63e7837"
 SHOP_DATABASE=APP/"lib/shop_database.dart"
-SHOP_DATABASE_SHA="4ea7fde0e31dd72cfd16861202a5a969b8b4d4d6923a2492f24b2654c5f5d81b"
+SHOP_DATABASE_SHA="a52918315ede49ec0e2d748f15cc48c6e0deae441e2ba680d7a5da7a2394405d"
 WORKFLOW=Path(".github/workflows/shop-first-sale-integration.yml")
 WORKFLOW_SHA="44e5578ba445b7065186b1246d8e42fb4b21d23872ea2092e58c0d1aa006252f"
 NATIVE_WORKFLOW=Path(".github/workflows/shop-native-ci.yml")
@@ -57,13 +57,13 @@ CURRENT_STATUS=Path("CURRENT.md")
 CURRENT_STATUS_SHA="158307549fccd4fb0d6849ac9616baa17b243e59d0f81260a0a5616f34c5049c"
 CAFE_SOURCE_BINDINGS={
     "mobile/shop_pos/lib/shop_cafe_order_screen.dart":
-        "dbf35fb71a71f50bff56cb32c5e537d4ea623dafe3f0fed470b6dbba2161e68a",
+        "4c47f608a04f3b5afa34226b2698fcb78636005c05812c1a96b1b136fd71bd41",
     "mobile/shop_pos/lib/shop_cafe_order_store.dart":
-        "ad93d2122c899e757762f74a292a0bafff29af06a71bfd5a3b3bb36c9718e842",
+        "62ca99652f22ea24be96211a8c4ede2afa6b4b29d7f940c8a353808e6f17c206",
     "mobile/shop_pos/test/shop_cafe_order_screen_test.dart":
-        "b1ebe15e556565b6b86c5833f292dd3a6cbcdba75e4698f88a9a467bcd76d54b",
+        "9163e8673fcf111bb703ad0c085083234c9a6cab06fed408c3d8b25b5c4b9176",
     "mobile/shop_pos/test/shop_cafe_order_store_test.dart":
-        "109a9b7b14b1bc02300738a3dce613ccb3b436adc59bfa6f532f1260deef250e",
+        "61db11e46ed48e5581315db25fe6834303e6db7a69ee82467e2f6ccfb63293b8",
     "mobile/shop_pos/test/visual_capture_test.dart":
         "9eb2f3f6e3bd4571b7965ffc13ef1a02a75077f41266cfc5b8e8bdd80a4ec1e8",
 }
@@ -5778,10 +5778,10 @@ def run_self_tests():
     finally:
         globals()["git"]=saved_git
         os.environ.clear(); os.environ.update(saved_environment)
-    need(BASE=="4656bb82e567851d1ae583c46d1df3744e929083"
+    need(BASE=="0b8725183f924450ed29b7d7833b4a26708eb9d7"
          and BASE_TREE=="ddfff8d78d9bb40d5774862fe3b7656578e6c46d"
          and BASE_NATIVE_TREE=="bda2f1fcba789888e4d6c4a099e90830e496c012"
-         and EXPECTED_NATIVE_TREE=="0ef15a23a286dec0b71ed852ffc42623f41a67ed"
+         and EXPECTED_NATIVE_TREE=="7d1bc47b1f46cc249fa9066a2af0e6aeadec8af8"
          and WORKFLOW==Path(".github/workflows/shop-first-sale-integration.yml")
          and WORKFLOW_SHA=="44e5578ba445b7065186b1246d8e42fb4b21d23872ea2092e58c0d1aa006252f"
          and NATIVE_WORKFLOW==Path(".github/workflows/shop-native-ci.yml")
