@@ -69,6 +69,14 @@ CURRENT_MIGRATIONS = (*MIGRATIONS,
     "20260929171000_ecommerce_decision_review_fk_index.sql",
     "20260930010000_app_rls_initplan_optimization.sql",
 )
+# These public-table migrations are accounted for in the exact directory
+# inventory, but require the legacy public schema. This private-trial fixture
+# creates only skeletal public tables; Contact retention requires its separate
+# isolated Supabase Preview rehearsal with the complete legacy schema.
+SEPARATELY_REHEARSED_PUBLIC_MIGRATIONS = (
+    "20260711081300_public_legacy_baseline.sql",
+    "20261226192243_supermega_contact_retention.sql",
+)
 RUNTIME_ROLE = "supermega_trial_login"
 DATABASE_NAME = "supermega_rehearsal"
 RESTORE_DATABASE_NAME = "supermega_rehearsal_restore"
@@ -130,6 +138,7 @@ IMPLEMENTATION_PATHS = (
 IMPLEMENTATION_PATHS = tuple(sorted(set((*IMPLEMENTATION_PATHS,
     "kernel/database-rehearsal-evidence.mjs",
     *(f"supabase/migrations/{name}" for name in CURRENT_MIGRATIONS),
+    *(f"supabase/migrations/{name}" for name in SEPARATELY_REHEARSED_PUBLIC_MIGRATIONS),
     "supermega_runtime/billing_rail.py", "tests/test_billing_rail.py",
     "supermega_runtime/website_customer_review.py", "supermega_runtime/website_customer_review_store.py",
     "supermega_runtime/website_acceptance_schema.py",
@@ -197,9 +206,9 @@ def _source_identity(expected_head: str | None) -> dict[str, str]:
         raise RehearsalFailure("source_dirty")
     if git("rev-parse", "HEAD") != expected_head:
         raise RehearsalFailure("source_head_mismatch")
-    observed = tuple(sorted(path.name for path in MIGRATION_DIRECTORY.glob("*.sql")
-        if path.name != "20260711081300_public_legacy_baseline.sql"))
-    if observed != CURRENT_MIGRATIONS:
+    observed = tuple(sorted(path.name for path in MIGRATION_DIRECTORY.glob("*.sql")))
+    expected = tuple(sorted((*CURRENT_MIGRATIONS, *SEPARATELY_REHEARSED_PUBLIC_MIGRATIONS)))
+    if observed != expected:
         raise RehearsalFailure("private_migration_inventory_mismatch")
     return {"head": expected_head, "tree": git("rev-parse", "HEAD^{tree}"),
             "implementation_digest": _implementation_digest()}

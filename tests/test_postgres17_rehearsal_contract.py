@@ -83,9 +83,13 @@ class Postgres17RehearsalContractTests(unittest.TestCase):
             "20260924231714_ecommerce_customer_decisions.sql",
             "20260929171000_ecommerce_decision_review_fk_index.sql",
             "20260930010000_app_rls_initplan_optimization.sql"))
-        observed = tuple(sorted(path.name for path in (ROOT / "supabase/migrations").glob("*.sql")
-                                if path.name != "20260711081300_public_legacy_baseline.sql"))
-        self.assertEqual(module.CURRENT_MIGRATIONS, observed)
+        self.assertEqual(module.SEPARATELY_REHEARSED_PUBLIC_MIGRATIONS, (
+            "20260711081300_public_legacy_baseline.sql",
+            "20261226192243_supermega_contact_retention.sql",
+        ))
+        observed = tuple(sorted(path.name for path in (ROOT / "supabase/migrations").glob("*.sql")))
+        self.assertEqual(tuple(sorted((*module.CURRENT_MIGRATIONS,
+                                       *module.SEPARATELY_REHEARSED_PUBLIC_MIGRATIONS))), observed)
 
     def test_account_restore_inventory_includes_website_review_history(self) -> None:
         from tools import rehearse_self_serve_v13 as account

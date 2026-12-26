@@ -23,9 +23,9 @@ class FullChainProofContractTests(unittest.TestCase):
         self.assertIn("ready.capabilities == self_serve_owner_capabilities(product)", source)
 
     def test_exact_current_private_migration_chain(self):
-        actual = sorted(p.name for p in (proof.ROOT / "supabase/migrations").glob("*.sql")
-                        if p.name != "20260711081300_public_legacy_baseline.sql")
-        self.assertEqual(list(proof.MIGRATIONS), actual)
+        actual = sorted(p.name for p in (proof.ROOT / "supabase/migrations").glob("*.sql"))
+        self.assertEqual(sorted((*proof.MIGRATIONS,
+                                 *proof.pg.SEPARATELY_REHEARSED_PUBLIC_MIGRATIONS)), actual)
         self.assertEqual(len(proof.MIGRATIONS), 23)
         self.assertEqual(proof.MIGRATIONS[-8:], (
             "20260915184728_website_customer_review_storage.sql",

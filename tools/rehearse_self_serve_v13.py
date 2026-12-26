@@ -81,9 +81,9 @@ def source_identity(expected_head):
     require(bool(re.fullmatch(r"[0-9a-f]{40}", expected_head)), "expected_head_invalid")
     require(not git("status", "--porcelain"), "source_dirty")
     require(git("rev-parse", "HEAD") == expected_head, "source_head_mismatch")
-    observed = tuple(sorted(p.name for p in (ROOT / "supabase/migrations").glob("*.sql")
-                            if p.name != "20260711081300_public_legacy_baseline.sql"))
-    require(observed == MIGRATIONS, "private_migration_inventory_mismatch")
+    observed = tuple(sorted(p.name for p in (ROOT / "supabase/migrations").glob("*.sql")))
+    expected = tuple(sorted((*MIGRATIONS, *pg.SEPARATELY_REHEARSED_PUBLIC_MIGRATIONS)))
+    require(observed == expected, "private_migration_inventory_mismatch")
     paths = sorted(set([
         "tools/rehearse_self_serve_v13.py", "tools/run_python_tool.mjs",
         "supermega_runtime/billing_rail.py", "tests/test_billing_rail.py",
