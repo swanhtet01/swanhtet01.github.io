@@ -13,8 +13,10 @@ import zipfile
 
 SOURCE_SHA = os.environ.get("SHOP_SOURCE_SHA", "")
 SOURCE_TREE = os.environ.get("SHOP_SOURCE_TREE", "")
-SOURCE_PARENT = "0030fdf0be6577c4de3bd47cef7bcc63a88753ca"
-NATIVE_TREE = "a69ac9d0655955ca7d1c404211dcb9309ebc6dba"
+SOURCE_PARENT = "c399efac1f6f6f6a4c4282799daf64ff2a0e231a"
+RETIRED_SOURCE_PARENT = "7061249084da26f5303d7308262383aec9bc175a"
+NATIVE_TREE = "774860866870b56287e12402de6fb200db63238e"
+RETIRED_NATIVE_TREE = "a69ac9d0655955ca7d1c404211dcb9309ebc6dba"
 EXPECTED_CHANGED_PATHS = (
     ".github/workflows/shop-normal-apk-qa.yml",
     "qa/shop_normal_apk/verify_apk.py",
@@ -145,8 +147,20 @@ def self_test():
         "workflow_identity_invalid",
         lambda: check_context(dict(env, SHOP_SOURCE_PARENT_SHA="5" * 40), report))
     expect_refusal(
+        "workflow_identity_invalid",
+        lambda: check_context(
+            dict(env, SHOP_SOURCE_PARENT_SHA=RETIRED_SOURCE_PARENT),
+            report,
+        ))
+    expect_refusal(
         "producer_context_invalid",
         lambda: check_context(env, dict(report, nativeTree="6" * 40)))
+    expect_refusal(
+        "producer_context_invalid",
+        lambda: check_context(
+            env,
+            dict(report, nativeTree=RETIRED_NATIVE_TREE),
+        ))
 
 
 def sha256(path):
