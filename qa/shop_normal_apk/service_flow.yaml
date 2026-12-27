@@ -8,10 +8,11 @@ appId: dev.supermega.supermega_shop.qa
       - tapOn: '(?s)^ဆက်တင်များ\s+တဘ်\s+(?:5|၅)\s+အနက်\s+(?:5|၅)\s+ခု$'
       - tapOn: "English"
       - scrollUntilVisible:
-          element: "Service setup"
+          element: '(?s)^Service setup\s+Configure services, staff and rooms\.$'
           direction: DOWN
           timeout: 15000
-      - tapOn: "Service setup"
+      - tapOn:
+          text: '(?s)^Service setup\s+Configure services, staff and rooms\.$'
       - tapOn: "Start from a preset"
       - tapOn: "Massage · 60 min · MMK"
       - inputText: "2500"

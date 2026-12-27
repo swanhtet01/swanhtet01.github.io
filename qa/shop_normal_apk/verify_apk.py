@@ -13,10 +13,10 @@ import zipfile
 
 SOURCE_SHA = os.environ.get("SHOP_SOURCE_SHA", "")
 SOURCE_TREE = os.environ.get("SHOP_SOURCE_TREE", "")
-SOURCE_PARENT = "9ca51b86ffee4b3b110a9e71b3eaf2884e310507"
-SOURCE_GRANDPARENT = "6ec353daecc10fd281a2f5930e66c91612fe1f81"
-RETIRED_SOURCE_PARENT = "6ec353daecc10fd281a2f5930e66c91612fe1f81"
-RETIRED_SOURCE_GRANDPARENT = "3c1f0dfa83476c9b56dd70475955fabc2b401802"
+SOURCE_PARENT = "0d70b120fac2f2cc68cadfa4d4beebdd7eadeea0"
+SOURCE_GRANDPARENT = "9ca51b86ffee4b3b110a9e71b3eaf2884e310507"
+RETIRED_SOURCE_PARENT = "9ca51b86ffee4b3b110a9e71b3eaf2884e310507"
+RETIRED_SOURCE_GRANDPARENT = "6ec353daecc10fd281a2f5930e66c91612fe1f81"
 NATIVE_TREE = "a12e7cb54170091efabd957dc5ad8b91efbd6015"
 RETIRED_NATIVE_TREE = "a69ac9d0655955ca7d1c404211dcb9309ebc6dba"
 EXPECTED_CHANGED_PATHS = (
@@ -50,7 +50,7 @@ def require(ok, reason):
 
 
 def admit_source_delta(names, statuses, entries):
-    """Only the one-shot workflow and bounded Service YAML correction may differ."""
+    """Only the one-shot workflow and bounded Service semantics selector correction may differ."""
     require(tuple(names) == EXPECTED_CHANGED_PATHS,
             "normal_apk_changed_paths_invalid")
     require(tuple(statuses) == tuple(
