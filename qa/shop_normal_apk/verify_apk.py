@@ -13,19 +13,17 @@ import zipfile
 
 SOURCE_SHA = os.environ.get("SHOP_SOURCE_SHA", "")
 SOURCE_TREE = os.environ.get("SHOP_SOURCE_TREE", "")
-SOURCE_PARENT = "cc3fa4d9c7c029afcf63ba455b567b9c466b3d0d"
-SOURCE_GRANDPARENT = "a75a89c9f3bd7ce669efb14f7479c258b998c5a0"
-RETIRED_SOURCE_PARENT = "a75a89c9f3bd7ce669efb14f7479c258b998c5a0"
-RETIRED_SOURCE_GRANDPARENT = "0d70b120fac2f2cc68cadfa4d4beebdd7eadeea0"
+SOURCE_PARENT = "346fd0c852d3c88f6016139740d82cf05bd90bcc"
+SOURCE_GRANDPARENT = "cc3fa4d9c7c029afcf63ba455b567b9c466b3d0d"
+RETIRED_SOURCE_PARENT = "cc3fa4d9c7c029afcf63ba455b567b9c466b3d0d"
+RETIRED_SOURCE_GRANDPARENT = "a75a89c9f3bd7ce669efb14f7479c258b998c5a0"
 NATIVE_TREE = "a12e7cb54170091efabd957dc5ad8b91efbd6015"
 RETIRED_NATIVE_TREE = "a69ac9d0655955ca7d1c404211dcb9309ebc6dba"
 EXPECTED_CHANGED_PATHS = (
     ".github/workflows/shop-normal-apk-qa.yml",
-    "qa/shop_normal_apk/service_flow.yaml",
     "qa/shop_normal_apk/verify_apk.py",
-    "qa/shop_normal_apk/verify_state.py",
 )
-EXPECTED_CHANGED_STATUSES = ("M", "M", "M", "M")
+EXPECTED_CHANGED_STATUSES = ("M", "M")
 APP_ID = "dev.supermega.supermega_shop.qa"
 RESOURCE_PACKAGES = {APP_ID, "dev.supermega.supermega_shop"}
 ANDROID = "{http://schemas.android.com/apk/res/android}"
@@ -50,7 +48,7 @@ def require(ok, reason):
 
 
 def admit_source_delta(names, statuses, entries):
-    """Only the one-shot workflow and bounded Service staff-field navigation correction may differ."""
+    """Only the one-shot workflow and restore-only Gradle cache correction may differ."""
     require(tuple(names) == EXPECTED_CHANGED_PATHS,
             "normal_apk_changed_paths_invalid")
     require(tuple(statuses) == tuple(
@@ -178,6 +176,73 @@ def verify_maestro_acquisition_flow(source):
             "maestro_acquisition_flow_invalid")
 
 
+_GRADLE_CACHE_ACTION = (
+    "actions/cache/restore@"
+    "55cc8345863c7cc4c66a329aec7e433d2d1c52a9"
+)
+_GRADLE_CACHE_PATH = "~/.gradle/caches/modules-2/files-2.1"
+_GRADLE_CACHE_KEY = (
+    "shop-gradle-${{ runner.os }}-${{ runner.arch }}-"
+    "${{ hashFiles('mobile/shop_pos/android/**/*.gradle.kts', "
+    "'mobile/shop_pos/android/gradle.properties', "
+    "'mobile/shop_pos/android/gradle/wrapper/gradle-wrapper.properties') }}"
+)
+_GRADLE_CACHE_RESTORE_BLOCK = f"""      - name: Restore exact Gradle dependency cache
+        id: gradle_modules_cache
+        uses: {_GRADLE_CACHE_ACTION} # v6.1.0
+        with:
+          path: {_GRADLE_CACHE_PATH}
+          key: {_GRADLE_CACHE_KEY}
+          fail-on-cache-miss: true"""
+_GRADLE_CACHE_HIT_BLOCK = """      - name: Require exact Gradle dependency cache hit
+        env:
+          SHOP_GRADLE_CACHE_HIT: ${{ steps.gradle_modules_cache.outputs.cache-hit }}
+        run: test "$SHOP_GRADLE_CACHE_HIT" = 'true'"""
+_WORKFLOW_BEFORE_GUARD = (
+    "github.event.before == "
+    "'346fd0c852d3c88f6016139740d82cf05bd90bcc'"
+)
+_WORKFLOW_PARENT_GUARD = (
+    "SHOP_SOURCE_PARENT_SHA: "
+    "'346fd0c852d3c88f6016139740d82cf05bd90bcc'"
+)
+_WORKFLOW_GRANDPARENT_GUARD = (
+    "SHOP_SOURCE_GRANDPARENT_SHA: "
+    "'cc3fa4d9c7c029afcf63ba455b567b9c466b3d0d'"
+)
+
+
+def verify_gradle_cache_restore(source):
+    require(isinstance(source, str) and 0 < len(source) <= 32768,
+            "gradle_cache_restore_invalid")
+    require(not re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", source),
+            "gradle_cache_restore_invalid")
+    required_once = (
+        _GRADLE_CACHE_RESTORE_BLOCK,
+        _GRADLE_CACHE_HIT_BLOCK,
+        _GRADLE_CACHE_ACTION,
+        _GRADLE_CACHE_PATH,
+        _GRADLE_CACHE_KEY,
+        _WORKFLOW_BEFORE_GUARD,
+        _WORKFLOW_PARENT_GUARD,
+        _WORKFLOW_GRANDPARENT_GUARD,
+    )
+    require(all(source.count(token) == 1 for token in required_once)
+            and "actions/cache@" not in source
+            and "actions/cache/save@" not in source
+            and "restore-keys:" not in source
+            and "lookup-only:" not in source,
+            "gradle_cache_restore_invalid")
+    flutter_at = source.index("      - name: Set up pinned Flutter SDK")
+    restore_at = source.index(_GRADLE_CACHE_RESTORE_BLOCK)
+    hit_at = source.index(_GRADLE_CACHE_HIT_BLOCK)
+    build_at = source.index(
+        "      - name: Build ordinary synthetic QA launcher APK",
+    )
+    require(flutter_at < restore_at < hit_at < build_at,
+            "gradle_cache_restore_invalid")
+
+
 def expect_refusal(reason, callback):
     try:
         callback()
@@ -197,6 +262,14 @@ def self_test():
     )
     entries = tuple("100644 blob\t" + name for name in names)
     admit_source_delta(names, statuses, entries)
+    workflow_path = (
+        Path(__file__).parents[2]
+        / ".github"
+        / "workflows"
+        / "shop-normal-apk-qa.yml"
+    )
+    workflow = workflow_path.read_text(encoding="utf-8")
+    verify_gradle_cache_restore(workflow)
     flow_path = Path(__file__).with_name("first_sales.yaml")
     flow = flow_path.read_text(encoding="utf-8")
     verify_launcher_anr_flow(flow)
@@ -218,6 +291,44 @@ def self_test():
                     runner.replace(before, after, 1),
                 ),
         )
+    for before, after in (
+        (_GRADLE_CACHE_ACTION,
+         "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9"),
+        ("55cc8345863c7cc4c66a329aec7e433d2d1c52a9", "0" * 40),
+        (_GRADLE_CACHE_KEY, _GRADLE_CACHE_KEY.replace("shop-gradle-", "wrong-")),
+        (_GRADLE_CACHE_PATH, "~/.gradle/caches"),
+        (_GRADLE_CACHE_HIT_BLOCK, ""),
+        ("fail-on-cache-miss: true", "fail-on-cache-miss: false"),
+        (_WORKFLOW_BEFORE_GUARD,
+         _WORKFLOW_BEFORE_GUARD.replace(SOURCE_PARENT, RETIRED_SOURCE_PARENT)),
+        (_WORKFLOW_PARENT_GUARD,
+         _WORKFLOW_PARENT_GUARD.replace(
+             SOURCE_PARENT, RETIRED_SOURCE_PARENT,
+         )),
+        (_WORKFLOW_GRANDPARENT_GUARD,
+         _WORKFLOW_GRANDPARENT_GUARD.replace(
+             SOURCE_GRANDPARENT, RETIRED_SOURCE_GRANDPARENT,
+         )),
+    ):
+        expect_refusal(
+            "gradle_cache_restore_invalid",
+            lambda before=before, after=after:
+                verify_gradle_cache_restore(
+                    workflow.replace(before, after, 1),
+                ),
+        )
+    expect_refusal(
+        "gradle_cache_restore_invalid",
+        lambda: verify_gradle_cache_restore(
+            workflow.replace(
+                "          fail-on-cache-miss: true",
+                "          fail-on-cache-miss: true\n"
+                "          restore-keys: shop-gradle-",
+                1,
+            ),
+        ),
+    )
+
     expect_refusal(
         "launcher_anr_flow_invalid",
         lambda: verify_launcher_anr_flow(

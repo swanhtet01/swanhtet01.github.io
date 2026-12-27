@@ -19,7 +19,7 @@ jobs:
       github.event_name == 'pull_request' &&
       github.event.action == 'synchronize' &&
       contains(github.event.pull_request.labels.*.name, 'shop-normal-apk-qa') &&
-      github.event.before == 'cc3fa4d9c7c029afcf63ba455b567b9c466b3d0d' &&
+      github.event.before == '346fd0c852d3c88f6016139740d82cf05bd90bcc' &&
       github.event.after == github.event.pull_request.head.sha &&
       github.repository == 'swanhtet01/swanhtet01.github.io' &&
       github.repository_id == '1034056731' &&
@@ -40,8 +40,8 @@ jobs:
       contents: read
     env:
       SHOP_SOURCE_SHA: ${{ github.event.pull_request.head.sha }}
-      SHOP_SOURCE_PARENT_SHA: 'cc3fa4d9c7c029afcf63ba455b567b9c466b3d0d'
-      SHOP_SOURCE_GRANDPARENT_SHA: 'a75a89c9f3bd7ce669efb14f7479c258b998c5a0'
+      SHOP_SOURCE_PARENT_SHA: '346fd0c852d3c88f6016139740d82cf05bd90bcc'
+      SHOP_SOURCE_GRANDPARENT_SHA: 'cc3fa4d9c7c029afcf63ba455b567b9c466b3d0d'
       SHOP_WORKFLOW_SHA: ${{ github.workflow_sha }}
       SHOP_REPOSITORY_ID: ${{ github.repository_id }}
       SHOP_REPOSITORY_PRIVATE: ${{ github.event.repository.private }}
@@ -120,6 +120,19 @@ jobs:
         with:
           flutter-version: '3.47.8'
           cache: false
+
+      - name: Restore exact Gradle dependency cache
+        id: gradle_modules_cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/caches/modules-2/files-2.1
+          key: shop-gradle-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mobile/shop_pos/android/**/*.gradle.kts', 'mobile/shop_pos/android/gradle.properties', 'mobile/shop_pos/android/gradle/wrapper/gradle-wrapper.properties') }}
+          fail-on-cache-miss: true
+
+      - name: Require exact Gradle dependency cache hit
+        env:
+          SHOP_GRADLE_CACHE_HIT: ${{ steps.gradle_modules_cache.outputs.cache-hit }}
+        run: test "$SHOP_GRADLE_CACHE_HIT" = 'true'
 
       - name: Build ordinary synthetic QA launcher APK
         timeout-minutes: 22
