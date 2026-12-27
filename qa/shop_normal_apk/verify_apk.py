@@ -13,19 +13,18 @@ import zipfile
 
 SOURCE_SHA = os.environ.get("SHOP_SOURCE_SHA", "")
 SOURCE_TREE = os.environ.get("SHOP_SOURCE_TREE", "")
-SOURCE_PARENT = "0d70b120fac2f2cc68cadfa4d4beebdd7eadeea0"
-SOURCE_GRANDPARENT = "9ca51b86ffee4b3b110a9e71b3eaf2884e310507"
-RETIRED_SOURCE_PARENT = "9ca51b86ffee4b3b110a9e71b3eaf2884e310507"
-RETIRED_SOURCE_GRANDPARENT = "6ec353daecc10fd281a2f5930e66c91612fe1f81"
+SOURCE_PARENT = "a75a89c9f3bd7ce669efb14f7479c258b998c5a0"
+SOURCE_GRANDPARENT = "0d70b120fac2f2cc68cadfa4d4beebdd7eadeea0"
+RETIRED_SOURCE_PARENT = "0d70b120fac2f2cc68cadfa4d4beebdd7eadeea0"
+RETIRED_SOURCE_GRANDPARENT = "9ca51b86ffee4b3b110a9e71b3eaf2884e310507"
 NATIVE_TREE = "a12e7cb54170091efabd957dc5ad8b91efbd6015"
 RETIRED_NATIVE_TREE = "a69ac9d0655955ca7d1c404211dcb9309ebc6dba"
 EXPECTED_CHANGED_PATHS = (
     ".github/workflows/shop-normal-apk-qa.yml",
-    "qa/shop_normal_apk/service_flow.yaml",
+    "qa/shop_normal_apk/run_flow.sh",
     "qa/shop_normal_apk/verify_apk.py",
-    "qa/shop_normal_apk/verify_state.py",
 )
-EXPECTED_CHANGED_STATUSES = ("M", "M", "M", "M")
+EXPECTED_CHANGED_STATUSES = ("M", "M", "M")
 APP_ID = "dev.supermega.supermega_shop.qa"
 RESOURCE_PACKAGES = {APP_ID, "dev.supermega.supermega_shop"}
 ANDROID = "{http://schemas.android.com/apk/res/android}"
@@ -50,7 +49,7 @@ def require(ok, reason):
 
 
 def admit_source_delta(names, statuses, entries):
-    """Only the one-shot workflow and bounded Service semantics selector correction may differ."""
+    """Only the one-shot workflow and bounded Maestro acquisition correction may differ."""
     require(tuple(names) == EXPECTED_CHANGED_PATHS,
             "normal_apk_changed_paths_invalid")
     require(tuple(statuses) == tuple(
@@ -131,6 +130,52 @@ def verify_launcher_anr_flow(source):
             and source.count("id: shop.saved-receipt") == 2,
             "launcher_anr_flow_invalid")
 
+_MAESTRO_URL = (
+    "https://github.com/mobile-dev-inc/Maestro/releases/download/"
+    "cli-2.13.0/maestro.zip"
+)
+_MAESTRO_SHA256 = (
+    "ccc536679ed35e3a84b7e9e5c364f2371204c291fb331fec8c00e3e496dda5ff"
+)
+_MAESTRO_ACQUISITION_BLOCK = """maestro_url='https://github.com/mobile-dev-inc/Maestro/releases/download/cli-2.13.0/maestro.zip'
+maestro_sha256='ccc536679ed35e3a84b7e9e5c364f2371204c291fb331fec8c00e3e496dda5ff'
+maestro_zip="$RUNNER_TEMP/maestro.zip"
+maestro_fetch_ok=false
+for attempt in 1 2 3; do
+  rm -f -- "$maestro_zip"
+  if curl --fail --location --silent --show-error \\
+    --proto '=https' --proto-redir '=https' \\
+    --connect-timeout 20 --max-time 90 \\
+    "$maestro_url" --output "$maestro_zip"; then
+    maestro_fetch_ok=true
+    break
+  fi
+  test "$attempt" -lt 3 || break
+  sleep "$((attempt * 2))"
+done
+test "$maestro_fetch_ok" = true
+printf '%s  %s\\n' "$maestro_sha256" "$maestro_zip" | sha256sum -c -"""
+
+
+def verify_maestro_acquisition_flow(source):
+    require(isinstance(source, str) and 0 < len(source) <= 32768,
+            "maestro_acquisition_flow_invalid")
+    require(not re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", source),
+            "maestro_acquisition_flow_invalid")
+    require(source.count(_MAESTRO_ACQUISITION_BLOCK) == 1
+            and source.count(_MAESTRO_URL) == 1
+            and source.count(_MAESTRO_SHA256) == 1
+            and "get.maestro.mobile.dev" not in source
+            and "--insecure" not in source,
+            "maestro_acquisition_flow_invalid")
+    acquire_at = source.index(_MAESTRO_ACQUISITION_BLOCK)
+    extract_at = source.find(
+        'mkdir -p "$RUNNER_TEMP/maestro-cli"', acquire_at,
+    )
+    require(extract_at > acquire_at
+            and source.find("unzip -q", extract_at) > extract_at,
+            "maestro_acquisition_flow_invalid")
+
 
 def expect_refusal(reason, callback):
     try:
@@ -154,6 +199,24 @@ def self_test():
     flow_path = Path(__file__).with_name("first_sales.yaml")
     flow = flow_path.read_text(encoding="utf-8")
     verify_launcher_anr_flow(flow)
+    runner_path = Path(__file__).with_name("run_flow.sh")
+    runner = runner_path.read_text(encoding="utf-8")
+    verify_maestro_acquisition_flow(runner)
+    for before, after in (
+        (_MAESTRO_URL, "https://get.maestro.mobile.dev"),
+        (_MAESTRO_SHA256, "0" * 64),
+        ("for attempt in 1 2 3; do", "for attempt in 1 2 4; do"),
+        ("--connect-timeout 20", "--connect-timeout 0"),
+        ('test "$maestro_fetch_ok" = true',
+         'test "$maestro_fetch_ok" != false'),
+    ):
+        expect_refusal(
+            "maestro_acquisition_flow_invalid",
+            lambda before=before, after=after:
+                verify_maestro_acquisition_flow(
+                    runner.replace(before, after, 1),
+                ),
+        )
     expect_refusal(
         "launcher_anr_flow_invalid",
         lambda: verify_launcher_anr_flow(

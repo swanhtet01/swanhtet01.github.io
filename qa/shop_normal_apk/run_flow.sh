@@ -47,10 +47,24 @@ done
 shop_route_snapshot
 test -z "$shop_default_route4"
 test -z "$shop_default_route6"
-curl --fail --location --silent --show-error --max-time 300 \
-  https://github.com/mobile-dev-inc/Maestro/releases/download/cli-2.13.0/maestro.zip \
-  --output "$RUNNER_TEMP/maestro.zip"
-echo 'ccc536679ed35e3a84b7e9e5c364f2371204c291fb331fec8c00e3e496dda5ff  '"$RUNNER_TEMP"'/maestro.zip' | sha256sum -c -
+maestro_url='https://github.com/mobile-dev-inc/Maestro/releases/download/cli-2.13.0/maestro.zip'
+maestro_sha256='ccc536679ed35e3a84b7e9e5c364f2371204c291fb331fec8c00e3e496dda5ff'
+maestro_zip="$RUNNER_TEMP/maestro.zip"
+maestro_fetch_ok=false
+for attempt in 1 2 3; do
+  rm -f -- "$maestro_zip"
+  if curl --fail --location --silent --show-error \
+    --proto '=https' --proto-redir '=https' \
+    --connect-timeout 20 --max-time 90 \
+    "$maestro_url" --output "$maestro_zip"; then
+    maestro_fetch_ok=true
+    break
+  fi
+  test "$attempt" -lt 3 || break
+  sleep "$((attempt * 2))"
+done
+test "$maestro_fetch_ok" = true
+printf '%s  %s\n' "$maestro_sha256" "$maestro_zip" | sha256sum -c -
 mkdir -p "$RUNNER_TEMP/maestro-cli"
 unzip -q "$RUNNER_TEMP/maestro.zip" -d "$RUNNER_TEMP/maestro-cli"
 # Bind diagnostics to only this fresh AVD attempt. Never retain raw logcat.
