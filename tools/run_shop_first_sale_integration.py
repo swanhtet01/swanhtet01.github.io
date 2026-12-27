@@ -5,10 +5,10 @@ import errno
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
-BASE="936c03954aa7122c68f251125a19c93075a021cd"
-BASE_TREE="10626c8e3d1f63da45527f4bd6805975e23922a2"
-BASE_NATIVE_TREE="774860866870b56287e12402de6fb200db63238e"
-EXPECTED_NATIVE_TREE="774860866870b56287e12402de6fb200db63238e"
+BASE="75dfea66e9abfd64118a0bf1339ff263c34db720"
+BASE_TREE="8a322de5d2277ea59651cc04a4dd713971befa66"
+BASE_NATIVE_TREE="a12e7cb54170091efabd957dc5ad8b91efbd6015"
+EXPECTED_NATIVE_TREE="a12e7cb54170091efabd957dc5ad8b91efbd6015"
 DIAGNOSTIC_PREDECESSOR="07a6cf28b8489a1b91b653c95e918a5115c4ef3d"
 BASE_REF="codex/shop-main-integration-20261022"
 BASE_SHA="4977d4caafa6921e83c97c950a154d3bd8aaf584"
@@ -5778,10 +5778,10 @@ def run_self_tests():
     finally:
         globals()["git"]=saved_git
         os.environ.clear(); os.environ.update(saved_environment)
-    need(BASE=="936c03954aa7122c68f251125a19c93075a021cd"
-         and BASE_TREE=="10626c8e3d1f63da45527f4bd6805975e23922a2"
-         and BASE_NATIVE_TREE=="774860866870b56287e12402de6fb200db63238e"
-         and EXPECTED_NATIVE_TREE=="774860866870b56287e12402de6fb200db63238e"
+    need(BASE=="75dfea66e9abfd64118a0bf1339ff263c34db720"
+         and BASE_TREE=="8a322de5d2277ea59651cc04a4dd713971befa66"
+         and BASE_NATIVE_TREE=="a12e7cb54170091efabd957dc5ad8b91efbd6015"
+         and EXPECTED_NATIVE_TREE=="a12e7cb54170091efabd957dc5ad8b91efbd6015"
          and WORKFLOW==Path(".github/workflows/shop-first-sale-integration.yml")
          and WORKFLOW_SHA=="44e5578ba445b7065186b1246d8e42fb4b21d23872ea2092e58c0d1aa006252f"
          and NATIVE_WORKFLOW==Path(".github/workflows/shop-native-ci.yml")
