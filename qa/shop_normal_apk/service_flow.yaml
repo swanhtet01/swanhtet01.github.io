@@ -1,0 +1,84 @@
+appId: dev.supermega.supermega_shop.qa
+---
+- runFlow:
+    when:
+      true: ${PHASE == "service"}
+    commands:
+      - launchApp
+      - tapOn: '(?s)^ဆက်တင်များ\s+တဘ်\s+(?:5|၅)\s+အနက်\s+(?:5|၅)\s+ခု$'
+      - tapOn: "English"
+      - scrollUntilVisible:
+          element: "Service setup"
+          direction: DOWN
+          timeout: 15000
+      - tapOn: "Service setup"
+      - tapOn: "Start from a preset"
+      - tapOn: "Massage · 60 min · MMK"
+      - inputText: "2500"
+      - tapOn: "Facial · 45 min · MMK"
+      - inputText: "3000"
+      - tapOn: "Foot massage · 30 min · MMK"
+      - inputText: "2000"
+      - tapOn:
+          id: "starter-staff-name"
+      - inputText: "Aye"
+      - hideKeyboard
+      - tapOn: "Save services"
+      - back
+      - tapOn:
+          text: "(?s)^Today\s+Tab 1 of 5$"
+      - tapOn:
+          id: "shop-today-service-schedule"
+      - tapOn: "New booking"
+      - tapOn:
+          id: "service-booking-label"
+      - inputText: "Fictional Service QA"
+      - tapOn:
+          id: "service-booking-service"
+      - tapOn: "Massage"
+      - tapOn:
+          id: "service-booking-staff-wellness-01"
+      - tapOn: "Aye"
+      - tapOn: "Save booking"
+      - assertVisible: "Fictional Service QA"
+      - scrollUntilVisible:
+          element: "Check in"
+          direction: DOWN
+          timeout: 15000
+      - tapOn: "Check in"
+      - scrollUntilVisible:
+          element: "Charge"
+          direction: DOWN
+          timeout: 15000
+      - tapOn: "Charge"
+      - assertVisible: "Receive cash"
+      - tapOn: "Cash received"
+      - eraseText
+      - inputText: "3000"
+      - hideKeyboard
+      - tapOn: "Confirm cash received"
+      - assertVisible: "Saved receipt"
+      - assertVisible: "Booking:"
+      - assertVisible: "Total: 2,500 MMK"
+      - assertVisible: "Cash received: 3,000 MMK"
+      - assertVisible: "Change: 500 MMK"
+- runFlow:
+    when:
+      true: ${PHASE == "service-reopen"}
+    commands:
+      - launchApp
+      - tapOn:
+          text: "(?s)^Today\s+Tab 1 of 5$"
+      - tapOn:
+          id: "shop-today-service-schedule"
+      - assertVisible: "Fictional Service QA"
+      - scrollUntilVisible:
+          element: "View sale"
+          direction: DOWN
+          timeout: 15000
+      - tapOn: "View sale"
+      - assertVisible: "Saved receipt"
+      - assertVisible: "Booking:"
+      - assertVisible: "Total: 2,500 MMK"
+      - assertVisible: "Cash received: 3,000 MMK"
+      - assertVisible: "Change: 500 MMK"

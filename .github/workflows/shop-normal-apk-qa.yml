@@ -19,7 +19,7 @@ jobs:
       github.event_name == 'pull_request' &&
       github.event.action == 'synchronize' &&
       contains(github.event.pull_request.labels.*.name, 'shop-normal-apk-qa') &&
-      github.event.before == '4bdef6054ea0a3af33c237a834c71676b4944bee' &&
+      github.event.before == '3c1f0dfa83476c9b56dd70475955fabc2b401802' &&
       github.event.after == github.event.pull_request.head.sha &&
       github.repository == 'swanhtet01/swanhtet01.github.io' &&
       github.repository_id == '1034056731' &&
@@ -40,8 +40,8 @@ jobs:
       contents: read
     env:
       SHOP_SOURCE_SHA: ${{ github.event.pull_request.head.sha }}
-      SHOP_SOURCE_PARENT_SHA: '4bdef6054ea0a3af33c237a834c71676b4944bee'
-      SHOP_SOURCE_GRANDPARENT_SHA: 'b1b55aa953a5a3d63959e45a5315992e0d10a706'
+      SHOP_SOURCE_PARENT_SHA: '3c1f0dfa83476c9b56dd70475955fabc2b401802'
+      SHOP_SOURCE_GRANDPARENT_SHA: '75dfea66e9abfd64118a0bf1339ff263c34db720'
       SHOP_WORKFLOW_SHA: ${{ github.workflow_sha }}
       SHOP_REPOSITORY_ID: ${{ github.repository_id }}
       SHOP_REPOSITORY_PRIVATE: ${{ github.event.repository.private }}
@@ -87,6 +87,8 @@ jobs:
           export SHOP_SOURCE_TREE="$(git rev-parse 'HEAD^{tree}')"
           printf 'SHOP_SOURCE_TREE=%s\n' "$SHOP_SOURCE_TREE" >> "$GITHUB_ENV"
           python3 -B qa/shop_normal_apk/verify_apk.py --self-test
+          python3 -B qa/shop_normal_apk/verify_state.py service-self-test \
+            --flow qa/shop_normal_apk/service_flow.yaml
           bash -n qa/shop_normal_apk/prepare_avd.sh qa/shop_normal_apk/run_flow.sh
           python3 - <<'PY'
           import ast
@@ -204,6 +206,7 @@ jobs:
           PY
           cp qa/shop_normal_apk/verify_state.py exact/state_probe.py
           cp qa/shop_normal_apk/first_sales.yaml exact/flow.yaml
+          cp qa/shop_normal_apk/service_flow.yaml exact/service-flow.yaml
           cp qa/shop_normal_apk/recovery.yaml exact/recovery.yaml
           cp qa/shop_normal_apk/prepare_avd.sh exact/prepare_avd.sh
           cp qa/shop_normal_apk/run_flow.sh exact/run_flow.sh
@@ -277,6 +280,9 @@ jobs:
           assert stage['schema'] == 'supermega.shop_normal_apk_journey_stage.v1'
           assert stage['status'] == 'PASS_PRE_CLEANUP'
           assert stage['promotionEligible'] is False
+          assert stage['serviceReceiptBinding'] == 'PASS'
+          assert stage['serviceProcessRestart'] == 'PASS'
+          assert stage['physicalPrinterScanner'] == 'NOT_RUN'
           assert stage['kvmAclRestored'] is False
           assert stage['avdDirectoryCleanup'] == 'NOT_RUN'
           result = {**stage,
@@ -304,6 +310,8 @@ jobs:
             exact/reopened-state.json
             exact/restore-stage.json
             exact/restored-state.json
+            exact/service-state.json
+            exact/service-reopened-state.json
             exact/failure-screen.png
             exact/failure-ui.xml
             exact/failure-stage.json

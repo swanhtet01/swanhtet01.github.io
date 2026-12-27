@@ -13,17 +13,20 @@ import zipfile
 
 SOURCE_SHA = os.environ.get("SHOP_SOURCE_SHA", "")
 SOURCE_TREE = os.environ.get("SHOP_SOURCE_TREE", "")
-SOURCE_PARENT = "4bdef6054ea0a3af33c237a834c71676b4944bee"
-SOURCE_GRANDPARENT = "b1b55aa953a5a3d63959e45a5315992e0d10a706"
-RETIRED_SOURCE_PARENT = "b1b55aa953a5a3d63959e45a5315992e0d10a706"
-RETIRED_SOURCE_GRANDPARENT = "351a835c283180506a457c0c5db02657dca78a94"
+SOURCE_PARENT = "3c1f0dfa83476c9b56dd70475955fabc2b401802"
+SOURCE_GRANDPARENT = "75dfea66e9abfd64118a0bf1339ff263c34db720"
+RETIRED_SOURCE_PARENT = "4bdef6054ea0a3af33c237a834c71676b4944bee"
+RETIRED_SOURCE_GRANDPARENT = "b1b55aa953a5a3d63959e45a5315992e0d10a706"
 NATIVE_TREE = "a12e7cb54170091efabd957dc5ad8b91efbd6015"
 RETIRED_NATIVE_TREE = "a69ac9d0655955ca7d1c404211dcb9309ebc6dba"
 EXPECTED_CHANGED_PATHS = (
     ".github/workflows/shop-normal-apk-qa.yml",
-    "qa/shop_normal_apk/first_sales.yaml",
+    "qa/shop_normal_apk/run_flow.sh",
+    "qa/shop_normal_apk/service_flow.yaml",
     "qa/shop_normal_apk/verify_apk.py",
+    "qa/shop_normal_apk/verify_state.py",
 )
+EXPECTED_CHANGED_STATUSES = ("M", "M", "A", "M", "M")
 APP_ID = "dev.supermega.supermega_shop.qa"
 RESOURCE_PACKAGES = {APP_ID, "dev.supermega.supermega_shop"}
 ANDROID = "{http://schemas.android.com/apk/res/android}"
@@ -48,11 +51,15 @@ def require(ok, reason):
 
 
 def admit_source_delta(names, statuses, entries):
-    """Only the one-shot workflow, launcher fixture and admission may differ."""
+    """Only the one-shot workflow and bounded Service installed-QA slice may differ."""
     require(tuple(names) == EXPECTED_CHANGED_PATHS,
             "normal_apk_changed_paths_invalid")
     require(tuple(statuses) == tuple(
-                "M\t" + name for name in EXPECTED_CHANGED_PATHS),
+                status + "\t" + name
+                for status, name in zip(
+                    EXPECTED_CHANGED_STATUSES, EXPECTED_CHANGED_PATHS,
+                    strict=True,
+                )),
             "normal_apk_changed_status_invalid")
     require(tuple(entries) == tuple("100644 blob\t" + name
                                     for name in EXPECTED_CHANGED_PATHS),
@@ -137,7 +144,12 @@ def expect_refusal(reason, callback):
 
 def self_test():
     names = EXPECTED_CHANGED_PATHS
-    statuses = tuple("M\t" + name for name in names)
+    statuses = tuple(
+        status + "\t" + name
+        for status, name in zip(
+            EXPECTED_CHANGED_STATUSES, names, strict=True,
+        )
+    )
     entries = tuple("100644 blob\t" + name for name in names)
     admit_source_delta(names, statuses, entries)
     flow_path = Path(__file__).with_name("first_sales.yaml")

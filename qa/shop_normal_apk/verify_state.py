@@ -33,6 +33,7 @@ ALLOWED_EVIDENCE_SIDECARS = frozenset({
 MAX_DATABASE_BYTES = 64 * 1024 * 1024
 MAX_EVIDENCE_BYTES = MAX_DATABASE_BYTES + 4096 + 264
 SNAPSHOT_SCHEMA = "supermega.private_shop_installed_state.v1"
+SERVICE_SNAPSHOT_SCHEMA = "supermega.private_service_installed_state.v1"
 STAGE_SCHEMA = "supermega.private_shop_restore_stage.v1"
 EVIDENCE_HMAC_KEY = b"SuperMega-Shop-public-synthetic-QA-integrity-v1"
 EVIDENCE_HEADER_KEYS = (
@@ -328,6 +329,405 @@ def inspect_database(path):
     }
 
 
+
+def _service_booking(snapshot):
+    try:
+        value = json.loads(snapshot)
+    except (TypeError, ValueError) as exc:
+        raise Refusal("service_booking_snapshot_invalid") from exc
+    require(type(value) is dict and value.get("schema") ==
+            "supermega.service-bookings.v1" and
+            type(value.get("bookings")) is list and
+            len(value["bookings"]) == 1, "service_booking_snapshot_invalid")
+    booking = value["bookings"][0]
+    require(type(booking) is dict and
+            booking.get("label") == "Fictional Service QA" and
+            booking.get("serviceId") == "wellness-01" and
+            booking.get("serviceName") == "Massage" and
+            booking.get("staffId") == "starter-staff-01" and
+            booking.get("staffName") == "Aye" and
+            booking.get("roomId") is None and
+            booking.get("roomName") is None and
+            booking.get("priceMmk") == 2500 and
+            booking.get("status") == "checkedIn" and
+            booking.get("saleId") is None and
+            type(booking.get("id")) is str and
+            0 < len(booking["id"]) <= 160 and
+            type(booking.get("startsAtUtc")) is str and
+            booking["startsAtUtc"].endswith("Z") and
+            type(booking.get("endsAtUtc")) is str and
+            booking["endsAtUtc"].endswith("Z"),
+            "service_booking_snapshot_invalid")
+    return booking
+
+
+def inspect_service_database(path):
+    require(path.is_file() and not path.is_symlink() and
+            0 < path.stat().st_size <= MAX_DATABASE_BYTES,
+            "database_copy_invalid")
+    try:
+        connection = sqlite3.connect(path.resolve(strict=True).as_uri() + "?mode=ro",
+                                     uri=True)
+        connection.row_factory = sqlite3.Row
+        try:
+            connection.execute("PRAGMA query_only=ON")
+            require(connection.execute("PRAGMA quick_check(1)").fetchone()[0] == "ok",
+                    "database_integrity_failed")
+            products = _rows(connection, "SELECT id, name, price_mmk, on_hand "
+                             "FROM shop_products ORDER BY id")
+            sales = _rows(connection, "SELECT id, operation_id, request_fingerprint, "
+                          "total_mmk, payment_method, cash_tendered_mmk, "
+                          "created_at_millis FROM shop_sales ORDER BY id")
+            lines = _rows(connection, "SELECT sale_id, product_id, product_name, "
+                          "unit_price_mmk, quantity, line_total_mmk "
+                          "FROM shop_sale_lines ORDER BY id")
+            movements = _rows(connection, "SELECT sale_id, product_id, "
+                              "quantity_delta, reason FROM shop_stock_movements "
+                              "ORDER BY id")
+            bookings = _rows(connection, "SELECT booking_id, starts_at_ms, "
+                             "ends_at_ms, staff_id, room_id, status, snapshot_json "
+                             "FROM shop_service_bookings_v43 ORDER BY booking_id")
+            receipts = _rows(connection, "SELECT sale_id, booking_id, "
+                             "booking_snapshot_json, cash_tendered_mmk, "
+                             "created_at_millis FROM shop_service_cash_receipts_v44 "
+                             "ORDER BY sale_id")
+            outbox = _rows(connection, "SELECT operation_id, event_type, state, "
+                           "created_at_millis, payload_json FROM shop_sync_outbox "
+                           "ORDER BY operation_id")
+        finally:
+            connection.close()
+    except sqlite3.Error as exc:
+        raise Refusal("service_database_query_failed") from exc
+
+    require(len(products) == 1 and products[0]["name"] == "Tea" and
+            products[0]["price_mmk"] == 2500 and products[0]["on_hand"] == 2,
+            "product_state_mismatch")
+    require(len(sales) == 2 and len(bookings) == 1 and len(receipts) == 1,
+            "service_evidence_count_invalid")
+    receipt = receipts[0]
+    service_sales = [row for row in sales if row["id"] == receipt["sale_id"]]
+    require(len(service_sales) == 1, "service_sale_missing")
+    sale = service_sales[0]
+    retail = [row for row in sales if row["id"] != sale["id"]]
+    require(len(retail) == 1 and retail[0]["total_mmk"] == 2500 and
+            retail[0]["payment_method"] == "cash",
+            "retail_sale_changed")
+    booking_row = bookings[0]
+    booking = _service_booking(booking_row["snapshot_json"])
+    require(booking_row["booking_id"] == booking["id"] and
+            booking_row["staff_id"] == booking["staffId"] and
+            booking_row["room_id"] is None and
+            booking_row["status"] == "checkedIn" and
+            booking_row["ends_at_ms"] > booking_row["starts_at_ms"] and
+            receipt["booking_id"] == booking["id"] and
+            receipt["booking_snapshot_json"] == booking_row["snapshot_json"],
+            "service_booking_binding_invalid")
+    require(sale["operation_id"] == sale["id"] and
+            sale["total_mmk"] == 2500 and
+            sale["payment_method"] == "cash" and
+            sale["cash_tendered_mmk"] == 3000 and
+            receipt["cash_tendered_mmk"] == 3000 and
+            receipt["created_at_millis"] == sale["created_at_millis"],
+            "service_money_invalid")
+    expected_fingerprint = json.dumps({
+        "contract": "supermega.service.cash.v1",
+        "saleId": sale["id"],
+        "bookingSnapshot": booking_row["snapshot_json"],
+        "cashTenderedMmk": 3000,
+    }, separators=(",", ":"))
+    require(sale["request_fingerprint"] == expected_fingerprint,
+            "service_fingerprint_invalid")
+    require(not any(row["sale_id"] == sale["id"] for row in lines) and
+            not any(row["sale_id"] == sale["id"] for row in movements) and
+            len(lines) == 1 and len(movements) == 1,
+            "service_product_or_stock_effect_invalid")
+    service_events = [row for row in outbox if
+                      row["event_type"] ==
+                      "shop.service_cash_sale.completed.v1"]
+    retail_events = [row for row in outbox if
+                     row["event_type"] == "shop.cash_sale.completed.v1"]
+    require(len(service_events) == 1 and len(retail_events) == 1 and
+            service_events[0]["operation_id"] == sale["id"] and
+            service_events[0]["state"] == "pending" and
+            service_events[0]["created_at_millis"] == sale["created_at_millis"],
+            "service_outbox_invalid")
+    try:
+        payload = json.loads(service_events[0]["payload_json"])
+    except (TypeError, ValueError) as exc:
+        raise Refusal("service_outbox_payload_invalid") from exc
+    require(type(payload) is dict and set(payload) == {
+                "saleId", "bookingId", "serviceId", "bookingSnapshot",
+                "totalMmk", "paymentMethod", "cashTenderedMmk",
+                "cashChangeMmk", "createdAtMillis"} and
+            payload["saleId"] == sale["id"] and
+            payload["bookingId"] == booking["id"] and
+            payload["serviceId"] == "wellness-01" and
+            payload["bookingSnapshot"] == booking_row["snapshot_json"] and
+            payload["totalMmk"] == 2500 and
+            payload["paymentMethod"] == "cash" and
+            payload["cashTenderedMmk"] == 3000 and
+            payload["cashChangeMmk"] == 500 and
+            payload["createdAtMillis"] == sale["created_at_millis"],
+            "service_outbox_payload_invalid")
+    canonical = json.dumps({
+        "products": products, "sales": sales, "lines": lines,
+        "movements": movements, "bookings": bookings,
+        "receipts": receipts, "outbox": outbox,
+    }, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
+    return {
+        "stateSha256": digest_bytes(canonical),
+        "bookingId": booking["id"],
+        "saleId": sale["id"],
+        "totalMmk": 2500,
+        "cashTenderedMmk": 3000,
+        "cashChangeMmk": 500,
+        "counts": {
+            "products": 1, "sales": 2, "serviceReceipts": 1,
+            "serviceSaleLines": 0, "serviceStockMovements": 0,
+            "pendingServiceOutbox": 1,
+        },
+    }
+
+
+def _service_comparison(path, *, current_pid, state_digest):
+    require(path.is_file() and not path.is_symlink() and
+            path.stat().st_size <= 4096, "service_comparison_invalid")
+    try:
+        old = json.loads(path.read_text(encoding="utf-8"))
+    except (UnicodeError, ValueError) as exc:
+        raise Refusal("service_comparison_invalid") from exc
+    require(type(old) is dict and
+            old.get("schema") == SERVICE_SNAPSHOT_SCHEMA and
+            old.get("status") == "PASS" and
+            re.fullmatch(r"[a-f0-9]{64}", str(old.get("stateSha256", ""))) and
+            type(old.get("pid")) is int and old["pid"] > 0 and
+            old["stateSha256"] == state_digest and old["pid"] != current_pid,
+            "service_state_or_process_changed")
+
+
+def service_snapshot(client, *, compare=None):
+    client.admit_emulator()
+    pid = client.pid()
+    require(pid is not None, "running_qa_process_required")
+    client.force_stop()
+    with tempfile.TemporaryDirectory(prefix="shop-service-installed-state-") as directory:
+        db = Path(directory) / "supermega_shop.sqlite"
+        client.read_private_file(DATABASE, db, MAX_DATABASE_BYTES)
+        wal = Path(directory) / "supermega_shop.sqlite-wal"
+        kind = client.private_kind(DATABASE + "-wal")
+        if kind == "file":
+            client.read_private_file(DATABASE + "-wal", wal, MAX_DATABASE_BYTES)
+        else:
+            require(kind == "absent", "wal_state_invalid")
+        state = inspect_service_database(db)
+    if compare is not None:
+        _service_comparison(
+            compare, current_pid=pid, state_digest=state["stateSha256"],
+        )
+    return {
+        "schema": SERVICE_SNAPSHOT_SCHEMA, "status": "PASS", "pid": pid, **state,
+    }
+
+
+_SERVICE_CATALOG_PRICE_BLOCK = '''      - tapOn: "Facial · 45 min · MMK"
+      - inputText: "3000"'''
+_SERVICE_CASH_TENDER_BLOCK = '''      - tapOn: "Cash received"
+      - eraseText
+      - inputText: "3000"'''
+_SERVICE_VIEW_SALE_BLOCK = '''      - scrollUntilVisible:
+          element: "View sale"
+          direction: DOWN
+          timeout: 15000
+      - tapOn: "View sale"'''
+
+
+def verify_service_flow(path):
+    require(path.is_file() and not path.is_symlink() and
+            0 < path.stat().st_size <= 16384, "service_flow_invalid")
+    source = path.read_text(encoding="utf-8")
+    require(not re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", source),
+            "service_flow_invalid")
+    required = (
+        'appId: dev.supermega.supermega_shop.qa',
+        'PHASE == "service"', 'Service setup', 'Start from a preset',
+        _SERVICE_CATALOG_PRICE_BLOCK,
+        'Fictional Service QA', 'Check in', 'Charge', 'Receive cash',
+        _SERVICE_CASH_TENDER_BLOCK,
+        'Confirm cash received', 'Saved receipt',
+        'Total: 2,500 MMK', 'Cash received: 3,000 MMK',
+        'Change: 500 MMK', 'PHASE == "service-reopen"',
+        _SERVICE_VIEW_SALE_BLOCK,
+    )
+    position = -1
+    for token in required:
+        next_position = source.find(token, position + 1)
+        require(next_position > position, "service_flow_sequence_invalid")
+        position = next_position
+    require(source.count('PHASE == "service"') == 1 and
+            source.count('PHASE == "service-reopen"') == 1 and
+            source.count(_SERVICE_CATALOG_PRICE_BLOCK) == 1 and
+            source.count(_SERVICE_CASH_TENDER_BLOCK) == 1 and
+            source.count(_SERVICE_VIEW_SALE_BLOCK) == 1 and
+            source.count('inputText: "3000"') == 2 and
+            not re.search(r"(?i)run-as|sqlite|customstatement|pm clear|adb shell",
+                          source), "service_flow_scope_invalid")
+
+
+def service_self_test(flow):
+    verify_service_flow(flow)
+    source = flow.read_text(encoding="utf-8")
+    for before, after in (
+        (_SERVICE_VIEW_SALE_BLOCK,
+         _SERVICE_VIEW_SALE_BLOCK.replace('"View sale"', '"View missing"')),
+        (_SERVICE_CATALOG_PRICE_BLOCK,
+         _SERVICE_CATALOG_PRICE_BLOCK.replace('"3000"', '"2999"')),
+        (_SERVICE_CASH_TENDER_BLOCK,
+         _SERVICE_CASH_TENDER_BLOCK.replace('"3000"', '"2999"')),
+        ('appId: dev.supermega.supermega_shop.qa',
+         'appId: dev.supermega.supermega_shop'),
+        ('Saved receipt', 'run-as Saved receipt'),
+    ):
+        with tempfile.TemporaryDirectory(prefix="service-flow-negative-") as directory:
+            candidate = Path(directory) / "service.yaml"
+            candidate.write_text(source.replace(before, after, 1), encoding="utf-8")
+            try:
+                verify_service_flow(candidate)
+            except Refusal:
+                continue
+            raise Refusal("service_flow_negative_accepted")
+
+
+    def fixture(path, mutation=None):
+        booking_id = "11111111-1111-4111-8111-111111111111"
+        sale_id = "22222222-2222-4222-8222-222222222222"
+        snapshot = json.dumps({
+            "schema": "supermega.service-bookings.v1",
+            "bookings": [{
+                "id": booking_id, "label": "Fictional Service QA",
+                "serviceId": "wellness-01", "serviceName": "Massage",
+                "staffId": "starter-staff-01", "staffName": "Aye",
+                "roomId": None, "roomName": None,
+                "startsAtUtc": "2026-12-27T02:30:00.000Z",
+                "endsAtUtc": "2026-12-27T03:30:00.000Z",
+                "priceMmk": 2500, "status": "checkedIn", "saleId": None,
+            }],
+        }, separators=(",", ":"))
+        fingerprint = json.dumps({
+            "contract": "supermega.service.cash.v1",
+            "saleId": sale_id, "bookingSnapshot": snapshot,
+            "cashTenderedMmk": 3000,
+        }, separators=(",", ":"))
+        payload = json.dumps({
+            "saleId": sale_id, "bookingId": booking_id,
+            "serviceId": "wellness-01", "bookingSnapshot": snapshot,
+            "totalMmk": 2500, "paymentMethod": "cash",
+            "cashTenderedMmk": 3000, "cashChangeMmk": 500,
+            "createdAtMillis": 1798338600000,
+        }, separators=(",", ":"))
+        connection = sqlite3.connect(path)
+        connection.executescript("""
+        CREATE TABLE shop_products (
+          id TEXT, name TEXT, price_mmk INTEGER, on_hand INTEGER);
+        CREATE TABLE shop_sales (
+          id TEXT, operation_id TEXT, request_fingerprint TEXT,
+          total_mmk INTEGER, payment_method TEXT, cash_tendered_mmk INTEGER,
+          created_at_millis INTEGER);
+        CREATE TABLE shop_sale_lines (
+          id TEXT, sale_id TEXT, product_id TEXT, product_name TEXT,
+          unit_price_mmk INTEGER, quantity INTEGER, line_total_mmk INTEGER);
+        CREATE TABLE shop_stock_movements (
+          id TEXT, sale_id TEXT, product_id TEXT, quantity_delta INTEGER,
+          reason TEXT);
+        CREATE TABLE shop_service_bookings_v43 (
+          booking_id TEXT, starts_at_ms INTEGER, ends_at_ms INTEGER,
+          staff_id TEXT, room_id TEXT, status TEXT, snapshot_json TEXT);
+        CREATE TABLE shop_service_cash_receipts_v44 (
+          sale_id TEXT, booking_id TEXT, booking_snapshot_json TEXT,
+          cash_tendered_mmk INTEGER, created_at_millis INTEGER);
+        CREATE TABLE shop_sync_outbox (
+          operation_id TEXT, event_type TEXT, state TEXT,
+          created_at_millis INTEGER, payload_json TEXT);
+        """)
+        connection.execute(
+            "INSERT INTO shop_products VALUES (?, 'Tea', 2500, 2)",
+            ("product-tea",),
+        )
+        connection.execute(
+            "INSERT INTO shop_sales VALUES "
+            "('retail-sale', 'retail-sale', '{}', 2500, 'cash', 3000, 1798338000000)"
+        )
+        connection.execute(
+            "INSERT INTO shop_sales VALUES (?, ?, ?, 2500, 'cash', 3000, ?)",
+            (sale_id, sale_id, fingerprint, 1798338600000),
+        )
+        connection.execute(
+            "INSERT INTO shop_sale_lines VALUES "
+            "('retail-line', 'retail-sale', 'product-tea', 'Tea', 2500, 1, 2500)"
+        )
+        connection.execute(
+            "INSERT INTO shop_stock_movements VALUES "
+            "('retail-movement', 'retail-sale', 'product-tea', -1, 'cash_sale')"
+        )
+        connection.execute(
+            "INSERT INTO shop_service_bookings_v43 VALUES (?, ?, ?, ?, NULL, ?, ?)",
+            (booking_id, 1798338600000, 1798342200000,
+             "starter-staff-01", "checkedIn", snapshot),
+        )
+        connection.execute(
+            "INSERT INTO shop_service_cash_receipts_v44 VALUES (?, ?, ?, 3000, ?)",
+            (sale_id, booking_id, snapshot, 1798338600000),
+        )
+        connection.execute(
+            "INSERT INTO shop_sync_outbox VALUES "
+            "('retail-sale', 'shop.cash_sale.completed.v1', 'pending', "
+            "1798338000000, '{}')"
+        )
+        connection.execute(
+            "INSERT INTO shop_sync_outbox VALUES "
+            "(?, 'shop.service_cash_sale.completed.v1', 'pending', ?, ?)",
+            (sale_id, 1798338600000, payload),
+        )
+        if mutation == "missing_receipt":
+            connection.execute("DELETE FROM shop_service_cash_receipts_v44")
+        elif mutation == "wrong_tender":
+            connection.execute(
+                "UPDATE shop_service_cash_receipts_v44 "
+                "SET cash_tendered_mmk = 2999"
+            )
+        elif mutation == "product_line":
+            connection.execute(
+                "INSERT INTO shop_sale_lines VALUES "
+                "('bad-line', ?, 'product-tea', 'Tea', 2500, 1, 2500)",
+                (sale_id,),
+            )
+        elif mutation == "stock":
+            connection.execute(
+                "INSERT INTO shop_stock_movements VALUES "
+                "('bad-movement', ?, 'product-tea', -1, 'cash_sale')",
+                (sale_id,),
+            )
+        connection.commit()
+        connection.close()
+
+    with tempfile.TemporaryDirectory(prefix="service-state-self-test-") as directory:
+        valid = Path(directory) / "valid.sqlite"
+        fixture(valid)
+        evidence = inspect_service_database(valid)
+        require(evidence["totalMmk"] == 2500 and
+                evidence["cashTenderedMmk"] == 3000 and
+                evidence["cashChangeMmk"] == 500,
+                "service_state_self_test_invalid")
+        for mutation in (
+            "missing_receipt", "wrong_tender", "product_line", "stock",
+        ):
+            candidate = Path(directory) / f"{mutation}.sqlite"
+            fixture(candidate, mutation)
+            try:
+                inspect_service_database(candidate)
+            except Refusal:
+                continue
+            raise Refusal("service_state_negative_accepted")
+
 def _comparison(path, *, current_pid, state_digest, require_new_pid):
     require(path.is_file() and not path.is_symlink() and
             path.stat().st_size <= 4096, "comparison_missing_or_oversized")
@@ -463,16 +863,26 @@ def main():
     compare = state.add_mutually_exclusive_group()
     compare.add_argument("--compare", type=Path)
     compare.add_argument("--compare-state", type=Path)
+    service = commands.add_parser("service-snapshot")
+    service.add_argument("--output", type=Path, required=True)
+    service.add_argument("--compare", type=Path)
+    service_test = commands.add_parser("service-self-test")
+    service_test.add_argument("--flow", type=Path, required=True)
     restore = commands.add_parser("stage-restore")
     restore.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
-    sdk_root = os.environ.get("ANDROID_SDK_ROOT") or os.environ.get("ANDROID_HOME")
     try:
+        if args.command == "service-self-test":
+            service_self_test(args.flow)
+            return
+        sdk_root = os.environ.get("ANDROID_SDK_ROOT") or os.environ.get("ANDROID_HOME")
         require(sdk_root is not None, "android_sdk_root_missing")
         client = AdbClient(Path(sdk_root) / "platform-tools" / "adb")
         if args.command == "snapshot":
             result = snapshot(client, compare=args.compare,
                               compare_state=args.compare_state)
+        elif args.command == "service-snapshot":
+            result = service_snapshot(client, compare=args.compare)
         else:
             result = stage_restore(client)
         write_report(args.output, result)

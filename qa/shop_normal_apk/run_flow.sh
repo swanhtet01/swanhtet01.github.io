@@ -120,6 +120,26 @@ shop_require_offline
 timeout 90 python3 exact/state_probe.py snapshot \
   --output exact/restored-state.json \
   --compare-state exact/first-sale-state.json
+# Continue from the restored fictional Shop state through the real Service UI.
+# No database row is inserted by the harness; the probe only observes the
+# stopped app-private store after the operator journey.
+if ! timeout 360 "$RUNNER_TEMP/maestro-cli/maestro/bin/maestro" test \
+  -e PHASE=service exact/service-flow.yaml; then
+  capture_recovery_failure
+  exit 1
+fi
+shop_require_offline
+timeout 90 python3 exact/state_probe.py service-snapshot \
+  --output exact/service-state.json
+if ! timeout 300 "$RUNNER_TEMP/maestro-cli/maestro/bin/maestro" test \
+  -e PHASE=service-reopen exact/service-flow.yaml; then
+  capture_recovery_failure
+  exit 1
+fi
+shop_require_offline
+timeout 90 python3 exact/state_probe.py service-snapshot \
+  --output exact/service-reopened-state.json \
+  --compare exact/service-state.json
 python3 - <<'PY'
 import json
 from pathlib import Path
@@ -128,10 +148,18 @@ binding = json.loads(Path('exact/same-run-binding.json').read_text(encoding='utf
 first = json.loads(Path('exact/first-sale-state.json').read_text(encoding='utf-8'))
 reopened = json.loads(Path('exact/reopened-state.json').read_text(encoding='utf-8'))
 restored = json.loads(Path('exact/restored-state.json').read_text(encoding='utf-8'))
+service = json.loads(Path('exact/service-state.json').read_text(encoding='utf-8'))
+service_reopened = json.loads(
+    Path('exact/service-reopened-state.json').read_text(encoding='utf-8')
+)
 stage = json.loads(Path('exact/restore-stage.json').read_text(encoding='utf-8'))
-assert all(item['status'] == 'PASS' for item in (first, reopened, restored, stage))
+assert all(item['status'] == 'PASS' for item in (
+    first, reopened, restored, service, service_reopened, stage,
+))
 assert first['stateSha256'] == reopened['stateSha256'] == restored['stateSha256']
 assert first['pid'] != reopened['pid']
+assert service['stateSha256'] == service_reopened['stateSha256']
+assert service['pid'] != service_reopened['pid']
 record = {
     'schema': 'supermega.shop_normal_apk_journey_stage.v1',
     'status': 'PASS_PRE_CLEANUP',
@@ -141,7 +169,7 @@ record = {
     'nativeTree': binding['nativeTree'],
     'apkSha256': binding['apkSha256'],
     'signerCertificateSha256': binding['signerCertificateSha256'],
-    'test': 'offline_en_my_sale_and_my_process_restart_restore',
+    'test': 'offline_shop_restore_then_service_booking_cash_receipt_restart',
     'platform': 'android_api_34_x86_64_medium_tablet',
     'internalOnly': True,
     'promotionEligible': False,
@@ -149,6 +177,9 @@ record = {
     'stockDbVerification': 'PASS',
     'osProcessRestart': 'PASS',
     'clearedProfileRestore': 'PASS',
+    'serviceReceiptBinding': 'PASS',
+    'serviceProcessRestart': 'PASS',
+    'serviceStateSha256': service['stateSha256'],
     'separateDeviceRestore': 'NOT_RUN',
     'restoreScope': 'same_ephemeral_emulator_cleared_app_profile',
     'stateSha256': first['stateSha256'],
@@ -157,5 +188,8 @@ record = {
     'kvmAclRestored': False,
     'avdDirectoryCleanup': 'NOT_RUN',
 }
-Path('exact/journey-stage.json').write_text(json.dumps(record, sort_keys=True) + '\n')
+Path('exact/journey-stage.json').write_text(
+    json.dumps(record, sort_keys=True) + '\n',
+    encoding='utf-8',
+)
 PY
