@@ -19,7 +19,7 @@ jobs:
       github.event_name == 'pull_request' &&
       github.event.action == 'synchronize' &&
       contains(github.event.pull_request.labels.*.name, 'shop-normal-apk-qa') &&
-      github.event.before == 'e5bc96d76b4db24513959ffc41fa794aa999a688' &&
+      github.event.before == 'fec34c6cbbe7f1eeb8157e2adc185bc7c94ee36d' &&
       github.event.after == github.event.pull_request.head.sha &&
       github.repository == 'swanhtet01/swanhtet01.github.io' &&
       github.repository_id == '1034056731' &&
@@ -40,8 +40,8 @@ jobs:
       contents: read
     env:
       SHOP_SOURCE_SHA: ${{ github.event.pull_request.head.sha }}
-      SHOP_SOURCE_PARENT_SHA: 'e5bc96d76b4db24513959ffc41fa794aa999a688'
-      SHOP_SOURCE_GRANDPARENT_SHA: '346fd0c852d3c88f6016139740d82cf05bd90bcc'
+      SHOP_SOURCE_PARENT_SHA: 'fec34c6cbbe7f1eeb8157e2adc185bc7c94ee36d'
+      SHOP_SOURCE_GRANDPARENT_SHA: '4071d67bbd41ff8c9bce1bbf8ab027cb13e55d7d'
       SHOP_WORKFLOW_SHA: ${{ github.workflow_sha }}
       SHOP_REPOSITORY_ID: ${{ github.repository_id }}
       SHOP_REPOSITORY_PRIVATE: ${{ github.event.repository.private }}
