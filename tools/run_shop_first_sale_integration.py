@@ -5,8 +5,8 @@ import errno
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
-BASE="939896c070e6fe650b9046f5dc5b5cd2f65e2bf1"
-BASE_TREE="fffc0318dff9441a7523f03deb93ea20f6e271e6"
+BASE="936c03954aa7122c68f251125a19c93075a021cd"
+BASE_TREE="10626c8e3d1f63da45527f4bd6805975e23922a2"
 BASE_NATIVE_TREE="774860866870b56287e12402de6fb200db63238e"
 EXPECTED_NATIVE_TREE="774860866870b56287e12402de6fb200db63238e"
 DIAGNOSTIC_PREDECESSOR="07a6cf28b8489a1b91b653c95e918a5115c4ef3d"
@@ -5778,8 +5778,8 @@ def run_self_tests():
     finally:
         globals()["git"]=saved_git
         os.environ.clear(); os.environ.update(saved_environment)
-    need(BASE=="939896c070e6fe650b9046f5dc5b5cd2f65e2bf1"
-         and BASE_TREE=="fffc0318dff9441a7523f03deb93ea20f6e271e6"
+    need(BASE=="936c03954aa7122c68f251125a19c93075a021cd"
+         and BASE_TREE=="10626c8e3d1f63da45527f4bd6805975e23922a2"
          and BASE_NATIVE_TREE=="774860866870b56287e12402de6fb200db63238e"
          and EXPECTED_NATIVE_TREE=="774860866870b56287e12402de6fb200db63238e"
          and WORKFLOW==Path(".github/workflows/shop-first-sale-integration.yml")
