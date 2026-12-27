@@ -13,21 +13,18 @@ import zipfile
 
 SOURCE_SHA = os.environ.get("SHOP_SOURCE_SHA", "")
 SOURCE_TREE = os.environ.get("SHOP_SOURCE_TREE", "")
-SOURCE_PARENT = "27f2288c10de6f2252d5da8e5f0839f5c70a1d60"
-SOURCE_GRANDPARENT = "ff04e415c4c5f73e6c176a52251b0a26406591d3"
-RETIRED_SOURCE_PARENT = "ff04e415c4c5f73e6c176a52251b0a26406591d3"
-RETIRED_SOURCE_GRANDPARENT = "fec34c6cbbe7f1eeb8157e2adc185bc7c94ee36d"
+SOURCE_PARENT = "7b7fbbbc6900b6cb1894a8d344930637ad2272e0"
+SOURCE_GRANDPARENT = "27f2288c10de6f2252d5da8e5f0839f5c70a1d60"
+RETIRED_SOURCE_PARENT = "27f2288c10de6f2252d5da8e5f0839f5c70a1d60"
+RETIRED_SOURCE_GRANDPARENT = "ff04e415c4c5f73e6c176a52251b0a26406591d3"
 NATIVE_TREE = "a12e7cb54170091efabd957dc5ad8b91efbd6015"
 RETIRED_NATIVE_TREE = "a69ac9d0655955ca7d1c404211dcb9309ebc6dba"
 EXPECTED_CHANGED_PATHS = (
     ".github/workflows/shop-normal-apk-qa.yml",
-    "qa/shop_normal_apk/first_sales_continuation.yaml",
     "qa/shop_normal_apk/observe_sell_transition.py",
-    "qa/shop_normal_apk/run_flow.sh",
-    "qa/shop_normal_apk/sell_transition_probe.yaml",
     "qa/shop_normal_apk/verify_apk.py",
 )
-EXPECTED_CHANGED_STATUSES = ("M", "A", "A", "M", "A", "M")
+EXPECTED_CHANGED_STATUSES = ("M", "M", "M")
 APP_ID = "dev.supermega.supermega_shop.qa"
 RESOURCE_PACKAGES = {APP_ID, "dev.supermega.supermega_shop"}
 ANDROID = "{http://schemas.android.com/apk/res/android}"
@@ -52,7 +49,7 @@ def require(ok, reason):
 
 
 def admit_source_delta(names, statuses, entries):
-    """Only the reviewed Sell timing diagnostic and strict admission rebind may differ."""
+    """Only the reviewed hierarchy transport repair and strict admission rebind may differ."""
     require(tuple(names) == EXPECTED_CHANGED_PATHS,
             "normal_apk_changed_paths_invalid")
     require(tuple(statuses) == tuple(
@@ -266,15 +263,77 @@ _SELL_CHILD_CLEANUP = """def stop_child(process):
         process.wait(timeout=3)"""
 
 
+_SELL_DEVICE_PATH = (
+    'DEVICE_XML_PATH = "/sdcard/shop-sell-transition.xml"'
+)
+_SELL_FOREGROUND_BOUNDARY = 'r"(?<![A-Za-z0-9._])"'
+_SELL_PREFIXED_FIXTURE = 'prefixed_state == "foreground_mismatch"'
+_SELL_BOUNDED_SELECTOR = "selector = selectors.DefaultSelector()"
+_SELL_CAPPED_READ = "min(65536, remaining_capacity)"
+_SELL_OVERSIZE_FIXTURE = (
+    'oversize_status == "oversize" and oversize_output == b""'
+)
+_SELL_STDERR_OVERSIZE_FIXTURE = (
+    'stderr_oversize_status == "oversize"'
+)
+_SELL_DEVICE_DUMP = """                    "uiautomator",
+                    "dump",
+                    "--compressed",
+                    DEVICE_XML_PATH,"""
+_SELL_DEVICE_STREAM = (
+    '["adb", "exec-out", "cat", DEVICE_XML_PATH]'
+)
+_SELL_DEVICE_CLEANUP = (
+    '["adb", "shell", "rm", "-f", DEVICE_XML_PATH]'
+)
+_SELL_ZERO_SAMPLE_FAILURE = (
+    '    if report["sampleCount"] == 0:\n'
+    '        return "observer_failure"'
+)
+
+
 def verify_sell_observer_source(source):
+    required_counters = (
+        "captureAttemptCount",
+        "foregroundProbeFailureCount",
+        "foregroundMismatchCount",
+        "pidProbeFailureCount",
+        "dumpCommandFailureCount",
+        "streamCommandFailureCount",
+        "cleanupFailureCount",
+        "emptyXmlCount",
+        "invalidXmlCount",
+        "foreignHierarchyCount",
+    )
     require(
-        isinstance(source, str) and 0 < len(source) <= 16384
+        isinstance(source, str) and 0 < len(source) <= 24576
         and source.count(_SELL_SIGNAL_INSTALL) == 1
         and source.count(_SELL_CHILD_CLEANUP) == 1
         and source.count("finally:\n        stop_child(process)") == 1
         and source.count("_TERMINATE_REQUESTED.is_set()") >= 2
-        and source.count("request_termination(signal.SIGTERM, None)") == 1,
-        "sell_transition_observer_cleanup_invalid",
+        and source.count("request_termination(signal.SIGTERM, None)") == 1
+        and source.count(_SELL_DEVICE_PATH) == 1
+        and source.count(_SELL_DEVICE_DUMP) == 1
+        and source.count(_SELL_DEVICE_STREAM) == 1
+        and source.count(_SELL_DEVICE_CLEANUP) == 1
+        and source.count(_SELL_FOREGROUND_BOUNDARY) == 1
+        and source.count(_SELL_PREFIXED_FIXTURE) == 1
+        and source.count(_SELL_BOUNDED_SELECTOR) == 1
+        and source.count(_SELL_CAPPED_READ) == 1
+        and source.count(_SELL_OVERSIZE_FIXTURE) == 1
+        and source.count(_SELL_STDERR_OVERSIZE_FIXTURE) == 1
+        and source.count(_SELL_ZERO_SAMPLE_FAILURE) == 1
+        and source.count("classify_deadline(no_sample) == \"observer_failure\"") == 1
+        and source.count('node.get("package") == APP_ID') >= 2
+        and source.count('"rawUiRetained": False') == 1
+        and all(source.count(counter) >= 2 for counter in required_counters)
+        and "/dev/tty" not in source
+        and "adb pull" not in source
+        and "capture_output=True" not in source
+        and "subprocess.run(" not in source
+        and "communicate(" not in source
+        and "print(raw" not in source,
+        "sell_transition_observer_transport_invalid",
     )
 
 
@@ -327,15 +386,15 @@ _GRADLE_CACHE_HIT_BLOCK = """      - name: Require exact Gradle dependency cache
         run: test "$SHOP_GRADLE_CACHE_HIT" = 'true'"""
 _WORKFLOW_BEFORE_GUARD = (
     "github.event.before == "
-    "'27f2288c10de6f2252d5da8e5f0839f5c70a1d60'"
+    "'7b7fbbbc6900b6cb1894a8d344930637ad2272e0'"
 )
 _WORKFLOW_PARENT_GUARD = (
     "SHOP_SOURCE_PARENT_SHA: "
-    "'27f2288c10de6f2252d5da8e5f0839f5c70a1d60'"
+    "'7b7fbbbc6900b6cb1894a8d344930637ad2272e0'"
 )
 _WORKFLOW_GRANDPARENT_GUARD = (
     "SHOP_SOURCE_GRANDPARENT_SHA: "
-    "'ff04e415c4c5f73e6c176a52251b0a26406591d3'"
+    "'27f2288c10de6f2252d5da8e5f0839f5c70a1d60'"
 )
 
 
@@ -411,16 +470,57 @@ def self_test():
     observer_path = Path(__file__).with_name("observe_sell_transition.py")
     observer_source = observer_path.read_text(encoding="utf-8")
     verify_sell_observer_source(observer_source)
-    expect_refusal(
-        "sell_transition_observer_cleanup_invalid",
-        lambda: verify_sell_observer_source(
-            observer_source.replace(
-                "signal.signal(signal.SIGTERM, request_termination)",
-                "signal.signal(signal.SIGTERM, signal.SIG_DFL)",
-                1,
+    for before, after in (
+        (
+            "signal.signal(signal.SIGTERM, request_termination)",
+            "signal.signal(signal.SIGTERM, signal.SIG_DFL)",
+        ),
+        (
+            _SELL_DEVICE_PATH,
+            'DEVICE_XML_PATH = "/dev/tty"',
+        ),
+        (
+            _SELL_DEVICE_STREAM,
+            '["adb", "exec-out", "uiautomator", "dump", "/dev/tty"]',
+        ),
+        (
+            _SELL_FOREGROUND_BOUNDARY,
+            'r""',
+        ),
+        (
+            _SELL_PREFIXED_FIXTURE,
+            'prefixed_state == "ok"',
+        ),
+        (
+            _SELL_BOUNDED_SELECTOR,
+            'selector = None',
+        ),
+        (
+            _SELL_CAPPED_READ,
+            '65536',
+        ),
+        (
+            _SELL_OVERSIZE_FIXTURE,
+            'oversize_status == "ok" and oversize_output != b""',
+        ),
+        (
+            _SELL_STDERR_OVERSIZE_FIXTURE,
+            'stderr_oversize_status == "ok"',
+        ),
+        (
+            _SELL_ZERO_SAMPLE_FAILURE,
+            _SELL_ZERO_SAMPLE_FAILURE.replace(
+                'return "observer_failure"',
+                'return "missing_transition"',
             ),
         ),
-    )
+    ):
+        expect_refusal(
+            "sell_transition_observer_transport_invalid",
+            lambda before=before, after=after: verify_sell_observer_source(
+                observer_source.replace(before, after, 1),
+            ),
+        )
     verify_sell_transition_diagnostic(runner, flow, probe, continuation)
     expect_refusal(
         "sell_transition_workflow_invalid",

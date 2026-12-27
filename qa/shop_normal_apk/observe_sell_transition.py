@@ -3,16 +3,19 @@
 
 import argparse
 import json
+import os
 import queue
 import re
+import selectors
 import signal
 import subprocess
+import sys
 import threading
 import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-SCHEMA = "supermega.shop_normal_apk_sell_transition.v1"
+SCHEMA = "supermega.shop_normal_apk_sell_transition.v2"
 APP_ID = "dev.supermega.supermega_shop.qa"
 _TERMINATE_REQUESTED = threading.Event()
 
@@ -35,6 +38,7 @@ def stop_child(process):
 CONFIRM_MARKER = "SUPERMEGA_SHOP_STARTUP_STAGE_V1:start_confirmed:0"
 SELL_LABEL = "Sell\nTab 2 of 5"
 MAX_XML_BYTES = 1024 * 1024
+DEVICE_XML_PATH = "/sdcard/shop-sell-transition.xml"
 ACCEPTANCE_LIMIT_MS = 60_000
 DIAGNOSTIC_LIMIT_MS = 75_000
 ARM_LIMIT_MS = 120_000
@@ -78,12 +82,21 @@ def classify_hierarchy(raw):
         root = ET.fromstring(source[start:end])
     except (UnicodeError, ET.ParseError):
         return "invalid", 0, 0
+    if root.tag != "hierarchy":
+        return "invalid", 0, 0
+    nodes = tuple(root.iter("node"))
+    if not any(node.get("package") == APP_ID for node in nodes):
+        return "foreign_hierarchy", 0, 0
     exact = 0
     unavailable = 0
-    for node in root.iter("node"):
+    for node in nodes:
         label = node.get("content-desc", "")
         if label == SELL_LABEL:
-            if node.get("enabled") == "true" and node.get("clickable") == "true":
+            if (
+                node.get("package") == APP_ID
+                and node.get("enabled") == "true"
+                and node.get("clickable") == "true"
+            ):
                 exact += 1
             else:
                 unavailable += 1
@@ -101,16 +114,24 @@ def classify_hierarchy(raw):
 def classify_result(state, elapsed_ms):
     if state == "exact_enabled_clickable":
         return "within_limit" if elapsed_ms <= ACCEPTANCE_LIMIT_MS else "late_transition"
-    if state in {"wrong_or_unavailable", "ambiguous", "invalid"}:
+    if state in {"wrong_or_unavailable", "ambiguous"}:
         return state
-    return "missing_transition"
+    if state == "not_present":
+        return "missing_transition"
+    return "observer_failure"
+
+
+def classify_deadline(report):
+    if report["sampleCount"] == 0:
+        return "observer_failure"
+    return classify_result(report["lastMatchState"], DIAGNOSTIC_LIMIT_MS)
 
 
 def base_report(binding):
     return {
         "schema": SCHEMA,
         "status": "FAIL",
-        "classification": "missing_transition",
+        "classification": "observer_failure",
         "sourceRunId": binding["runId"],
         "sourceSha": binding["sourceSha"],
         "apkSha256": binding["apkSha256"],
@@ -120,10 +141,21 @@ def base_report(binding):
         "diagnosticLimitMs": DIAGNOSTIC_LIMIT_MS,
         "confirmationObserved": False,
         "firstEnabledSellElapsedMs": None,
-        "lastMatchState": "not_present",
+        "lastMatchState": "no_valid_sample",
+        "lastTransportState": "not_started",
+        "captureAttemptCount": 0,
         "sampleCount": 0,
         "exactMatchCount": 0,
         "wrongOrUnavailableCount": 0,
+        "foregroundProbeFailureCount": 0,
+        "foregroundMismatchCount": 0,
+        "pidProbeFailureCount": 0,
+        "dumpCommandFailureCount": 0,
+        "streamCommandFailureCount": 0,
+        "cleanupFailureCount": 0,
+        "emptyXmlCount": 0,
+        "invalidXmlCount": 0,
+        "foreignHierarchyCount": 0,
         "rawUiRetained": False,
         "promotionEligible": False,
     }
@@ -137,41 +169,182 @@ def write_report(path, report):
     )
 
 
-def run_bounded(command, timeout):
+def run_bounded(command, timeout, max_bytes=MAX_XML_BYTES):
+    if (
+        not isinstance(command, (list, tuple))
+        or not command
+        or not isinstance(timeout, (int, float))
+        or timeout <= 0
+        or not isinstance(max_bytes, int)
+        or max_bytes < 1
+        or max_bytes > MAX_XML_BYTES
+    ):
+        return "command_failure", b""
+    process = None
+    selector = selectors.DefaultSelector()
+    stdout = bytearray()
+    stderr_bytes = 0
+    status = "ok"
+    deadline = time.monotonic() + timeout
     try:
-        result = subprocess.run(
+        process = subprocess.Popen(
             command,
-            capture_output=True,
-            timeout=timeout,
-            check=False,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
         )
-    except (OSError, subprocess.TimeoutExpired):
-        return None
-    if result.returncode != 0 or len(result.stdout) > MAX_XML_BYTES:
-        return None
-    return result.stdout
+        assert process.stdout is not None and process.stderr is not None
+        selector.register(process.stdout, selectors.EVENT_READ, "stdout")
+        selector.register(process.stderr, selectors.EVENT_READ, "stderr")
+        while selector.get_map():
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                status = "command_failure"
+                break
+            events = selector.select(min(remaining, 0.25))
+            for key, _ in events:
+                current_size = (
+                    len(stdout) if key.data == "stdout" else stderr_bytes
+                )
+                remaining_capacity = max_bytes + 1 - current_size
+                if remaining_capacity <= 0:
+                    status = "oversize"
+                    break
+                try:
+                    chunk = os.read(
+                        key.fileobj.fileno(),
+                        min(65536, remaining_capacity),
+                    )
+                except OSError:
+                    status = "command_failure"
+                    break
+                if not chunk:
+                    selector.unregister(key.fileobj)
+                    continue
+                if key.data == "stdout":
+                    stdout.extend(chunk)
+                    if len(stdout) > max_bytes:
+                        status = "oversize"
+                        break
+                else:
+                    stderr_bytes += len(chunk)
+                    if stderr_bytes > max_bytes:
+                        status = "oversize"
+                        break
+            if status != "ok":
+                break
+        if status == "ok":
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                status = "command_failure"
+            else:
+                try:
+                    process.wait(timeout=remaining)
+                except subprocess.TimeoutExpired:
+                    status = "command_failure"
+        if status == "ok" and process.returncode != 0:
+            status = "command_failure"
+    except (OSError, ValueError):
+        status = "command_failure"
+    finally:
+        selector.close()
+        if process is not None:
+            if status != "ok":
+                stop_child(process)
+            for pipe in (process.stdout, process.stderr):
+                if pipe is not None:
+                    pipe.close()
+    if status != "ok":
+        return status, b""
+    return "ok", bytes(stdout)
 
 
-def app_foreground():
-    raw = run_bounded(["adb", "shell", "dumpsys", "window", "windows"], 5)
-    if raw is None or len(raw) > 262_144:
-        return False
+def foreground_status(run=run_bounded):
+    status, raw = run(
+        ["adb", "shell", "dumpsys", "window", "windows"],
+        5,
+        262_144,
+    )
+    if status != "ok":
+        return "foreground_probe_failure"
     try:
         source = raw.decode("utf-8", errors="strict")
     except UnicodeError:
-        return False
-    return APP_ID in source and (
-        "mCurrentFocus" in source or "mFocusedApp" in source
+        return "foreground_probe_failure"
+    component = re.compile(
+        r"(?<![A-Za-z0-9._])" + re.escape(APP_ID) + r"/"
     )
+    focused = any(
+        ("mCurrentFocus=" in line or "mFocusedApp=" in line)
+        and component.search(line) is not None
+        for line in source.splitlines()
+    )
+    if not focused:
+        return "foreground_mismatch"
+    status, raw = run(["adb", "shell", "pidof", APP_ID], 5, 128)
+    if status != "ok":
+        return "pid_probe_failure"
+    try:
+        pids = raw.decode("ascii", errors="strict").strip().split()
+    except UnicodeError:
+        return "pid_probe_failure"
+    if not pids or any(re.fullmatch(r"[1-9][0-9]{0,9}", pid) is None for pid in pids):
+        return "pid_probe_failure"
+    return "ok"
 
 
-def capture_hierarchy():
-    if not app_foreground():
-        return None
-    return run_bounded(
-        ["adb", "exec-out", "uiautomator", "dump", "/dev/tty"],
-        8,
+def cleanup_device_xml(run=run_bounded):
+    status, _ = run(
+        ["adb", "shell", "rm", "-f", DEVICE_XML_PATH],
+        5,
+        4096,
     )
+    return status == "ok"
+
+
+def capture_hierarchy(run=run_bounded):
+    initial_cleanup_ok = cleanup_device_xml(run)
+    state = "cleanup_failure"
+    raw = None
+    try:
+        if not initial_cleanup_ok:
+            state = "cleanup_failure"
+            return state, raw
+        foreground = foreground_status(run)
+        if foreground != "ok":
+            state = foreground
+        else:
+            status, _ = run(
+                [
+                    "adb",
+                    "shell",
+                    "uiautomator",
+                    "dump",
+                    "--compressed",
+                    DEVICE_XML_PATH,
+                ],
+                10,
+                4096,
+            )
+            if status != "ok":
+                state = "dump_command_failure"
+            else:
+                status, raw = run(
+                    ["adb", "exec-out", "cat", DEVICE_XML_PATH],
+                    5,
+                    MAX_XML_BYTES,
+                )
+                if status != "ok":
+                    state = "stream_command_failure"
+                    raw = None
+                elif not raw:
+                    state = "empty_xml"
+                    raw = None
+                else:
+                    state = "captured"
+    finally:
+        if not cleanup_device_xml(run):
+            return "cleanup_failure", None
+    return state, raw
 
 
 def log_reader(process, messages):
@@ -233,32 +406,56 @@ def observe(binding, output):
                 report["classification"] = "terminated"
                 write_report(output, report)
                 return 1
-            raw = capture_hierarchy()
-            if raw is not None:
-                state, exact, unavailable = classify_hierarchy(raw)
-                elapsed_ms = int((time.monotonic() - confirmed_at) * 1000)
-                report["sampleCount"] += 1
-                report["lastMatchState"] = state
-                report["exactMatchCount"] += exact
-                report["wrongOrUnavailableCount"] += unavailable
-                if state == "exact_enabled_clickable":
-                    classification = classify_result(state, elapsed_ms)
-                    report["classification"] = classification
-                    report["firstEnabledSellElapsedMs"] = elapsed_ms
-                    report["status"] = (
-                        "PASS" if classification == "within_limit" else "FAIL"
-                    )
-                    write_report(output, report)
-                    return 0 if report["status"] == "PASS" else 1
-                if state in {"ambiguous", "invalid"}:
-                    report["classification"] = state
+            capture_state, raw = capture_hierarchy()
+            report["captureAttemptCount"] += 1
+            report["lastTransportState"] = capture_state
+            if capture_state != "captured":
+                counter = {
+                    "foreground_probe_failure": "foregroundProbeFailureCount",
+                    "foreground_mismatch": "foregroundMismatchCount",
+                    "pid_probe_failure": "pidProbeFailureCount",
+                    "dump_command_failure": "dumpCommandFailureCount",
+                    "stream_command_failure": "streamCommandFailureCount",
+                    "cleanup_failure": "cleanupFailureCount",
+                    "empty_xml": "emptyXmlCount",
+                }.get(capture_state)
+                if counter is not None:
+                    report[counter] += 1
+                if capture_state == "cleanup_failure":
+                    report["classification"] = "observer_failure"
                     write_report(output, report)
                     return 1
+                time.sleep(0.5)
+                continue
+            state, exact, unavailable = classify_hierarchy(raw)
+            elapsed_ms = int((time.monotonic() - confirmed_at) * 1000)
+            if state == "invalid":
+                report["invalidXmlCount"] += 1
+                time.sleep(0.5)
+                continue
+            if state == "foreign_hierarchy":
+                report["foreignHierarchyCount"] += 1
+                time.sleep(0.5)
+                continue
+            report["sampleCount"] += 1
+            report["lastMatchState"] = state
+            report["exactMatchCount"] += exact
+            report["wrongOrUnavailableCount"] += unavailable
+            if state == "exact_enabled_clickable":
+                classification = classify_result(state, elapsed_ms)
+                report["classification"] = classification
+                report["firstEnabledSellElapsedMs"] = elapsed_ms
+                report["status"] = (
+                    "PASS" if classification == "within_limit" else "FAIL"
+                )
+                write_report(output, report)
+                return 0 if report["status"] == "PASS" else 1
+            if state == "ambiguous":
+                report["classification"] = state
+                write_report(output, report)
+                return 1
             time.sleep(0.5)
-        report["classification"] = classify_result(
-            report["lastMatchState"],
-            DIAGNOSTIC_LIMIT_MS,
-        )
+        report["classification"] = classify_deadline(report)
         write_report(output, report)
         return 1
     finally:
@@ -303,16 +500,128 @@ def self_test():
     stop_child(stubborn)
     forced_stop = stubborn.terminated and stubborn.killed and stubborn.waits == 2
     exact = b"""<?xml version="1.0"?><hierarchy>
-      <node content-desc="Sell&#10;Tab 2 of 5" enabled="true" clickable="true"/>
+      <node package="dev.supermega.supermega_shop.qa"
+        content-desc="Sell&#10;Tab 2 of 5" enabled="true" clickable="true"/>
     </hierarchy>"""
     disabled = b"""<hierarchy>
-      <node content-desc="Sell&#10;Tab 2 of 5" enabled="false" clickable="true"/>
+      <node package="dev.supermega.supermega_shop.qa"
+        content-desc="Sell&#10;Tab 2 of 5" enabled="false" clickable="true"/>
     </hierarchy>"""
     wrong = b"""<hierarchy>
-      <node content-desc="Sell&#10;Tab 3 of 5" enabled="true" clickable="true"/>
+      <node package="dev.supermega.supermega_shop.qa"
+        content-desc="Sell&#10;Tab 3 of 5" enabled="true" clickable="true"/>
     </hierarchy>"""
-    missing = b"""<hierarchy><node content-desc="Today" enabled="true"
-      clickable="true"/></hierarchy>"""
+    missing = b"""<hierarchy><node package="dev.supermega.supermega_shop.qa"
+      content-desc="Today" enabled="true" clickable="true"/></hierarchy>"""
+    foreign = b"""<hierarchy><node package="android"
+      content-desc="Sell&#10;Tab 2 of 5" enabled="true" clickable="true"/>
+    </hierarchy>"""
+
+    class FakeRun:
+        def __init__(self, *, fail=None, xml=exact):
+            self.fail = fail
+            self.xml = xml
+            self.commands = []
+
+        def __call__(self, command, _timeout, _max_bytes=MAX_XML_BYTES):
+            self.commands.append(tuple(command))
+            if command[1:4] == ["shell", "rm", "-f"]:
+                return (
+                    ("command_failure", b"")
+                    if self.fail == "cleanup"
+                    else ("ok", b"")
+                )
+            if command[1:5] == ["shell", "dumpsys", "window", "windows"]:
+                if self.fail == "foreground":
+                    return "command_failure", b""
+                package = (
+                    b"evildev.supermega.supermega_shop.qa/MainActivity"
+                    if self.fail == "prefixed"
+                    else b"dev.supermega.supermega_shop.qa/MainActivity"
+                )
+                return (
+                    "ok",
+                    b"mCurrentFocus=Window{1 u0 " + package + b"}\n",
+                )
+            if command[1:3] == ["shell", "pidof"]:
+                return (
+                    ("command_failure", b"")
+                    if self.fail == "pid"
+                    else ("ok", b"123\n")
+                )
+            if command[1:4] == ["shell", "uiautomator", "dump"]:
+                return (
+                    ("command_failure", b"")
+                    if self.fail == "dump"
+                    else ("ok", b"UI hierarchy dumped")
+                )
+            if command[1:3] == ["exec-out", "cat"]:
+                if self.fail == "stream":
+                    return "command_failure", b""
+                if self.fail == "empty":
+                    return "ok", b""
+                return "ok", self.xml
+            return "command_failure", b""
+
+    bounded_status, bounded_output = run_bounded(
+        [sys.executable, "-c", "print('bounded')"],
+        5,
+        1024,
+    )
+    oversize_status, oversize_output = run_bounded(
+        [
+            sys.executable,
+            "-c",
+            "import sys; sys.stdout.buffer.write(b'x' * 8192)",
+        ],
+        5,
+        1024,
+    )
+    stderr_oversize_status, stderr_oversize_output = run_bounded(
+        [
+            sys.executable,
+            "-c",
+            "import sys; sys.stderr.buffer.write(b'x' * 8192)",
+        ],
+        5,
+        1024,
+    )
+    success_run = FakeRun()
+    capture_state, captured = capture_hierarchy(success_run)
+    cleanup_calls = [
+        command
+        for command in success_run.commands
+        if command[1:4] == ("shell", "rm", "-f")
+    ]
+    dump_failure_run = FakeRun(fail="dump")
+    dump_state, _ = capture_hierarchy(dump_failure_run)
+    dump_cleanup_calls = [
+        command
+        for command in dump_failure_run.commands
+        if command[1:4] == ("shell", "rm", "-f")
+    ]
+    empty_run = FakeRun(fail="empty")
+    empty_state, _ = capture_hierarchy(empty_run)
+    foreground_run = FakeRun(fail="foreground")
+    foreground_state, _ = capture_hierarchy(foreground_run)
+    prefixed_run = FakeRun(fail="prefixed")
+    prefixed_state, _ = capture_hierarchy(prefixed_run)
+    binding = {
+        "schema": "supermega.shop_normal_apk_binding.v1",
+        "status": "PASS",
+        "applicationId": APP_ID,
+        "internalOnly": True,
+        "promotionEligible": False,
+        "merchantQa": False,
+        "runId": "1",
+        "sourceSha": "a" * 40,
+        "apkSha256": "b" * 64,
+        "signerCertificateSha256": "c" * 64,
+    }
+    no_sample = base_report(binding)
+    valid_missing = base_report(binding)
+    valid_missing["sampleCount"] = 1
+    valid_missing["lastMatchState"] = "not_present"
     return all((
         signal_requested,
         clean_stop,
@@ -321,12 +630,23 @@ def self_test():
         classify_hierarchy(disabled) == ("wrong_or_unavailable", 0, 1),
         classify_hierarchy(wrong) == ("wrong_or_unavailable", 0, 1),
         classify_hierarchy(missing) == ("not_present", 0, 0),
+        classify_hierarchy(foreign) == ("foreign_hierarchy", 0, 0),
         classify_hierarchy(b"not xml") == ("invalid", 0, 0),
         classify_result("exact_enabled_clickable", 60_000) == "within_limit",
         classify_result("exact_enabled_clickable", 60_001) == "late_transition",
-        classify_result("not_present", 75_000) == "missing_transition",
-        classify_result("wrong_or_unavailable", 75_000)
-            == "wrong_or_unavailable",
+        classify_deadline(no_sample) == "observer_failure",
+        classify_deadline(valid_missing) == "missing_transition",
+        capture_state == "captured" and captured == exact,
+        len(cleanup_calls) == 2,
+        dump_state == "dump_command_failure",
+        len(dump_cleanup_calls) == 2,
+        empty_state == "empty_xml",
+        foreground_state == "foreground_probe_failure",
+        prefixed_state == "foreground_mismatch",
+        bounded_status == "ok" and bounded_output == b"bounded\n",
+        oversize_status == "oversize" and oversize_output == b"",
+        stderr_oversize_status == "oversize"
+        and stderr_oversize_output == b"",
     ))
 
 
