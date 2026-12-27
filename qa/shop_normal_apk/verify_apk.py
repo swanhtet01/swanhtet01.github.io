@@ -13,18 +13,19 @@ import zipfile
 
 SOURCE_SHA = os.environ.get("SHOP_SOURCE_SHA", "")
 SOURCE_TREE = os.environ.get("SHOP_SOURCE_TREE", "")
-SOURCE_PARENT = "4961c4bd7ee0e996a48598847fea1ca63f5f76bd"
-SOURCE_GRANDPARENT = "7b7fbbbc6900b6cb1894a8d344930637ad2272e0"
-RETIRED_SOURCE_PARENT = "7b7fbbbc6900b6cb1894a8d344930637ad2272e0"
-RETIRED_SOURCE_GRANDPARENT = "ff04e415c4c5f73e6c176a52251b0a26406591d3"
+SOURCE_PARENT = "ee6c9124e7bebbb8093031c5ecfb69d293762c94"
+SOURCE_GRANDPARENT = "4961c4bd7ee0e996a48598847fea1ca63f5f76bd"
+RETIRED_SOURCE_PARENT = "4961c4bd7ee0e996a48598847fea1ca63f5f76bd"
+RETIRED_SOURCE_GRANDPARENT = "7b7fbbbc6900b6cb1894a8d344930637ad2272e0"
 NATIVE_TREE = "a12e7cb54170091efabd957dc5ad8b91efbd6015"
 RETIRED_NATIVE_TREE = "a69ac9d0655955ca7d1c404211dcb9309ebc6dba"
 EXPECTED_CHANGED_PATHS = (
     ".github/workflows/shop-normal-apk-qa.yml",
-    "qa/shop_normal_apk/observe_sell_transition.py",
+    "qa/shop_normal_apk/service_flow.yaml",
     "qa/shop_normal_apk/verify_apk.py",
+    "qa/shop_normal_apk/verify_state.py",
 )
-EXPECTED_CHANGED_STATUSES = ("M", "M", "M")
+EXPECTED_CHANGED_STATUSES = ("M", "M", "M", "M")
 APP_ID = "dev.supermega.supermega_shop.qa"
 RESOURCE_PACKAGES = {APP_ID, "dev.supermega.supermega_shop"}
 ANDROID = "{http://schemas.android.com/apk/res/android}"
@@ -49,7 +50,7 @@ def require(ok, reason):
 
 
 def admit_source_delta(names, statuses, entries):
-    """Only the reviewed hierarchy transport repair and strict admission rebind may differ."""
+    """Only the reviewed Service receipt selector repair and strict admission rebind may differ."""
     require(tuple(names) == EXPECTED_CHANGED_PATHS,
             "normal_apk_changed_paths_invalid")
     require(tuple(statuses) == tuple(
@@ -397,15 +398,15 @@ _GRADLE_CACHE_HIT_BLOCK = """      - name: Require exact Gradle dependency cache
         run: test "$SHOP_GRADLE_CACHE_HIT" = 'true'"""
 _WORKFLOW_BEFORE_GUARD = (
     "github.event.before == "
-    "'4961c4bd7ee0e996a48598847fea1ca63f5f76bd'"
+    "'ee6c9124e7bebbb8093031c5ecfb69d293762c94'"
 )
 _WORKFLOW_PARENT_GUARD = (
     "SHOP_SOURCE_PARENT_SHA: "
-    "'4961c4bd7ee0e996a48598847fea1ca63f5f76bd'"
+    "'ee6c9124e7bebbb8093031c5ecfb69d293762c94'"
 )
 _WORKFLOW_GRANDPARENT_GUARD = (
     "SHOP_SOURCE_GRANDPARENT_SHA: "
-    "'7b7fbbbc6900b6cb1894a8d344930637ad2272e0'"
+    "'4961c4bd7ee0e996a48598847fea1ca63f5f76bd'"
 )
 
 

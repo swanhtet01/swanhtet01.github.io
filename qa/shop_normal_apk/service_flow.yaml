@@ -76,7 +76,7 @@ appId: dev.supermega.supermega_shop.qa
       - hideKeyboard
       - tapOn: "Confirm cash received"
       - assertVisible: "Saved receipt"
-      - assertVisible: "Booking:"
+      - assertVisible: '^Booking: [0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
       - assertVisible: "Total: 2,500 MMK"
       - assertVisible: "Cash received: 3,000 MMK"
       - assertVisible: "Change: 500 MMK"
@@ -100,7 +100,7 @@ appId: dev.supermega.supermega_shop.qa
       - assertVisible: '^View sale$'
       - tapOn: '^View sale$'
       - assertVisible: "Saved receipt"
-      - assertVisible: "Booking:"
+      - assertVisible: '^Booking: [0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
       - assertVisible: "Total: 2,500 MMK"
       - assertVisible: "Cash received: 3,000 MMK"
       - assertVisible: "Change: 500 MMK"

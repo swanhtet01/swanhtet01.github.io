@@ -611,6 +611,21 @@ _SERVICE_BOOKING_ID_PATTERN = (
     r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-"
     r"[0-9a-f]{4}-[0-9a-f]{12}"
 )
+_SERVICE_RECEIPT_BOOKING_SELECTOR = (
+    rf"^Booking: {_SERVICE_BOOKING_ID_PATTERN}$"
+)
+_SERVICE_RECEIPT_BOOKING_BLOCK = (
+    f"      - assertVisible: '{_SERVICE_RECEIPT_BOOKING_SELECTOR}'"
+)
+_SERVICE_RECEIPT_SEMANTICS_XML = """<hierarchy>
+  <node class="android.view.View" text=""
+        content-desc="Booking: 0233b0b5-4398-4645-9df7-e71180d783f5" />
+  <node class="android.view.View" text="" content-desc="Total: 2,500 MMK" />
+  <node class="android.view.View" text="" content-desc="Cash received: 3,000 MMK" />
+  <node class="android.view.View" text="" content-desc="Change: 500 MMK" />
+  <node class="android.view.View" text="" content-desc="Receipt ID: sale-qa" />
+  <node class="android.view.View" text="" content-desc="Booking: wrong-booking" />
+</hierarchy>"""
 _SERVICE_BOOKED_CARD_SELECTOR = (
     rf"(?s)^09:00–10:00\s+Booked\s+Massage\s+Fictional Service QA\s+"
     rf"Staff: Aye\s+Booking: {_SERVICE_BOOKING_ID_PATTERN}$"
@@ -748,9 +763,13 @@ def verify_service_flow(path):
         _SERVICE_BOOKING_ENTRY_BLOCK, _SERVICE_BOOKED_ACTION_BLOCK,
         'Receive cash', _SERVICE_CASH_TENDER_BLOCK,
         'Confirm cash received', 'Saved receipt',
+        _SERVICE_RECEIPT_BOOKING_BLOCK,
         'Total: 2,500 MMK', 'Cash received: 3,000 MMK',
         'Change: 500 MMK', 'PHASE == "service-reopen"',
         _SERVICE_SCHEDULE_REOPEN_BLOCK, _SERVICE_VIEW_SALE_BLOCK,
+        'Saved receipt', _SERVICE_RECEIPT_BOOKING_BLOCK,
+        'Total: 2,500 MMK', 'Cash received: 3,000 MMK',
+        'Change: 500 MMK',
     )
     position = -1
     for token in required:
@@ -775,6 +794,9 @@ def verify_service_flow(path):
             source.count(_SERVICE_CHECK_IN_SELECTOR) == 3 and
             source.count(_SERVICE_CHARGE_SELECTOR) == 3 and
             source.count(_SERVICE_VIEW_SALE_SELECTOR) == 3 and
+            source.count(_SERVICE_RECEIPT_BOOKING_BLOCK) == 2 and
+            source.count(_SERVICE_RECEIPT_BOOKING_SELECTOR) == 2 and
+            'assertVisible: "Booking:"' not in source and
             'assertVisible: "Fictional Service QA"' not in source and
             all(source.count(selector) == 2 for selector in (
                 _SERVICE_BOOKING_LABEL_SELECTOR,
@@ -799,6 +821,36 @@ def verify_service_flow(path):
             source.count('inputText: "3000"') == 2 and
             not re.search(r"(?i)run-as|sqlite|customstatement|pm clear|adb shell",
                           source), "service_flow_scope_invalid")
+
+
+def _verify_service_receipt_semantics_fixture():
+    try:
+        root = ET.fromstring(_SERVICE_RECEIPT_SEMANTICS_XML)
+    except ET.ParseError:
+        raise Refusal("service_receipt_semantics_fixture_invalid") from None
+    labels = [
+        node.get("content-desc", "") for node in root.iter("node")
+        if node.get("content-desc", "")
+    ]
+    matches = [
+        value for value in labels
+        if re.fullmatch(_SERVICE_RECEIPT_BOOKING_SELECTOR, value)
+    ]
+    require(matches == [
+        "Booking: 0233b0b5-4398-4645-9df7-e71180d783f5",
+    ], "service_receipt_semantics_fixture_invalid")
+    require("Booking:" not in labels,
+            "service_receipt_semantics_fixture_invalid")
+    for malformed in (
+        "Booking:",
+        "Booking: wrong-booking",
+        "Booking: 0233b0b5-4398-4645-9df7-e71180d783f5 extra",
+        "Receipt booking: 0233b0b5-4398-4645-9df7-e71180d783f5",
+    ):
+        require(
+            re.fullmatch(_SERVICE_RECEIPT_BOOKING_SELECTOR, malformed) is None,
+            "service_receipt_wrong_booking_accepted",
+        )
 
 
 def _verify_service_staff_semantics_fixture():
@@ -962,6 +1014,7 @@ def service_self_test(flow):
     _verify_service_staff_semantics_fixture()
     _verify_service_setup_semantics_fixture()
     _verify_service_card_semantics_fixture()
+    _verify_service_receipt_semantics_fixture()
     verify_service_flow(flow)
     source = flow.read_text(encoding="utf-8")
     for before, after in (
@@ -1040,6 +1093,14 @@ def service_self_test(flow):
         (_SERVICE_VIEW_SALE_BLOCK,
          _SERVICE_VIEW_SALE_BLOCK.replace(
              _SERVICE_VIEW_SALE_SELECTOR, r"^View missing$",
+         )),
+        (_SERVICE_RECEIPT_BOOKING_BLOCK,
+         _SERVICE_RECEIPT_BOOKING_BLOCK.replace(
+             _SERVICE_RECEIPT_BOOKING_SELECTOR, r"^Booking:.*$",
+         )),
+        (_SERVICE_RECEIPT_BOOKING_BLOCK,
+         _SERVICE_RECEIPT_BOOKING_BLOCK.replace(
+             _SERVICE_RECEIPT_BOOKING_SELECTOR, r"^Booking:$",
          )),
         (_SERVICE_CATALOG_PRICE_BLOCK,
          _SERVICE_CATALOG_PRICE_BLOCK.replace('"3000"', '"2999"')),
