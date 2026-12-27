@@ -19,7 +19,7 @@ jobs:
       github.event_name == 'pull_request' &&
       github.event.action == 'synchronize' &&
       contains(github.event.pull_request.labels.*.name, 'shop-normal-apk-qa') &&
-      github.event.before == '3c1f0dfa83476c9b56dd70475955fabc2b401802' &&
+      github.event.before == '6ec353daecc10fd281a2f5930e66c91612fe1f81' &&
       github.event.after == github.event.pull_request.head.sha &&
       github.repository == 'swanhtet01/swanhtet01.github.io' &&
       github.repository_id == '1034056731' &&
@@ -40,8 +40,8 @@ jobs:
       contents: read
     env:
       SHOP_SOURCE_SHA: ${{ github.event.pull_request.head.sha }}
-      SHOP_SOURCE_PARENT_SHA: '3c1f0dfa83476c9b56dd70475955fabc2b401802'
-      SHOP_SOURCE_GRANDPARENT_SHA: '75dfea66e9abfd64118a0bf1339ff263c34db720'
+      SHOP_SOURCE_PARENT_SHA: '6ec353daecc10fd281a2f5930e66c91612fe1f81'
+      SHOP_SOURCE_GRANDPARENT_SHA: '3c1f0dfa83476c9b56dd70475955fabc2b401802'
       SHOP_WORKFLOW_SHA: ${{ github.workflow_sha }}
       SHOP_REPOSITORY_ID: ${{ github.repository_id }}
       SHOP_REPOSITORY_PRIVATE: ${{ github.event.repository.private }}
@@ -87,6 +87,7 @@ jobs:
           export SHOP_SOURCE_TREE="$(git rev-parse 'HEAD^{tree}')"
           printf 'SHOP_SOURCE_TREE=%s\n' "$SHOP_SOURCE_TREE" >> "$GITHUB_ENV"
           python3 -B qa/shop_normal_apk/verify_apk.py --self-test
+          python3 -B qa/shop_normal_apk/verify_state.py process-stop-self-test
           python3 -B qa/shop_normal_apk/verify_state.py service-self-test \
             --flow qa/shop_normal_apk/service_flow.yaml
           bash -n qa/shop_normal_apk/prepare_avd.sh qa/shop_normal_apk/run_flow.sh

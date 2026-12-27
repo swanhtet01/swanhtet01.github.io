@@ -52,6 +52,55 @@ def require(condition, reason):
         raise Refusal(reason)
 
 
+def _wait_for_process_stop(
+    observe_pid,
+    *,
+    monotonic=time.monotonic,
+    sleep=time.sleep,
+    timeout_seconds=10,
+):
+    deadline = monotonic() + timeout_seconds
+    while observe_pid() is not None:
+        remaining = deadline - monotonic()
+        require(remaining > 0, "process_still_running")
+        sleep(min(0.25, remaining))
+
+
+def process_stop_self_test():
+    class Clock:
+        def __init__(self):
+            self.value = 0.0
+
+        def monotonic(self):
+            return self.value
+
+        def sleep(self, seconds):
+            self.value += seconds
+
+    clock = Clock()
+    observations = iter((321, 321, None))
+    _wait_for_process_stop(
+        lambda: next(observations),
+        monotonic=clock.monotonic,
+        sleep=clock.sleep,
+    )
+    require(clock.value == 0.5, "process_stop_retry_invalid")
+
+    clock = Clock()
+    try:
+        _wait_for_process_stop(
+            lambda: 321,
+            monotonic=clock.monotonic,
+            sleep=clock.sleep,
+            timeout_seconds=0.5,
+        )
+    except Refusal as exc:
+        require(str(exc) == "process_still_running",
+                "process_stop_refusal_invalid")
+    else:
+        raise Refusal("process_stop_timeout_accepted")
+
+
 def digest_bytes(data):
     return hashlib.sha256(data).hexdigest()
 
@@ -143,7 +192,7 @@ class AdbClient:
 
     def force_stop(self):
         self._text("shell", "am", "force-stop", PACKAGE)
-        require(self.pid() is None, "process_still_running")
+        _wait_for_process_stop(self.pid)
 
     def private_kind(self, relative):
         require(re.fullmatch(r"[A-Za-z0-9_./-]+", relative) and
@@ -868,12 +917,16 @@ def main():
     service.add_argument("--compare", type=Path)
     service_test = commands.add_parser("service-self-test")
     service_test.add_argument("--flow", type=Path, required=True)
+    commands.add_parser("process-stop-self-test")
     restore = commands.add_parser("stage-restore")
     restore.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     try:
         if args.command == "service-self-test":
             service_self_test(args.flow)
+            return
+        if args.command == "process-stop-self-test":
+            process_stop_self_test()
             return
         sdk_root = os.environ.get("ANDROID_SDK_ROOT") or os.environ.get("ANDROID_HOME")
         require(sdk_root is not None, "android_sdk_root_missing")
