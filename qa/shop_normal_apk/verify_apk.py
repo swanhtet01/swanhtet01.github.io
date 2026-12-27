@@ -13,9 +13,9 @@ import zipfile
 
 SOURCE_SHA = os.environ.get("SHOP_SOURCE_SHA", "")
 SOURCE_TREE = os.environ.get("SHOP_SOURCE_TREE", "")
-SOURCE_PARENT = "7b7fbbbc6900b6cb1894a8d344930637ad2272e0"
-SOURCE_GRANDPARENT = "27f2288c10de6f2252d5da8e5f0839f5c70a1d60"
-RETIRED_SOURCE_PARENT = "27f2288c10de6f2252d5da8e5f0839f5c70a1d60"
+SOURCE_PARENT = "4961c4bd7ee0e996a48598847fea1ca63f5f76bd"
+SOURCE_GRANDPARENT = "7b7fbbbc6900b6cb1894a8d344930637ad2272e0"
+RETIRED_SOURCE_PARENT = "7b7fbbbc6900b6cb1894a8d344930637ad2272e0"
 RETIRED_SOURCE_GRANDPARENT = "ff04e415c4c5f73e6c176a52251b0a26406591d3"
 NATIVE_TREE = "a12e7cb54170091efabd957dc5ad8b91efbd6015"
 RETIRED_NATIVE_TREE = "a69ac9d0655955ca7d1c404211dcb9309ebc6dba"
@@ -267,7 +267,13 @@ _SELL_DEVICE_PATH = (
     'DEVICE_XML_PATH = "/sdcard/shop-sell-transition.xml"'
 )
 _SELL_FOREGROUND_BOUNDARY = 'r"(?<![A-Za-z0-9._])"'
-_SELL_PREFIXED_FIXTURE = 'prefixed_state == "foreground_mismatch"'
+_SELL_PREFIXED_FIXTURE = 'prefixed_probe == "foreground_mismatch"'
+_SELL_PROBE_NONBLOCKING = "probe_state = foreground_status(run)"
+_SELL_CAPTURE_WITH_PROBE = (
+    "capture_state, raw, probe_state = capture_hierarchy()"
+)
+_SELL_FOREGROUND_CAPTURE_FIXTURE = 'foreground_state == "captured"'
+_SELL_PREFIXED_CAPTURE_FIXTURE = 'prefixed_state == "captured"'
 _SELL_BOUNDED_SELECTOR = "selector = selectors.DefaultSelector()"
 _SELL_CAPPED_READ = "min(65536, remaining_capacity)"
 _SELL_OVERSIZE_FIXTURE = (
@@ -276,10 +282,10 @@ _SELL_OVERSIZE_FIXTURE = (
 _SELL_STDERR_OVERSIZE_FIXTURE = (
     'stderr_oversize_status == "oversize"'
 )
-_SELL_DEVICE_DUMP = """                    "uiautomator",
-                    "dump",
-                    "--compressed",
-                    DEVICE_XML_PATH,"""
+_SELL_DEVICE_DUMP = """                "uiautomator",
+                "dump",
+                "--compressed",
+                DEVICE_XML_PATH,"""
 _SELL_DEVICE_STREAM = (
     '["adb", "exec-out", "cat", DEVICE_XML_PATH]'
 )
@@ -318,6 +324,10 @@ def verify_sell_observer_source(source):
         and source.count(_SELL_DEVICE_CLEANUP) == 1
         and source.count(_SELL_FOREGROUND_BOUNDARY) == 1
         and source.count(_SELL_PREFIXED_FIXTURE) == 1
+        and source.count(_SELL_PROBE_NONBLOCKING) == 1
+        and source.count(_SELL_CAPTURE_WITH_PROBE) == 1
+        and source.count(_SELL_FOREGROUND_CAPTURE_FIXTURE) == 1
+        and source.count(_SELL_PREFIXED_CAPTURE_FIXTURE) == 1
         and source.count(_SELL_BOUNDED_SELECTOR) == 1
         and source.count(_SELL_CAPPED_READ) == 1
         and source.count(_SELL_OVERSIZE_FIXTURE) == 1
@@ -332,6 +342,7 @@ def verify_sell_observer_source(source):
         and "capture_output=True" not in source
         and "subprocess.run(" not in source
         and "communicate(" not in source
+        and 'if foreground != "ok"' not in source
         and "print(raw" not in source,
         "sell_transition_observer_transport_invalid",
     )
@@ -386,15 +397,15 @@ _GRADLE_CACHE_HIT_BLOCK = """      - name: Require exact Gradle dependency cache
         run: test "$SHOP_GRADLE_CACHE_HIT" = 'true'"""
 _WORKFLOW_BEFORE_GUARD = (
     "github.event.before == "
-    "'7b7fbbbc6900b6cb1894a8d344930637ad2272e0'"
+    "'4961c4bd7ee0e996a48598847fea1ca63f5f76bd'"
 )
 _WORKFLOW_PARENT_GUARD = (
     "SHOP_SOURCE_PARENT_SHA: "
-    "'7b7fbbbc6900b6cb1894a8d344930637ad2272e0'"
+    "'4961c4bd7ee0e996a48598847fea1ca63f5f76bd'"
 )
 _WORKFLOW_GRANDPARENT_GUARD = (
     "SHOP_SOURCE_GRANDPARENT_SHA: "
-    "'27f2288c10de6f2252d5da8e5f0839f5c70a1d60'"
+    "'7b7fbbbc6900b6cb1894a8d344930637ad2272e0'"
 )
 
 
@@ -489,7 +500,23 @@ def self_test():
         ),
         (
             _SELL_PREFIXED_FIXTURE,
-            'prefixed_state == "ok"',
+            'prefixed_probe == "ok"',
+        ),
+        (
+            _SELL_PROBE_NONBLOCKING,
+            'if foreground_status(run) != "ok": return "foreground_mismatch", None, "foreground_mismatch"',
+        ),
+        (
+            _SELL_CAPTURE_WITH_PROBE,
+            "capture_state, raw = capture_hierarchy()",
+        ),
+        (
+            _SELL_FOREGROUND_CAPTURE_FIXTURE,
+            'foreground_state == "foreground_probe_failure"',
+        ),
+        (
+            _SELL_PREFIXED_CAPTURE_FIXTURE,
+            'prefixed_state == "foreground_mismatch"',
         ),
         (
             _SELL_BOUNDED_SELECTOR,

@@ -305,46 +305,45 @@ def capture_hierarchy(run=run_bounded):
     initial_cleanup_ok = cleanup_device_xml(run)
     state = "cleanup_failure"
     raw = None
+    probe_state = "not_run"
     try:
         if not initial_cleanup_ok:
-            state = "cleanup_failure"
-            return state, raw
-        foreground = foreground_status(run)
-        if foreground != "ok":
-            state = foreground
+            return state, raw, probe_state
+        # dumpsys/pidof are diagnostic counters only. The current hierarchy and
+        # exact node package remain the acceptance authority.
+        probe_state = foreground_status(run)
+        status, _ = run(
+            [
+                "adb",
+                "shell",
+                "uiautomator",
+                "dump",
+                "--compressed",
+                DEVICE_XML_PATH,
+            ],
+            10,
+            4096,
+        )
+        if status != "ok":
+            state = "dump_command_failure"
         else:
-            status, _ = run(
-                [
-                    "adb",
-                    "shell",
-                    "uiautomator",
-                    "dump",
-                    "--compressed",
-                    DEVICE_XML_PATH,
-                ],
-                10,
-                4096,
+            status, raw = run(
+                ["adb", "exec-out", "cat", DEVICE_XML_PATH],
+                5,
+                MAX_XML_BYTES,
             )
             if status != "ok":
-                state = "dump_command_failure"
+                state = "stream_command_failure"
+                raw = None
+            elif not raw:
+                state = "empty_xml"
+                raw = None
             else:
-                status, raw = run(
-                    ["adb", "exec-out", "cat", DEVICE_XML_PATH],
-                    5,
-                    MAX_XML_BYTES,
-                )
-                if status != "ok":
-                    state = "stream_command_failure"
-                    raw = None
-                elif not raw:
-                    state = "empty_xml"
-                    raw = None
-                else:
-                    state = "captured"
+                state = "captured"
     finally:
         if not cleanup_device_xml(run):
-            return "cleanup_failure", None
-    return state, raw
+            return "cleanup_failure", None, probe_state
+    return state, raw, probe_state
 
 
 def log_reader(process, messages):
@@ -406,14 +405,18 @@ def observe(binding, output):
                 report["classification"] = "terminated"
                 write_report(output, report)
                 return 1
-            capture_state, raw = capture_hierarchy()
+            capture_state, raw, probe_state = capture_hierarchy()
             report["captureAttemptCount"] += 1
             report["lastTransportState"] = capture_state
+            probe_counter = {
+                "foreground_probe_failure": "foregroundProbeFailureCount",
+                "foreground_mismatch": "foregroundMismatchCount",
+                "pid_probe_failure": "pidProbeFailureCount",
+            }.get(probe_state)
+            if probe_counter is not None:
+                report[probe_counter] += 1
             if capture_state != "captured":
                 counter = {
-                    "foreground_probe_failure": "foregroundProbeFailureCount",
-                    "foreground_mismatch": "foregroundMismatchCount",
-                    "pid_probe_failure": "pidProbeFailureCount",
                     "dump_command_failure": "dumpCommandFailureCount",
                     "stream_command_failure": "streamCommandFailureCount",
                     "cleanup_failure": "cleanupFailureCount",
@@ -587,25 +590,25 @@ def self_test():
         1024,
     )
     success_run = FakeRun()
-    capture_state, captured = capture_hierarchy(success_run)
+    capture_state, captured, success_probe = capture_hierarchy(success_run)
     cleanup_calls = [
         command
         for command in success_run.commands
         if command[1:4] == ("shell", "rm", "-f")
     ]
     dump_failure_run = FakeRun(fail="dump")
-    dump_state, _ = capture_hierarchy(dump_failure_run)
+    dump_state, _, dump_probe = capture_hierarchy(dump_failure_run)
     dump_cleanup_calls = [
         command
         for command in dump_failure_run.commands
         if command[1:4] == ("shell", "rm", "-f")
     ]
     empty_run = FakeRun(fail="empty")
-    empty_state, _ = capture_hierarchy(empty_run)
+    empty_state, _, empty_probe = capture_hierarchy(empty_run)
     foreground_run = FakeRun(fail="foreground")
-    foreground_state, _ = capture_hierarchy(foreground_run)
+    foreground_state, foreground_xml, foreground_probe = capture_hierarchy(foreground_run)
     prefixed_run = FakeRun(fail="prefixed")
-    prefixed_state, _ = capture_hierarchy(prefixed_run)
+    prefixed_state, prefixed_xml, prefixed_probe = capture_hierarchy(prefixed_run)
     binding = {
         "schema": "supermega.shop_normal_apk_binding.v1",
         "status": "PASS",
@@ -636,13 +639,19 @@ def self_test():
         classify_result("exact_enabled_clickable", 60_001) == "late_transition",
         classify_deadline(no_sample) == "observer_failure",
         classify_deadline(valid_missing) == "missing_transition",
-        capture_state == "captured" and captured == exact,
+        capture_state == "captured"
+        and captured == exact
+        and success_probe == "ok",
         len(cleanup_calls) == 2,
-        dump_state == "dump_command_failure",
+        dump_state == "dump_command_failure" and dump_probe == "ok",
         len(dump_cleanup_calls) == 2,
-        empty_state == "empty_xml",
-        foreground_state == "foreground_probe_failure",
-        prefixed_state == "foreground_mismatch",
+        empty_state == "empty_xml" and empty_probe == "ok",
+        foreground_state == "captured"
+        and foreground_xml == exact
+        and foreground_probe == "foreground_probe_failure",
+        prefixed_state == "captured"
+        and prefixed_xml == exact
+        and prefixed_probe == "foreground_mismatch",
         bounded_status == "ok" and bounded_output == b"bounded\n",
         oversize_status == "oversize" and oversize_output == b"",
         stderr_oversize_status == "oversize"
