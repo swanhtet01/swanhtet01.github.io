@@ -276,12 +276,11 @@ function declaredTestInventory(source) {
 }
 
 function isolatedShardTestCounts(source) {
-  const match = source.match(
-    /- name: Run isolated Flutter test shards[\s\S]*?(?=\n      - name:)/,
-  )
-  if (!match) return new Map()
+  const start = source.indexOf('  flutter-test-shards:')
+  const end = source.indexOf('\n  android-build:', start)
+  const block = start >= 0 && end > start ? source.slice(start, end) : ''
   const counts = new Map()
-  for (const testPath of match[0].match(/test\/[A-Za-z0-9_]+_test\.dart/g) ?? []) {
+  for (const testPath of block.match(/test\/[A-Za-z0-9_]+_test\.dart/g) ?? []) {
     counts.set(testPath, (counts.get(testPath) ?? 0) + 1)
   }
   return counts
@@ -361,7 +360,7 @@ function requireNativeDiagnosticPaths(source, failures) {
 }
 
 function requireAndroidReleaseDiagnosticStep(source, failures) {
-  const job = workflowJob(source, 'android')
+  const job = workflowJob(source, 'android-build')
   const checkName = 'Verify Android release failure classifier'
   const gateName = 'Reject unsigned Android release packaging'
   const check = namedStep(job, checkName)
@@ -519,12 +518,12 @@ export function verifyShopNativeCiContract(source, gradleWrapperSource = '', act
   const failures = []
 
   requireNativeDiagnosticPaths(source, failures)
-  requireGradleDependencyCache(source, 'android', 'android_gradle_dependency_cache_invalid', failures)
+  requireGradleDependencyCache(source, 'android-build', 'android_gradle_dependency_cache_invalid', failures)
   requireGradleDependencyCache(source, 'android-qa', 'android_qa_gradle_dependency_cache_invalid', failures)
   requireAndroidReleaseDiagnosticStep(source, failures)
 
   requireAndroidBackupStep(
-    workflowJob(source, 'android'),
+    workflowJob(source, 'android-build'),
     'Verify compiled Android production backup policy',
     'python3 tools/verify_shop_android_apk_backup.py --profile production --apk mobile/shop_pos/build/app/outputs/flutter-apk/app-production-debug.apk',
     'Build Android debug APK',
@@ -543,14 +542,14 @@ export function verifyShopNativeCiContract(source, gradleWrapperSource = '', act
   )
 
   const flutterVersionPins = source.match(new RegExp(`flutter-version: '${FLUTTER_VERSION.replaceAll('.', '\\.')}'`, 'g')) ?? []
-  if (flutterVersionPins.length !== 6) failures.push('flutter_sdk_not_exactly_pinned_for_all_native_jobs')
+  if (flutterVersionPins.length !== 7) failures.push('flutter_sdk_not_exactly_pinned_for_all_native_jobs')
   if (/^\s*channel:\s*stable\s*$/m.test(source)) failures.push('flutter_sdk_uses_mutable_stable_channel')
   const readbackJob = verifiedReadbackJob(source, failures)
   const checkoutBlocks = checkoutSteps(source)
   const legacyCheckoutBlocks = checkoutSteps(readbackJob
     ? source.slice(0, readbackJob.start) + source.slice(readbackJob.end)
     : source)
-  if (legacyCheckoutBlocks.length !== 6) failures.push('native_checkout_step_count_not_exactly_six')
+  if (legacyCheckoutBlocks.length !== 8) failures.push('native_checkout_step_count_not_exactly_eight')
   if (checkoutBlocks.some(block => !checkoutDisablesCredentialPersistence(block))) {
     failures.push('native_checkout_credentials_persisted_or_unspecified')
   }
@@ -581,7 +580,6 @@ export function verifyShopNativeCiContract(source, gradleWrapperSource = '', act
     else if (count !== 1) failures.push(`three_template_format_gate_duplicate:${path}`)
   }
   requireOrder(source, 'name: Resolve locked dependencies', 'name: Check three-template Dart formatting', 'three_template_format_before_dependencies', failures)
-  requireOrder(source, 'name: Check three-template Dart formatting', 'name: Run isolated Flutter test shards', 'three_template_format_after_shards', failures)
   const successorFormatMatch = source.match(
     /- name: Check connected successor formatting[\s\S]*?(?=\n      - name:)/,
   )
@@ -610,27 +608,6 @@ export function verifyShopNativeCiContract(source, gradleWrapperSource = '', act
     source,
     'npm run shop:native:ci-contract:verify',
     'native_toolchain_contract_command_missing',
-    failures,
-  )
-  requireOrder(
-    source,
-    'name: Verify Flutter test shard inventory',
-    'name: Run isolated Flutter test shards',
-    'native_test_inventory_not_verified_before_shards',
-    failures,
-  )
-  requireOrder(
-    source,
-    'name: Verify Flutter test shard inventory',
-    'name: Build and inspect isolated Android Local Pilot',
-    'native_local_pilot_not_after_test_inventory',
-    failures,
-  )
-  requireOrder(
-    source,
-    'name: Build and inspect isolated Android Local Pilot',
-    'name: Run isolated Flutter test shards',
-    'native_local_pilot_not_before_flutter_shards',
     failures,
   )
   requireToken(
@@ -673,587 +650,251 @@ export function verifyShopNativeCiContract(source, gradleWrapperSource = '', act
     'native_android_job_timeout_not_120_minutes',
     failures,
   )
-  requireToken(
-    source,
-    'SHOP_FLUTTER_TEST_SHARD_BUDGET_SECONDS: "600"',
-    'native_test_shard_budget_not_bounded_to_600_seconds',
-    failures,
-  )
-  requireToken(
-    source,
-    'SHOP_FLUTTER_TEST_TOTAL_BUDGET_SECONDS: "5400"',
-    'native_test_total_budget_not_bounded_to_5400_seconds',
-    failures,
-  )
-  requireToken(
-    source,
-    'overall_started_at="$(date +%s)"',
-    'native_test_total_budget_start_missing',
-    failures,
-  )
-  const budgetFunction = [
-    '          calculate_shard_budget() {',
-    '            local elapsed remaining shard_limit="${1:-$SHOP_FLUTTER_TEST_SHARD_BUDGET_SECONDS}"',
-    '            elapsed="$(( $(date +%s) - overall_started_at ))"',
-    '            remaining="$(( SHOP_FLUTTER_TEST_TOTAL_BUDGET_SECONDS - elapsed ))"',
-    '            if [ "$remaining" -le 0 ]; then',
-    '              echo "shop_flutter_test_total_budget_exhausted" >&2',
-    '              return 124',
-    '            fi',
-    '            if [ "$remaining" -lt "$shard_limit" ]; then',
-    '              printf \'%s\\n\' "$remaining"',
-    '            else',
-    '              printf \'%s\\n\' "$shard_limit"',
-    '            fi',
-    '          }',
-  ].join('\n')
-  const budgetStart = source.indexOf('          calculate_shard_budget() {')
-  const budgetEnd = source.indexOf('          behavior_core_budget=', budgetStart)
-  if (budgetStart < 0 || budgetEnd <= budgetStart
-    || source.slice(budgetStart, budgetEnd).trimEnd() !== budgetFunction
-    || source.split('calculate_shard_budget() {').length !== 2) {
-    failures.push('native_test_remaining_total_budget_guard_missing')
+  const androidGate = workflowJob(source, 'android')
+  for (const [token, failure] of [
+    ['name: Analyze, test, and build Android', 'native_android_aggregate_name_missing'],
+    ['needs:\n      - android-build\n      - flutter-test-shards', 'native_android_aggregate_needs_invalid'],
+    ['if: ${{ always() }}', 'native_android_aggregate_not_always_evaluated'],
+    ['timeout-minutes: 5', 'native_android_aggregate_timeout_invalid'],
+    ['name: Require Android build and every Flutter shard', 'native_android_aggregate_step_missing'],
+    ['SHOP_ANDROID_BUILD_RESULT: ${{ needs.android-build.result }}', 'native_android_build_result_binding_missing'],
+    ['SHOP_FLUTTER_SHARDS_RESULT: ${{ needs.flutter-test-shards.result }}', 'native_android_shard_result_binding_missing'],
+    ['test "$SHOP_ANDROID_BUILD_RESULT" = "success"', 'native_android_build_result_not_fail_closed'],
+    ['test "$SHOP_FLUTTER_SHARDS_RESULT" = "success"', 'native_android_shard_result_not_fail_closed'],
+  ]) {
+    requireToken(androidGate, token, failure, failures)
   }
-  requireToken(
-    source,
-    'behavior_core_tmp="$(mktemp -d "${RUNNER_TEMP}/shop-behavior-core.XXXXXX")"',
-    'native_behavior_core_shard_temp_isolation_missing',
-    failures,
-  )
-  requireToken(
-    source,
-    'behavior_foundation_tmp="$(mktemp -d "${RUNNER_TEMP}/shop-behavior-foundation.XXXXXX")"',
-    'native_behavior_foundation_shard_temp_isolation_missing',
-    failures,
-  )
-  requireToken(
-    source,
-    'behavior_shell_tmp="$(mktemp -d "${RUNNER_TEMP}/shop-behavior-shell.XXXXXX")"',
-    'native_behavior_shell_shard_temp_isolation_missing',
-    failures,
-  )
-  requireToken(
-    source,
-    'behavior_checkout_tmp="$(mktemp -d "${RUNNER_TEMP}/shop-behavior-checkout.XXXXXX")"',
-    'native_behavior_checkout_shard_temp_isolation_missing',
-    failures,
-  )
-  requireToken(
-    source,
-    'behavior_checkout_second_tmp="$(mktemp -d "${RUNNER_TEMP}/shop-behavior-checkout-second.XXXXXX")"',
-    'native_behavior_checkout_second_shard_temp_isolation_missing',
-    failures,
-  )
-  requireToken(
-    source,
-    'persistence_backup_tmp="$(mktemp -d "${RUNNER_TEMP}/shop-persistence-backup.XXXXXX")"',
-    'native_persistence_backup_shard_temp_isolation_missing',
-    failures,
-  )
-  requireToken(
-    source,
-    'persistence_a_tmp="$(mktemp -d "${RUNNER_TEMP}/shop-persistence-a.XXXXXX")"',
-    'native_persistence_a_shard_temp_isolation_missing',
-    failures,
-  )
-  requireToken(
-    source,
-    'TMPDIR="$persistence_backup_tmp" timeout --signal=TERM --kill-after=10s "${persistence_backup_budget}s" flutter test --no-pub --concurrency=1 --reporter expanded --timeout 2m',
-    'native_persistence_backup_shard_not_bounded_or_sequential',
-    failures,
-  )
-  requireToken(
-    source,
-    'persistence_b_tmp="$(mktemp -d "${RUNNER_TEMP}/shop-persistence-b.XXXXXX")"',
-    'native_persistence_b_shard_temp_isolation_missing',
-    failures,
-  )
-  requireToken(
-    source,
-    'persistence_c_tmp="$(mktemp -d "${RUNNER_TEMP}/shop-persistence-c.XXXXXX")"',
-    'native_persistence_c_shard_temp_isolation_missing',
-    failures,
-  )
-  requireToken(
-    source,
-    'visual_tmp="$(mktemp -d "${RUNNER_TEMP}/shop-visual.XXXXXX")"',
-    'native_visual_shard_temp_isolation_missing',
-    failures,
-  )
-  requireToken(
-    source,
-    'connected_tmp="$(mktemp -d "${RUNNER_TEMP}/shop-connected.XXXXXX")"',
-    'native_connected_shard_temp_isolation_missing',
-    failures,
-  )
-  requireToken(
-    source,
-    'connected_b_tmp="$(mktemp -d "${RUNNER_TEMP}/shop-connected-b.XXXXXX")"',
-    'native_connected_b_shard_temp_isolation_missing',
-    failures,
-  )
-  requireToken(
-    source,
-    'connected_successor_tmp="$(mktemp -d "${RUNNER_TEMP}/shop-connected-successor.XXXXXX")"',
-    'native_connected_successor_shard_temp_isolation_missing',
-    failures,
-  )
-  requireToken(
-    source,
-    'trusted_time_tmp="$(mktemp -d "${RUNNER_TEMP}/shop-trusted-time.XXXXXX")"',
-    'native_trusted_time_shard_temp_isolation_missing',
-    failures,
-  )
-  requireToken(
-    source,
-    'TMPDIR="$behavior_core_tmp" timeout --signal=TERM --kill-after=10s "${behavior_core_budget}s" flutter test --no-pub --concurrency=1 --reporter expanded --timeout 2m',
-    'native_behavior_core_shard_not_bounded_or_sequential',
-    failures,
-  )
-  requireToken(
-    source,
-    'TMPDIR="$behavior_foundation_tmp" timeout --signal=TERM --kill-after=10s "${behavior_foundation_budget}s" flutter test --no-pub --concurrency=1 --reporter expanded --timeout 2m',
-    'native_behavior_foundation_shard_not_bounded_or_sequential',
-    failures,
-  )
-  requireToken(
-    source,
-    'TMPDIR="$behavior_shell_tmp" timeout --signal=TERM --kill-after=10s "${behavior_shell_budget}s" flutter test --no-pub --concurrency=1 --reporter expanded --timeout 2m',
-    'native_behavior_shell_shard_not_bounded_or_sequential',
-    failures,
-  )
-  requireToken(
-    source,
-    'TMPDIR="$behavior_checkout_tmp" timeout --signal=TERM --kill-after=10s "${behavior_checkout_budget}s" flutter test --no-pub --concurrency=1 --reporter expanded --timeout 2m',
-    'native_behavior_checkout_shard_not_bounded_or_sequential',
-    failures,
-  )
-  requireToken(
-    source,
-    'TMPDIR="$behavior_checkout_second_tmp" timeout --signal=TERM --kill-after=10s "${behavior_checkout_second_budget}s" flutter test --no-pub --concurrency=1 --reporter expanded --timeout 2m',
-    'native_behavior_checkout_second_shard_not_bounded_or_sequential',
-    failures,
-  )
-  requireToken(
-    source,
-    'TMPDIR="$persistence_a_tmp" timeout --signal=TERM --kill-after=10s "${persistence_a_budget}s" flutter test --no-pub --concurrency=1 --reporter expanded --timeout 2m',
-    'native_persistence_a_shard_not_bounded_or_sequential',
-    failures,
-  )
-  requireToken(
-    source,
-    'TMPDIR="$persistence_b_tmp" timeout --signal=TERM --kill-after=10s "${persistence_b_budget}s" flutter test --no-pub --concurrency=1 --reporter expanded --timeout 2m',
-    'native_persistence_b_shard_not_bounded_or_sequential',
-    failures,
-  )
-  requireToken(
-    source,
-    'TMPDIR="$persistence_c_tmp" timeout --signal=TERM --kill-after=10s "${persistence_c_budget}s" flutter test --no-pub --concurrency=1 --reporter expanded --timeout 2m',
-    'native_persistence_c_shard_not_bounded_or_sequential',
-    failures,
-  )
-  requireToken(
-    source,
-    'TMPDIR="$visual_tmp" timeout --signal=TERM --kill-after=10s "${visual_budget}s" flutter test --no-pub --concurrency=1 --reporter expanded --timeout 2m',
-    'native_visual_shard_not_bounded_or_sequential',
-    failures,
-  )
-  requireToken(
-    source,
-    'TMPDIR="$connected_tmp" timeout --signal=TERM --kill-after=10s "${connected_budget}s" flutter test --no-pub --concurrency=1 --reporter expanded --timeout 2m',
-    'native_connected_shard_not_bounded_or_sequential',
-    failures,
-  )
-  requireToken(
-    source,
-    'TMPDIR="$connected_b_tmp" timeout --signal=TERM --kill-after=10s "${connected_b_budget}s" flutter test --no-pub --concurrency=1 --reporter expanded --timeout 2m',
-    'native_connected_b_shard_not_bounded_or_sequential',
-    failures,
-  )
-  requireToken(
-    source,
-    'rm -rf -- "$behavior_core_tmp" "$behavior_foundation_tmp" "$behavior_shell_tmp" "$behavior_checkout_tmp" "$behavior_checkout_second_tmp" "$persistence_backup_tmp" "$persistence_a_tmp" "$persistence_b_tmp" "$persistence_c_tmp" "$visual_tmp" "$connected_tmp" "$connected_b_tmp" "$connected_successor_tmp" "$trusted_time_tmp"',
-    'native_test_shard_cleanup_incomplete',
-    failures,
-  )
-  const isolatedShardStart = source.indexOf('name: Run isolated Flutter test shards')
-  const isolatedShardEnd = source.indexOf('name: Run real Flutter process-interruption scenarios')
-  const isolatedShardBlock = isolatedShardStart >= 0 && isolatedShardEnd > isolatedShardStart
-    ? source.slice(isolatedShardStart, isolatedShardEnd)
+  if (androidGate.includes('continue-on-error:')) {
+    failures.push('native_android_aggregate_continue_on_error')
+  }
+  const admissionStart = source.indexOf('  flutter-test-admission:')
+  const shardJobStart = source.indexOf('  flutter-test-shards:')
+  const androidJobStart = source.indexOf('  android-build:')
+  const admissionBlock = admissionStart >= 0 && shardJobStart > admissionStart
+    ? source.slice(admissionStart, shardJobStart)
     : ''
-  if (/[ \t]&[ \t]*$/m.test(isolatedShardBlock) || /_pid="\$!"/.test(isolatedShardBlock)) {
-    failures.push('native_test_shards_not_strictly_serial')
+  const shardJobBlock = shardJobStart >= 0 && androidJobStart > shardJobStart
+    ? source.slice(shardJobStart, androidJobStart)
+    : ''
+  const expectedShards = ["behavior_core","behavior_foundation","behavior_shell","behavior_checkout","behavior_checkout_second","persistence_backup","persistence_a","persistence_b","persistence_c","visual","connected","connected_b","connected_successor","trusted_time"]
+  const expectedShardBudgets = {"behavior_core":600,"behavior_foundation":600,"behavior_shell":900,"behavior_checkout":900,"behavior_checkout_second":600,"persistence_backup":900,"persistence_a":600,"persistence_b":600,"persistence_c":600,"visual":600,"connected":600,"connected_b":600,"connected_successor":600,"trusted_time":600}
+  const expectedShardPaths = {
+  "behavior_core": [
+    "test/connected_orders_test.dart",
+    "test/shop_add_product_test.dart",
+    "test/shop_bluetooth_connector_privacy_test.dart",
+    "test/shop_cafe_order_screen_test.dart",
+    "test/shop_catalog_search_test.dart",
+    "test/shop_correction_authorization_service_test.dart",
+    "test/shop_operational_export_saver_test.dart",
+    "test/shop_operational_export_test.dart",
+    "test/shop_operational_export_widget_test.dart",
+    "test/shop_responsiveness_test.dart",
+    "test/shop_runtime_profile_test.dart",
+    "test/shop_runtime_scope_test.dart",
+    "test/shop_startup_cleanup_test.dart",
+    "test/shop_stock_activity_test.dart"
+  ],
+  "behavior_foundation": [
+    "test/shop_today_cash_shift_test.dart",
+    "test/shop_foundation_test.dart",
+    "test/shop_service_starter_test.dart",
+    "test/shop_service_catalog_test.dart"
+  ],
+  "behavior_shell": [
+    "test/widget_shell_test.dart"
+  ],
+  "behavior_checkout": [
+    "test/cart_panel_constrained_height_test.dart",
+    "test/widget_checkout_test.dart",
+    "test/shop_cafe_cash_dialog_accessibility_test.dart",
+    "test/shop_short_tablet_cart_visibility_test.dart"
+  ],
+  "behavior_checkout_second": [
+    "test/widget_checkout_second_test.dart",
+    "test/shop_cafe_normal_entry_test.dart",
+    "test/shop_cafe_operator_combined_test.dart",
+    "test/shop_service_cash_widget_test.dart",
+    "test/shop_service_booking_editor_test.dart"
+  ],
+  "persistence_backup": [
+    "test/shop_backup_test.dart",
+    "test/shop_cross_template_restore_test.dart",
+    "test/shop_first_sale_process_restart_test.dart"
+  ],
+  "persistence_a": [
+    "test/shop_cafe_kitchen_entitlement_test.dart",
+    "test/shop_cafe_order_contract_test.dart",
+    "test/shop_cafe_order_store_test.dart",
+    "test/shop_cafe_table_kitchen_test.dart",
+    "test/shop_cash_movement_authorized_flow_test.dart",
+    "test/shop_cash_movement_test.dart",
+    "test/shop_core_internal_acceptance_test.dart",
+    "test/shop_cafe_local_preparation_schema_test.dart",
+    "test/shop_cafe_local_preparation_migration_test.dart",
+    "test/shop_cafe_local_preparation_store_test.dart"
+  ],
+  "persistence_b": [
+    "test/shop_correction_consumption_test.dart",
+    "test/shop_member_identity_test.dart",
+    "test/shop_mmk_input_test.dart",
+    "test/shop_operational_export_database_test.dart",
+    "test/shop_pending_cash_checkout_test.dart",
+    "test/shop_cafe_local_preparation_legacy_upgrade_test.dart",
+    "test/shop_cafe_paid_preparation_test.dart",
+    "test/shop_service_booking_contract_test.dart",
+    "test/shop_service_booking_snapshot_test.dart"
+  ],
+  "persistence_c": [
+    "test/shop_qa_evidence_store_test.dart",
+    "test/shop_qa_metrics_evidence_test.dart",
+    "test/shop_sqlite_full_recovery_test.dart",
+    "test/shop_staff_authorization_test.dart",
+    "test/shop_service_agenda_query_test.dart",
+    "test/shop_service_agenda_test.dart",
+    "test/shop_service_booking_store_test.dart",
+    "test/shop_service_cash_store_test.dart",
+    "test/shop_service_checkin_recovery_test.dart",
+    "test/shop_service_reschedule_test.dart"
+  ],
+  "visual": [
+    "test/visual_capture_test.dart",
+    "test/shop_service_starter_widget_test.dart",
+    "test/shop_service_today_entry_test.dart",
+    "test/shop_service_workspace_review_test.dart",
+    "test/shop_service_workspace_test.dart"
+  ],
+  "connected": [
+    "test/shop_connected_application_boundary_test.dart",
+    "test/shop_connected_coordinator_host_test.dart",
+    "test/shop_connected_onboarding_test.dart",
+    "test/shop_connected_platform_security_test.dart",
+    "test/shop_connected_reservation_session_test.dart",
+    "test/shop_connected_runtime_test.dart",
+    "test/shop_connected_site_attempt_store_test.dart",
+    "test/shop_connected_site_authority_store_test.dart",
+    "test/shop_connected_site_client_test.dart",
+    "test/shop_connected_site_contracts_test.dart",
+    "test/shop_connected_site_database_adapter_test.dart"
+  ],
+  "connected_b": [
+    "test/shop_connected_site_enrollment_store_test.dart",
+    "test/shop_connected_site_persistence_test.dart",
+    "test/shop_connected_site_reconciliation_test.dart",
+    "test/shop_connected_site_reconciliation_store_test.dart",
+    "test/shop_connected_site_replica_store_test.dart",
+    "test/shop_connected_stock_reservation_test.dart",
+    "test/shop_offline_staff_lease_test.dart",
+    "test/shop_site_coordinator_test.dart"
+  ],
+  "connected_successor": [
+    "test/shop_connected_cloud_feed_current_gate_test.dart",
+    "test/shop_connected_cloud_feed_http_test.dart",
+    "test/shop_connected_cloud_feed_production_trust_test.dart",
+    "test/shop_connected_cloud_feed_proof_test.dart",
+    "test/shop_connected_cloud_feed_read_request_test.dart",
+    "test/shop_connected_cloud_feed_schema_test.dart",
+    "test/shop_connected_composition_test.dart",
+    "test/shop_connected_coordinator_health_test.dart",
+    "test/shop_connected_site_client_composition_test.dart",
+    "test/shop_connected_site_cloud_feed_contract_test.dart",
+    "test/shop_connected_site_device_signer_test.dart"
+  ],
+  "trusted_time": [
+    "test/shop_connected_trusted_time_authority_test.dart",
+    "test/shop_connected_trusted_time_client_store_test.dart",
+    "test/shop_connected_trusted_time_composition_test.dart",
+    "test/shop_connected_trusted_time_contract_test.dart",
+    "test/shop_connected_trusted_time_head_test.dart",
+    "test/shop_connected_trusted_time_issuer_store_test.dart",
+    "test/shop_connected_trusted_time_platform_clock_test.dart",
+    "test/shop_connected_trusted_time_store_test.dart",
+    "test/shop_connected_trusted_time_stream_acceptance_test.dart",
+    "test/shop_connected_trusted_time_stream_test.dart",
+    "test/shop_connected_trusted_time_verifier_test.dart"
+  ]
+}
+  if (source.includes('name: Run isolated Flutter test shards')
+      || source.includes('SHOP_FLUTTER_TEST_TOTAL_BUDGET_SECONDS')) {
+    failures.push('native_serial_flutter_shard_schedule_retained')
   }
-  const shards = ['behavior_core', 'behavior_foundation', 'behavior_shell', 'behavior_checkout', 'behavior_checkout_second', 'persistence_backup', 'persistence_a', 'persistence_b', 'persistence_c', 'visual', 'connected', 'connected_b', 'connected_successor', 'trusted_time']
-  const expectedBudgetAssignments = shards.map(shard => (
-    `${shard}_budget="$(calculate_shard_budget${['behavior_shell', 'behavior_checkout', 'persistence_backup'].includes(shard) ? ' 900' : ''})" || exit "$?"`
-  ))
-  const observedBudgetAssignments = isolatedShardBlock.split(/\r?\n/)
-    .map(line => line.trim())
-    .filter(line => /^[a-z_]+_budget=/.test(line))
-  if (JSON.stringify(observedBudgetAssignments) !== JSON.stringify(expectedBudgetAssignments)) {
-    failures.push('native_test_shard_budget_assignments_invalid')
+  for (const [token, failure] of [
+    ['name: Admit Flutter test shard inventory', 'native_test_admission_job_missing'],
+    ['timeout-minutes: 10', 'native_test_admission_timeout_invalid'],
+    ['name: Verify Flutter test shard inventory', 'native_test_inventory_gate_missing'],
+  ]) {
+    requireToken(admissionBlock, token, failure, failures)
   }
-  const shardPaths = (start, end) => {
-    const startIndex = isolatedShardBlock.indexOf(start)
-    const endIndex = isolatedShardBlock.indexOf(end)
-    if (startIndex < 0 || endIndex <= startIndex) return []
-    return isolatedShardBlock
-      .slice(startIndex, endIndex)
+  for (const [token, failure] of [
+    ['name: Flutter test shard (${{ matrix.shard }})', 'native_parallel_shard_job_missing'],
+    ['needs: flutter-test-admission', 'native_parallel_shards_not_admission_gated'],
+    ['timeout-minutes: 30', 'native_parallel_shard_job_timeout_invalid'],
+    ['fail-fast: false', 'native_parallel_shards_fail_fast_enabled'],
+    ['max-parallel: 14', 'native_parallel_shard_capacity_invalid'],
+    ['SHOP_FLUTTER_TEST_SHARD: ${{ matrix.shard }}', 'native_parallel_shard_name_binding_missing'],
+    ['SHOP_FLUTTER_TEST_SHARD_BUDGET_SECONDS: ${{ matrix.budget }}', 'native_parallel_shard_budget_binding_missing'],
+    ['name: Run bounded Flutter test shard', 'native_parallel_shard_step_missing'],
+    ['flutter-version: \'3.47.8\'', 'native_parallel_shard_flutter_pin_missing'],
+    ['flutter pub get --enforce-lockfile', 'native_parallel_shard_lockfile_not_enforced'],
+    ['set -euo pipefail', 'native_parallel_shard_shell_not_fail_closed'],
+    ['600|900) ;;', 'native_parallel_shard_budget_allowlist_missing'],
+    ['shop_flutter_test_shard_budget_invalid', 'native_parallel_shard_budget_refusal_missing'],
+    ['shop_flutter_test_shard_name_invalid', 'native_parallel_shard_name_refusal_missing'],
+    ['shard_tmp="$(mktemp -d "${RUNNER_TEMP}/shop-${SHOP_FLUTTER_TEST_SHARD}.XXXXXX")"', 'native_parallel_shard_temp_isolation_missing'],
+    ['rm -rf -- "$shard_tmp" || status=1', 'native_parallel_shard_cleanup_missing'],
+    ['test ! -e "$shard_tmp" || status=1', 'native_parallel_shard_cleanup_readback_missing'],
+    ['timeout --signal=TERM --kill-after=10s "${SHOP_FLUTTER_TEST_SHARD_BUDGET_SECONDS}s"', 'native_parallel_shard_timeout_missing'],
+    ['flutter test --no-pub --concurrency=1 --reporter expanded --timeout 2m "${tests[@]}"', 'native_parallel_shard_command_invalid'],
+    ['if [ "$shard_status" -eq 124 ]; then', 'native_parallel_shard_timeout_status_not_classified'],
+    ['if [ "$shard_status" -ne 0 ]; then', 'native_parallel_shard_nonzero_status_not_classified'],
+    ['shop_flutter_test_${SHOP_FLUTTER_TEST_SHARD}_budget_exhausted', 'native_parallel_shard_budget_diagnostic_missing'],
+    ['shop_flutter_test_${SHOP_FLUTTER_TEST_SHARD}_failed_status:$shard_status', 'native_parallel_shard_failure_diagnostic_missing'],
+    ['test "$shard_status" -eq 0', 'native_parallel_shard_status_not_fail_closed'],
+  ]) {
+    requireToken(shardJobBlock, token, failure, failures)
+  }
+  if (shardJobBlock.includes('continue-on-error:')) {
+    failures.push('native_parallel_shard_continue_on_error')
+  }
+  const observedMatrix = [...shardJobBlock.matchAll(
+    /^          - shard: ([a-z_]+)\r?\n            budget: ([0-9]+)$/gm,
+  )].map(match => ({ shard: match[1], budget: Number(match[2]) }))
+  const expectedMatrix = expectedShards.map(shard => ({
+    shard,
+    budget: expectedShardBudgets[shard],
+  }))
+  if (JSON.stringify(observedMatrix) !== JSON.stringify(expectedMatrix)) {
+    failures.push('native_parallel_shard_matrix_invalid')
+  }
+  const casePaths = (shard) => {
+    const pattern = '\\n            ' + shard
+      + '\\)\\r?\\n              tests=\\(\\r?\\n([\\s\\S]*?)'
+      + '\\n              \\)\\r?\\n              ;;'
+    const match = shardJobBlock.match(new RegExp(pattern))
+    if (!match) return []
+    return match[1]
       .split(/\r?\n/)
-      .map(line => line.trim().replace(/ \\$/, ''))
+      .map(line => line.trim())
       .filter(line => /^test\/.+_test\.dart$/.test(line))
   }
-  const expectedBehaviorCorePaths = [
-    'test/connected_orders_test.dart',
-    'test/shop_add_product_test.dart',
-    'test/shop_bluetooth_connector_privacy_test.dart',
-    'test/shop_cafe_order_screen_test.dart',
-    'test/shop_catalog_search_test.dart',
-    'test/shop_correction_authorization_service_test.dart',
-    'test/shop_operational_export_saver_test.dart',
-    'test/shop_operational_export_test.dart',
-    'test/shop_operational_export_widget_test.dart',
-    'test/shop_responsiveness_test.dart',
-    'test/shop_runtime_profile_test.dart',
-    'test/shop_runtime_scope_test.dart',
-    'test/shop_startup_cleanup_test.dart',
-    'test/shop_stock_activity_test.dart',
-  ]
-  const expectedBehaviorShellPaths = ['test/widget_shell_test.dart']
-  const expectedBehaviorCheckoutPaths = [
-    'test/cart_panel_constrained_height_test.dart',
-    'test/widget_checkout_test.dart',
-    'test/shop_cafe_cash_dialog_accessibility_test.dart',
-    'test/shop_short_tablet_cart_visibility_test.dart',
-  ]
-  const expectedBehaviorCheckoutSecondPaths = [
-    'test/widget_checkout_second_test.dart',
-    'test/shop_cafe_normal_entry_test.dart',
-    'test/shop_cafe_operator_combined_test.dart',
-    'test/shop_service_cash_widget_test.dart',
-    'test/shop_service_booking_editor_test.dart',
-  ]
-  const expectedPersistenceBackupPaths = [
-    'test/shop_backup_test.dart',
-    'test/shop_cross_template_restore_test.dart',
-    'test/shop_first_sale_process_restart_test.dart',
-  ]
-  const expectedPersistenceBPaths = [
-    'test/shop_correction_consumption_test.dart',
-    'test/shop_member_identity_test.dart',
-    'test/shop_mmk_input_test.dart',
-    'test/shop_operational_export_database_test.dart',
-    'test/shop_pending_cash_checkout_test.dart',
-    'test/shop_cafe_local_preparation_legacy_upgrade_test.dart',
-    'test/shop_cafe_paid_preparation_test.dart',
-    'test/shop_service_booking_contract_test.dart',
-    'test/shop_service_booking_snapshot_test.dart',
-  ]
-  const expectedPersistenceCPaths = [
-    'test/shop_qa_evidence_store_test.dart',
-    'test/shop_qa_metrics_evidence_test.dart',
-    'test/shop_sqlite_full_recovery_test.dart',
-    'test/shop_staff_authorization_test.dart',
-    'test/shop_service_agenda_query_test.dart',
-    'test/shop_service_agenda_test.dart',
-    'test/shop_service_booking_store_test.dart',
-    'test/shop_service_cash_store_test.dart',
-    'test/shop_service_checkin_recovery_test.dart',
-    'test/shop_service_reschedule_test.dart',
-  ]
-  const expectedVisualPaths = [
-    'test/visual_capture_test.dart',
-    'test/shop_service_starter_widget_test.dart',
-    'test/shop_service_today_entry_test.dart',
-    'test/shop_service_workspace_review_test.dart',
-    'test/shop_service_workspace_test.dart',
-  ]
-  const expectedConnectedPaths = [
-    'test/shop_connected_application_boundary_test.dart',
-    'test/shop_connected_coordinator_host_test.dart',
-    'test/shop_connected_onboarding_test.dart',
-    'test/shop_connected_platform_security_test.dart',
-    'test/shop_connected_reservation_session_test.dart',
-    'test/shop_connected_runtime_test.dart',
-    'test/shop_connected_site_attempt_store_test.dart',
-    'test/shop_connected_site_authority_store_test.dart',
-    'test/shop_connected_site_client_test.dart',
-    'test/shop_connected_site_contracts_test.dart',
-    'test/shop_connected_site_database_adapter_test.dart',
-  ]
-  const expectedConnectedBPaths = [
-    'test/shop_connected_site_enrollment_store_test.dart',
-    'test/shop_connected_site_persistence_test.dart',
-    'test/shop_connected_site_reconciliation_test.dart',
-    'test/shop_connected_site_reconciliation_store_test.dart',
-    'test/shop_connected_site_replica_store_test.dart',
-    'test/shop_connected_stock_reservation_test.dart',
-    'test/shop_offline_staff_lease_test.dart',
-    'test/shop_site_coordinator_test.dart',
-  ]
-  const expectedConnectedSuccessorPaths = [
-    'test/shop_connected_cloud_feed_current_gate_test.dart',
-    'test/shop_connected_cloud_feed_http_test.dart',
-    'test/shop_connected_cloud_feed_production_trust_test.dart',
-    'test/shop_connected_cloud_feed_proof_test.dart',
-    'test/shop_connected_cloud_feed_read_request_test.dart',
-    'test/shop_connected_cloud_feed_schema_test.dart',
-    'test/shop_connected_composition_test.dart',
-    'test/shop_connected_coordinator_health_test.dart',
-    'test/shop_connected_site_client_composition_test.dart',
-    'test/shop_connected_site_cloud_feed_contract_test.dart',
-    'test/shop_connected_site_device_signer_test.dart',
-  ]
-  const expectedTrustedTimePaths = [
-    'test/shop_connected_trusted_time_authority_test.dart',
-    'test/shop_connected_trusted_time_client_store_test.dart',
-    'test/shop_connected_trusted_time_composition_test.dart',
-    'test/shop_connected_trusted_time_contract_test.dart',
-    'test/shop_connected_trusted_time_head_test.dart',
-    'test/shop_connected_trusted_time_issuer_store_test.dart',
-    'test/shop_connected_trusted_time_platform_clock_test.dart',
-    'test/shop_connected_trusted_time_store_test.dart',
-    'test/shop_connected_trusted_time_stream_acceptance_test.dart',
-    'test/shop_connected_trusted_time_stream_test.dart',
-    'test/shop_connected_trusted_time_verifier_test.dart',
-  ]
-  if (JSON.stringify(shardPaths(
-    'behavior_core_started_at="$(date +%s)"',
-    'behavior_foundation_started_at="$(date +%s)"',
-  )) !== JSON.stringify(expectedBehaviorCorePaths)) {
-    failures.push('native_behavior_core_shard_inventory_or_order_wrong')
+  for (const shard of expectedShards) {
+    if (JSON.stringify(casePaths(shard)) !== JSON.stringify(expectedShardPaths[shard])) {
+      failures.push('native_' + shard + '_shard_inventory_or_order_wrong')
+    }
   }
-  if (JSON.stringify(shardPaths(
-    'behavior_foundation_started_at="$(date +%s)"',
-    'behavior_shell_started_at="$(date +%s)"',
-  )) !== JSON.stringify([
-    'test/shop_today_cash_shift_test.dart',
-    'test/shop_foundation_test.dart',
-    'test/shop_service_starter_test.dart',
-    'test/shop_service_catalog_test.dart',
-  ])) {
-    failures.push('native_behavior_foundation_shard_inventory_or_order_wrong')
+  const matrixTestCount = Object.values(expectedShardPaths)
+    .reduce((total, paths) => total + paths.length, 0)
+  if (matrixTestCount !== 106) {
+    failures.push('native_parallel_shard_expected_inventory_count_invalid')
   }
-  if (JSON.stringify(shardPaths(
-    'behavior_shell_started_at="$(date +%s)"',
-    'behavior_checkout_started_at="$(date +%s)"',
-  )) !== JSON.stringify(expectedBehaviorShellPaths)) {
-    failures.push('native_behavior_shell_shard_inventory_or_order_wrong')
+  // Admission (10m) plus one fully parallel bounded shard job (30m) proves
+  // a 40-minute execution schedule after runner allocation, below the old
+  // 90-minute serial aggregate that exhausted before the final shard groups.
+  if (!admissionBlock.includes('timeout-minutes: 10')
+      || !shardJobBlock.includes('timeout-minutes: 30')
+      || !shardJobBlock.includes('max-parallel: 14')) {
+    failures.push('native_parallel_shard_schedule_bound_invalid')
   }
-  if (JSON.stringify(shardPaths(
-    'behavior_checkout_started_at="$(date +%s)"',
-    'behavior_checkout_second_started_at="$(date +%s)"',
-  )) !== JSON.stringify(expectedBehaviorCheckoutPaths)) {
-    failures.push('native_behavior_checkout_shard_inventory_or_order_wrong')
-  }
-  if (JSON.stringify(shardPaths(
-    'behavior_checkout_second_started_at="$(date +%s)"',
-    'persistence_backup_started_at="$(date +%s)"',
-  )) !== JSON.stringify(expectedBehaviorCheckoutSecondPaths)) {
-    failures.push('native_behavior_checkout_second_shard_inventory_or_order_wrong')
-  }
-  if (JSON.stringify(shardPaths(
-    'persistence_backup_started_at="$(date +%s)"',
-    'persistence_a_started_at="$(date +%s)"',
-  )) !== JSON.stringify(expectedPersistenceBackupPaths)) {
-    failures.push('native_persistence_backup_shard_inventory_or_order_wrong')
-  }
-  if (JSON.stringify(shardPaths(
-    'persistence_b_started_at="$(date +%s)"',
-    'persistence_c_started_at="$(date +%s)"',
-  )) !== JSON.stringify(expectedPersistenceBPaths)) {
-    failures.push('native_persistence_b_shard_inventory_or_order_wrong')
-  }
-  if (JSON.stringify(shardPaths(
-    'persistence_c_started_at="$(date +%s)"',
-    'visual_started_at="$(date +%s)"',
-  )) !== JSON.stringify(expectedPersistenceCPaths)) {
-    failures.push('native_persistence_c_shard_inventory_or_order_wrong')
-  }
-  if (JSON.stringify(shardPaths(
-    'visual_started_at="$(date +%s)"',
-    'connected_started_at="$(date +%s)"',
-  )) !== JSON.stringify(expectedVisualPaths)) {
-    failures.push('native_visual_shard_inventory_or_order_wrong')
-  }
-  if (JSON.stringify(shardPaths(
-    'connected_started_at="$(date +%s)"',
-    'connected_b_started_at="$(date +%s)"',
-  )) !== JSON.stringify(expectedConnectedPaths)) {
-    failures.push('native_connected_shard_inventory_or_order_wrong')
-  }
-  if (JSON.stringify(shardPaths(
-    'connected_b_started_at="$(date +%s)"',
-    'connected_successor_started_at="$(date +%s)"',
-  )) !== JSON.stringify(expectedConnectedBPaths)) {
-    failures.push('native_connected_b_shard_inventory_or_order_wrong')
-  }
-  if (JSON.stringify(shardPaths(
-    'connected_successor_started_at="$(date +%s)"',
-    'trusted_time_started_at="$(date +%s)"',
-  )) !== JSON.stringify(expectedConnectedSuccessorPaths)) {
-    failures.push('native_connected_successor_shard_inventory_or_order_wrong')
-  }
-  if (JSON.stringify(shardPaths(
-    'trusted_time_started_at="$(date +%s)"',
-    'overall_elapsed="$(( $(date +%s) - overall_started_at ))"',
-  )) !== JSON.stringify(expectedTrustedTimePaths)) {
-    failures.push('native_trusted_time_shard_inventory_or_order_wrong')
-  }
-  for (const shard of shards) {
-    const command = `TMPDIR="$${shard}_tmp" timeout --signal=TERM --kill-after=10s "\${${shard}_budget}s" flutter test --no-pub --concurrency=1 --reporter expanded --timeout 2m`
-    requireToken(
-      source,
-      expectedBudgetAssignments[shards.indexOf(shard)],
-      `native_${shard}_remaining_total_budget_not_applied`,
-      failures,
-    )
-    requireToken(
-      source,
-      `${shard}_started_at="$(date +%s)"`,
-      `native_${shard}_shard_start_missing`,
-      failures,
-    )
-    requireToken(
-      source,
-      `${shard}_status="$?"`,
-      `native_${shard}_shard_status_capture_missing`,
-      failures,
-    )
-    requireToken(
-      source,
-      `if [ "$${shard}_status" -eq 124 ]; then`,
-      `native_${shard}_timeout_status_not_classified`,
-      failures,
-    )
-    requireToken(
-      source,
-      `if [ "$${shard}_status" -ne 0 ]; then`,
-      `native_${shard}_nonzero_status_not_classified`,
-      failures,
-    )
-    requireToken(
-      source,
-      `shop_flutter_test_${shard}_failed_status:$${shard}_status`,
-      `native_${shard}_nonzero_status_diagnostic_missing`,
-      failures,
-    )
-    requireToken(
-      source,
-      `test "$${shard}_status" -eq 0`,
-      `native_${shard}_shard_status_not_fail_closed`,
-      failures,
-    )
-    requireToken(
-      source,
-      `${shard}_elapsed="$(( $(date +%s) - ${shard}_started_at ))"`,
-      `native_${shard}_shard_elapsed_capture_missing`,
-      failures,
-    )
-    requireToken(
-      source,
-      `if [ "$${shard}_elapsed" -ge "$${shard}_budget" ]; then`,
-      `native_${shard}_shard_elapsed_guard_missing`,
-      failures,
-    )
-    requireToken(
-      source,
-      `shop_flutter_test_${shard}_budget_exhausted`,
-      `native_${shard}_shard_budget_exhaustion_not_fail_closed`,
-      failures,
-    )
-    requireOrder(
-      source,
-      `${shard}_started_at="$(date +%s)"`,
-      command,
-      `native_${shard}_shard_command_not_after_start`,
-      failures,
-    )
-    requireOrder(
-      source,
-      command,
-      `${shard}_status="$?"`,
-      `native_${shard}_shard_status_captured_before_execution`,
-      failures,
-    )
-    requireOrder(
-      source,
-      `${shard}_status="$?"`,
-      `if [ "$${shard}_status" -eq 124 ]; then`,
-      `native_${shard}_timeout_status_checked_before_capture`,
-      failures,
-    )
-    requireOrder(
-      source,
-      `if [ "$${shard}_status" -eq 124 ]; then`,
-      `if [ "$${shard}_status" -ne 0 ]; then`,
-      `native_${shard}_nonzero_status_checked_before_timeout_status`,
-      failures,
-    )
-    requireOrder(
-      source,
-      `if [ "$${shard}_status" -ne 0 ]; then`,
-      `${shard}_elapsed="$(( $(date +%s) - ${shard}_started_at ))"`,
-      `native_${shard}_elapsed_checked_before_nonzero_status`,
-      failures,
-    )
-    requireOrder(
-      source,
-      `${shard}_status="$?"`,
-      `test "$${shard}_status" -eq 0`,
-      `native_${shard}_shard_status_checked_before_capture`,
-      failures,
-    )
-  }
-  requireToken(
-    source,
-    'overall_elapsed="$(( $(date +%s) - overall_started_at ))"',
-    'native_test_total_budget_elapsed_capture_missing',
-    failures,
-  )
-  requireToken(
-    source,
-    'if [ "$overall_elapsed" -ge "$SHOP_FLUTTER_TEST_TOTAL_BUDGET_SECONDS" ]; then',
-    'native_test_total_budget_elapsed_guard_missing',
-    failures,
-  )
-  requireToken(
-    source,
-    'shop_flutter_test_total_budget_exhausted',
-    'native_test_total_budget_exhaustion_not_fail_closed',
-    failures,
-  )
-  for (let index = 0; index < shards.length - 1; index += 1) {
-    requireOrder(
-      source,
-      `test "$${shards[index]}_status" -eq 0`,
-      `${shards[index + 1]}_started_at="$(date +%s)"`,
-      `native_${shards[index + 1]}_shard_started_before_${shards[index]}_passed`,
-      failures,
-    )
-  }
-  requireOrder(
-    source,
-    'test "$trusted_time_status" -eq 0',
-    'overall_elapsed="$(( $(date +%s) - overall_started_at ))"',
-    'native_test_total_budget_checked_before_all_shards_verified',
-    failures,
-  )
-  requireOrder(
-    source,
-    'name: Run isolated Flutter test shards',
-    'name: Run real Flutter process-interruption scenarios',
-    'native_process_interruption_harness_not_run_after_persistence_tests',
-    failures,
-  )
-  requireOrder(
-    source,
-    'name: Run real Flutter process-interruption scenarios',
-    'name: Generate Android production identity',
-    'android_production_identity_generated_before_default_profile_tests',
-    failures,
-  )
   requireToken(
     source,
     'FLUTTER_BIN="$flutter_bin" timeout --signal=TERM --kill-after=10s 300s python3 scripts/test_shop_process_interruption.py',
@@ -1293,18 +934,12 @@ export function verifyShopNativeCiContract(source, gradleWrapperSource = '', act
     'android_production_identity_not_generated_before_packaging',
     failures,
   )
-  const shardStart = source.indexOf('name: Run isolated Flutter test shards')
-  const shardEnd = source.indexOf('name: Generate Android production identity')
-  const testShardLines = shardStart >= 0 && shardEnd > shardStart
-    ? source.slice(shardStart, shardEnd).split(/\r?\n/).map(line => line.trim())
-    : []
+  const admittedShardCounts = isolatedShardTestCounts(source)
   for (const testPath of declaredTestInventory(source).filter(
     path => path !== 'test/shop_process_interrupt_worker_test.dart'
       && path !== 'test/shop_connected_cloud_feed_interrupt_worker_test.dart',
   )) {
-    const count = testShardLines.filter(
-      line => line === testPath || line === `${testPath} \\`,
-    ).length
+    const count = admittedShardCounts.get(testPath) ?? 0
     if (count === 0) {
       failures.push(`native_test_shard_missing:${testPath}`)
     } else if (count !== 1) {

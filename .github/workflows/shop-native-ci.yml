@@ -21,13 +21,409 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  android:
-    name: Analyze, test, and build Android
+  flutter-test-admission:
+    name: Admit Flutter test shard inventory
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: mobile/shop_pos
+    steps:
+      - name: Check out source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Verify pinned native toolchain contract
+        working-directory: ${{ github.workspace }}
+        run: npm run shop:native:ci-contract:verify
+
+      - name: Verify Flutter test shard inventory
+        run: |
+          find test -maxdepth 1 -type f -name '*_test.dart' -printf '%p\n' | sort > /tmp/shop-test-files.actual
+          cat > /tmp/shop-test-files.expected <<'EOF'
+          test/cart_panel_constrained_height_test.dart
+          test/connected_orders_test.dart
+          test/shop_add_product_test.dart
+          test/shop_backup_test.dart
+          test/shop_bluetooth_connector_privacy_test.dart
+          test/shop_cafe_cash_dialog_accessibility_test.dart
+          test/shop_cafe_kitchen_entitlement_test.dart
+          test/shop_cafe_local_preparation_legacy_upgrade_test.dart
+          test/shop_cafe_local_preparation_migration_test.dart
+          test/shop_cafe_local_preparation_schema_test.dart
+          test/shop_cafe_local_preparation_store_test.dart
+          test/shop_cafe_normal_entry_test.dart
+          test/shop_cafe_operator_combined_test.dart
+          test/shop_cafe_order_contract_test.dart
+          test/shop_cafe_order_screen_test.dart
+          test/shop_cafe_order_store_test.dart
+          test/shop_cafe_paid_preparation_test.dart
+          test/shop_cafe_table_kitchen_test.dart
+          test/shop_cash_movement_authorized_flow_test.dart
+          test/shop_cash_movement_test.dart
+          test/shop_catalog_search_test.dart
+          test/shop_connected_application_boundary_test.dart
+          test/shop_connected_cloud_feed_current_gate_test.dart
+          test/shop_connected_cloud_feed_http_test.dart
+          test/shop_connected_cloud_feed_interrupt_worker_test.dart
+          test/shop_connected_cloud_feed_production_trust_test.dart
+          test/shop_connected_cloud_feed_proof_test.dart
+          test/shop_connected_cloud_feed_read_request_test.dart
+          test/shop_connected_cloud_feed_schema_test.dart
+          test/shop_connected_composition_test.dart
+          test/shop_connected_coordinator_health_test.dart
+          test/shop_connected_coordinator_host_test.dart
+          test/shop_connected_onboarding_test.dart
+          test/shop_connected_platform_security_test.dart
+          test/shop_connected_reservation_session_test.dart
+          test/shop_connected_runtime_test.dart
+          test/shop_connected_site_attempt_store_test.dart
+          test/shop_connected_site_authority_store_test.dart
+          test/shop_connected_site_client_composition_test.dart
+          test/shop_connected_site_client_test.dart
+          test/shop_connected_site_cloud_feed_contract_test.dart
+          test/shop_connected_site_contracts_test.dart
+          test/shop_connected_site_database_adapter_test.dart
+          test/shop_connected_site_device_signer_test.dart
+          test/shop_connected_site_enrollment_store_test.dart
+          test/shop_connected_site_persistence_test.dart
+          test/shop_connected_site_reconciliation_store_test.dart
+          test/shop_connected_site_reconciliation_test.dart
+          test/shop_connected_site_replica_store_test.dart
+          test/shop_connected_stock_reservation_test.dart
+          test/shop_connected_trusted_time_authority_test.dart
+          test/shop_connected_trusted_time_client_store_test.dart
+          test/shop_connected_trusted_time_composition_test.dart
+          test/shop_connected_trusted_time_contract_test.dart
+          test/shop_connected_trusted_time_head_test.dart
+          test/shop_connected_trusted_time_issuer_store_test.dart
+          test/shop_connected_trusted_time_platform_clock_test.dart
+          test/shop_connected_trusted_time_store_test.dart
+          test/shop_connected_trusted_time_stream_acceptance_test.dart
+          test/shop_connected_trusted_time_stream_test.dart
+          test/shop_connected_trusted_time_verifier_test.dart
+          test/shop_core_internal_acceptance_test.dart
+          test/shop_correction_authorization_service_test.dart
+          test/shop_correction_consumption_test.dart
+          test/shop_cross_template_restore_test.dart
+          test/shop_first_sale_process_restart_test.dart
+          test/shop_foundation_test.dart
+          test/shop_member_identity_test.dart
+          test/shop_mmk_input_test.dart
+          test/shop_offline_staff_lease_test.dart
+          test/shop_operational_export_database_test.dart
+          test/shop_operational_export_saver_test.dart
+          test/shop_operational_export_test.dart
+          test/shop_operational_export_widget_test.dart
+          test/shop_pending_cash_checkout_test.dart
+          test/shop_process_interrupt_worker_test.dart
+          test/shop_qa_evidence_store_test.dart
+          test/shop_qa_metrics_evidence_test.dart
+          test/shop_responsiveness_test.dart
+          test/shop_runtime_profile_test.dart
+          test/shop_runtime_scope_test.dart
+          test/shop_service_agenda_query_test.dart
+          test/shop_service_agenda_test.dart
+          test/shop_service_booking_contract_test.dart
+          test/shop_service_booking_editor_test.dart
+          test/shop_service_booking_snapshot_test.dart
+          test/shop_service_booking_store_test.dart
+          test/shop_service_cash_store_test.dart
+          test/shop_service_cash_widget_test.dart
+          test/shop_service_catalog_test.dart
+          test/shop_service_checkin_recovery_test.dart
+          test/shop_service_reschedule_test.dart
+          test/shop_service_starter_test.dart
+          test/shop_service_starter_widget_test.dart
+          test/shop_service_today_entry_test.dart
+          test/shop_service_workspace_review_test.dart
+          test/shop_service_workspace_test.dart
+          test/shop_short_tablet_cart_visibility_test.dart
+          test/shop_site_coordinator_test.dart
+          test/shop_sqlite_full_recovery_test.dart
+          test/shop_staff_authorization_test.dart
+          test/shop_startup_cleanup_test.dart
+          test/shop_stock_activity_test.dart
+          test/shop_today_cash_shift_test.dart
+          test/visual_capture_test.dart
+          test/widget_checkout_second_test.dart
+          test/widget_checkout_test.dart
+          test/widget_shell_test.dart
+          EOF
+          diff -u /tmp/shop-test-files.expected /tmp/shop-test-files.actual
+
+  flutter-test-shards:
+    name: Flutter test shard (${{ matrix.shard }})
+    needs: flutter-test-admission
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 14
+      matrix:
+        include:
+          - shard: behavior_core
+            budget: 600
+          - shard: behavior_foundation
+            budget: 600
+          - shard: behavior_shell
+            budget: 900
+          - shard: behavior_checkout
+            budget: 900
+          - shard: behavior_checkout_second
+            budget: 600
+          - shard: persistence_backup
+            budget: 900
+          - shard: persistence_a
+            budget: 600
+          - shard: persistence_b
+            budget: 600
+          - shard: persistence_c
+            budget: 600
+          - shard: visual
+            budget: 600
+          - shard: connected
+            budget: 600
+          - shard: connected_b
+            budget: 600
+          - shard: connected_successor
+            budget: 600
+          - shard: trusted_time
+            budget: 600
+    env:
+      SHOP_FLUTTER_TEST_SHARD: ${{ matrix.shard }}
+      SHOP_FLUTTER_TEST_SHARD_BUDGET_SECONDS: ${{ matrix.budget }}
+    defaults:
+      run:
+        working-directory: mobile/shop_pos
+    steps:
+      - name: Check out source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Verify pinned native toolchain contract
+        working-directory: ${{ github.workspace }}
+        run: npm run shop:native:ci-contract:verify
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          flutter-version: '3.47.8'
+          cache: true
+
+      - name: Resolve locked dependencies
+        run: flutter pub get --enforce-lockfile
+
+      - name: Run bounded Flutter test shard
+        run: |
+          set -euo pipefail
+          case "$SHOP_FLUTTER_TEST_SHARD_BUDGET_SECONDS" in
+            600|900) ;;
+            *) echo 'shop_flutter_test_shard_budget_invalid' >&2; exit 2 ;;
+          esac
+          tests=()
+          case "$SHOP_FLUTTER_TEST_SHARD" in
+            behavior_core)
+              tests=(
+                test/connected_orders_test.dart
+                test/shop_add_product_test.dart
+                test/shop_bluetooth_connector_privacy_test.dart
+                test/shop_cafe_order_screen_test.dart
+                test/shop_catalog_search_test.dart
+                test/shop_correction_authorization_service_test.dart
+                test/shop_operational_export_saver_test.dart
+                test/shop_operational_export_test.dart
+                test/shop_operational_export_widget_test.dart
+                test/shop_responsiveness_test.dart
+                test/shop_runtime_profile_test.dart
+                test/shop_runtime_scope_test.dart
+                test/shop_startup_cleanup_test.dart
+                test/shop_stock_activity_test.dart
+              )
+              ;;
+            behavior_foundation)
+              tests=(
+                test/shop_today_cash_shift_test.dart
+                test/shop_foundation_test.dart
+                test/shop_service_starter_test.dart
+                test/shop_service_catalog_test.dart
+              )
+              ;;
+            behavior_shell)
+              tests=(
+                test/widget_shell_test.dart
+              )
+              ;;
+            behavior_checkout)
+              tests=(
+                test/cart_panel_constrained_height_test.dart
+                test/widget_checkout_test.dart
+                test/shop_cafe_cash_dialog_accessibility_test.dart
+                test/shop_short_tablet_cart_visibility_test.dart
+              )
+              ;;
+            behavior_checkout_second)
+              tests=(
+                test/widget_checkout_second_test.dart
+                test/shop_cafe_normal_entry_test.dart
+                test/shop_cafe_operator_combined_test.dart
+                test/shop_service_cash_widget_test.dart
+                test/shop_service_booking_editor_test.dart
+              )
+              ;;
+            persistence_backup)
+              tests=(
+                test/shop_backup_test.dart
+                test/shop_cross_template_restore_test.dart
+                test/shop_first_sale_process_restart_test.dart
+              )
+              ;;
+            persistence_a)
+              tests=(
+                test/shop_cafe_kitchen_entitlement_test.dart
+                test/shop_cafe_order_contract_test.dart
+                test/shop_cafe_order_store_test.dart
+                test/shop_cafe_table_kitchen_test.dart
+                test/shop_cash_movement_authorized_flow_test.dart
+                test/shop_cash_movement_test.dart
+                test/shop_core_internal_acceptance_test.dart
+                test/shop_cafe_local_preparation_schema_test.dart
+                test/shop_cafe_local_preparation_migration_test.dart
+                test/shop_cafe_local_preparation_store_test.dart
+              )
+              ;;
+            persistence_b)
+              tests=(
+                test/shop_correction_consumption_test.dart
+                test/shop_member_identity_test.dart
+                test/shop_mmk_input_test.dart
+                test/shop_operational_export_database_test.dart
+                test/shop_pending_cash_checkout_test.dart
+                test/shop_cafe_local_preparation_legacy_upgrade_test.dart
+                test/shop_cafe_paid_preparation_test.dart
+                test/shop_service_booking_contract_test.dart
+                test/shop_service_booking_snapshot_test.dart
+              )
+              ;;
+            persistence_c)
+              tests=(
+                test/shop_qa_evidence_store_test.dart
+                test/shop_qa_metrics_evidence_test.dart
+                test/shop_sqlite_full_recovery_test.dart
+                test/shop_staff_authorization_test.dart
+                test/shop_service_agenda_query_test.dart
+                test/shop_service_agenda_test.dart
+                test/shop_service_booking_store_test.dart
+                test/shop_service_cash_store_test.dart
+                test/shop_service_checkin_recovery_test.dart
+                test/shop_service_reschedule_test.dart
+              )
+              ;;
+            visual)
+              tests=(
+                test/visual_capture_test.dart
+                test/shop_service_starter_widget_test.dart
+                test/shop_service_today_entry_test.dart
+                test/shop_service_workspace_review_test.dart
+                test/shop_service_workspace_test.dart
+              )
+              ;;
+            connected)
+              tests=(
+                test/shop_connected_application_boundary_test.dart
+                test/shop_connected_coordinator_host_test.dart
+                test/shop_connected_onboarding_test.dart
+                test/shop_connected_platform_security_test.dart
+                test/shop_connected_reservation_session_test.dart
+                test/shop_connected_runtime_test.dart
+                test/shop_connected_site_attempt_store_test.dart
+                test/shop_connected_site_authority_store_test.dart
+                test/shop_connected_site_client_test.dart
+                test/shop_connected_site_contracts_test.dart
+                test/shop_connected_site_database_adapter_test.dart
+              )
+              ;;
+            connected_b)
+              tests=(
+                test/shop_connected_site_enrollment_store_test.dart
+                test/shop_connected_site_persistence_test.dart
+                test/shop_connected_site_reconciliation_test.dart
+                test/shop_connected_site_reconciliation_store_test.dart
+                test/shop_connected_site_replica_store_test.dart
+                test/shop_connected_stock_reservation_test.dart
+                test/shop_offline_staff_lease_test.dart
+                test/shop_site_coordinator_test.dart
+              )
+              ;;
+            connected_successor)
+              tests=(
+                test/shop_connected_cloud_feed_current_gate_test.dart
+                test/shop_connected_cloud_feed_http_test.dart
+                test/shop_connected_cloud_feed_production_trust_test.dart
+                test/shop_connected_cloud_feed_proof_test.dart
+                test/shop_connected_cloud_feed_read_request_test.dart
+                test/shop_connected_cloud_feed_schema_test.dart
+                test/shop_connected_composition_test.dart
+                test/shop_connected_coordinator_health_test.dart
+                test/shop_connected_site_client_composition_test.dart
+                test/shop_connected_site_cloud_feed_contract_test.dart
+                test/shop_connected_site_device_signer_test.dart
+              )
+              ;;
+            trusted_time)
+              tests=(
+                test/shop_connected_trusted_time_authority_test.dart
+                test/shop_connected_trusted_time_client_store_test.dart
+                test/shop_connected_trusted_time_composition_test.dart
+                test/shop_connected_trusted_time_contract_test.dart
+                test/shop_connected_trusted_time_head_test.dart
+                test/shop_connected_trusted_time_issuer_store_test.dart
+                test/shop_connected_trusted_time_platform_clock_test.dart
+                test/shop_connected_trusted_time_store_test.dart
+                test/shop_connected_trusted_time_stream_acceptance_test.dart
+                test/shop_connected_trusted_time_stream_test.dart
+                test/shop_connected_trusted_time_verifier_test.dart
+              )
+              ;;
+            *) echo 'shop_flutter_test_shard_name_invalid' >&2; exit 2 ;;
+          esac
+          test "${#tests[@]}" -gt 0
+          shard_tmp="$(mktemp -d "${RUNNER_TEMP}/shop-${SHOP_FLUTTER_TEST_SHARD}.XXXXXX")"
+          cleanup() {
+            local status=$?
+            trap - EXIT
+            rm -rf -- "$shard_tmp" || status=1
+            test ! -e "$shard_tmp" || status=1
+            exit "$status"
+          }
+          trap cleanup EXIT
+          shard_started_at="$(date +%s)"
+          set +e
+          TMPDIR="$shard_tmp" timeout --signal=TERM --kill-after=10s "${SHOP_FLUTTER_TEST_SHARD_BUDGET_SECONDS}s" \
+            flutter test --no-pub --concurrency=1 --reporter expanded --timeout 2m "${tests[@]}"
+          shard_status="$?"
+          set -e
+          if [ "$shard_status" -eq 124 ]; then
+            echo "shop_flutter_test_${SHOP_FLUTTER_TEST_SHARD}_budget_exhausted" >&2
+            exit 124
+          fi
+          if [ "$shard_status" -ne 0 ]; then
+            echo "shop_flutter_test_${SHOP_FLUTTER_TEST_SHARD}_failed_status:$shard_status" >&2
+            exit "$shard_status"
+          fi
+          shard_elapsed="$(( $(date +%s) - shard_started_at ))"
+          if [ "$shard_elapsed" -ge "$SHOP_FLUTTER_TEST_SHARD_BUDGET_SECONDS" ]; then
+            echo "shop_flutter_test_${SHOP_FLUTTER_TEST_SHARD}_budget_exhausted" >&2
+            exit 124
+          fi
+          test "$shard_status" -eq 0
+
+  android-build:
+    name: Analyze and build Android components
     runs-on: ubuntu-latest
     timeout-minutes: 120
-    env:
-      SHOP_FLUTTER_TEST_SHARD_BUDGET_SECONDS: "600"
-      SHOP_FLUTTER_TEST_TOTAL_BUDGET_SECONDS: "5400"
     defaults:
       run:
         working-directory: mobile/shop_pos
@@ -181,121 +577,6 @@ jobs:
       - name: Check first-run restore in isolation
         run: timeout --signal=TERM --kill-after=10s 60s flutter test test/shop_backup_test.dart --plain-name 'fresh install restores before Shop opens' --reporter expanded --timeout 45s
 
-      - name: Verify Flutter test shard inventory
-        run: |
-          find test -maxdepth 1 -type f -name '*_test.dart' -printf '%p\n' | sort > /tmp/shop-test-files.actual
-          cat > /tmp/shop-test-files.expected <<'EOF'
-          test/cart_panel_constrained_height_test.dart
-          test/connected_orders_test.dart
-          test/shop_add_product_test.dart
-          test/shop_backup_test.dart
-          test/shop_bluetooth_connector_privacy_test.dart
-          test/shop_cafe_cash_dialog_accessibility_test.dart
-          test/shop_cafe_kitchen_entitlement_test.dart
-          test/shop_cafe_local_preparation_legacy_upgrade_test.dart
-          test/shop_cafe_local_preparation_migration_test.dart
-          test/shop_cafe_local_preparation_schema_test.dart
-          test/shop_cafe_local_preparation_store_test.dart
-          test/shop_cafe_normal_entry_test.dart
-          test/shop_cafe_operator_combined_test.dart
-          test/shop_cafe_order_contract_test.dart
-          test/shop_cafe_order_screen_test.dart
-          test/shop_cafe_order_store_test.dart
-          test/shop_cafe_paid_preparation_test.dart
-          test/shop_cafe_table_kitchen_test.dart
-          test/shop_cash_movement_authorized_flow_test.dart
-          test/shop_cash_movement_test.dart
-          test/shop_catalog_search_test.dart
-          test/shop_connected_application_boundary_test.dart
-          test/shop_connected_cloud_feed_current_gate_test.dart
-          test/shop_connected_cloud_feed_http_test.dart
-          test/shop_connected_cloud_feed_interrupt_worker_test.dart
-          test/shop_connected_cloud_feed_production_trust_test.dart
-          test/shop_connected_cloud_feed_proof_test.dart
-          test/shop_connected_cloud_feed_read_request_test.dart
-          test/shop_connected_cloud_feed_schema_test.dart
-          test/shop_connected_composition_test.dart
-          test/shop_connected_coordinator_health_test.dart
-          test/shop_connected_coordinator_host_test.dart
-          test/shop_connected_onboarding_test.dart
-          test/shop_connected_platform_security_test.dart
-          test/shop_connected_reservation_session_test.dart
-          test/shop_connected_runtime_test.dart
-          test/shop_connected_site_attempt_store_test.dart
-          test/shop_connected_site_authority_store_test.dart
-          test/shop_connected_site_client_composition_test.dart
-          test/shop_connected_site_client_test.dart
-          test/shop_connected_site_cloud_feed_contract_test.dart
-          test/shop_connected_site_contracts_test.dart
-          test/shop_connected_site_database_adapter_test.dart
-          test/shop_connected_site_device_signer_test.dart
-          test/shop_connected_site_enrollment_store_test.dart
-          test/shop_connected_site_persistence_test.dart
-          test/shop_connected_site_reconciliation_store_test.dart
-          test/shop_connected_site_reconciliation_test.dart
-          test/shop_connected_site_replica_store_test.dart
-          test/shop_connected_stock_reservation_test.dart
-          test/shop_connected_trusted_time_authority_test.dart
-          test/shop_connected_trusted_time_client_store_test.dart
-          test/shop_connected_trusted_time_composition_test.dart
-          test/shop_connected_trusted_time_contract_test.dart
-          test/shop_connected_trusted_time_head_test.dart
-          test/shop_connected_trusted_time_issuer_store_test.dart
-          test/shop_connected_trusted_time_platform_clock_test.dart
-          test/shop_connected_trusted_time_store_test.dart
-          test/shop_connected_trusted_time_stream_acceptance_test.dart
-          test/shop_connected_trusted_time_stream_test.dart
-          test/shop_connected_trusted_time_verifier_test.dart
-          test/shop_core_internal_acceptance_test.dart
-          test/shop_correction_authorization_service_test.dart
-          test/shop_correction_consumption_test.dart
-          test/shop_cross_template_restore_test.dart
-          test/shop_first_sale_process_restart_test.dart
-          test/shop_foundation_test.dart
-          test/shop_member_identity_test.dart
-          test/shop_mmk_input_test.dart
-          test/shop_offline_staff_lease_test.dart
-          test/shop_operational_export_database_test.dart
-          test/shop_operational_export_saver_test.dart
-          test/shop_operational_export_test.dart
-          test/shop_operational_export_widget_test.dart
-          test/shop_pending_cash_checkout_test.dart
-          test/shop_process_interrupt_worker_test.dart
-          test/shop_qa_evidence_store_test.dart
-          test/shop_qa_metrics_evidence_test.dart
-          test/shop_responsiveness_test.dart
-          test/shop_runtime_profile_test.dart
-          test/shop_runtime_scope_test.dart
-          test/shop_service_agenda_query_test.dart
-          test/shop_service_agenda_test.dart
-          test/shop_service_booking_contract_test.dart
-          test/shop_service_booking_editor_test.dart
-          test/shop_service_booking_snapshot_test.dart
-          test/shop_service_booking_store_test.dart
-          test/shop_service_cash_store_test.dart
-          test/shop_service_cash_widget_test.dart
-          test/shop_service_catalog_test.dart
-          test/shop_service_checkin_recovery_test.dart
-          test/shop_service_reschedule_test.dart
-          test/shop_service_starter_test.dart
-          test/shop_service_starter_widget_test.dart
-          test/shop_service_today_entry_test.dart
-          test/shop_service_workspace_review_test.dart
-          test/shop_service_workspace_test.dart
-          test/shop_short_tablet_cart_visibility_test.dart
-          test/shop_site_coordinator_test.dart
-          test/shop_sqlite_full_recovery_test.dart
-          test/shop_staff_authorization_test.dart
-          test/shop_startup_cleanup_test.dart
-          test/shop_stock_activity_test.dart
-          test/shop_today_cash_shift_test.dart
-          test/visual_capture_test.dart
-          test/widget_checkout_second_test.dart
-          test/widget_checkout_test.dart
-          test/widget_shell_test.dart
-          EOF
-          diff -u /tmp/shop-test-files.expected /tmp/shop-test-files.actual
-
       - name: Verify Android sqlite3 integrity retry decision
         run: python3 "$GITHUB_WORKSPACE/tools/run_shop_android_debug_integrity_retry_test.py" -q
 
@@ -348,478 +629,6 @@ jobs:
             echo 'shop_local_pilot_manifest_merger_source_diagnostic:state=unavailable;candidate=none;regular=none;size=none;action=none;implied_reason=none;known=none;unknown_count=0;wrong_variant_count=0'
           python3 ../../tools/verify_shop_android_local_pilot_apk.py \
             --apk build/app/outputs/flutter-apk/app-localpilot-debug.apk
-
-      - name: Run isolated Flutter test shards
-        run: |
-          overall_started_at="$(date +%s)"
-          behavior_core_tmp="$(mktemp -d "${RUNNER_TEMP}/shop-behavior-core.XXXXXX")"
-          behavior_foundation_tmp="$(mktemp -d "${RUNNER_TEMP}/shop-behavior-foundation.XXXXXX")"
-          behavior_shell_tmp="$(mktemp -d "${RUNNER_TEMP}/shop-behavior-shell.XXXXXX")"
-          behavior_checkout_tmp="$(mktemp -d "${RUNNER_TEMP}/shop-behavior-checkout.XXXXXX")"
-          behavior_checkout_second_tmp="$(mktemp -d "${RUNNER_TEMP}/shop-behavior-checkout-second.XXXXXX")"
-          persistence_backup_tmp="$(mktemp -d "${RUNNER_TEMP}/shop-persistence-backup.XXXXXX")"
-          persistence_a_tmp="$(mktemp -d "${RUNNER_TEMP}/shop-persistence-a.XXXXXX")"
-          persistence_b_tmp="$(mktemp -d "${RUNNER_TEMP}/shop-persistence-b.XXXXXX")"
-          persistence_c_tmp="$(mktemp -d "${RUNNER_TEMP}/shop-persistence-c.XXXXXX")"
-          visual_tmp="$(mktemp -d "${RUNNER_TEMP}/shop-visual.XXXXXX")"
-          connected_tmp="$(mktemp -d "${RUNNER_TEMP}/shop-connected.XXXXXX")"
-          connected_b_tmp="$(mktemp -d "${RUNNER_TEMP}/shop-connected-b.XXXXXX")"
-          connected_successor_tmp="$(mktemp -d "${RUNNER_TEMP}/shop-connected-successor.XXXXXX")"
-          trusted_time_tmp="$(mktemp -d "${RUNNER_TEMP}/shop-trusted-time.XXXXXX")"
-          cleanup() {
-            rm -rf -- "$behavior_core_tmp" "$behavior_foundation_tmp" "$behavior_shell_tmp" "$behavior_checkout_tmp" "$behavior_checkout_second_tmp" "$persistence_backup_tmp" "$persistence_a_tmp" "$persistence_b_tmp" "$persistence_c_tmp" "$visual_tmp" "$connected_tmp" "$connected_b_tmp" "$connected_successor_tmp" "$trusted_time_tmp"
-          }
-          trap cleanup EXIT
-          calculate_shard_budget() {
-            local elapsed remaining shard_limit="${1:-$SHOP_FLUTTER_TEST_SHARD_BUDGET_SECONDS}"
-            elapsed="$(( $(date +%s) - overall_started_at ))"
-            remaining="$(( SHOP_FLUTTER_TEST_TOTAL_BUDGET_SECONDS - elapsed ))"
-            if [ "$remaining" -le 0 ]; then
-              echo "shop_flutter_test_total_budget_exhausted" >&2
-              return 124
-            fi
-            if [ "$remaining" -lt "$shard_limit" ]; then
-              printf '%s\n' "$remaining"
-            else
-              printf '%s\n' "$shard_limit"
-            fi
-          }
-          behavior_core_budget="$(calculate_shard_budget)" || exit "$?"
-          behavior_core_started_at="$(date +%s)"
-          set +e
-          (
-            TMPDIR="$behavior_core_tmp" timeout --signal=TERM --kill-after=10s "${behavior_core_budget}s" flutter test --no-pub --concurrency=1 --reporter expanded --timeout 2m \
-              test/connected_orders_test.dart \
-              test/shop_add_product_test.dart \
-              test/shop_bluetooth_connector_privacy_test.dart \
-              test/shop_cafe_order_screen_test.dart \
-              test/shop_catalog_search_test.dart \
-              test/shop_correction_authorization_service_test.dart \
-              test/shop_operational_export_saver_test.dart \
-              test/shop_operational_export_test.dart \
-              test/shop_operational_export_widget_test.dart \
-              test/shop_responsiveness_test.dart \
-              test/shop_runtime_profile_test.dart \
-              test/shop_runtime_scope_test.dart \
-              test/shop_startup_cleanup_test.dart \
-              test/shop_stock_activity_test.dart
-          )
-          behavior_core_status="$?"
-          set -e
-          if [ "$behavior_core_status" -eq 124 ]; then
-            echo "shop_flutter_test_behavior_core_budget_exhausted" >&2
-            exit 124
-          fi
-          if [ "$behavior_core_status" -ne 0 ]; then
-            echo "shop_flutter_test_behavior_core_failed_status:$behavior_core_status" >&2
-            exit "$behavior_core_status"
-          fi
-          behavior_core_elapsed="$(( $(date +%s) - behavior_core_started_at ))"
-          if [ "$behavior_core_elapsed" -ge "$behavior_core_budget" ]; then
-            echo "shop_flutter_test_behavior_core_budget_exhausted" >&2
-            exit 124
-          fi
-          test "$behavior_core_status" -eq 0
-
-          behavior_foundation_budget="$(calculate_shard_budget)" || exit "$?"
-          behavior_foundation_started_at="$(date +%s)"
-          set +e
-          (
-            TMPDIR="$behavior_foundation_tmp" timeout --signal=TERM --kill-after=10s "${behavior_foundation_budget}s" flutter test --no-pub --concurrency=1 --reporter expanded --timeout 2m \
-              test/shop_today_cash_shift_test.dart \
-              test/shop_foundation_test.dart \
-              test/shop_service_starter_test.dart \
-              test/shop_service_catalog_test.dart
-          )
-          behavior_foundation_status="$?"
-          set -e
-          if [ "$behavior_foundation_status" -eq 124 ]; then
-            echo "shop_flutter_test_behavior_foundation_budget_exhausted" >&2
-            exit 124
-          fi
-          if [ "$behavior_foundation_status" -ne 0 ]; then
-            echo "shop_flutter_test_behavior_foundation_failed_status:$behavior_foundation_status" >&2
-            exit "$behavior_foundation_status"
-          fi
-          behavior_foundation_elapsed="$(( $(date +%s) - behavior_foundation_started_at ))"
-          if [ "$behavior_foundation_elapsed" -ge "$behavior_foundation_budget" ]; then
-            echo "shop_flutter_test_behavior_foundation_budget_exhausted" >&2
-            exit 124
-          fi
-          test "$behavior_foundation_status" -eq 0
-
-          # This partition reached case 85 without an assertion failure before
-          # its 600-second cap on run 50681833879. The aggregate remains 5400s.
-          behavior_shell_budget="$(calculate_shard_budget 900)" || exit "$?"
-          behavior_shell_started_at="$(date +%s)"
-          set +e
-          (
-            TMPDIR="$behavior_shell_tmp" timeout --signal=TERM --kill-after=10s "${behavior_shell_budget}s" flutter test --no-pub --concurrency=1 --reporter expanded --timeout 2m \
-              test/widget_shell_test.dart
-          )
-          behavior_shell_status="$?"
-          set -e
-          if [ "$behavior_shell_status" -eq 124 ]; then
-            echo "shop_flutter_test_behavior_shell_budget_exhausted" >&2
-            exit 124
-          fi
-          if [ "$behavior_shell_status" -ne 0 ]; then
-            echo "shop_flutter_test_behavior_shell_failed_status:$behavior_shell_status" >&2
-            exit "$behavior_shell_status"
-          fi
-          behavior_shell_elapsed="$(( $(date +%s) - behavior_shell_started_at ))"
-          if [ "$behavior_shell_elapsed" -ge "$behavior_shell_budget" ]; then
-            echo "shop_flutter_test_behavior_shell_budget_exhausted" >&2
-            exit 124
-          fi
-          test "$behavior_shell_status" -eq 0
-
-          behavior_checkout_budget="$(calculate_shard_budget 900)" || exit "$?"
-          behavior_checkout_started_at="$(date +%s)"
-          set +e
-          (
-            TMPDIR="$behavior_checkout_tmp" timeout --signal=TERM --kill-after=10s "${behavior_checkout_budget}s" flutter test --no-pub --concurrency=1 --reporter expanded --timeout 2m \
-              test/cart_panel_constrained_height_test.dart \
-              test/widget_checkout_test.dart \
-              test/shop_cafe_cash_dialog_accessibility_test.dart \
-              test/shop_short_tablet_cart_visibility_test.dart
-          )
-          behavior_checkout_status="$?"
-          set -e
-          if [ "$behavior_checkout_status" -eq 124 ]; then
-            echo "shop_flutter_test_behavior_checkout_budget_exhausted" >&2
-            exit 124
-          fi
-          if [ "$behavior_checkout_status" -ne 0 ]; then
-            echo "shop_flutter_test_behavior_checkout_failed_status:$behavior_checkout_status" >&2
-            exit "$behavior_checkout_status"
-          fi
-          behavior_checkout_elapsed="$(( $(date +%s) - behavior_checkout_started_at ))"
-          if [ "$behavior_checkout_elapsed" -ge "$behavior_checkout_budget" ]; then
-            echo "shop_flutter_test_behavior_checkout_budget_exhausted" >&2
-            exit 124
-          fi
-          test "$behavior_checkout_status" -eq 0
-
-          behavior_checkout_second_budget="$(calculate_shard_budget)" || exit "$?"
-          behavior_checkout_second_started_at="$(date +%s)"
-          set +e
-          (
-            TMPDIR="$behavior_checkout_second_tmp" timeout --signal=TERM --kill-after=10s "${behavior_checkout_second_budget}s" flutter test --no-pub --concurrency=1 --reporter expanded --timeout 2m \
-              test/widget_checkout_second_test.dart \
-              test/shop_cafe_normal_entry_test.dart \
-              test/shop_cafe_operator_combined_test.dart \
-              test/shop_service_cash_widget_test.dart \
-              test/shop_service_booking_editor_test.dart
-          )
-          behavior_checkout_second_status="$?"
-          set -e
-          if [ "$behavior_checkout_second_status" -eq 124 ]; then
-            echo "shop_flutter_test_behavior_checkout_second_budget_exhausted" >&2
-            exit 124
-          fi
-          if [ "$behavior_checkout_second_status" -ne 0 ]; then
-            echo "shop_flutter_test_behavior_checkout_second_failed_status:$behavior_checkout_second_status" >&2
-            exit "$behavior_checkout_second_status"
-          fi
-          behavior_checkout_second_elapsed="$(( $(date +%s) - behavior_checkout_second_started_at ))"
-          if [ "$behavior_checkout_second_elapsed" -ge "$behavior_checkout_second_budget" ]; then
-            echo "shop_flutter_test_behavior_checkout_second_budget_exhausted" >&2
-            exit 124
-          fi
-          test "$behavior_checkout_second_status" -eq 0
-
-          # Backup and cross-template recovery reached case 105 at the 600s cap
-          # on run 52003844707. Keep the 5400s aggregate and a bounded 900s cap.
-          persistence_backup_budget="$(calculate_shard_budget 900)" || exit "$?"
-          persistence_backup_started_at="$(date +%s)"
-          set +e
-          (
-            TMPDIR="$persistence_backup_tmp" timeout --signal=TERM --kill-after=10s "${persistence_backup_budget}s" flutter test --no-pub --concurrency=1 --reporter expanded --timeout 2m \
-              test/shop_backup_test.dart \
-              test/shop_cross_template_restore_test.dart \
-              test/shop_first_sale_process_restart_test.dart
-          )
-          persistence_backup_status="$?"
-          set -e
-          if [ "$persistence_backup_status" -eq 124 ]; then
-            echo "shop_flutter_test_persistence_backup_budget_exhausted" >&2
-            exit 124
-          fi
-          if [ "$persistence_backup_status" -ne 0 ]; then
-            echo "shop_flutter_test_persistence_backup_failed_status:$persistence_backup_status" >&2
-            exit "$persistence_backup_status"
-          fi
-          persistence_backup_elapsed="$(( $(date +%s) - persistence_backup_started_at ))"
-          if [ "$persistence_backup_elapsed" -ge "$persistence_backup_budget" ]; then
-            echo "shop_flutter_test_persistence_backup_budget_exhausted" >&2
-            exit 124
-          fi
-          test "$persistence_backup_status" -eq 0
-
-          persistence_a_budget="$(calculate_shard_budget)" || exit "$?"
-          persistence_a_started_at="$(date +%s)"
-          set +e
-          (
-            TMPDIR="$persistence_a_tmp" timeout --signal=TERM --kill-after=10s "${persistence_a_budget}s" flutter test --no-pub --concurrency=1 --reporter expanded --timeout 2m \
-              test/shop_cafe_kitchen_entitlement_test.dart \
-              test/shop_cafe_order_contract_test.dart \
-              test/shop_cafe_order_store_test.dart \
-              test/shop_cafe_table_kitchen_test.dart \
-              test/shop_cash_movement_authorized_flow_test.dart \
-              test/shop_cash_movement_test.dart \
-              test/shop_core_internal_acceptance_test.dart \
-              test/shop_cafe_local_preparation_schema_test.dart \
-              test/shop_cafe_local_preparation_migration_test.dart \
-              test/shop_cafe_local_preparation_store_test.dart
-          )
-          persistence_a_status="$?"
-          set -e
-          if [ "$persistence_a_status" -eq 124 ]; then
-            echo "shop_flutter_test_persistence_a_budget_exhausted" >&2
-            exit 124
-          fi
-          if [ "$persistence_a_status" -ne 0 ]; then
-            echo "shop_flutter_test_persistence_a_failed_status:$persistence_a_status" >&2
-            exit "$persistence_a_status"
-          fi
-          persistence_a_elapsed="$(( $(date +%s) - persistence_a_started_at ))"
-          if [ "$persistence_a_elapsed" -ge "$persistence_a_budget" ]; then
-            echo "shop_flutter_test_persistence_a_budget_exhausted" >&2
-            exit 124
-          fi
-          test "$persistence_a_status" -eq 0
-
-          persistence_b_budget="$(calculate_shard_budget)" || exit "$?"
-          persistence_b_started_at="$(date +%s)"
-          set +e
-          (
-            TMPDIR="$persistence_b_tmp" timeout --signal=TERM --kill-after=10s "${persistence_b_budget}s" flutter test --no-pub --concurrency=1 --reporter expanded --timeout 2m \
-              test/shop_correction_consumption_test.dart \
-              test/shop_member_identity_test.dart \
-              test/shop_mmk_input_test.dart \
-              test/shop_operational_export_database_test.dart \
-              test/shop_pending_cash_checkout_test.dart \
-              test/shop_cafe_local_preparation_legacy_upgrade_test.dart \
-              test/shop_cafe_paid_preparation_test.dart \
-              test/shop_service_booking_contract_test.dart \
-              test/shop_service_booking_snapshot_test.dart
-          )
-          persistence_b_status="$?"
-          set -e
-          if [ "$persistence_b_status" -eq 124 ]; then
-            echo "shop_flutter_test_persistence_b_budget_exhausted" >&2
-            exit 124
-          fi
-          if [ "$persistence_b_status" -ne 0 ]; then
-            echo "shop_flutter_test_persistence_b_failed_status:$persistence_b_status" >&2
-            exit "$persistence_b_status"
-          fi
-          persistence_b_elapsed="$(( $(date +%s) - persistence_b_started_at ))"
-          if [ "$persistence_b_elapsed" -ge "$persistence_b_budget" ]; then
-            echo "shop_flutter_test_persistence_b_budget_exhausted" >&2
-            exit 124
-          fi
-          test "$persistence_b_status" -eq 0
-
-          persistence_c_budget="$(calculate_shard_budget)" || exit "$?"
-          persistence_c_started_at="$(date +%s)"
-          set +e
-          (
-            TMPDIR="$persistence_c_tmp" timeout --signal=TERM --kill-after=10s "${persistence_c_budget}s" flutter test --no-pub --concurrency=1 --reporter expanded --timeout 2m \
-              test/shop_qa_evidence_store_test.dart \
-              test/shop_qa_metrics_evidence_test.dart \
-              test/shop_sqlite_full_recovery_test.dart \
-              test/shop_staff_authorization_test.dart \
-              test/shop_service_agenda_query_test.dart \
-              test/shop_service_agenda_test.dart \
-              test/shop_service_booking_store_test.dart \
-              test/shop_service_cash_store_test.dart \
-              test/shop_service_checkin_recovery_test.dart \
-              test/shop_service_reschedule_test.dart
-          )
-          persistence_c_status="$?"
-          set -e
-          if [ "$persistence_c_status" -eq 124 ]; then
-            echo "shop_flutter_test_persistence_c_budget_exhausted" >&2
-            exit 124
-          fi
-          if [ "$persistence_c_status" -ne 0 ]; then
-            echo "shop_flutter_test_persistence_c_failed_status:$persistence_c_status" >&2
-            exit "$persistence_c_status"
-          fi
-          persistence_c_elapsed="$(( $(date +%s) - persistence_c_started_at ))"
-          if [ "$persistence_c_elapsed" -ge "$persistence_c_budget" ]; then
-            echo "shop_flutter_test_persistence_c_budget_exhausted" >&2
-            exit 124
-          fi
-          test "$persistence_c_status" -eq 0
-
-          visual_budget="$(calculate_shard_budget)" || exit "$?"
-          visual_started_at="$(date +%s)"
-          set +e
-          (
-            TMPDIR="$visual_tmp" timeout --signal=TERM --kill-after=10s "${visual_budget}s" flutter test --no-pub --concurrency=1 --reporter expanded --timeout 2m \
-              test/visual_capture_test.dart \
-              test/shop_service_starter_widget_test.dart \
-              test/shop_service_today_entry_test.dart \
-              test/shop_service_workspace_review_test.dart \
-              test/shop_service_workspace_test.dart
-          )
-          visual_status="$?"
-          set -e
-          if [ "$visual_status" -eq 124 ]; then
-            echo "shop_flutter_test_visual_budget_exhausted" >&2
-            exit 124
-          fi
-          if [ "$visual_status" -ne 0 ]; then
-            echo "shop_flutter_test_visual_failed_status:$visual_status" >&2
-            exit "$visual_status"
-          fi
-          visual_elapsed="$(( $(date +%s) - visual_started_at ))"
-          if [ "$visual_elapsed" -ge "$visual_budget" ]; then
-            echo "shop_flutter_test_visual_budget_exhausted" >&2
-            exit 124
-          fi
-          test "$visual_status" -eq 0
-
-          connected_budget="$(calculate_shard_budget)" || exit "$?"
-          connected_started_at="$(date +%s)"
-          set +e
-          (
-            TMPDIR="$connected_tmp" timeout --signal=TERM --kill-after=10s "${connected_budget}s" flutter test --no-pub --concurrency=1 --reporter expanded --timeout 2m \
-              test/shop_connected_application_boundary_test.dart \
-              test/shop_connected_coordinator_host_test.dart \
-              test/shop_connected_onboarding_test.dart \
-              test/shop_connected_platform_security_test.dart \
-              test/shop_connected_reservation_session_test.dart \
-              test/shop_connected_runtime_test.dart \
-              test/shop_connected_site_attempt_store_test.dart \
-              test/shop_connected_site_authority_store_test.dart \
-              test/shop_connected_site_client_test.dart \
-              test/shop_connected_site_contracts_test.dart \
-              test/shop_connected_site_database_adapter_test.dart
-          )
-          connected_status="$?"
-          set -e
-          if [ "$connected_status" -eq 124 ]; then
-            echo "shop_flutter_test_connected_budget_exhausted" >&2
-            exit 124
-          fi
-          if [ "$connected_status" -ne 0 ]; then
-            echo "shop_flutter_test_connected_failed_status:$connected_status" >&2
-            exit "$connected_status"
-          fi
-          connected_elapsed="$(( $(date +%s) - connected_started_at ))"
-          if [ "$connected_elapsed" -ge "$connected_budget" ]; then
-            echo "shop_flutter_test_connected_budget_exhausted" >&2
-            exit 124
-          fi
-          test "$connected_status" -eq 0
-
-          connected_b_budget="$(calculate_shard_budget)" || exit "$?"
-          connected_b_started_at="$(date +%s)"
-          set +e
-          (
-            TMPDIR="$connected_b_tmp" timeout --signal=TERM --kill-after=10s "${connected_b_budget}s" flutter test --no-pub --concurrency=1 --reporter expanded --timeout 2m \
-              test/shop_connected_site_enrollment_store_test.dart \
-              test/shop_connected_site_persistence_test.dart \
-              test/shop_connected_site_reconciliation_test.dart \
-              test/shop_connected_site_reconciliation_store_test.dart \
-              test/shop_connected_site_replica_store_test.dart \
-              test/shop_connected_stock_reservation_test.dart \
-              test/shop_offline_staff_lease_test.dart \
-              test/shop_site_coordinator_test.dart
-          )
-          connected_b_status="$?"
-          set -e
-          if [ "$connected_b_status" -eq 124 ]; then
-            echo "shop_flutter_test_connected_b_budget_exhausted" >&2
-            exit 124
-          fi
-          if [ "$connected_b_status" -ne 0 ]; then
-            echo "shop_flutter_test_connected_b_failed_status:$connected_b_status" >&2
-            exit "$connected_b_status"
-          fi
-          connected_b_elapsed="$(( $(date +%s) - connected_b_started_at ))"
-          if [ "$connected_b_elapsed" -ge "$connected_b_budget" ]; then
-            echo "shop_flutter_test_connected_b_budget_exhausted" >&2
-            exit 124
-          fi
-          test "$connected_b_status" -eq 0
-
-          connected_successor_budget="$(calculate_shard_budget)" || exit "$?"
-          connected_successor_started_at="$(date +%s)"
-          set +e
-          (
-            TMPDIR="$connected_successor_tmp" timeout --signal=TERM --kill-after=10s "${connected_successor_budget}s" flutter test --no-pub --concurrency=1 --reporter expanded --timeout 2m \
-              test/shop_connected_cloud_feed_current_gate_test.dart \
-              test/shop_connected_cloud_feed_http_test.dart \
-              test/shop_connected_cloud_feed_production_trust_test.dart \
-              test/shop_connected_cloud_feed_proof_test.dart \
-              test/shop_connected_cloud_feed_read_request_test.dart \
-              test/shop_connected_cloud_feed_schema_test.dart \
-              test/shop_connected_composition_test.dart \
-              test/shop_connected_coordinator_health_test.dart \
-              test/shop_connected_site_client_composition_test.dart \
-              test/shop_connected_site_cloud_feed_contract_test.dart \
-              test/shop_connected_site_device_signer_test.dart
-          )
-          connected_successor_status="$?"
-          set -e
-          if [ "$connected_successor_status" -eq 124 ]; then
-            echo "shop_flutter_test_connected_successor_budget_exhausted" >&2
-            exit 124
-          fi
-          if [ "$connected_successor_status" -ne 0 ]; then
-            echo "shop_flutter_test_connected_successor_failed_status:$connected_successor_status" >&2
-            exit "$connected_successor_status"
-          fi
-          connected_successor_elapsed="$(( $(date +%s) - connected_successor_started_at ))"
-          if [ "$connected_successor_elapsed" -ge "$connected_successor_budget" ]; then
-            echo "shop_flutter_test_connected_successor_budget_exhausted" >&2
-            exit 124
-          fi
-          test "$connected_successor_status" -eq 0
-
-          trusted_time_budget="$(calculate_shard_budget)" || exit "$?"
-          trusted_time_started_at="$(date +%s)"
-          set +e
-          (
-            TMPDIR="$trusted_time_tmp" timeout --signal=TERM --kill-after=10s "${trusted_time_budget}s" flutter test --no-pub --concurrency=1 --reporter expanded --timeout 2m \
-              test/shop_connected_trusted_time_authority_test.dart \
-              test/shop_connected_trusted_time_client_store_test.dart \
-              test/shop_connected_trusted_time_composition_test.dart \
-              test/shop_connected_trusted_time_contract_test.dart \
-              test/shop_connected_trusted_time_head_test.dart \
-              test/shop_connected_trusted_time_issuer_store_test.dart \
-              test/shop_connected_trusted_time_platform_clock_test.dart \
-              test/shop_connected_trusted_time_store_test.dart \
-              test/shop_connected_trusted_time_stream_acceptance_test.dart \
-              test/shop_connected_trusted_time_stream_test.dart \
-              test/shop_connected_trusted_time_verifier_test.dart
-          )
-          trusted_time_status="$?"
-          set -e
-          if [ "$trusted_time_status" -eq 124 ]; then
-            echo "shop_flutter_test_trusted_time_budget_exhausted" >&2
-            exit 124
-          fi
-          if [ "$trusted_time_status" -ne 0 ]; then
-            echo "shop_flutter_test_trusted_time_failed_status:$trusted_time_status" >&2
-            exit "$trusted_time_status"
-          fi
-          trusted_time_elapsed="$(( $(date +%s) - trusted_time_started_at ))"
-          if [ "$trusted_time_elapsed" -ge "$trusted_time_budget" ]; then
-            echo "shop_flutter_test_trusted_time_budget_exhausted" >&2
-            exit 124
-          fi
-          test "$trusted_time_status" -eq 0
-          overall_elapsed="$(( $(date +%s) - overall_started_at ))"
-          if [ "$overall_elapsed" -ge "$SHOP_FLUTTER_TEST_TOTAL_BUDGET_SECONDS" ]; then
-            echo "shop_flutter_test_total_budget_exhausted" >&2
-            exit 124
-          fi
 
       - name: Run real Flutter process-interruption scenarios
         run: |
@@ -970,6 +779,23 @@ jobs:
             mobile/shop_pos/build/app/outputs/flutter-apk/app-production-debug.apk.sha256
           if-no-files-found: error
           retention-days: 3
+
+  android:
+    name: Analyze, test, and build Android
+    needs:
+      - android-build
+      - flutter-test-shards
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require Android build and every Flutter shard
+        env:
+          SHOP_ANDROID_BUILD_RESULT: ${{ needs.android-build.result }}
+          SHOP_FLUTTER_SHARDS_RESULT: ${{ needs.flutter-test-shards.result }}
+        run: |
+          test "$SHOP_ANDROID_BUILD_RESULT" = "success"
+          test "$SHOP_FLUTTER_SHARDS_RESULT" = "success"
 
   ios:
     name: Build iPad/iOS app
