@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/shop_service_catalog.dart';
-import '../lib/shop_service_starter.dart';
+import 'package:supermega_shop/shop_service_catalog.dart';
+import 'package:supermega_shop/shop_service_starter.dart';
 
 void main() {
   for (final preset in ServiceStarterPreset.values) {
