@@ -19,7 +19,7 @@ jobs:
       github.event_name == 'pull_request' &&
       github.event.action == 'synchronize' &&
       contains(github.event.pull_request.labels.*.name, 'shop-normal-apk-qa') &&
-      github.event.before == '351a835c283180506a457c0c5db02657dca78a94' &&
+      github.event.before == '4bdef6054ea0a3af33c237a834c71676b4944bee' &&
       github.event.after == github.event.pull_request.head.sha &&
       github.repository == 'swanhtet01/swanhtet01.github.io' &&
       github.repository_id == '1034056731' &&
@@ -40,8 +40,8 @@ jobs:
       contents: read
     env:
       SHOP_SOURCE_SHA: ${{ github.event.pull_request.head.sha }}
-      SHOP_SOURCE_PARENT_SHA: 'b1b55aa953a5a3d63959e45a5315992e0d10a706'
-      SHOP_SOURCE_GRANDPARENT_SHA: '351a835c283180506a457c0c5db02657dca78a94'
+      SHOP_SOURCE_PARENT_SHA: '4bdef6054ea0a3af33c237a834c71676b4944bee'
+      SHOP_SOURCE_GRANDPARENT_SHA: 'b1b55aa953a5a3d63959e45a5315992e0d10a706'
       SHOP_WORKFLOW_SHA: ${{ github.workflow_sha }}
       SHOP_REPOSITORY_ID: ${{ github.repository_id }}
       SHOP_REPOSITORY_PRIVATE: ${{ github.event.repository.private }}
@@ -75,7 +75,13 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           import runpy
-          runpy.run_path('qa/shop_normal_apk/verify_apk.py')['check_source_delta'](Path('.'))
+          source = runpy.run_path('qa/shop_normal_apk/verify_apk.py')
+          source['check_source_delta'](Path('.'))
+          source['verify_launcher_anr_flow'](
+              Path('qa/shop_normal_apk/first_sales.yaml').read_text(
+                  encoding='utf-8',
+              ),
+          )
           PY
           test "$(df -Pk . | awk 'NR == 2 {print $4}')" -ge 6291456
           export SHOP_SOURCE_TREE="$(git rev-parse 'HEAD^{tree}')"

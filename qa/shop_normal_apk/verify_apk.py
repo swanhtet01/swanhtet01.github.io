@@ -13,14 +13,15 @@ import zipfile
 
 SOURCE_SHA = os.environ.get("SHOP_SOURCE_SHA", "")
 SOURCE_TREE = os.environ.get("SHOP_SOURCE_TREE", "")
-SOURCE_PARENT = "b1b55aa953a5a3d63959e45a5315992e0d10a706"
-SOURCE_GRANDPARENT = "351a835c283180506a457c0c5db02657dca78a94"
-RETIRED_SOURCE_PARENT = "351a835c283180506a457c0c5db02657dca78a94"
-RETIRED_SOURCE_GRANDPARENT = "936c03954aa7122c68f251125a19c93075a021cd"
+SOURCE_PARENT = "4bdef6054ea0a3af33c237a834c71676b4944bee"
+SOURCE_GRANDPARENT = "b1b55aa953a5a3d63959e45a5315992e0d10a706"
+RETIRED_SOURCE_PARENT = "b1b55aa953a5a3d63959e45a5315992e0d10a706"
+RETIRED_SOURCE_GRANDPARENT = "351a835c283180506a457c0c5db02657dca78a94"
 NATIVE_TREE = "a12e7cb54170091efabd957dc5ad8b91efbd6015"
 RETIRED_NATIVE_TREE = "a69ac9d0655955ca7d1c404211dcb9309ebc6dba"
 EXPECTED_CHANGED_PATHS = (
     ".github/workflows/shop-normal-apk-qa.yml",
+    "qa/shop_normal_apk/first_sales.yaml",
     "qa/shop_normal_apk/verify_apk.py",
 )
 APP_ID = "dev.supermega.supermega_shop.qa"
@@ -47,7 +48,7 @@ def require(ok, reason):
 
 
 def admit_source_delta(names, statuses, entries):
-    """Only the one-shot workflow and QA admission may differ from the reviewed parent."""
+    """Only the one-shot workflow, launcher fixture and admission may differ."""
     require(tuple(names) == EXPECTED_CHANGED_PATHS,
             "normal_apk_changed_paths_invalid")
     require(tuple(statuses) == tuple(
@@ -84,6 +85,47 @@ def check_source_delta(root):
 
 
 
+_LAUNCHER_ANR_TITLE = "^Pixel Launcher isn't responding$"
+_LAUNCHER_CLOSE_ID = "^android:id/aerr_close$"
+_LAUNCHER_WAIT_ID = "^android:id/aerr_wait$"
+_LAUNCHER_ANR_CLOSE_BLOCK = """# A cold AVD may surface a Pixel Launcher ANR over Shop. Close only that
+# host launcher once so Android can restart it, then fail if the dialog remains
+# or returns. Never accept a Shop tap made while the dialog covers the app.
+- runFlow:
+    when:
+      visible: "^Pixel Launcher isn't responding$"
+    commands:
+      - assertVisible:
+          id: '^android:id/aerr_close$'
+          enabled: true
+      - tapOn:
+          id: '^android:id/aerr_close$'
+          enabled: true
+      - assertNotVisible: "^Pixel Launcher isn't responding$"
+      - assertNotVisible:
+          id: '^android:id/aerr_close$'"""
+
+
+def verify_launcher_anr_flow(source):
+    require(isinstance(source, str) and 0 < len(source) <= 16384,
+            "launcher_anr_flow_invalid")
+    require(not re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", source),
+            "launcher_anr_flow_invalid")
+    require(source.count(_LAUNCHER_ANR_CLOSE_BLOCK) == 1
+            and source.count(_LAUNCHER_CLOSE_ID) == 3
+            and _LAUNCHER_WAIT_ID not in source,
+            "launcher_anr_flow_invalid")
+    close_at = source.index(_LAUNCHER_ANR_CLOSE_BLOCK)
+    setup_at = source.find("id: shop.setup.start-new", close_at)
+    require(0 <= source.find("- launchApp:\n    clearState: true") < close_at
+            and setup_at > close_at,
+            "launcher_anr_flow_invalid")
+    require(source.count("shop.checkout.cash.confirm") == 2
+            and source.count("id: shop.sale-completion") == 4
+            and source.count("id: shop.saved-receipt") == 2,
+            "launcher_anr_flow_invalid")
+
+
 def expect_refusal(reason, callback):
     try:
         callback()
@@ -98,6 +140,28 @@ def self_test():
     statuses = tuple("M\t" + name for name in names)
     entries = tuple("100644 blob\t" + name for name in names)
     admit_source_delta(names, statuses, entries)
+    flow_path = Path(__file__).with_name("first_sales.yaml")
+    flow = flow_path.read_text(encoding="utf-8")
+    verify_launcher_anr_flow(flow)
+    expect_refusal(
+        "launcher_anr_flow_invalid",
+        lambda: verify_launcher_anr_flow(
+            flow.replace("aerr_close", "aerr_wait")))
+    expect_refusal(
+        "launcher_anr_flow_invalid",
+        lambda: verify_launcher_anr_flow(
+            flow.replace(_LAUNCHER_ANR_CLOSE_BLOCK, "")))
+    expect_refusal(
+        "launcher_anr_flow_invalid",
+        lambda: verify_launcher_anr_flow(
+            flow.replace(
+                _LAUNCHER_ANR_CLOSE_BLOCK,
+                _LAUNCHER_ANR_CLOSE_BLOCK + "\n" + _LAUNCHER_ANR_CLOSE_BLOCK,
+            )))
+    expect_refusal(
+        "launcher_anr_flow_invalid",
+        lambda: verify_launcher_anr_flow(
+            flow.replace("shop.checkout.cash.confirm", "shop.checkout.skip", 1)))
     expect_refusal(
         "normal_apk_changed_paths_invalid",
         lambda: admit_source_delta((names[1], names[0]), statuses, entries))
