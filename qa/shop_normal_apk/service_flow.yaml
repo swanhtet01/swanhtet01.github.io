@@ -29,14 +29,11 @@ appId: dev.supermega.supermega_shop.qa
       - inputText: "Aye"
       - hideKeyboard
       - tapOn: "Save services"
-      - back
-      - tapOn:
-          text: '(?s)^Today\s+Tab 1 of 5$'
       - scrollUntilVisible:
-          element: '^Service schedule$'
+          element: '^Open schedule$'
           direction: DOWN
           timeout: 15000
-      - tapOn: '^Service schedule$'
+      - tapOn: '^Open schedule$'
       - tapOn: "New booking"
       - scrollUntilVisible:
           element: '^Booking label \(optional\)$'

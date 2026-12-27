@@ -597,16 +597,17 @@ _SERVICE_STAFF_SEMANTICS_XML = """<hierarchy>
   <node text="" content-desc="Staff name (optional)"
         enabled="true" clickable="true" />
 </hierarchy>"""
+_SERVICE_OPEN_SCHEDULE_SELECTOR = r"^Open schedule$"
+_SERVICE_OPEN_SCHEDULE_BLOCK = f"""      - scrollUntilVisible:
+          element: '{_SERVICE_OPEN_SCHEDULE_SELECTOR}'
+          direction: DOWN
+          timeout: 15000
+      - tapOn: '{_SERVICE_OPEN_SCHEDULE_SELECTOR}'"""
 _SERVICE_SCHEDULE_SELECTOR = r"^Service schedule$"
 _SERVICE_BOOKING_LABEL_SELECTOR = r"^Booking label \(optional\)$"
 _SERVICE_BOOKING_SERVICE_SELECTOR = r"^Service$"
 _SERVICE_BOOKING_STAFF_SELECTOR = r"^Eligible staff$"
-_SERVICE_BOOKING_ENTRY_BLOCK = f'''      - scrollUntilVisible:
-          element: '{_SERVICE_SCHEDULE_SELECTOR}'
-          direction: DOWN
-          timeout: 15000
-      - tapOn: '{_SERVICE_SCHEDULE_SELECTOR}'
-      - tapOn: "New booking"
+_SERVICE_BOOKING_ENTRY_BLOCK = f'''      - tapOn: "New booking"
       - scrollUntilVisible:
           element: '{_SERVICE_BOOKING_LABEL_SELECTOR}'
           direction: DOWN
@@ -633,6 +634,8 @@ _SERVICE_SCHEDULE_REOPEN_BLOCK = f'''      - scrollUntilVisible:
       - tapOn: '{_SERVICE_SCHEDULE_SELECTOR}'
       - assertVisible: "Fictional Service QA"'''
 _SERVICE_BOOKING_SEMANTICS_XML = """<hierarchy>
+  <node text="Open schedule" content-desc=""
+        enabled="true" clickable="true" />
   <node text="" content-desc="Service schedule"
         enabled="true" clickable="true" />
   <node text="Booking label (optional)" content-desc=""
@@ -675,7 +678,7 @@ def verify_service_flow(path):
         'PHASE == "service"', _SERVICE_SETUP_SCROLL_BLOCK,
         _SERVICE_SETUP_TAP_BLOCK, 'Start from a preset',
         _SERVICE_CATALOG_PRICE_BLOCK,
-        _SERVICE_THIRD_PRICE_BLOCK, _SERVICE_STAFF_ENTRY_BLOCK,
+        _SERVICE_THIRD_PRICE_BLOCK, _SERVICE_STAFF_ENTRY_BLOCK, _SERVICE_OPEN_SCHEDULE_BLOCK,
         _SERVICE_BOOKING_ENTRY_BLOCK,
         'Fictional Service QA', 'Check in', 'Charge', 'Receive cash',
         _SERVICE_CASH_TENDER_BLOCK,
@@ -695,9 +698,11 @@ def verify_service_flow(path):
             source.count(_SERVICE_THIRD_PRICE_BLOCK) == 1 and
             source.count(_SERVICE_STAFF_ENTRY_BLOCK) == 1 and
             source.count(_SERVICE_STAFF_SELECTOR) == 2 and
+            source.count(_SERVICE_OPEN_SCHEDULE_BLOCK) == 1 and
+            source.count(_SERVICE_OPEN_SCHEDULE_SELECTOR) == 2 and
             source.count(_SERVICE_BOOKING_ENTRY_BLOCK) == 1 and
             source.count(_SERVICE_SCHEDULE_REOPEN_BLOCK) == 1 and
-            source.count(_SERVICE_SCHEDULE_SELECTOR) == 4 and
+            source.count(_SERVICE_SCHEDULE_SELECTOR) == 2 and
             all(source.count(selector) == 2 for selector in (
                 _SERVICE_BOOKING_LABEL_SELECTOR,
                 _SERVICE_BOOKING_SERVICE_SELECTOR,
@@ -713,7 +718,7 @@ def verify_service_flow(path):
             not re.search(r"(?m)^\s*(?:point|x|y):", source) and
             source.count(_SERVICE_CASH_TENDER_BLOCK) == 1 and
             source.count(_SERVICE_VIEW_SALE_BLOCK) == 1 and
-            source.count(_SERVICE_TODAY_SELECTOR) == 2 and
+            source.count(_SERVICE_TODAY_SELECTOR) == 1 and
             source.count(_SERVICE_SETUP_SELECTOR) == 2 and
             source.count(_SERVICE_SETUP_SCROLL_BLOCK) == 1 and
             source.count(_SERVICE_SETUP_TAP_BLOCK) == 1 and
@@ -761,6 +766,7 @@ def _verify_service_booking_semantics_fixture():
         if value
     ]
     expected = (
+        (_SERVICE_OPEN_SCHEDULE_SELECTOR, "Open schedule"),
         (_SERVICE_SCHEDULE_SELECTOR, "Service schedule"),
         (_SERVICE_BOOKING_LABEL_SELECTOR, "Booking label (optional)"),
         (_SERVICE_BOOKING_SERVICE_SELECTOR, "Service"),
@@ -771,6 +777,7 @@ def _verify_service_booking_semantics_fixture():
         require(matches == [label],
                 "service_booking_semantics_fixture_invalid")
     for selector, malformed in (
+        (_SERVICE_OPEN_SCHEDULE_SELECTOR, "Open schedules"),
         (_SERVICE_SCHEDULE_SELECTOR, "Service schedules"),
         (_SERVICE_BOOKING_LABEL_SELECTOR, "Booking label optional"),
         (_SERVICE_BOOKING_SERVICE_SELECTOR, "Services"),
@@ -828,11 +835,21 @@ def service_self_test(flow):
          _SERVICE_BOOKING_ENTRY_BLOCK.replace(
              '      - hideKeyboard\n', '', 1,
          )),
-        (_SERVICE_BOOKING_ENTRY_BLOCK,
-         _SERVICE_BOOKING_ENTRY_BLOCK.replace(
-             _SERVICE_SCHEDULE_SELECTOR,
+        (_SERVICE_OPEN_SCHEDULE_BLOCK,
+         _SERVICE_OPEN_SCHEDULE_BLOCK.replace(
+             _SERVICE_OPEN_SCHEDULE_SELECTOR,
              "shop-today-service-schedule",
          )),
+        (_SERVICE_OPEN_SCHEDULE_BLOCK,
+         '''      - back
+      - tapOn:
+          text: '(?s)^Today\\s+Tab 1 of 5$'
+      - scrollUntilVisible:
+          element: '^Service schedule$'
+          direction: DOWN
+          timeout: 15000
+      - tapOn: '^Service schedule$' '''),
+
         (_SERVICE_BOOKING_ENTRY_BLOCK,
          _SERVICE_BOOKING_ENTRY_BLOCK.replace(
              _SERVICE_BOOKING_LABEL_SELECTOR,
