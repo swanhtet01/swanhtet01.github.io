@@ -20,25 +20,42 @@ appId: dev.supermega.supermega_shop.qa
       - inputText: "3000"
       - tapOn: "Foot massage · 30 min · MMK"
       - inputText: "2000"
-      - tapOn:
-          id: "starter-staff-name"
+      - hideKeyboard
+      - scrollUntilVisible:
+          element: '^Staff name \(optional\)$'
+          direction: DOWN
+          timeout: 15000
+      - tapOn: '^Staff name \(optional\)$'
       - inputText: "Aye"
       - hideKeyboard
       - tapOn: "Save services"
       - back
       - tapOn:
           text: '(?s)^Today\s+Tab 1 of 5$'
-      - tapOn:
-          id: "shop-today-service-schedule"
+      - scrollUntilVisible:
+          element: '^Service schedule$'
+          direction: DOWN
+          timeout: 15000
+      - tapOn: '^Service schedule$'
       - tapOn: "New booking"
-      - tapOn:
-          id: "service-booking-label"
+      - scrollUntilVisible:
+          element: '^Booking label \(optional\)$'
+          direction: DOWN
+          timeout: 15000
+      - tapOn: '^Booking label \(optional\)$'
       - inputText: "Fictional Service QA"
-      - tapOn:
-          id: "service-booking-service"
+      - hideKeyboard
+      - scrollUntilVisible:
+          element: '^Service$'
+          direction: DOWN
+          timeout: 15000
+      - tapOn: '^Service$'
       - tapOn: "Massage"
-      - tapOn:
-          id: "service-booking-staff-wellness-01"
+      - scrollUntilVisible:
+          element: '^Eligible staff$'
+          direction: DOWN
+          timeout: 15000
+      - tapOn: '^Eligible staff$'
       - tapOn: "Aye"
       - tapOn: "Save booking"
       - assertVisible: "Fictional Service QA"
@@ -70,8 +87,11 @@ appId: dev.supermega.supermega_shop.qa
       - launchApp
       - tapOn:
           text: '(?s)^Today\s+Tab 1 of 5$'
-      - tapOn:
-          id: "shop-today-service-schedule"
+      - scrollUntilVisible:
+          element: '^Service schedule$'
+          direction: DOWN
+          timeout: 15000
+      - tapOn: '^Service schedule$'
       - assertVisible: "Fictional Service QA"
       - scrollUntilVisible:
           element: "View sale"

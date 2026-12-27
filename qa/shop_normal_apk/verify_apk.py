@@ -13,18 +13,19 @@ import zipfile
 
 SOURCE_SHA = os.environ.get("SHOP_SOURCE_SHA", "")
 SOURCE_TREE = os.environ.get("SHOP_SOURCE_TREE", "")
-SOURCE_PARENT = "a75a89c9f3bd7ce669efb14f7479c258b998c5a0"
-SOURCE_GRANDPARENT = "0d70b120fac2f2cc68cadfa4d4beebdd7eadeea0"
-RETIRED_SOURCE_PARENT = "0d70b120fac2f2cc68cadfa4d4beebdd7eadeea0"
-RETIRED_SOURCE_GRANDPARENT = "9ca51b86ffee4b3b110a9e71b3eaf2884e310507"
+SOURCE_PARENT = "cc3fa4d9c7c029afcf63ba455b567b9c466b3d0d"
+SOURCE_GRANDPARENT = "a75a89c9f3bd7ce669efb14f7479c258b998c5a0"
+RETIRED_SOURCE_PARENT = "a75a89c9f3bd7ce669efb14f7479c258b998c5a0"
+RETIRED_SOURCE_GRANDPARENT = "0d70b120fac2f2cc68cadfa4d4beebdd7eadeea0"
 NATIVE_TREE = "a12e7cb54170091efabd957dc5ad8b91efbd6015"
 RETIRED_NATIVE_TREE = "a69ac9d0655955ca7d1c404211dcb9309ebc6dba"
 EXPECTED_CHANGED_PATHS = (
     ".github/workflows/shop-normal-apk-qa.yml",
-    "qa/shop_normal_apk/run_flow.sh",
+    "qa/shop_normal_apk/service_flow.yaml",
     "qa/shop_normal_apk/verify_apk.py",
+    "qa/shop_normal_apk/verify_state.py",
 )
-EXPECTED_CHANGED_STATUSES = ("M", "M", "M")
+EXPECTED_CHANGED_STATUSES = ("M", "M", "M", "M")
 APP_ID = "dev.supermega.supermega_shop.qa"
 RESOURCE_PACKAGES = {APP_ID, "dev.supermega.supermega_shop"}
 ANDROID = "{http://schemas.android.com/apk/res/android}"
@@ -49,7 +50,7 @@ def require(ok, reason):
 
 
 def admit_source_delta(names, statuses, entries):
-    """Only the one-shot workflow and bounded Maestro acquisition correction may differ."""
+    """Only the one-shot workflow and bounded Service staff-field navigation correction may differ."""
     require(tuple(names) == EXPECTED_CHANGED_PATHS,
             "normal_apk_changed_paths_invalid")
     require(tuple(statuses) == tuple(
