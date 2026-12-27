@@ -26,7 +26,7 @@ appId: dev.supermega.supermega_shop.qa
       - tapOn: "Save services"
       - back
       - tapOn:
-          text: "(?s)^Today\s+Tab 1 of 5$"
+          text: '(?s)^Today\s+Tab 1 of 5$'
       - tapOn:
           id: "shop-today-service-schedule"
       - tapOn: "New booking"
@@ -68,7 +68,7 @@ appId: dev.supermega.supermega_shop.qa
     commands:
       - launchApp
       - tapOn:
-          text: "(?s)^Today\s+Tab 1 of 5$"
+          text: '(?s)^Today\s+Tab 1 of 5$'
       - tapOn:
           id: "shop-today-service-schedule"
       - assertVisible: "Fictional Service QA"

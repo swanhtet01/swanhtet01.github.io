@@ -583,6 +583,7 @@ _SERVICE_CATALOG_PRICE_BLOCK = '''      - tapOn: "Facial · 45 min · MMK"
 _SERVICE_CASH_TENDER_BLOCK = '''      - tapOn: "Cash received"
       - eraseText
       - inputText: "3000"'''
+_SERVICE_TODAY_SELECTOR = "text: '(?s)^Today\\s+Tab 1 of 5$'"
 _SERVICE_VIEW_SALE_BLOCK = '''      - scrollUntilVisible:
           element: "View sale"
           direction: DOWN
@@ -617,6 +618,8 @@ def verify_service_flow(path):
             source.count(_SERVICE_CATALOG_PRICE_BLOCK) == 1 and
             source.count(_SERVICE_CASH_TENDER_BLOCK) == 1 and
             source.count(_SERVICE_VIEW_SALE_BLOCK) == 1 and
+            source.count(_SERVICE_TODAY_SELECTOR) == 2 and
+            not re.search(r'text:\s*"[^"\n]*\\[A-Za-z]', source) and
             source.count('inputText: "3000"') == 2 and
             not re.search(r"(?i)run-as|sqlite|customstatement|pm clear|adb shell",
                           source), "service_flow_scope_invalid")
@@ -626,6 +629,13 @@ def service_self_test(flow):
     verify_service_flow(flow)
     source = flow.read_text(encoding="utf-8")
     for before, after in (
+        (_SERVICE_TODAY_SELECTOR,
+         _SERVICE_TODAY_SELECTOR.replace(
+             "text: '", 'text: "', 1,
+         ).replace("5$'", '5$"', 1)),
+        ('      - tapOn: "New booking"',
+         '      - tapOn:\n          text: "Invalid\\sselector"\n'
+         '      - tapOn: "New booking"'),
         (_SERVICE_VIEW_SALE_BLOCK,
          _SERVICE_VIEW_SALE_BLOCK.replace('"View sale"', '"View missing"')),
         (_SERVICE_CATALOG_PRICE_BLOCK,
