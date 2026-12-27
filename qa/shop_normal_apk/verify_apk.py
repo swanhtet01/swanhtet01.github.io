@@ -13,9 +13,11 @@ import zipfile
 
 SOURCE_SHA = os.environ.get("SHOP_SOURCE_SHA", "")
 SOURCE_TREE = os.environ.get("SHOP_SOURCE_TREE", "")
-SOURCE_PARENT = "7831218f3f6b81a84f9a3f67d279030f42c83783"
-RETIRED_SOURCE_PARENT = "c399efac1f6f6f6a4c4282799daf64ff2a0e231a"
-NATIVE_TREE = "774860866870b56287e12402de6fb200db63238e"
+SOURCE_PARENT = "b1b55aa953a5a3d63959e45a5315992e0d10a706"
+SOURCE_GRANDPARENT = "351a835c283180506a457c0c5db02657dca78a94"
+RETIRED_SOURCE_PARENT = "351a835c283180506a457c0c5db02657dca78a94"
+RETIRED_SOURCE_GRANDPARENT = "936c03954aa7122c68f251125a19c93075a021cd"
+NATIVE_TREE = "a12e7cb54170091efabd957dc5ad8b91efbd6015"
 RETIRED_NATIVE_TREE = "a69ac9d0655955ca7d1c404211dcb9309ebc6dba"
 EXPECTED_CHANGED_PATHS = (
     ".github/workflows/shop-normal-apk-qa.yml",
@@ -122,6 +124,7 @@ def self_test():
         "SHOP_SOURCE_SHA": "1" * 40,
         "SHOP_WORKFLOW_SHA": "2" * 40,
         "SHOP_SOURCE_PARENT_SHA": SOURCE_PARENT,
+        "SHOP_SOURCE_GRANDPARENT_SHA": SOURCE_GRANDPARENT,
         "GITHUB_RUN_ID": "1",
     }
     report = {
@@ -150,6 +153,21 @@ def self_test():
         "workflow_identity_invalid",
         lambda: check_context(
             dict(env, SHOP_SOURCE_PARENT_SHA=RETIRED_SOURCE_PARENT),
+            report,
+        ))
+    expect_refusal(
+        "workflow_identity_invalid",
+        lambda: check_context(
+            dict(env, SHOP_SOURCE_GRANDPARENT_SHA="6" * 40),
+            report,
+        ))
+    expect_refusal(
+        "workflow_identity_invalid",
+        lambda: check_context(
+            dict(
+                env,
+                SHOP_SOURCE_GRANDPARENT_SHA=RETIRED_SOURCE_GRANDPARENT,
+            ),
             report,
         ))
     expect_refusal(
@@ -198,7 +216,8 @@ def check_context(env, report):
     require(bool(re.fullmatch(r"[0-9a-f]{40}", source))
             and bool(re.fullmatch(r"[0-9a-f]{40}", workflow))
             and bool(re.fullmatch(r"[0-9a-f]{40}", SOURCE_TREE))
-            and env.get("SHOP_SOURCE_PARENT_SHA") == SOURCE_PARENT,
+            and env.get("SHOP_SOURCE_PARENT_SHA") == SOURCE_PARENT
+            and env.get("SHOP_SOURCE_GRANDPARENT_SHA") == SOURCE_GRANDPARENT,
             "workflow_identity_invalid")
     require(bool(re.fullmatch(r"[1-9][0-9]{0,18}", run_id)), "run_identity_invalid")
     require(type(report) is dict and set(report) == {
