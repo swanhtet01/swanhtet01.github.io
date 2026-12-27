@@ -607,6 +607,25 @@ _SERVICE_SCHEDULE_SELECTOR = r"^Service schedule$"
 _SERVICE_BOOKING_LABEL_SELECTOR = r"^Booking label \(optional\)$"
 _SERVICE_BOOKING_SERVICE_SELECTOR = r"^Service$"
 _SERVICE_BOOKING_STAFF_SELECTOR = r"^Eligible staff$"
+_SERVICE_BOOKING_ID_PATTERN = (
+    r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-"
+    r"[0-9a-f]{4}-[0-9a-f]{12}"
+)
+_SERVICE_BOOKED_CARD_SELECTOR = (
+    rf"(?s)^09:00–10:00\s+Booked\s+Massage\s+Fictional Service QA\s+"
+    rf"Staff: Aye\s+Booking: {_SERVICE_BOOKING_ID_PATTERN}$"
+)
+_SERVICE_CHECKED_CARD_SELECTOR = (
+    rf"(?s)^09:00–10:00\s+Checked in\s+Massage\s+Fictional Service QA\s+"
+    rf"Staff: Aye\s+Booking: {_SERVICE_BOOKING_ID_PATTERN}$"
+)
+_SERVICE_COMPLETED_CARD_SELECTOR = (
+    rf"(?s)^09:00–10:00\s+Completed\s+Massage\s+Fictional Service QA\s+"
+    rf"Staff: Aye\s+Booking: {_SERVICE_BOOKING_ID_PATTERN}$"
+)
+_SERVICE_CHECK_IN_SELECTOR = r"^Check in$"
+_SERVICE_CHARGE_SELECTOR = r"^Charge$"
+_SERVICE_VIEW_SALE_SELECTOR = r"^View sale$"
 _SERVICE_BOOKING_ENTRY_BLOCK = f'''      - tapOn: "New booking"
       - scrollUntilVisible:
           element: '{_SERVICE_BOOKING_LABEL_SELECTOR}'
@@ -627,12 +646,26 @@ _SERVICE_BOOKING_ENTRY_BLOCK = f'''      - tapOn: "New booking"
           timeout: 15000
       - tapOn: '{_SERVICE_BOOKING_STAFF_SELECTOR}'
       - tapOn: "Aye"'''
-_SERVICE_SCHEDULE_REOPEN_BLOCK = f'''      - scrollUntilVisible:
+_SERVICE_BOOKED_ACTION_BLOCK = f"""      - assertVisible: '{_SERVICE_BOOKED_CARD_SELECTOR}'
+      - scrollUntilVisible:
+          element: '{_SERVICE_CHECK_IN_SELECTOR}'
+          direction: DOWN
+          timeout: 15000
+      - assertVisible: '{_SERVICE_CHECK_IN_SELECTOR}'
+      - tapOn: '{_SERVICE_CHECK_IN_SELECTOR}'
+      - assertVisible: '{_SERVICE_CHECKED_CARD_SELECTOR}'
+      - scrollUntilVisible:
+          element: '{_SERVICE_CHARGE_SELECTOR}'
+          direction: DOWN
+          timeout: 15000
+      - assertVisible: '{_SERVICE_CHARGE_SELECTOR}'
+      - tapOn: '{_SERVICE_CHARGE_SELECTOR}'"""
+_SERVICE_SCHEDULE_REOPEN_BLOCK = f"""      - scrollUntilVisible:
           element: '{_SERVICE_SCHEDULE_SELECTOR}'
           direction: DOWN
           timeout: 15000
       - tapOn: '{_SERVICE_SCHEDULE_SELECTOR}'
-      - assertVisible: "Fictional Service QA"'''
+      - assertVisible: '{_SERVICE_COMPLETED_CARD_SELECTOR}'"""
 _SERVICE_BOOKING_SEMANTICS_XML = """<hierarchy>
   <node text="Open schedule" content-desc=""
         enabled="true" clickable="true" />
@@ -644,6 +677,38 @@ _SERVICE_BOOKING_SEMANTICS_XML = """<hierarchy>
         enabled="true" clickable="true" />
   <node text="Eligible staff" content-desc=""
         enabled="true" clickable="true" />
+</hierarchy>"""
+_SERVICE_CARD_SEMANTICS_XML = """<hierarchy>
+  <node class="android.view.View" text=""
+        content-desc="09:00–10:00&#10;Booked&#10;Massage&#10;Fictional Service QA&#10;Staff: Aye&#10;Booking: 11111111-1111-4111-8111-111111111111"
+        clickable="false" focusable="false" bounds="[32,450][2528,860]">
+    <node class="android.widget.Button" text="" content-desc="Check in"
+          clickable="true" focusable="true" bounds="[60,736][260,832]" />
+    <node class="android.widget.Button" text="" content-desc="Reschedule"
+          clickable="true" focusable="true" />
+    <node class="android.widget.Button" text="" content-desc="Cancel"
+          clickable="true" focusable="true" />
+  </node>
+  <node class="android.view.View" text=""
+        content-desc="09:00–10:00&#10;Checked in&#10;Massage&#10;Fictional Service QA&#10;Staff: Aye&#10;Booking: 11111111-1111-4111-8111-111111111111"
+        clickable="false" focusable="false">
+    <node class="android.widget.Button" text="" content-desc="Charge"
+          clickable="true" focusable="true" />
+    <node class="android.widget.Button" text="" content-desc="Undo check-in"
+          clickable="true" focusable="true" />
+  </node>
+  <node class="android.view.View" text=""
+        content-desc="09:00–10:00&#10;Completed&#10;Massage&#10;Fictional Service QA&#10;Staff: Aye&#10;Booking: 11111111-1111-4111-8111-111111111111"
+        clickable="false" focusable="false">
+    <node class="android.widget.Button" text="" content-desc="View sale"
+          clickable="true" focusable="true" />
+  </node>
+  <node class="android.view.View" text=""
+        content-desc="09:00–10:00&#10;Booked&#10;Massage&#10;Wrong Service QA&#10;Staff: Aye&#10;Booking: 99999999-9999-4999-8999-999999999999"
+        clickable="false" focusable="false">
+    <node class="android.widget.Button" text="" content-desc="Check in"
+          clickable="true" focusable="true" />
+  </node>
 </hierarchy>"""
 _SERVICE_CASH_TENDER_BLOCK = '''      - tapOn: "Cash received"
       - eraseText
@@ -660,11 +725,12 @@ _SERVICE_SETUP_SEMANTICS_XML = """<hierarchy>
   <node text="" content-desc="Service setup&#10;Configure services, staff and rooms."
         enabled="true" clickable="true" />
 </hierarchy>"""
-_SERVICE_VIEW_SALE_BLOCK = '''      - scrollUntilVisible:
-          element: "View sale"
+_SERVICE_VIEW_SALE_BLOCK = f"""      - scrollUntilVisible:
+          element: '{_SERVICE_VIEW_SALE_SELECTOR}'
           direction: DOWN
           timeout: 15000
-      - tapOn: "View sale"'''
+      - assertVisible: '{_SERVICE_VIEW_SALE_SELECTOR}'
+      - tapOn: '{_SERVICE_VIEW_SALE_SELECTOR}'"""
 
 
 def verify_service_flow(path):
@@ -679,9 +745,8 @@ def verify_service_flow(path):
         _SERVICE_SETUP_TAP_BLOCK, 'Start from a preset',
         _SERVICE_CATALOG_PRICE_BLOCK,
         _SERVICE_THIRD_PRICE_BLOCK, _SERVICE_STAFF_ENTRY_BLOCK, _SERVICE_OPEN_SCHEDULE_BLOCK,
-        _SERVICE_BOOKING_ENTRY_BLOCK,
-        'Fictional Service QA', 'Check in', 'Charge', 'Receive cash',
-        _SERVICE_CASH_TENDER_BLOCK,
+        _SERVICE_BOOKING_ENTRY_BLOCK, _SERVICE_BOOKED_ACTION_BLOCK,
+        'Receive cash', _SERVICE_CASH_TENDER_BLOCK,
         'Confirm cash received', 'Saved receipt',
         'Total: 2,500 MMK', 'Cash received: 3,000 MMK',
         'Change: 500 MMK', 'PHASE == "service-reopen"',
@@ -701,8 +766,16 @@ def verify_service_flow(path):
             source.count(_SERVICE_OPEN_SCHEDULE_BLOCK) == 1 and
             source.count(_SERVICE_OPEN_SCHEDULE_SELECTOR) == 2 and
             source.count(_SERVICE_BOOKING_ENTRY_BLOCK) == 1 and
+            source.count(_SERVICE_BOOKED_ACTION_BLOCK) == 1 and
             source.count(_SERVICE_SCHEDULE_REOPEN_BLOCK) == 1 and
             source.count(_SERVICE_SCHEDULE_SELECTOR) == 2 and
+            source.count(_SERVICE_BOOKED_CARD_SELECTOR) == 1 and
+            source.count(_SERVICE_CHECKED_CARD_SELECTOR) == 1 and
+            source.count(_SERVICE_COMPLETED_CARD_SELECTOR) == 1 and
+            source.count(_SERVICE_CHECK_IN_SELECTOR) == 3 and
+            source.count(_SERVICE_CHARGE_SELECTOR) == 3 and
+            source.count(_SERVICE_VIEW_SALE_SELECTOR) == 3 and
+            'assertVisible: "Fictional Service QA"' not in source and
             all(source.count(selector) == 2 for selector in (
                 _SERVICE_BOOKING_LABEL_SELECTOR,
                 _SERVICE_BOOKING_SERVICE_SELECTOR,
@@ -787,6 +860,79 @@ def _verify_service_booking_semantics_fixture():
                 "service_booking_semantics_fixture_invalid")
 
 
+def _verify_service_card_semantics_fixture():
+    try:
+        root = ET.fromstring(_SERVICE_CARD_SEMANTICS_XML)
+    except ET.ParseError:
+        raise Refusal("service_card_semantics_fixture_invalid") from None
+    cards = [
+        node for node in root.iter("node")
+        if node.get("class") == "android.view.View"
+        and node.get("content-desc", "")
+    ]
+    buttons = [
+        node for node in root.iter("node")
+        if node.get("class") == "android.widget.Button"
+        and node.get("content-desc", "")
+    ]
+    require(
+        cards[0].get("bounds") == "[32,450][2528,860]"
+        and cards[0].get("clickable") == "false"
+        and cards[0].get("content-desc") ==
+            "09:00–10:00\nBooked\nMassage\nFictional Service QA\n"
+            "Staff: Aye\nBooking: 11111111-1111-4111-8111-111111111111",
+        "service_card_retained_fixture_invalid",
+    )
+    expected_cards = (
+        (_SERVICE_BOOKED_CARD_SELECTOR, "Booked"),
+        (_SERVICE_CHECKED_CARD_SELECTOR, "Checked in"),
+        (_SERVICE_COMPLETED_CARD_SELECTOR, "Completed"),
+    )
+    for selector, status in expected_cards:
+        matches = [
+            node for node in cards
+            if re.fullmatch(selector, node.get("content-desc", ""))
+        ]
+        require(
+            len(matches) == 1
+            and matches[0].get("clickable") == "false"
+            and status in matches[0].get("content-desc", "")
+            and "Fictional Service QA" in matches[0].get("content-desc", "")
+            and "Booking: 11111111-1111-4111-8111-111111111111"
+                in matches[0].get("content-desc", ""),
+            "service_card_semantics_fixture_invalid",
+        )
+    expected_actions = (
+        (_SERVICE_CHECK_IN_SELECTOR, "Check in"),
+        (_SERVICE_CHARGE_SELECTOR, "Charge"),
+        (_SERVICE_VIEW_SALE_SELECTOR, "View sale"),
+    )
+    for selector, label in expected_actions:
+        matches = [
+            node for node in buttons
+            if re.fullmatch(selector, node.get("content-desc", ""))
+        ]
+        require(
+            matches
+            and all(node.get("clickable") == "true" for node in matches)
+            and all(node.get("content-desc") == label for node in matches),
+            "service_card_action_fixture_invalid",
+        )
+    wrong = cards[-1].get("content-desc", "")
+    require(
+        "Wrong Service QA" in wrong
+        and all(
+            re.fullmatch(selector, wrong) is None
+            for selector, _ in expected_cards
+        )
+        and all(
+            action not in cards[index].get("content-desc", "")
+            for index, action in enumerate(("Check in", "Charge", "View sale"))
+        ),
+        "service_card_wrong_booking_accepted",
+    )
+
+
 def _verify_service_setup_semantics_fixture():
     try:
         root = ET.fromstring(_SERVICE_SETUP_SEMANTICS_XML)
@@ -815,6 +961,7 @@ def service_self_test(flow):
     _verify_service_booking_semantics_fixture()
     _verify_service_staff_semantics_fixture()
     _verify_service_setup_semantics_fixture()
+    _verify_service_card_semantics_fixture()
     verify_service_flow(flow)
     source = flow.read_text(encoding="utf-8")
     for before, after in (
@@ -878,8 +1025,22 @@ def service_self_test(flow):
         ('      - tapOn: "New booking"',
          '      - tapOn:\n          text: "Invalid\\sselector"\n'
          '      - tapOn: "New booking"'),
+        (_SERVICE_BOOKED_ACTION_BLOCK,
+         _SERVICE_BOOKED_ACTION_BLOCK.replace(
+             "Fictional Service QA", "Wrong Service QA",
+         )),
+        (_SERVICE_BOOKED_ACTION_BLOCK,
+         _SERVICE_BOOKED_ACTION_BLOCK.replace(
+             _SERVICE_CHECK_IN_SELECTOR, r"^Check.*$",
+         )),
+        (_SERVICE_SCHEDULE_REOPEN_BLOCK,
+         _SERVICE_SCHEDULE_REOPEN_BLOCK.replace(
+             _SERVICE_COMPLETED_CARD_SELECTOR, r"(?s)^.*Completed.*$",
+         )),
         (_SERVICE_VIEW_SALE_BLOCK,
-         _SERVICE_VIEW_SALE_BLOCK.replace('"View sale"', '"View missing"')),
+         _SERVICE_VIEW_SALE_BLOCK.replace(
+             _SERVICE_VIEW_SALE_SELECTOR, r"^View missing$",
+         )),
         (_SERVICE_CATALOG_PRICE_BLOCK,
          _SERVICE_CATALOG_PRICE_BLOCK.replace('"3000"', '"2999"')),
         (_SERVICE_CASH_TENDER_BLOCK,

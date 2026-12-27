@@ -55,17 +55,20 @@ appId: dev.supermega.supermega_shop.qa
       - tapOn: '^Eligible staff$'
       - tapOn: "Aye"
       - tapOn: "Save booking"
-      - assertVisible: "Fictional Service QA"
+      - assertVisible: '(?s)^09:00–10:00\s+Booked\s+Massage\s+Fictional Service QA\s+Staff: Aye\s+Booking: [0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
       - scrollUntilVisible:
-          element: "Check in"
+          element: '^Check in$'
           direction: DOWN
           timeout: 15000
-      - tapOn: "Check in"
+      - assertVisible: '^Check in$'
+      - tapOn: '^Check in$'
+      - assertVisible: '(?s)^09:00–10:00\s+Checked in\s+Massage\s+Fictional Service QA\s+Staff: Aye\s+Booking: [0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
       - scrollUntilVisible:
-          element: "Charge"
+          element: '^Charge$'
           direction: DOWN
           timeout: 15000
-      - tapOn: "Charge"
+      - assertVisible: '^Charge$'
+      - tapOn: '^Charge$'
       - assertVisible: "Receive cash"
       - tapOn: "Cash received"
       - eraseText
@@ -89,12 +92,13 @@ appId: dev.supermega.supermega_shop.qa
           direction: DOWN
           timeout: 15000
       - tapOn: '^Service schedule$'
-      - assertVisible: "Fictional Service QA"
+      - assertVisible: '(?s)^09:00–10:00\s+Completed\s+Massage\s+Fictional Service QA\s+Staff: Aye\s+Booking: [0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
       - scrollUntilVisible:
-          element: "View sale"
+          element: '^View sale$'
           direction: DOWN
           timeout: 15000
-      - tapOn: "View sale"
+      - assertVisible: '^View sale$'
+      - tapOn: '^View sale$'
       - assertVisible: "Saved receipt"
       - assertVisible: "Booking:"
       - assertVisible: "Total: 2,500 MMK"
