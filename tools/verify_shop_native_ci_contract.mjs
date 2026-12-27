@@ -598,6 +598,26 @@ export function verifyShopNativeCiContract(source, gradleWrapperSource = '', act
       failures.push(`connected_successor_format_gate_duplicate:${path}`)
     }
   }
+  const nativeToolchainCommand = 'npm run shop:native:ci-contract:verify'
+  const nativeToolchainStep = [
+    '      - name: Verify pinned native toolchain contract',
+    '        working-directory: ${{ github.workspace }}',
+    `        run: ${nativeToolchainCommand}`,
+    '',
+  ].join('\n')
+  for (const jobName of [
+    'flutter-test-admission',
+    'flutter-test-shards',
+    'android-build',
+  ]) {
+    const job = namedJob(source, jobName)
+    const step = job === null
+      ? null
+      : namedStep(job.text, 'Verify pinned native toolchain contract')
+    if (step !== nativeToolchainStep) {
+      failures.push(`native_toolchain_contract_command_missing:${jobName}`)
+    }
+  }
   requireToken(
     source,
     'name: Verify pinned native toolchain contract',
@@ -606,7 +626,7 @@ export function verifyShopNativeCiContract(source, gradleWrapperSource = '', act
   )
   requireToken(
     source,
-    'npm run shop:native:ci-contract:verify',
+    nativeToolchainCommand,
     'native_toolchain_contract_command_missing',
     failures,
   )

@@ -586,11 +586,74 @@ test('native CI pins one exact Flutter SDK across production and QA native jobs'
   assert.ok(mutable.failures.includes('flutter_sdk_not_exactly_pinned_for_all_native_jobs'))
   assert.ok(mutable.failures.includes('flutter_sdk_uses_mutable_stable_channel'))
 
-  const missingGuard = verifyShopNativeCiContract(
-    workflow.replace('npm run shop:native:ci-contract:verify', 'true'),
+  const toolchainCommand = 'npm run shop:native:ci-contract:verify'
+  const replaceJobToolchainGuard = (
+    source,
+    jobName,
+    nextJobName,
+    replacement,
+  ) => {
+    const start = source.indexOf(`  ${jobName}:\n`)
+    const end = source.indexOf(`\n  ${nextJobName}:\n`, start)
+    assert.ok(start >= 0 && end > start)
+    const job = source.slice(start, end)
+    assert.equal(job.split(toolchainCommand).length - 1, 1)
+    return source.slice(0, start)
+      + job.replace(toolchainCommand, replacement)
+      + source.slice(end)
+  }
+  for (const [jobName, nextJobName] of [
+    ['flutter-test-admission', 'flutter-test-shards'],
+    ['flutter-test-shards', 'android-build'],
+    ['android-build', 'android'],
+  ]) {
+    for (const [label, replacement] of [
+      ['removed', 'true'],
+      ['comment', `true\n        # ${toolchainCommand}`],
+      [
+        'environment',
+        `true\n        env:\n          SHOP_INERT_COMMAND: '${toolchainCommand}'`,
+      ],
+    ]) {
+      const missingJobGuard = verifyShopNativeCiContract(
+        replaceJobToolchainGuard(
+          workflow,
+          jobName,
+          nextJobName,
+          replacement,
+        ),
+        gradleWrapper,
+      )
+      assert.ok(
+        missingJobGuard.failures.includes(
+          `native_toolchain_contract_command_missing:${jobName}`,
+        ),
+        `${jobName}:${label}`,
+      )
+    }
+  }
+
+  const missingAllGuards = verifyShopNativeCiContract(
+    workflow.replaceAll(toolchainCommand, 'true'),
     gradleWrapper,
   )
-  assert.ok(missingGuard.failures.includes('native_toolchain_contract_command_missing'))
+  assert.ok(
+    missingAllGuards.failures.includes(
+      'native_toolchain_contract_command_missing',
+    ),
+  )
+  for (const jobName of [
+    'flutter-test-admission',
+    'flutter-test-shards',
+    'android-build',
+  ]) {
+    assert.ok(
+      missingAllGuards.failures.includes(
+        `native_toolchain_contract_command_missing:${jobName}`,
+      ),
+      jobName,
+    )
+  }
 
   const missingQaFormat = verifyShopNativeCiContract(
     workflow.replaceAll('lib/shop_runtime_scope.dart', 'lib/shop_runtime_scope_omitted.dart'),
