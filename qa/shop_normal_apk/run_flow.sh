@@ -67,7 +67,35 @@ test "$maestro_fetch_ok" = true
 printf '%s  %s\n' "$maestro_sha256" "$maestro_zip" | sha256sum -c -
 mkdir -p "$RUNNER_TEMP/maestro-cli"
 unzip -q "$RUNNER_TEMP/maestro.zip" -d "$RUNNER_TEMP/maestro-cli"
-# Bind diagnostics to only this fresh AVD attempt. Never retain raw logcat.
+
+# Diagnose the first-open transition without changing the 60-second acceptance
+# limit. The observer retains only a bounded categorical JSON receipt.
+timeout 10 adb logcat -c >/dev/null
+python3 exact/observe_sell_transition.py \
+  --binding exact/same-run-binding.json \
+  --output exact/sell-transition.json &
+sell_observer_pid=$!
+stop_sell_observer() {
+  if kill -0 "$sell_observer_pid" 2>/dev/null; then
+    kill "$sell_observer_pid" 2>/dev/null || :
+  fi
+  wait "$sell_observer_pid" 2>/dev/null || :
+}
+if ! timeout 120 "$RUNNER_TEMP/maestro-cli/maestro/bin/maestro" test \
+  exact/sell-transition-probe.yaml; then
+  stop_sell_observer
+  exit 1
+fi
+set +e
+wait "$sell_observer_pid"
+sell_observer_status=$?
+set -e
+test -s exact/sell-transition.json
+test "$sell_observer_status" -eq 0
+
+# The unchanged sale journey runs only after an enabled, clickable Sell witness
+# was observed within its original 60-second acceptance limit.
+# Bind failure diagnostics to only this fresh AVD attempt. Never retain raw logcat.
 timeout 10 adb logcat -c >/dev/null
 if ! timeout 600 "$RUNNER_TEMP/maestro-cli/maestro/bin/maestro" test exact/flow.yaml; then
   # The ephemeral QA profile has only fictional data. Capture the actual

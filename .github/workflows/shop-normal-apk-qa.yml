@@ -19,7 +19,7 @@ jobs:
       github.event_name == 'pull_request' &&
       github.event.action == 'synchronize' &&
       contains(github.event.pull_request.labels.*.name, 'shop-normal-apk-qa') &&
-      github.event.before == 'ff04e415c4c5f73e6c176a52251b0a26406591d3' &&
+      github.event.before == '27f2288c10de6f2252d5da8e5f0839f5c70a1d60' &&
       github.event.after == github.event.pull_request.head.sha &&
       github.repository == 'swanhtet01/swanhtet01.github.io' &&
       github.repository_id == '1034056731' &&
@@ -40,8 +40,8 @@ jobs:
       contents: read
     env:
       SHOP_SOURCE_SHA: ${{ github.event.pull_request.head.sha }}
-      SHOP_SOURCE_PARENT_SHA: 'ff04e415c4c5f73e6c176a52251b0a26406591d3'
-      SHOP_SOURCE_GRANDPARENT_SHA: 'fec34c6cbbe7f1eeb8157e2adc185bc7c94ee36d'
+      SHOP_SOURCE_PARENT_SHA: '27f2288c10de6f2252d5da8e5f0839f5c70a1d60'
+      SHOP_SOURCE_GRANDPARENT_SHA: 'ff04e415c4c5f73e6c176a52251b0a26406591d3'
       SHOP_WORKFLOW_SHA: ${{ github.workflow_sha }}
       SHOP_REPOSITORY_ID: ${{ github.repository_id }}
       SHOP_REPOSITORY_PRIVATE: ${{ github.event.repository.private }}
@@ -94,10 +94,11 @@ jobs:
           python3 - <<'PY'
           import ast
           from pathlib import Path
-          for path in (Path('qa/shop_normal_apk/verify_apk.py'), Path('qa/shop_normal_apk/verify_state.py'), Path('qa/shop_normal_apk/parse_startup_stages.py')):
+          for path in (Path('qa/shop_normal_apk/verify_apk.py'), Path('qa/shop_normal_apk/verify_state.py'), Path('qa/shop_normal_apk/parse_startup_stages.py'), Path('qa/shop_normal_apk/observe_sell_transition.py')):
               ast.parse(path.read_text(encoding='utf-8'), filename=str(path))
           PY
           python3 -B qa/shop_normal_apk/parse_startup_stages.py --self-test
+          python3 -B qa/shop_normal_apk/observe_sell_transition.py --self-test
           python3 - <<'PY'
           import runpy, shlex
           source = runpy.run_path('qa/shop_normal_apk/verify_state.py')
@@ -219,12 +220,14 @@ jobs:
               json.dumps(binding, sort_keys=True, separators=(',', ':')) + '\n')
           PY
           cp qa/shop_normal_apk/verify_state.py exact/state_probe.py
-          cp qa/shop_normal_apk/first_sales.yaml exact/flow.yaml
+          cp qa/shop_normal_apk/first_sales_continuation.yaml exact/flow.yaml
           cp qa/shop_normal_apk/service_flow.yaml exact/service-flow.yaml
           cp qa/shop_normal_apk/recovery.yaml exact/recovery.yaml
           cp qa/shop_normal_apk/prepare_avd.sh exact/prepare_avd.sh
           cp qa/shop_normal_apk/run_flow.sh exact/run_flow.sh
           cp qa/shop_normal_apk/parse_startup_stages.py exact/startup_stage_parser.py
+          cp qa/shop_normal_apk/observe_sell_transition.py exact/observe_sell_transition.py
+          cp qa/shop_normal_apk/sell_transition_probe.yaml exact/sell-transition-probe.yaml
 
       - name: Give this ephemeral runner KVM access and preserve ACL
         shell: bash
@@ -329,5 +332,6 @@ jobs:
             exact/failure-screen.png
             exact/failure-ui.xml
             exact/failure-stage.json
+            exact/sell-transition.json
           if-no-files-found: warn
           retention-days: 1

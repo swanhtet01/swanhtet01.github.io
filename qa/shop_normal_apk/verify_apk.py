@@ -13,19 +13,21 @@ import zipfile
 
 SOURCE_SHA = os.environ.get("SHOP_SOURCE_SHA", "")
 SOURCE_TREE = os.environ.get("SHOP_SOURCE_TREE", "")
-SOURCE_PARENT = "ff04e415c4c5f73e6c176a52251b0a26406591d3"
-SOURCE_GRANDPARENT = "fec34c6cbbe7f1eeb8157e2adc185bc7c94ee36d"
-RETIRED_SOURCE_PARENT = "fec34c6cbbe7f1eeb8157e2adc185bc7c94ee36d"
-RETIRED_SOURCE_GRANDPARENT = "4071d67bbd41ff8c9bce1bbf8ab027cb13e55d7d"
+SOURCE_PARENT = "27f2288c10de6f2252d5da8e5f0839f5c70a1d60"
+SOURCE_GRANDPARENT = "ff04e415c4c5f73e6c176a52251b0a26406591d3"
+RETIRED_SOURCE_PARENT = "ff04e415c4c5f73e6c176a52251b0a26406591d3"
+RETIRED_SOURCE_GRANDPARENT = "fec34c6cbbe7f1eeb8157e2adc185bc7c94ee36d"
 NATIVE_TREE = "a12e7cb54170091efabd957dc5ad8b91efbd6015"
 RETIRED_NATIVE_TREE = "a69ac9d0655955ca7d1c404211dcb9309ebc6dba"
 EXPECTED_CHANGED_PATHS = (
     ".github/workflows/shop-normal-apk-qa.yml",
-    "qa/shop_normal_apk/service_flow.yaml",
+    "qa/shop_normal_apk/first_sales_continuation.yaml",
+    "qa/shop_normal_apk/observe_sell_transition.py",
+    "qa/shop_normal_apk/run_flow.sh",
+    "qa/shop_normal_apk/sell_transition_probe.yaml",
     "qa/shop_normal_apk/verify_apk.py",
-    "qa/shop_normal_apk/verify_state.py",
 )
-EXPECTED_CHANGED_STATUSES = ("M", "M", "M", "M")
+EXPECTED_CHANGED_STATUSES = ("M", "A", "A", "M", "A", "M")
 APP_ID = "dev.supermega.supermega_shop.qa"
 RESOURCE_PACKAGES = {APP_ID, "dev.supermega.supermega_shop"}
 ANDROID = "{http://schemas.android.com/apk/res/android}"
@@ -50,7 +52,7 @@ def require(ok, reason):
 
 
 def admit_source_delta(names, statuses, entries):
-    """Only the reviewed Service card selector fix and strict admission rebind may differ."""
+    """Only the reviewed Sell timing diagnostic and strict admission rebind may differ."""
     require(tuple(names) == EXPECTED_CHANGED_PATHS,
             "normal_apk_changed_paths_invalid")
     require(tuple(statuses) == tuple(
@@ -178,6 +180,129 @@ def verify_maestro_acquisition_flow(source):
             "maestro_acquisition_flow_invalid")
 
 
+_SELL_DIAGNOSTIC_BLOCK = """python3 exact/observe_sell_transition.py \\
+  --binding exact/same-run-binding.json \\
+  --output exact/sell-transition.json &
+sell_observer_pid=$!
+stop_sell_observer() {
+  if kill -0 "$sell_observer_pid" 2>/dev/null; then
+    kill "$sell_observer_pid" 2>/dev/null || :
+  fi
+  wait "$sell_observer_pid" 2>/dev/null || :
+}
+if ! timeout 120 "$RUNNER_TEMP/maestro-cli/maestro/bin/maestro" test \\
+  exact/sell-transition-probe.yaml; then
+  stop_sell_observer
+  exit 1
+fi
+set +e
+wait "$sell_observer_pid"
+sell_observer_status=$?
+set -e
+test -s exact/sell-transition.json
+test "$sell_observer_status" -eq 0"""
+_SELL_CONFIRM_TAP = """- tapOn:
+    id: shop.setup.start-new.confirm"""
+_SELL_LABEL = r"(?s)^Sell\s+Tab 2 of 5$"
+
+
+def verify_sell_transition_diagnostic(runner, original, probe, continuation):
+    require(
+        isinstance(runner, str) and 0 < len(runner) <= 32768
+        and isinstance(original, str) and 0 < len(original) <= 16384
+        and isinstance(probe, str) and 0 < len(probe) <= 16384
+        and isinstance(continuation, str) and 0 < len(continuation) <= 16384,
+        "sell_transition_diagnostic_invalid",
+    )
+    require(
+        runner.count(_SELL_DIAGNOSTIC_BLOCK) == 1
+        and runner.count("python3 exact/observe_sell_transition.py") == 1
+        and runner.count("exact/sell-transition-probe.yaml") == 1
+        and runner.count("test \"$sell_observer_status\" -eq 0") == 1
+        and runner.index(_SELL_DIAGNOSTIC_BLOCK)
+            < runner.index("maestro/bin/maestro\" test exact/flow.yaml"),
+        "sell_transition_diagnostic_invalid",
+    )
+    split_marker = (
+        "# Wait for the enabled navigation destination exposed by Android semantics.\n"
+    )
+    require(
+        original.count(split_marker) == 1 and original.count("---\n") == 1,
+        "sell_transition_split_invalid",
+    )
+    prefix, suffix = original.split(split_marker, 1)
+    header = original.split("---\n", 1)[0] + "---\n"
+    require(
+        probe == prefix
+        and continuation == header + split_marker + suffix,
+        "sell_transition_split_invalid",
+    )
+    require(
+        probe.count(_SELL_CONFIRM_TAP) == 1
+        and "shop.setup.start-new" in probe
+        and _SELL_LABEL not in probe
+        and "shop.product." not in probe
+        and "shop.checkout." not in probe
+        and "shop.sale-completion" not in probe
+        and "timeout: 60000" not in probe
+        and continuation.count(_SELL_LABEL) == 2
+        and continuation.count("timeout: 60000") == 2,
+        "sell_transition_probe_invalid",
+    )
+
+
+_SELL_SIGNAL_INSTALL = (
+    "signal.signal(signal.SIGTERM, request_termination)\n"
+    "    signal.signal(signal.SIGINT, request_termination)"
+)
+_SELL_CHILD_CLEANUP = """def stop_child(process):
+    if process is None or process.poll() is not None:
+        return
+    process.terminate()
+    try:
+        process.wait(timeout=3)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait(timeout=3)"""
+
+
+def verify_sell_observer_source(source):
+    require(
+        isinstance(source, str) and 0 < len(source) <= 16384
+        and source.count(_SELL_SIGNAL_INSTALL) == 1
+        and source.count(_SELL_CHILD_CLEANUP) == 1
+        and source.count("finally:\n        stop_child(process)") == 1
+        and source.count("_TERMINATE_REQUESTED.is_set()") >= 2
+        and source.count("request_termination(signal.SIGTERM, None)") == 1,
+        "sell_transition_observer_cleanup_invalid",
+    )
+
+
+_SELL_CONTINUATION_COPY = (
+    "cp qa/shop_normal_apk/first_sales_continuation.yaml exact/flow.yaml"
+)
+_SELL_PROBE_COPY = (
+    "cp qa/shop_normal_apk/sell_transition_probe.yaml "
+    "exact/sell-transition-probe.yaml"
+)
+_SELL_OBSERVER_COPY = (
+    "cp qa/shop_normal_apk/observe_sell_transition.py "
+    "exact/observe_sell_transition.py"
+)
+
+
+def verify_sell_transition_workflow(source):
+    require(
+        isinstance(source, str) and 0 < len(source) <= 32768
+        and source.count(_SELL_CONTINUATION_COPY) == 1
+        and source.count(_SELL_PROBE_COPY) == 1
+        and source.count(_SELL_OBSERVER_COPY) == 1
+        and source.count("exact/sell-transition.json") == 1
+        and "cp qa/shop_normal_apk/first_sales.yaml exact/flow.yaml" not in source,
+        "sell_transition_workflow_invalid",
+    )
+
+
 _GRADLE_CACHE_ACTION = (
     "actions/cache/restore@"
     "55cc8345863c7cc4c66a329aec7e433d2d1c52a9"
@@ -202,15 +327,15 @@ _GRADLE_CACHE_HIT_BLOCK = """      - name: Require exact Gradle dependency cache
         run: test "$SHOP_GRADLE_CACHE_HIT" = 'true'"""
 _WORKFLOW_BEFORE_GUARD = (
     "github.event.before == "
-    "'ff04e415c4c5f73e6c176a52251b0a26406591d3'"
+    "'27f2288c10de6f2252d5da8e5f0839f5c70a1d60'"
 )
 _WORKFLOW_PARENT_GUARD = (
     "SHOP_SOURCE_PARENT_SHA: "
-    "'ff04e415c4c5f73e6c176a52251b0a26406591d3'"
+    "'27f2288c10de6f2252d5da8e5f0839f5c70a1d60'"
 )
 _WORKFLOW_GRANDPARENT_GUARD = (
     "SHOP_SOURCE_GRANDPARENT_SHA: "
-    "'fec34c6cbbe7f1eeb8157e2adc185bc7c94ee36d'"
+    "'ff04e415c4c5f73e6c176a52251b0a26406591d3'"
 )
 
 
@@ -272,12 +397,67 @@ def self_test():
     )
     workflow = workflow_path.read_text(encoding="utf-8")
     verify_gradle_cache_restore(workflow)
+    verify_sell_transition_workflow(workflow)
     flow_path = Path(__file__).with_name("first_sales.yaml")
     flow = flow_path.read_text(encoding="utf-8")
     verify_launcher_anr_flow(flow)
     runner_path = Path(__file__).with_name("run_flow.sh")
     runner = runner_path.read_text(encoding="utf-8")
     verify_maestro_acquisition_flow(runner)
+    probe_path = Path(__file__).with_name("sell_transition_probe.yaml")
+    probe = probe_path.read_text(encoding="utf-8")
+    continuation_path = Path(__file__).with_name("first_sales_continuation.yaml")
+    continuation = continuation_path.read_text(encoding="utf-8")
+    observer_path = Path(__file__).with_name("observe_sell_transition.py")
+    observer_source = observer_path.read_text(encoding="utf-8")
+    verify_sell_observer_source(observer_source)
+    expect_refusal(
+        "sell_transition_observer_cleanup_invalid",
+        lambda: verify_sell_observer_source(
+            observer_source.replace(
+                "signal.signal(signal.SIGTERM, request_termination)",
+                "signal.signal(signal.SIGTERM, signal.SIG_DFL)",
+                1,
+            ),
+        ),
+    )
+    verify_sell_transition_diagnostic(runner, flow, probe, continuation)
+    expect_refusal(
+        "sell_transition_workflow_invalid",
+        lambda: verify_sell_transition_workflow(
+            workflow.replace(
+                _SELL_CONTINUATION_COPY,
+                "cp qa/shop_normal_apk/first_sales.yaml exact/flow.yaml",
+                1,
+            ),
+        ),
+    )
+    for before, after, reason in (
+        ("test \"$sell_observer_status\" -eq 0",
+         "test \"$sell_observer_status\" -ne 0",
+         "sell_transition_diagnostic_invalid"),
+        ("--binding exact/same-run-binding.json",
+         "--binding exact/other-binding.json",
+         "sell_transition_diagnostic_invalid"),
+        ("exact/sell-transition-probe.yaml",
+         "exact/other-probe.yaml",
+         "sell_transition_diagnostic_invalid"),
+        (_SELL_CONFIRM_TAP,
+         _SELL_CONFIRM_TAP + "\n- extendedWaitUntil:\n"
+         "    visible: '(?s)^Sell\\s+Tab 2 of 5$'\n"
+         "    timeout: 60000",
+         "sell_transition_split_invalid"),
+    ):
+        expect_refusal(
+            reason,
+            lambda before=before, after=after:
+                verify_sell_transition_diagnostic(
+                    runner.replace(before, after, 1),
+                    flow,
+                    probe.replace(before, after, 1),
+                    continuation,
+                ),
+        )
     for before, after in (
         (_MAESTRO_URL, "https://get.maestro.mobile.dev"),
         (_MAESTRO_SHA256, "0" * 64),
