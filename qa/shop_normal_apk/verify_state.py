@@ -487,10 +487,34 @@ def inspect_service_database(path):
     }, separators=(",", ":"))
     require(sale["request_fingerprint"] == expected_fingerprint,
             "service_fingerprint_invalid")
-    require(not any(row["sale_id"] == sale["id"] for row in lines) and
-            not any(row["sale_id"] == sale["id"] for row in movements) and
-            len(lines) == 1 and len(movements) == 1,
-            "service_product_or_stock_effect_invalid")
+    retail_line = lines[0] if len(lines) == 1 else None
+    opening_movements = [
+        row for row in movements if row["sale_id"] is None
+    ]
+    retail_movements = [
+        row for row in movements if row["sale_id"] == retail[0]["id"]
+    ]
+    require(
+        retail_line is not None and
+        retail_line["sale_id"] == retail[0]["id"] and
+        retail_line["product_id"] == products[0]["id"] and
+        retail_line["product_name"] == "Tea" and
+        retail_line["unit_price_mmk"] == 2500 and
+        retail_line["quantity"] == 1 and
+        retail_line["line_total_mmk"] == 2500 and
+        len(movements) == 2 and
+        len(opening_movements) == 1 and
+        opening_movements[0]["product_id"] == products[0]["id"] and
+        opening_movements[0]["quantity_delta"] == 3 and
+        opening_movements[0]["reason"] == "opening_stock" and
+        len(retail_movements) == 1 and
+        retail_movements[0]["product_id"] == products[0]["id"] and
+        retail_movements[0]["quantity_delta"] == -1 and
+        retail_movements[0]["reason"] == "cash_sale" and
+        not any(row["sale_id"] == sale["id"] for row in lines) and
+        not any(row["sale_id"] == sale["id"] for row in movements),
+        "service_product_or_stock_effect_invalid",
+    )
     service_events = [row for row in outbox if
                       row["event_type"] ==
                       "shop.service_cash_sale.completed.v1"]
@@ -533,8 +557,9 @@ def inspect_service_database(path):
         "cashChangeMmk": 500,
         "counts": {
             "products": 1, "sales": 2, "serviceReceipts": 1,
-            "serviceSaleLines": 0, "serviceStockMovements": 0,
-            "pendingServiceOutbox": 1,
+            "retailSaleLines": 1, "openingStockMovements": 1,
+            "retailStockMovements": 1, "serviceSaleLines": 0,
+            "serviceStockMovements": 0, "pendingServiceOutbox": 1,
         },
     }
 
@@ -1189,6 +1214,10 @@ def service_self_test(flow):
         )
         connection.execute(
             "INSERT INTO shop_stock_movements VALUES "
+            "('opening-movement', NULL, 'product-tea', 3, 'opening_stock')"
+        )
+        connection.execute(
+            "INSERT INTO shop_stock_movements VALUES "
             "('retail-movement', 'retail-sale', 'product-tea', -1, 'cash_sale')"
         )
         connection.execute(
@@ -1229,6 +1258,55 @@ def service_self_test(flow):
                 "('bad-movement', ?, 'product-tea', -1, 'cash_sale')",
                 (sale_id,),
             )
+        elif mutation == "wrong_line_product":
+            connection.execute(
+                "UPDATE shop_sale_lines SET product_id = 'other-product'"
+            )
+        elif mutation == "wrong_line_sale":
+            connection.execute(
+                "UPDATE shop_sale_lines SET sale_id = ?",
+                (sale_id,),
+            )
+        elif mutation == "missing_opening":
+            connection.execute(
+                "DELETE FROM shop_stock_movements WHERE sale_id IS NULL"
+            )
+        elif mutation == "wrong_opening_product":
+            connection.execute(
+                "UPDATE shop_stock_movements SET product_id = 'other-product' "
+                "WHERE sale_id IS NULL"
+            )
+        elif mutation == "wrong_opening_delta":
+            connection.execute(
+                "UPDATE shop_stock_movements SET quantity_delta = 2 "
+                "WHERE sale_id IS NULL"
+            )
+        elif mutation == "wrong_opening_reason":
+            connection.execute(
+                "UPDATE shop_stock_movements SET reason = 'other' "
+                "WHERE sale_id IS NULL"
+            )
+        elif mutation == "wrong_retail_movement_sale":
+            connection.execute(
+                "UPDATE shop_stock_movements SET sale_id = ? "
+                "WHERE id = 'retail-movement'",
+                (sale_id,),
+            )
+        elif mutation == "wrong_retail_movement_product":
+            connection.execute(
+                "UPDATE shop_stock_movements SET product_id = 'other-product' "
+                "WHERE id = 'retail-movement'"
+            )
+        elif mutation == "wrong_retail_movement_delta":
+            connection.execute(
+                "UPDATE shop_stock_movements SET quantity_delta = -2 "
+                "WHERE id = 'retail-movement'"
+            )
+        elif mutation == "wrong_retail_movement_reason":
+            connection.execute(
+                "UPDATE shop_stock_movements SET reason = 'other' "
+                "WHERE id = 'retail-movement'"
+            )
         connection.commit()
         connection.close()
 
@@ -1238,10 +1316,22 @@ def service_self_test(flow):
         evidence = inspect_service_database(valid)
         require(evidence["totalMmk"] == 2500 and
                 evidence["cashTenderedMmk"] == 3000 and
-                evidence["cashChangeMmk"] == 500,
+                evidence["cashChangeMmk"] == 500 and
+                evidence["counts"] == {
+                    "products": 1, "sales": 2, "serviceReceipts": 1,
+                    "retailSaleLines": 1, "openingStockMovements": 1,
+                    "retailStockMovements": 1, "serviceSaleLines": 0,
+                    "serviceStockMovements": 0,
+                    "pendingServiceOutbox": 1,
+                },
                 "service_state_self_test_invalid")
         for mutation in (
             "missing_receipt", "wrong_tender", "product_line", "stock",
+            "wrong_line_product", "wrong_line_sale", "missing_opening",
+            "wrong_opening_product", "wrong_opening_delta",
+            "wrong_opening_reason", "wrong_retail_movement_sale",
+            "wrong_retail_movement_product", "wrong_retail_movement_delta",
+            "wrong_retail_movement_reason",
         ):
             candidate = Path(directory) / f"{mutation}.sqlite"
             fixture(candidate, mutation)
