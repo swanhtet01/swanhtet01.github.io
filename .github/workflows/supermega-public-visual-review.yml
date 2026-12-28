@@ -1,0 +1,108 @@
+name: SuperMega Public - Visual Review
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - .github/workflows/supermega-public-visual-review.yml
+      - site-manifest.json
+      - tools/create_public_vercel_output.mjs
+      - tools/public_site_locales.mjs
+      - tools/public-assets/**
+
+permissions:
+  contents: read
+
+jobs:
+  capture:
+    if: ${{ github.repository == 'swanhtet01/swanhtet01.github.io' && github.event.pull_request.number == 755 && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      REVIEW_SOURCE_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - name: Check out exact website source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      - name: Verify source binding
+        run: test "$(git rev-parse HEAD)" = "$REVIEW_SOURCE_SHA"
+
+      - name: Set up Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+
+      - name: Build and capture local sample pages
+        id: capture
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm run public:build
+          node tools/verify_public_vercel_artifact_budget.mjs
+          node tools/verify_public_vercel_output.mjs
+          node tools/test_public_landing_pages.mjs
+
+          chrome="$(command -v google-chrome || command -v chromium)"
+          test -n "$chrome"
+          mkdir -p visual-evidence
+          python3 -m http.server 8765 --bind 127.0.0.1 --directory .vercel/output/static >"$RUNNER_TEMP/public-visual-server.log" 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 20); do
+            if curl --fail --silent --output /dev/null http://127.0.0.1:8765/; then break; fi
+            sleep 0.25
+          done
+          for route in home shop contact; do
+            if [ "$route" = home ]; then path=""; else path="$route/"; fi
+            for locale in en my; do
+              if [ "$locale" = en ]; then prefix=""; else prefix="my/"; fi
+              curl --fail --silent --show-error --output "$RUNNER_TEMP/public-visual-route.html" \
+                "http://127.0.0.1:8765/$prefix$path"
+              grep -Fq "<html lang=\"$locale\">" "$RUNNER_TEMP/public-visual-route.html"
+              grep -Fq "<link rel=\"canonical\" href=\"https://supermega.dev/$prefix$path\"" \
+                "$RUNNER_TEMP/public-visual-route.html"
+              grep -Fq '<main class=' "$RUNNER_TEMP/public-visual-route.html"
+              for size in mobile desktop; do
+                if [ "$size" = mobile ]; then dimensions="390,844"; else dimensions="1280,800"; fi
+                "$chrome" --headless=new --no-sandbox --disable-gpu --disable-dev-shm-usage --hide-scrollbars \
+                  --window-size="$dimensions" --force-device-scale-factor=1 --virtual-time-budget=3000 \
+                  --screenshot="visual-evidence/$route-$locale-$size.png" \
+                  "http://127.0.0.1:8765/$prefix$path" >/dev/null 2>&1
+                test -s "visual-evidence/$route-$locale-$size.png"
+              done
+            done
+          done
+
+          python3 - <<'PY'
+          from pathlib import Path
+          from struct import unpack
+
+          for image in Path('visual-evidence').glob('*.png'):
+              data = image.read_bytes()[:24]
+              if data[:8] != b'\x89PNG\r\n\x1a\n':
+                  raise SystemExit(f'not_png:{image.name}')
+              actual = unpack('>II', data[16:24])
+              expected = (390, 844) if image.stem.endswith('-mobile') else (1280, 800)
+              if actual != expected:
+                  raise SystemExit(f'viewport_mismatch:{image.name}:{actual}:{expected}')
+          PY
+
+          {
+            printf 'source=%s\n' "$REVIEW_SOURCE_SHA"
+            printf 'tree=%s\n' "$(git rev-parse HEAD^{tree})"
+            printf 'browser=%s\n' "$("$chrome" --version)"
+            printf 'scope=local_static_sample_only\n'
+            sha256sum visual-evidence/*.png
+          } > visual-evidence/MANIFEST.txt
+
+      - name: Retain exact visual evidence for one day
+        if: ${{ steps.capture.outcome == 'success' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: public-visual-${{ github.event.pull_request.head.sha }}
+          path: visual-evidence/
+          retention-days: 1
+          if-no-files-found: error
