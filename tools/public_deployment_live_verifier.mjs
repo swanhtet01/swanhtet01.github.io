@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
-import { previewProfile, validatePreviewContact, validatePreviewLinks, validatePreviewLocaleContent, validatePreviewDeployment, validateProductionCandidateDeployment } from './public_preview_profile.mjs'
+import { previewProfile, publicAnchorHrefs, validatePreviewContact, validatePreviewLinks, validatePreviewLocaleContent, validatePreviewDeployment, validateProductionCandidateDeployment } from './public_preview_profile.mjs'
 import { validateShopBusinessTemplates } from '../showroom/src/products/shop/business-templates.ts'
 
 export async function verifyPublicDeployment({ kind }) {
@@ -75,20 +75,25 @@ function get(path, expectedStatus = 200) {
   return output.slice(0, markerIndex)
 }
 
-function validateClosedContactJourney(pages) {
-  const intakeSurfacePattern = /href=["']mailto:|swanhtet@supermega\.dev|<form\b|<button\b[^>]*type=["']submit|<input\b|<textarea\b|data-contact-form|\/api\/contact-submissions|\bfetch\s*\(/i
+function validateContactDraftJourney(pages) {
+  const intakeSurfacePattern = /<form\b|<button\b[^>]*type=["']submit|<input\b|<textarea\b|data-contact-form|\/api\/contact-submissions|\bfetch\s*\(/i
   const responsePromisePattern = /(?:\b(?:we|supermega)\b.{0,48}\b(?:will|usually|aims? to|can)\b.{0,24}\b(?:reply|respond)\b)|(?:\b(?:reply|response)\b.{0,24}\b(?:within|in)\b)|(?:ပြန်ကြား|တုံ့ပြန်).{0,32}(?:မည်|ပေးမည်|အတွင်း)/i
+  const truthfulMyPrivacyForwarding = 'မိတ္တူများသည် သင့်အီးမေးလ်ဝန်ဆောင်မှုပေးသူထံ၊ ထိုစာတိုက်ပုံးနှင့် ကုမ္ပဏီဘက်မှ ပြန်ကြားစာများ သို့မဟုတ် ကုမ္ပဏီအတွင်း ပြန်လည်ပို့စာများတွင် ကျန်ရှိနိုင်ပါသည်။'
   const contactContracts = [
     ['/contact/', [
-      '<h1>Shop pilot access is not open yet.</h1>',
+      '<h1>Get in touch.</h1>',
       'class="contact-closed journey-panel"',
       'This website isn’t taking pilot applications or support requests.',
+      '<a class="button primary contact-email" href="mailto:swanhtet@supermega.dev">Open email draft</a>',
+      'Nothing is sent until you press Send in your email app.',
       'href="/privacy/">Privacy notice</a>',
     ]],
     ['/my/contact/', [
-      '<h1>Shop စမ်းသပ်အသုံးပြုခွင့် မဖွင့်သေးပါ။</h1>',
+      '<h1>ဆက်သွယ်လိုက်ပါ။</h1>',
       'class="contact-closed journey-panel"',
       'ဤဝဘ်ဆိုက်မှ စမ်းသပ်အသုံးပြုခွင့် လျှောက်ထားမှုများ သို့မဟုတ် အကူအညီတောင်းဆိုမှုများကို လက်မခံသေးပါ။',
+      '<a class="button primary contact-email" href="mailto:swanhtet@supermega.dev">အီးမေးလ်မူကြမ်းဖွင့်ရန်</a>',
+      'သင့်အီးမေးလ်အက်ပ်တွင် “ပို့ရန်” ကိုနှိပ်မှသာ စာပို့မည်။',
       'href="/my/privacy/">ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ အသိပေးချက်</a>',
     ]],
   ]
@@ -98,6 +103,10 @@ function validateClosedContactJourney(pages) {
     for (const token of required) {
       if (!main.includes(token)) throw new Error(`preview_contact_closed_contract_missing:${route}:${token}`)
     }
+    const mailtoLinks = publicAnchorHrefs(html).filter(href => /^mailto:/i.test(href))
+    const mainMailtoLinks = publicAnchorHrefs(main).filter(href => /^mailto:/i.test(href))
+    if (mailtoLinks.length !== 1 || mailtoLinks[0] !== 'mailto:swanhtet@supermega.dev'
+      || mainMailtoLinks.length !== 1 || mainMailtoLinks[0] !== mailtoLinks[0]) throw new Error(`preview_contact_mailto_wrong:${route}`)
     if (intakeSurfacePattern.test(html)) {
       throw new Error(`preview_contact_intake_surface_present:${route}`)
     }
@@ -113,24 +122,31 @@ function validateClosedContactJourney(pages) {
     ['/privacy/', [
       'This site is configured to use Vercel Web Analytics and Speed Insights on the production domains for page visits and site performance.',
       'If these tools run, Vercel may add the time of a visit, referrer, approximate location, browser, operating system and device information to its reports.',
-      'This website isn’t accepting new email enquiries, pilot applications or support requests.',
-      'The public privacy contact route is not open yet.',
+      'Choosing the email link opens a draft in your email app; the message is sent only after you press Send.',
+      'For a privacy question, email the SuperMega company mailbox directly.',
+      '<a href="mailto:swanhtet@supermega.dev">Open privacy email draft</a>',
     ]],
     ['/my/privacy/', [
       'Vercel Web Analytics နှင့် Speed Insights အသုံးပြုနိုင်အောင် စီစဉ်ထားပါသည်။',
-      'ဤဝဘ်ဆိုက်မှ အီးမေးလ်မေးမြန်းမှုအသစ်များ၊ စမ်းသပ်အသုံးပြုခွင့် လျှောက်ထားမှုများ သို့မဟုတ် အကူအညီတောင်းဆိုမှုများကို လက်မခံသေးပါ။',
-      'အများပြည်သူသုံး ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ ဆက်သွယ်မှုလမ်းကြောင်းကို မဖွင့်သေးပါ။',
+      'အီးမေးလ်လင့်ခ်ကို ရွေးချယ်ပါက သင့်အီးမေးလ်အက်ပ်တွင် မူကြမ်းတစ်စောင် ဖွင့်ပါမည်။',
+      'ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ မေးခွန်းရှိပါက SuperMega ၏ ကုမ္ပဏီအီးမေးလ်စာတိုက်ပုံးသို့ တိုက်ရိုက် အီးမေးလ်ပို့ပါ။',
+      '<a href="mailto:swanhtet@supermega.dev">ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ အီးမေးလ်မူကြမ်းဖွင့်ရန်</a>',
     ]],
   ]) {
     const html = pages.get(route) || ''
+    const main = html.match(/<main\b[\s\S]*?<\/main>/)?.[0] || ''
     for (const token of required) {
-      if (!html.includes(token)) throw new Error(`preview_privacy_closed_contract_missing:${route}:${token}`)
+      if (!main.includes(token)) throw new Error(`preview_privacy_closed_contract_missing:${route}:${token}`)
     }
+    const mailtoLinks = publicAnchorHrefs(html).filter(href => /^mailto:/i.test(href))
+    const mainMailtoLinks = publicAnchorHrefs(main).filter(href => /^mailto:/i.test(href))
+    if (mailtoLinks.length !== 1 || mailtoLinks[0] !== 'mailto:swanhtet@supermega.dev'
+      || mainMailtoLinks.length !== 1 || mainMailtoLinks[0] !== mailtoLinks[0]) throw new Error(`preview_privacy_mailto_wrong:${route}`)
     if (intakeSurfacePattern.test(html)
       || /<a class="button primary" href="\/(?:my\/)?contact\/">/.test(html)) {
       throw new Error(`preview_privacy_intake_surface_present:${route}`)
     }
-    if (responsePromisePattern.test(html)) {
+    if (responsePromisePattern.test(route === '/my/privacy/' ? html.replace(truthfulMyPrivacyForwarding, '') : html)) {
       throw new Error(`preview_public_response_promise_present:${route}`)
     }
   }
@@ -144,7 +160,7 @@ function validateClosedContactJourney(pages) {
   if (/\b(?:messages?|copies?)\s+(?:will|are)\s+(?:be\s+)?(?:redacted|deleted)\b|(?:ဖုံးကွယ်|ဖျက်).{0,24}(?:ပေးမည်|ပြုမည်)/i.test(privacyHtml)) {
     throw new Error('preview_privacy_deletion_promise_present')
   }
-  return { contact: 'closed', locales: ['en', 'my'] }
+  return { contact: 'email_draft', locales: ['en', 'my'] }
 }
 
 function exactNotFoundJson(raw, path) {
@@ -169,7 +185,7 @@ const verifiedPages = new Map()
 for (const route of routeList) {
   const html = get(route)
   verifiedPages.set(route, html)
-  validatePreviewLinks(html, policy, manifest.customerProducts, linkOptions)
+  validatePreviewLinks(html, policy, manifest.customerProducts, { ...linkOptions, route })
   for (const token of [
     `meta name="supermega-brand-version" content="${manifest.brand.version}"`,
     `meta name="supermega-context-version" content="${manifest.contextVersion}"`,
@@ -190,7 +206,7 @@ for (const [route, headline] of [
 ]) {
   if (!verifiedPages.get(route)?.includes(`<h1>${headline}</h1>`)) throw new Error(`preview_shop_headline_unverified:${route}`)
 }
-const contactJourney = validateClosedContactJourney(verifiedPages)
+const contactJourney = validateContactDraftJourney(verifiedPages)
 
 const homepage = get('/')
 const navigation = validatePreviewLinks(homepage, policy, manifest.customerProducts, linkOptions)

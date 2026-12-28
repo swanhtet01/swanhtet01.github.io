@@ -71,25 +71,31 @@ globalThis.fetch=async input=>{
  if(mode==='script-onload-attribute'&&u.pathname==='/my/contact/') html=html.replace('src="/vercel-insights.js"','src="/vercel-insights.js" onload="globalThis.unexpected=true"');
  if(mode==='inline-event-handler'&&u.pathname==='/my/') html+='<button onclick="globalThis.unexpected=true">Unexpected</button>';
  if(mode==='missing-contact-closed-body'&&u.pathname==='/contact/') html=html.replace('<p>This website isn’t taking pilot applications or support requests.</p>','<p>REMOVED</p>');
- if(mode==='missing-contact-heading'&&u.pathname==='/contact/') html=html.replace('<h1>Shop pilot access is not open yet.</h1>','<h1>REMOVED</h1>');
+ if(mode==='missing-contact-heading'&&u.pathname==='/contact/') html=html.replace('<h1>Get in touch.</h1>','<h1>REMOVED</h1>');
  if(mode==='missing-myanmar-contact-closed-body'&&u.pathname==='/my/contact/') html=html.replace('<p>ဤဝဘ်ဆိုက်မှ စမ်းသပ်အသုံးပြုခွင့် လျှောက်ထားမှုများ သို့မဟုတ် အကူအညီတောင်းဆိုမှုများကို လက်မခံသေးပါ။</p>','<p>REMOVED</p>');
  if(mode==='wrong-contact-privacy-locale'&&u.pathname==='/my/contact/') html=html.replace('href="/my/privacy/">ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ အသိပေးချက်</a>','href="/privacy/">ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ အသိပေးချက်</a>');
  if(mode==='contact-mailto-reintroduced'&&u.pathname==='/contact/') html=html.replace('</main>','<a href="mailto:swanhtet@supermega.dev">Email us</a></main>');
+ if(mode==='contact-mailto-single'&&u.pathname==='/contact/') html=html.replace('</main>',"<a href='mailto:swanhtet@supermega.dev'>Apply for pilot</a></main>");
+ if(mode==='contact-mailto-query'&&u.pathname==='/contact/') html=html.replace('href="mailto:swanhtet@supermega.dev"','href="mailto:swanhtet@supermega.dev?subject=Shop"');
+ if(mode==='contact-mailto-other'&&u.pathname==='/my/contact/') html=html.replace('href="mailto:swanhtet@supermega.dev"','href="mailto:other@supermega.dev"');
  if(mode==='contact-form-reintroduced'&&u.pathname==='/contact/') html+='<form><input name="email"><button type="submit">Send</button></form>';
  if(mode==='contact-api-marker-reintroduced'&&u.pathname==='/my/contact/') html+='<div data-contact-form="/api/contact-submissions"></div>';
  if(mode==='contact-response-promise'&&u.pathname==='/contact/') html=html.replace('</main>','<p>We will respond promptly.</p></main>');
  if(mode==='broad-contact-scope'&&u.pathname==='/contact/') html=html.replace('</main>','<p>Tell us about a workflow you want to improve.</p></main>');
- if(mode==='missing-privacy-contact-closed'&&u.pathname==='/privacy/') html=html.replace('This website isn’t accepting new email enquiries, pilot applications or support requests.','REMOVED');
- if(mode==='missing-privacy-route-closed'&&u.pathname==='/privacy/') html=html.replace('The public privacy contact route is not open yet.','REMOVED');
- if(mode==='missing-myanmar-privacy-route-closed'&&u.pathname==='/my/privacy/') html=html.replace('အများပြည်သူသုံး ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ ဆက်သွယ်မှုလမ်းကြောင်းကို မဖွင့်သေးပါ။','REMOVED');
+ if(mode==='missing-privacy-contact-closed'&&u.pathname==='/privacy/') html=html.replace('Choosing the email link opens a draft in your email app; the message is sent only after you press Send.','REMOVED');
+ if(mode==='missing-privacy-route-closed'&&u.pathname==='/privacy/') html=html.replace('For a privacy question, email the SuperMega company mailbox directly.','REMOVED');
+ if(mode==='missing-myanmar-privacy-route-closed'&&u.pathname==='/my/privacy/') html=html.replace('ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ မေးခွန်းရှိပါက SuperMega ၏ ကုမ္ပဏီအီးမေးလ်စာတိုက်ပုံးသို့ တိုက်ရိုက် အီးမေးလ်ပို့ပါ။','REMOVED');
  if(mode==='missing-privacy-provider-field'&&u.pathname==='/privacy/') html=html.replace('If these tools run, Vercel may add the time of a visit, referrer, approximate location, browser, operating system and device information to its reports.','REMOVED');
  if(mode==='privacy-editorial-jargon'&&u.pathname==='/privacy/') html+='<p>Speed Insights measures Core Web Vitals on seven English page paths. Source code or a reachable script does not prove telemetry.</p>';
  if(mode==='unverified-analytics-claim'&&u.pathname==='/privacy/') html+='<p>The public site uses Vercel Web Analytics now.</p>';
  if(mode==='mailbox-delivery-guarantee'&&u.pathname==='/privacy/') html+='<p>Your email app and email providers handle delivery to the SuperMega company mailbox.</p>';
  if(mode==='privacy-mailto-reintroduced'&&u.pathname==='/my/privacy/') html=html.replace('</main>','<a href="mailto:swanhtet@supermega.dev">အီးမေးလ်ပို့ရန်</a></main>');
+ if(mode==='privacy-mailto-single'&&u.pathname==='/my/privacy/') html=html.replace('</main>',"<a href='mailto:swanhtet@supermega.dev'>Apply for pilot</a></main>");
+ if(mode==='privacy-mailto-body'&&u.pathname==='/my/privacy/') html=html.replace('href="mailto:swanhtet@supermega.dev"','href="mailto:swanhtet@supermega.dev?body=Hello"');
  if(mode==='privacy-shop-contact-route'&&u.pathname==='/privacy/') html+='<a class="button primary" href="/contact/">Contact us</a>';
  if(mode==='privacy-form-reintroduced'&&u.pathname==='/privacy/') html+='<form><input name="email"><button type="submit">Send</button></form>';
  if(mode==='privacy-response-promise'&&u.pathname==='/privacy/') html=html.replace('</main>','<p>SuperMega will reply soon.</p></main>');
+ if(mode==='privacy-response-promise-my'&&u.pathname==='/my/privacy/') html=html.replace('</main>','<p>ပြန်ကြားချက်ကို တစ်ပတ်အတွင်း ရရှိနိုင်ပါသည်။</p></main>');
  if(mode==='privacy-deletion-promise'&&u.pathname==='/privacy/') html+='<p>Messages are deleted after closure.</p>';
  if(mode==='provider-retention-claim'&&u.pathname==='/privacy/') html+='<p>Email is retained for 90 days.</p>';
  return new Response(html,{headers});
@@ -141,14 +147,19 @@ for (const [mutation, failure] of [
   ['pilot-pitch', 'retired_managed_pilot_pitch_present'],
   ['missing-contact-closed-body', 'contact_closed_contract_missing'], ['missing-contact-heading', 'contact_closed_contract_missing'],
   ['missing-myanmar-contact-closed-body', 'contact_closed_contract_missing'], ['wrong-contact-privacy-locale', 'contact_closed_contract_missing'],
-  ['contact-mailto-reintroduced', 'closed_intake_link_present'],
+  ['contact-mailto-reintroduced', 'contact_mailto_wrong'], ['contact-mailto-single', 'contact_mailto_wrong'],
+  ['contact-mailto-query', 'closed_intake_link_present'],
+  ['contact-mailto-other', 'closed_intake_link_present'],
   ['contact-form-reintroduced', 'contact_intake_surface_present'], ['contact-api-marker-reintroduced', 'contact_intake_surface_present'],
   ['contact-response-promise', 'public_response_promise_present'],
   ['broad-contact-scope', 'contact_broad_scope_present'],
   ['missing-privacy-contact-closed', 'privacy_closed_contract_missing'], ['missing-privacy-route-closed', 'privacy_closed_contract_missing'],
-  ['missing-myanmar-privacy-route-closed', 'privacy_closed_contract_missing'], ['privacy-mailto-reintroduced', 'closed_intake_link_present'],
+  ['missing-myanmar-privacy-route-closed', 'privacy_closed_contract_missing'], ['privacy-mailto-reintroduced', 'privacy_mailto_wrong'],
+  ['privacy-mailto-single', 'privacy_mailto_wrong'],
+  ['privacy-mailto-body', 'closed_intake_link_present'],
   ['missing-privacy-provider-field', 'privacy_closed_contract_missing'], ['privacy-form-reintroduced', 'privacy_intake_surface_present'],
-  ['privacy-response-promise', 'public_response_promise_present'], ['privacy-editorial-jargon', 'privacy_unverified_or_editorial_claim_present'],
+  ['privacy-response-promise', 'public_response_promise_present'], ['privacy-response-promise-my', 'public_response_promise_present'],
+  ['privacy-editorial-jargon', 'privacy_unverified_or_editorial_claim_present'],
   ['unverified-analytics-claim', 'privacy_unverified_or_editorial_claim_present'], ['mailbox-delivery-guarantee', 'privacy_unverified_or_editorial_claim_present'],
   ['privacy-shop-contact-route', 'privacy_intake_surface_present'], ['privacy-deletion-promise', 'unsupported_contact_deletion_promise_present'],
   ['provider-retention-claim', 'unsupported_contact_retention_duration_present'],

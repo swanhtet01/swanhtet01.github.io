@@ -55,6 +55,19 @@ test('all-page mode permits informational tombstone but not a retired tool actio
   assert.throws(() => validatePreviewLinks('<a href="mailto:swanhtet@supermega.dev">Contact</a>', policy, products, options), /mailto_unavailable/)
 })
 
+test('only the fixed email draft is available on Contact and Privacy routes', () => {
+  for (const route of ['/contact/', '/my/contact/', '/privacy/', '/my/privacy/']) {
+    const options = { publicOrigin: 'https://public-preview.example', route }
+    assert.doesNotThrow(() => validatePreviewLinks('<a href="mailto:swanhtet@supermega.dev">Email draft</a>', policy, products, options))
+    for (const href of ['mailto:other@supermega.dev', 'mailto:swanhtet@supermega.dev?subject=Shop',
+      'mailto:swanhtet@supermega.dev?body=Hello', 'mailto:swanhtet@supermega.dev#draft']) {
+      assert.throws(() => validatePreviewLinks(`<a href="${href}">Email draft</a>`, policy, products, options), /mailto_unavailable/)
+    }
+  }
+  assert.throws(() => validatePreviewLinks('<a href="mailto:swanhtet@supermega.dev">Email draft</a>', policy, products,
+    { publicOrigin: 'https://public-preview.example', route: '/' }), /mailto_unavailable/)
+})
+
 
 test('public site rejects product pickers, setup routes and app access links', () => {
   for (const suffix of ['/?choose=1', '/shop/?tab=today', '/settings/?product=website', '/login?product=shop', '/login']) {
@@ -67,7 +80,8 @@ test('current generated pages keep app login private while retaining paired iden
   for (const path of ['index.html', 'shop/index.html', 'website/index.html', 'ecommerce/index.html', 'contact/index.html', 'privacy/index.html']) {
     const source = readFileSync(new URL(`../.vercel/output/static/${path}`, import.meta.url), 'utf8')
     const bound = bindPreviewNavigation(source, app)
-    assert.equal(validatePreviewLinks(bound, policy, products, { publicOrigin: 'https://public-preview.example' }).pairedOrigin, app.origin)
+    const route = path === 'index.html' ? '/' : `/${path.replace('index.html', '')}`
+    assert.equal(validatePreviewLinks(bound, policy, products, { publicOrigin: 'https://public-preview.example', route }).pairedOrigin, app.origin)
     assert.doesNotMatch(bound, /href="https:\/\/app\.supermega\.dev\//)
     assert.ok(!bound.includes('href="https://app.supermega.dev/'))
   }
@@ -179,7 +193,10 @@ function page(pathname){
  if(mutation==='broken-locale'&&pathname==='/my/contact/') html=html.replace('href="/my/privacy/">ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ အသိပေးချက်</a>','href="/privacy/">ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ အသိပေးချက်</a>');
  if(mutation==='surprise-form'&&pathname==='/contact/') html+='<form><input name="email"><button type="submit">Send</button></form>';
  if(mutation==='surprise-mailto'&&pathname==='/contact/') html=html.replace('</main>','<a href="mailto:swanhtet@supermega.dev">Email us</a></main>');
+ if(mutation==='surprise-mailto-single'&&pathname==='/contact/') html=html.replace('</main>',"<a href='mailto:swanhtet@supermega.dev'>Apply for pilot</a></main>");
+ if(mutation==='surprise-mailto-single-privacy'&&pathname==='/my/privacy/') html=html.replace('</main>',"<a href='mailto:swanhtet@supermega.dev'>Apply for pilot</a></main>");
  if(mutation==='response-promise'&&pathname==='/contact/') html=html.replace('</main>','<p>We will respond promptly.</p></main>');
+ if(mutation==='response-promise-my'&&pathname==='/my/privacy/') html=html.replace('</main>','<p>ပြန်ကြားချက်ကို တစ်ပတ်အတွင်း ရရှိနိုင်ပါသည်။</p></main>');
   if(mutation==='stale-shop-headline'&&pathname==='/shop/') html=html.replace('<h1>A Shop counter preview.</h1>','<h1>Your counter, in one view.</h1>');
   if(mutation==='stale-myanmar-shop-headline'&&pathname==='/my/shop/') html=html.replace('<h1>Shop ကောင်တာ နမူနာမြင်ကွင်း</h1>','<h1>ကောင်တာလုပ်ငန်း တစ်နေရာတည်းမှာ</h1>');
  return html;
@@ -263,20 +280,23 @@ const candidateMutations = [
   ['wrong-contact-json', 'preview_contact_api_body_wrong'],
   ['broken-locale', 'preview_contact_closed_contract_missing'],
   ['surprise-form', 'preview_contact_intake_surface_present'],
-  ['surprise-mailto', 'public_preview_mailto_unavailable'],
+  ['surprise-mailto', 'preview_contact_mailto_wrong'],
+  ['surprise-mailto-single', 'preview_contact_mailto_wrong'],
+  ['surprise-mailto-single-privacy', 'preview_privacy_mailto_wrong'],
   ['response-promise', 'preview_public_response_promise_present'],
+  ['response-promise-my', 'preview_public_response_promise_present'],
   ['stale-shop-headline', 'preview_shop_headline_unverified:/shop/'],
   ['stale-myanmar-shop-headline', 'preview_shop_headline_unverified:/my/shop/'],
   ['missing-function', 'deployment_function_surface_wrong'],
 ]
 
 for (const kind of ['preview', 'production-candidate']) {
-  test(`protected ${kind} verifier accepts exact closed-intake bilingual fixture`, () => {
+  test(`protected ${kind} verifier accepts exact email-draft, closed-pilot bilingual fixture`, () => {
     const result = runCandidateFixture(kind)
     assert.equal(result.status, 0, result.output)
     const report = JSON.parse(result.stdout)
     assert.equal(report.kind, kind)
-    assert.equal(report.contact, 'closed')
+    assert.equal(report.contact, 'email_draft')
     assert.equal(report.contactApiHttpStatus, 404)
     assert.equal(report.protectedDeployment, true)
     assert.equal(report.protectedPreview, kind === 'preview')

@@ -559,6 +559,15 @@ const sharedStyle = `/* Generated using AppDeploy UI skill */
   .home-shop-proof { border:1px solid #c8d8f0; border-radius:24px; padding:clamp(14px,2vw,24px); background:#e5edfa; box-shadow:0 20px 50px rgba(22,46,101,.1); }
   .home-shop-proof .shop-checkout-visual figcaption { color:#445d84; }
   .home-shop-proof .shop-checkout-picture img { border:1px solid #e3e7ef; }
+  .home-story { grid-column:1; grid-row:1; align-self:end; }
+  .home-story .home-entry-actions { margin-top:24px; }
+  .home-story .home-status { margin:0; }
+  .home-job { max-width:470px; margin:14px 0 0; color:#445471; font-size:18px; line-height:1.55; }
+  .home-product-entry.journey-panel { grid-column:1; grid-row:2; align-self:start; margin-top:0; border:0; border-top:1px solid #c8d8e8; border-radius:0; padding:16px 0 0; background:transparent; box-shadow:none; }
+  .home-product-entry h2 { font-size:clamp(24px,2.4vw,32px); }
+  .home-product-entry .home-company-positioning { margin:0 0 4px; color:#596986; font-size:13px; font-weight:650; }
+  .home-shop-proof { grid-column:2; grid-row:1 / span 2; align-self:center; }
+  @media(min-width:1101px){.home-identity{grid-template-columns:minmax(310px,.56fr) minmax(0,1.44fr);gap:clamp(24px,3vw,44px);padding:clamp(44px,6vh,76px) 0}.home-identity h1{font-size:clamp(48px,4.7vw,68px);line-height:1.08;letter-spacing:-.045em}.home-shop-proof{border:0;padding:0;background:transparent;box-shadow:none}}
   .shop-shell { display:flex; flex-direction:column; min-height:100svh; background:#f7f9fc; }
   .shop-shell > main { flex:1; }
   .shop-page-hero { grid-template-columns:minmax(260px,.62fr) minmax(0,1.38fr); align-items:center; gap:clamp(28px,4vw,56px); margin:38px auto 72px; border:0; border-radius:28px; padding:clamp(30px,4vw,54px); background:#173c80; box-shadow:0 28px 60px rgba(18,48,108,.19); }
@@ -575,7 +584,8 @@ const sharedStyle = `/* Generated using AppDeploy UI skill */
   @media(max-width:1100px){.shop-page-hero{grid-template-columns:1fr;align-items:start;margin-top:24px}.shop-hero-copy{max-width:760px;padding-top:0}}
   @media(max-width:760px){
     .home-identity{gap:24px;padding:28px 0 52px}
-    .home-product-entry.journey-panel{margin-top:24px;padding:18px 18px 20px}
+    .home-story,.home-shop-proof,.home-product-entry.journey-panel{grid-column:1;grid-row:auto}
+    .home-product-entry.journey-panel{margin-top:0;padding:18px 18px 20px}
     .home-shop-proof{border-radius:20px;padding:12px}
     .home-shop-proof .shop-mobile-sale{max-width:none}
     .shop-page-hero{margin:18px auto 36px;border-radius:22px;padding:30px 20px 24px;background:#173c80;box-shadow:0 16px 34px rgba(18,48,108,.16)}
@@ -590,6 +600,20 @@ const sharedStyle = `/* Generated using AppDeploy UI skill */
     html[lang="my"] .shop-page-hero .shop-mobile-sale-row{grid-template-columns:48px minmax(0,1fr);gap:8px 11px}
     html[lang="my"] .shop-page-hero .shop-mobile-sale-row b{grid-column:2;padding-top:0}
   }
+  @media(max-width:760px){.home-identity h1{font-size:clamp(40px,9vw,48px)}.home-job{font-size:16px}.home-shop-proof{padding:10px}.home-shop-proof .shop-mobile-sale{padding:16px}}
+  .home-workflow-index { grid-column:2; grid-row:1 / span 2; align-self:center; min-width:0; border:1px solid #d0daea; border-radius:24px; padding:clamp(24px,3vw,42px); background:#fff; box-shadow:0 22px 50px rgba(22,46,101,.08); }
+  .home-index-label { display:block; color:#2354bd; font-size:12px; font-weight:750; letter-spacing:.12em; text-transform:uppercase; }
+  .home-index-list { list-style:none; margin:18px 0 0; padding:0; }
+  .home-index-list li { display:grid; grid-template-columns:36px minmax(0,1fr) auto; align-items:baseline; gap:14px; border-top:1px solid #dbe3ef; padding:20px 0; }
+  .home-index-number { color:#7384a1; font:600 13px/1.4 ui-monospace,monospace; }
+  .home-index-list strong { color:#172340; font-size:clamp(25px,2.6vw,36px); line-height:1.1; letter-spacing:-.035em; }
+  .home-index-state { color:#556581; font-size:12px; font-weight:650; line-height:1.5; text-align:right; }
+  .home-index-list .is-preview strong,.home-index-list .is-preview .home-index-state { color:#2354bd; }
+  .home-index-note { margin:0; border-top:1px solid #dbe3ef; padding-top:18px; color:#62708a; font-size:12px; line-height:1.5; }
+  @media(max-width:1100px){.home-index-list li{grid-template-columns:30px minmax(0,1fr)}.home-index-state{grid-column:2;text-align:left}}
+  @media(max-width:760px){.home-story,.home-workflow-index,.home-product-entry.journey-panel{grid-column:1;grid-row:auto}.home-workflow-index{border-radius:20px;padding:22px}.home-index-list li{padding:18px 0}.home-index-list strong{font-size:28px}}
+  @media(max-width:420px){.home-identity h1{font-size:clamp(36px,8vw,43px)}html[lang="my"] .home-identity h1{font-size:clamp(27px,7vw,34px);line-height:1.5}.home-workflow-index{padding:18px}}
+
 
 `
 
@@ -725,7 +749,7 @@ function productStory(id, standalone = false, story = stories[id]) {
 }
 const homeHtml = documentHtml({route:'/',title:homePage.title,description:APP_DESCRIPTION,
  schema:{'@type':'Organization',name:'SuperMega',url:canonical('/'),description:APP_DESCRIPTION},
-  content:`<main class="frame" id="content"><section class="editorial-hero home-identity"><div class="home-story"><span class="eyebrow">SuperMega</span><h1>${escapeHtml(manifest.company.positioning)}</h1><div class="home-product-entry journey-panel" id="home-shop-entry"><h2>SuperMega POS</h2><p>SuperMega POS is our point-of-sale product in development. Shop is an illustrative counter preview; Café and Service templates are also in development.</p><div class="home-entry-actions"><p class="home-status">Shop is in development. Pilot access is not open.</p><a class="button primary" href="/shop/">Explore Shop</a></div></div></div><div class="home-shop-proof">${shopSaleVisual('en')}</div></section></main>`,
+  content:`<main class="frame" id="content"><section class="editorial-hero home-identity"><div class="home-story"><span class="eyebrow">SuperMega</span><h1>Selling happens differently. Your POS should, too.</h1><p class="home-job">SuperMega is building one point-of-sale product for Myanmar shops, cafés and service businesses.</p><div class="home-entry-actions"><a class="button primary" href="/shop/">Explore Shop</a><p class="home-status">Pilot access is not open.</p></div></div><div class="home-workflow-index" role="group" aria-label="POS workflows in development"><span class="home-index-label">POS workflows</span><ol class="home-index-list"><li class="is-preview"><span class="home-index-number">01</span><strong>Shop</strong><span class="home-index-state">Illustrative preview</span></li><li><span class="home-index-number">02</span><strong>Café</strong><span class="home-index-state">In development</span></li><li><span class="home-index-number">03</span><strong>Service</strong><span class="home-index-state">In development</span></li></ol><p class="home-index-note">Sample data only. No sale or payment occurs on this website.</p></div><div class="home-product-entry journey-panel" id="home-shop-entry"><h2>SuperMega POS</h2><p class="home-company-positioning">${escapeHtml(manifest.company.positioning)}</p><p>Shop is an illustrative counter preview. Café and Service templates are in development.</p></div></section></main>`,
 
 })
 
@@ -855,15 +879,15 @@ const publicSecurityHeaders = {
 const contactHtml = documentHtml({
   route: '/contact/',
   title: 'Contact | SuperMega',
-  description: 'This website isn’t taking pilot applications or support requests.',
-  content: `<main class="frame contact-page" id="content"><section class="page-hero"><span class="eyebrow">Contact</span><h1>Shop pilot access is not open yet.</h1></section><section class="contact-layout"><div class="contact-closed journey-panel"><p>This website isn’t taking pilot applications or support requests.</p><a href="/privacy/">Privacy notice</a></div></section></main>`,
+  description: 'Contact SuperMega with a question about Shop or the company. Shop pilot access is not open yet.',
+  content: `<main class="frame contact-page" id="content"><section class="page-hero"><span class="eyebrow">Contact</span><h1>Get in touch.</h1><p class="lede">Ask a question about Shop or SuperMega.</p></section><section class="contact-layout"><div class="contact-closed journey-panel"><h2>Write to SuperMega</h2><p>Write a short question about Shop or SuperMega.</p><a class="button primary contact-email" href="mailto:swanhtet@supermega.dev">Open email draft</a><p class="contact-fallback">If your email app does not open, write to swanhtet@supermega.dev.</p><p>Nothing is sent until you press Send in your email app.</p><p>Please do not send payment details or customer records.</p><p class="contact-pilot-note">Shop pilot access is not open yet.</p><p>This website isn’t taking pilot applications or support requests.</p><a href="/privacy/">Privacy notice</a></div></section></main>`,
 })
 
 const privacyHtml = documentHtml({
   route: '/privacy/',
   title: 'Privacy | SuperMega',
   description: 'How the public site is configured for site measurement and the current privacy-contact status.',
-  content: `<main class="frame" id="content"><section class="page-hero"><span class="eyebrow">Privacy</span><h1>Privacy</h1><p class="lede">This page explains how site measurement is configured and the current privacy-contact status.</p></section><div class="prose"><section><h3>Site measurement</h3><p>This site is configured to use Vercel Web Analytics and Speed Insights on the production domains for page visits and site performance. The site configuration does not add names, email addresses, messages, customer records, payment details or commercial records. If these tools run, Vercel may add the time of a visit, referrer, approximate location, browser, operating system and device information to its reports.</p></section><section><h3>Public contact</h3><p>This website isn’t accepting new email enquiries, pilot applications or support requests.</p></section><section class="privacy-questions"><h3>Privacy questions</h3><div class="privacy-question-details"><p>The public privacy contact route is not open yet.</p></div></section></div></main>`,
+  content: `<main class="frame" id="content"><section class="page-hero"><span class="eyebrow">Privacy</span><h1>Privacy</h1><p class="lede">This page explains how site measurement is configured and the current privacy-contact status.</p></section><div class="prose"><section><h3>Site measurement</h3><p>This site is configured to use Vercel Web Analytics and Speed Insights on the production domains for page visits and site performance. The site configuration does not add names, email addresses, messages, customer records, payment details or commercial records. If these tools run, Vercel may add the time of a visit, referrer, approximate location, browser, operating system and device information to its reports.</p></section><section><h3>Public contact</h3><p>Choosing the email link opens a draft in your email app; the message is sent only after you press Send. Sending uses your email app and email providers, and the message may reach the SuperMega company mailbox. Copies may remain with your provider, in that mailbox, and in replies or internal forwards. Send only information you choose to share, and do not send payment details or customer records. SuperMega does not promise deletion or a retention period.</p></section><section class="privacy-questions"><h3>Privacy questions</h3><div class="privacy-question-details"><p>For a privacy question, email the SuperMega company mailbox directly.</p><a href="mailto:swanhtet@supermega.dev">Open privacy email draft</a></div></section></div></main>`,
 })
 
 const notFoundHtml = documentHtml({
@@ -1477,7 +1501,7 @@ function localizeMyanmarPage(englishHtml, pair) {
   if (pair.englishRoute === '/' || pair.englishRoute === '/shop/') {
     html = html.replace(/<section class="product-story" id="shop">[\s\S]*?<\/section>/, '')
   }
-  if (pair.englishRoute === '/' || pair.englishRoute === '/shop/') {
+  if (pair.englishRoute === '/shop/') {
     const myanmarProof = shopSaleVisual('my')
     const proofOpen = '<div class="shop-hero-proof" data-shop-locale-proof="english-only">'
     const proofClose = '</figure></div>'
