@@ -267,12 +267,19 @@ const sharedStyle = `/* Generated using AppDeploy UI skill */
   .contact-page { max-width: 760px; }
   .contact-page .contact-layout { display: flex; flex-direction: column; align-items: stretch; gap: 20px; }
   .journey-panel { border: 1px solid rgba(36,88,216,.18); border-radius: 20px; background: var(--panel-solid); }
-  .contact-page .contact-closed { max-width: 680px; padding: clamp(22px,3vw,30px); color: var(--ink); }
-  .contact-page .contact-closed p { max-width: 560px; margin: 0 0 14px; color: var(--muted); font-size: 17px; line-height: 1.65; }
+  .contact-page .contact-closed { max-width: 680px; padding: clamp(22px,3vw,30px); border-color:#243b68; border-radius:26px; background:#14233f; color:#fff; box-shadow:0 28px 65px rgba(13,31,64,.18); }
+  .contact-page .contact-closed h2 { max-width:520px; margin:0 0 16px; color:#fff; font-size:clamp(30px,4vw,42px); }
+  .contact-page .contact-closed p { max-width: 560px; margin: 0 0 14px; color: #d5def2; font-size: 17px; line-height: 1.65; }
+  .contact-page .contact-email { margin-top:12px; border-color:#fff; background:#fff; color:#14233f; box-shadow:none; }
+  .contact-page .contact-email:hover { border-color:#dbe6ff; background:#dbe6ff; color:#14233f; }
+  .contact-page .contact-disclosure { margin-top:28px; border-top:1px solid rgba(255,255,255,.22); padding-top:20px; }
+  .contact-page .contact-disclosure p { font-size:14px; line-height:1.55; }
+  .contact-page .contact-disclosure a { display:inline-flex; min-height:44px; align-items:center; color:#dce7ff; text-underline-offset:4px; }
+  .contact-page .contact-closed a:focus-visible { outline:3px solid #fff; outline-offset:4px; }
   .contact-page .contact-closed-message { margin: 0 0 20px; color: var(--muted); font-size: 17px; line-height: 1.55; }
   .contact-page .contact-email { max-width: 100%; overflow-wrap: anywhere; }
-  .contact-page .contact-fallback { margin: 16px 0 0; color: var(--muted); font-size: 14px; line-height: 1.55; overflow-wrap: anywhere; }
-  .contact-page .contact-pilot-note { margin: 16px 0; color: var(--quiet); font-size: 13px; }
+  .contact-page .contact-fallback { margin: 16px 0 0; color: #d5def2; font-size: 14px; line-height: 1.55; overflow-wrap: anywhere; }
+  .contact-page .contact-pilot-note { margin: 16px 0; color: #d5def2; font-size: 13px; }
   .contact-page .contact-closed > a:not(.button), .prose a:not(.button) { display:inline-flex; min-width:44px; min-height:44px; align-items:center; text-underline-offset:4px; }
   .contact-page .contact-fallback code { display: inline-block; margin-inline-start: .35em; }
   .contact-page .contact-form { padding: 24px; }
@@ -857,7 +864,7 @@ const contactHtml = documentHtml({
   route: '/contact/',
   title: 'Contact | SuperMega',
   description: 'Contact SuperMega with a question about Shop or the company. Shop pilot access is not open yet.',
-  content: `<main class="frame contact-page" id="content"><section class="page-hero"><span class="eyebrow">Contact</span><h1>Get in touch.</h1><p class="lede">Ask a question about Shop or SuperMega.</p></section><section class="contact-layout"><div class="contact-closed journey-panel"><h2>Write to SuperMega</h2><p>Tell us what you sell and how your counter works today. That helps us discuss whether Shop, Café or Service fits your workflow.</p><a class="button primary contact-email" href="mailto:swanhtet@supermega.dev">Open email draft</a><p class="contact-fallback">If your email app does not open, write to swanhtet@supermega.dev.</p><p>Nothing is sent until you press Send in your email app.</p><p>Please do not send payment details or customer records.</p><p class="contact-pilot-note">Shop pilot access is not open yet.</p><p>This website isn’t taking pilot applications or support requests.</p><a href="/privacy/">Privacy notice</a></div></section></main>`,
+  content: `<main class="frame contact-page" id="content"><section class="page-hero"><span class="eyebrow">Contact</span><h1>Get in touch.</h1><p class="lede">Ask a question about Shop or SuperMega.</p></section><section class="contact-layout"><div class="contact-closed journey-panel"><h2>Write to SuperMega</h2><p>Tell us what you sell and how your counter works today. That helps us discuss whether Shop, Café or Service fits your workflow.</p><a class="button primary contact-email" href="mailto:swanhtet@supermega.dev">Open email draft</a><p class="contact-fallback">If your email app does not open, write to swanhtet@supermega.dev.</p><div class="contact-disclosure"><p>Nothing is sent until you press Send in your email app.</p><p>Please do not send payment details or customer records.</p><p class="contact-pilot-note">Shop pilot access is not open yet.</p><p>This website isn’t taking pilot applications or support requests.</p><a href="/privacy/">Privacy notice</a></div></div></section></main>`,
 })
 
 const privacyHtml = documentHtml({
