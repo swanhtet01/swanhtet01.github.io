@@ -23,7 +23,7 @@ const routes = [
   { name: 'home-en', path: '/', language: 'en', shop: '/shop/', contact: '/contact/', proofCount: 0, homeAction: 'Explore Shop' },
   { name: 'shop-en', path: '/shop/', language: 'en', shop: '/shop/', contact: '/contact/', proofCount: 1, contactAction: 'Contact us' },
   { name: 'contact-en', path: '/contact/', language: 'en', shop: '/shop/', contact: '/contact/', proofCount: 0 },
-  { name: 'home-my', path: '/my/', language: 'my', shop: '/my/shop/', contact: '/my/contact/', proofCount: 0, homeAction: 'Shop ကို ကြည့်ရန်' },
+  { name: 'home-my', path: '/my/', language: 'my', shop: '/my/shop/', contact: '/my/contact/', proofCount: 0, homeAction: 'ဆိုင်ကို ကြည့်ရန်' },
   { name: 'shop-my', path: '/my/shop/', language: 'my', shop: '/my/shop/', contact: '/my/contact/', proofCount: 1, contactAction: 'ဆက်သွယ်ရန်' },
   { name: 'contact-my', path: '/my/contact/', language: 'my', shop: '/my/shop/', contact: '/my/contact/', proofCount: 0 },
 ]

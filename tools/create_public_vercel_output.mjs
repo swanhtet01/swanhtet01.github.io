@@ -590,6 +590,14 @@ const sharedStyle = `/* Generated using AppDeploy UI skill */
   @media(max-width:1100px){.home-index-list li{grid-template-columns:30px minmax(0,1fr)}.home-index-state{grid-column:2;text-align:left}}
   @media(max-width:760px){.home-story,.home-workflow-index,.home-product-entry.journey-panel{grid-column:1;grid-row:auto}.home-workflow-index{border-radius:20px;padding:22px}.home-index-list li{padding:18px 0}.home-index-list strong{font-size:28px}}
   @media(max-width:420px){.home-identity h1{font-size:clamp(36px,8vw,43px)}html[lang="my"] .home-identity h1{font-size:clamp(27px,7vw,34px);line-height:1.5}.home-workflow-index{padding:18px}}
+  .home-workflow-index { border-color:#26395d; background:#14223d; box-shadow:0 28px 64px rgba(17,30,55,.18); }
+  .home-index-label { color:#aecbff; }
+  .home-index-list li { border-color:#344766; }
+  .home-index-number { color:#9db0cf; }
+  .home-index-list strong { color:#f8f9fc; }
+  .home-index-state { color:#c7d1e3; }
+  .home-index-list .is-preview strong,.home-index-list .is-preview .home-index-state { color:#a8c8ff; }
+  .home-index-note { border-color:#344766; color:#bdc9dc; }
 
 
 `
@@ -715,7 +723,7 @@ assert(typeof homePage.title === 'string' && homePage.title.includes('SuperMega'
 assert(typeof homePage.description === 'string' && homePage.description.length >= 40, 'home_page_description_invalid')
 
 const stories = {
- shop: {title:'A Shop counter preview.', body:'Shop is our retail template in development. This sample shows products, a basket and its total together. Order follow-up and stock records are also in development.', features:[]},
+  shop: {title:'The counter, in one view.', body:'Products, basket and total share one screen. This capture uses sample records. Order follow-up and stock tools are in development.', features:[]},
  website: {title:'A website that works for you.', body:'Manage your pages, services and inquiries without rebuilding your website.', image:'platform-pages.jpg', alt:'Page editor with page paths and content checks', features:['Page editing','Search metadata','Inquiry inbox']},
  ecommerce: {title:'Turn your catalog into orders.', body:'Browse products and send an order. Your team confirms each order and payment. Arrange delivery with your customer. Manage stock in Shop.', image:'platform-catalog.jpg', alt:'Catalog with product cards, prices and cart controls', features:['Product catalog','Cart and requests','Order follow-through']},
 }
@@ -726,15 +734,15 @@ function productStory(id, standalone = false, story = stories[id]) {
 }
 const homeHtml = documentHtml({route:'/',title:homePage.title,description:APP_DESCRIPTION,
  schema:{'@type':'Organization',name:'SuperMega',url:canonical('/'),description:APP_DESCRIPTION},
-  content:`<main class="frame" id="content"><section class="editorial-hero home-identity"><div class="home-story"><span class="eyebrow">SuperMega</span><h1>Selling happens differently. Your POS should, too.</h1><p class="home-job">SuperMega is building one point-of-sale product for Myanmar shops, cafés and service businesses.</p><div class="home-entry-actions"><a class="button primary" href="/shop/">Explore Shop</a><p class="home-status">Pilot access is not open.</p></div></div><div class="home-workflow-index" role="group" aria-label="POS workflows in development"><span class="home-index-label">POS workflows</span><ol class="home-index-list"><li class="is-preview"><span class="home-index-number">01</span><strong>Shop</strong><span class="home-index-state">Illustrative preview</span></li><li><span class="home-index-number">02</span><strong>Café</strong><span class="home-index-state">In development</span></li><li><span class="home-index-number">03</span><strong>Service</strong><span class="home-index-state">In development</span></li></ol><p class="home-index-note">Sample data only. No sale or payment occurs on this website.</p></div><div class="home-product-entry journey-panel" id="home-shop-entry"><h2>SuperMega POS</h2><p class="home-company-positioning">${escapeHtml(manifest.company.positioning)}</p><p>Shop is an illustrative counter preview. Café and Service templates are in development.</p></div></section></main>`,
+   content:`<main class="frame" id="content"><section class="editorial-hero home-identity"><div class="home-story"><span class="eyebrow">SuperMega</span><h1>One POS. Three ways to sell.</h1><p class="home-job">SuperMega is building one point-of-sale product for Myanmar shops, cafés and service businesses.</p><div class="home-entry-actions"><a class="button primary" href="/shop/">Explore Shop</a><p class="home-status">Pilot access is not open.</p></div></div><div class="home-workflow-index" role="group" aria-label="POS workflows in development"><span class="home-index-label">POS workflows</span><ol class="home-index-list"><li class="is-preview"><span class="home-index-number">01</span><strong>Shop</strong><span class="home-index-state">Illustrative preview</span></li><li><span class="home-index-number">02</span><strong>Café</strong><span class="home-index-state">In development</span></li><li><span class="home-index-number">03</span><strong>Service</strong><span class="home-index-state">In development</span></li></ol><p class="home-index-note">Sample data only. No sale or payment occurs on this website.</p></div><div class="home-product-entry journey-panel" id="home-shop-entry"><h2>SuperMega POS</h2><p class="home-company-positioning">${escapeHtml(manifest.company.positioning)}</p><p>Shop is an illustrative counter preview. Café and Service templates are in development.</p></div></section></main>`,
 
 })
 
 function shopSaleVisual(locale) {
  const my = locale === 'my'
  const image = my ? 'my' : 'en'
- const mobile = `<div class="shop-mobile-capture"><img src="/images/shop-checkout-390-${image}.png" alt="${my ? 'နမူနာခြင်းတောင်း၊ စုစုပေါင်းငွေနှင့် ငွေချေခလုတ်ပါသော Shop အရောင်းမျက်နှာပြင် အသေးစိတ်' : 'Detail from the Shop sample app showing the basket, total and cash action'}" width="390" height="844" loading="lazy" decoding="async"></div>`
- const figure = `<figure class="platform-image shop-checkout-visual" id="shop-preview" aria-label="${my ? 'Shop အရောင်းလုပ်ငန်းစဉ် နမူနာ' : 'Illustrative Shop counter sale'}"><picture class="shop-checkout-picture"><source media="(max-width: 900px)" srcset="/images/shop-checkout-820-${image}.png" type="image/png"><img src="/images/shop-checkout-1200-${image}.png" alt="${my ? 'နမူနာကုန်ပစ္စည်းများနှင့် စုစုပေါင်းငွေပါသော Shop အရောင်းမျက်နှာပြင်' : 'Shop sell screen with sample products, basket and total'}" width="1200" height="900" loading="lazy" decoding="async"></picture>${mobile}<figcaption>${my ? 'Shop နမူနာမျက်နှာပြင် — နမူနာဒေတာသာ ဖြစ်သည်။ ဤစာမျက်နှာတွင် အမှန်တကယ် အရောင်း သို့မဟုတ် ငွေပေးချေမှု မရှိပါ။' : 'Shop sample screen — sample data only. No real sale or payment occurs on this page.'}</figcaption></figure>`
+  const mobile = `<div class="shop-mobile-capture"><img src="/images/shop-checkout-390-${image}.png" alt="${my ? 'နမူနာခြင်းတောင်း၊ စုစုပေါင်းငွေနှင့် ငွေချေခလုတ်ပါသော ဆိုင်အရောင်းမျက်နှာပြင် အသေးစိတ်' : 'Detail from the Shop sample app showing the basket, total and cash action'}" width="390" height="844" loading="lazy" decoding="async"></div>`
+  const figure = `<figure class="platform-image shop-checkout-visual" id="shop-preview" aria-label="${my ? 'ဆိုင်အရောင်းလုပ်ငန်းစဉ် နမူနာ' : 'Illustrative Shop counter sale'}"><picture class="shop-checkout-picture"><source media="(max-width: 900px)" srcset="/images/shop-checkout-820-${image}.png" type="image/png"><img src="/images/shop-checkout-1200-${image}.png" alt="${my ? 'နမူနာကုန်ပစ္စည်းများနှင့် စုစုပေါင်းငွေပါသော ဆိုင်အရောင်းမျက်နှာပြင်' : 'Shop sell screen with sample products, basket and total'}" width="1200" height="900" loading="lazy" decoding="async"></picture>${mobile}<figcaption>${my ? 'ဆိုင်နမူနာမျက်နှာပြင် — နမူနာဒေတာသာ ဖြစ်သည်။ ဤစာမျက်နှာတွင် အမှန်တကယ် အရောင်း သို့မဟုတ် ငွေပေးချေမှု မရှိပါ။' : 'Shop sample screen — sample data only. No real sale or payment occurs on this page.'}</figcaption></figure>`
  return `<div class="shop-hero-proof" data-shop-locale-proof="${my ? 'myanmar' : 'english-only'}">${figure}</div>`
 }
 

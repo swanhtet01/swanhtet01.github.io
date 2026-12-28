@@ -342,7 +342,7 @@ if (classTokenCount(homeMain, 'home-product-entry') !== 1
   || homeMain.includes('href="/contact/"')
   || classTokenCount(homeMain, 'home-workflow-index') !== 1
   || classTokenCount(homeMain, 'home-index-list') !== 1
-  || !homeMain.includes('<h1>Selling happens differently. Your POS should, too.</h1>')
+  || !homeMain.includes('<h1>One POS. Three ways to sell.</h1>')
   || !homeMain.includes('Sample data only. No sale or payment occurs on this website.')
   || /shop-hero-proof|shop-mobile-capture|shop-mobile-sale|shop-checkout-(?:390|820|1200)/.test(homeMain)) fail('homepage_distinct_workflow_index_missing')
 if (!home.includes('<main class="frame" id="content">')) fail('homepage_contract_missing', { token: 'company layout wrapper' })
@@ -386,7 +386,7 @@ for (const [route, html] of [['/', home], ...publicProducts.map(product => [`/${
   if (['/', '/shop/'].includes(route) && /\bsync(?:ed|ing)?\b/i.test(body)) fail('unverified_sync_claim_present', { route })
   if (!['/', '/my/'].includes(route) && !internalDirectRoute && !body.includes('class="platform-image"') && !body.includes('class="platform-image shop-checkout-visual"')) fail('product_visual_missing', { route })
   if (route === '/shop/') {
-    for (const token of ['A Shop counter preview.', 'Shop is our retail template in development.', 'This sample shows products, a basket and its total together.', 'Shop is in development. Pilot access is not open.', 'shop-checkout-390-en.png', 'shop-checkout-820-en.png', 'shop-checkout-1200-en.png']) {
+    for (const token of ['The counter, in one view.', 'Products, basket and total share one screen.', 'This capture uses sample records.', 'Shop is in development. Pilot access is not open.', 'shop-checkout-390-en.png', 'shop-checkout-820-en.png', 'shop-checkout-1200-en.png']) {
       if (!body.includes(token)) fail('shop_development_disclosure_missing', { route, token })
     }
     if (countOccurrences(body, 'class="shop-sample-disclosure"') !== 0 || countOccurrences(body, 'class="home-status"') !== 1) fail('shop_single_caption_or_status_missing', { route })
@@ -552,7 +552,7 @@ const localizedHomeMain = localizedHome.match(/<main\b[\s\S]*?<\/main>/)?.[0] ||
 for (const [route, html] of [['/my/', localizedHome], ['/my/shop/', readStatic('my/shop/index.html')]]) {
   if (/\bsync(?:ed|ing)?\b/i.test(html)) fail('unverified_sync_claim_present', { route })
 }
-for (const token of ['မြန်မာလုပ်ငန်းများအတွက် ဆော့ဖ်ဝဲ', 'ဆိုင်ကောင်တာနမူနာကို သရုပ်ပြရန် ပြထားပြီး', 'href="/my/shop/"', 'Shop ကို ကြည့်ရန်', 'စမ်းသပ်အသုံးပြုခွင့်ကို ယခု မဖွင့်သေးပါ။']) {
+for (const token of ['မြန်မာလုပ်ငန်းများအတွက် ဆော့ဖ်ဝဲ', 'ဆိုင်ကောင်တာနမူနာကို သရုပ်ပြရန် ပြထားပြီး', 'href="/my/shop/"', 'ဆိုင်ကို ကြည့်ရန်', 'စမ်းသပ်အသုံးပြုခွင့်ကို ယခု မဖွင့်သေးပါ။']) {
   if (!localizedHomeMain.includes(token)) fail('localized_home_shop_first_product_or_action_missing', { token })
 }
 for (const staleToken of ['ကုန်ပစ္စည်းရွေးခြင်း', 'အရေအတွက်ပြင်ခြင်း', 'နမူနာလုပ်ငန်း']) {
@@ -560,7 +560,7 @@ for (const staleToken of ['ကုန်ပစ္စည်းရွေးခြ�
 }
 if (localizedHomeMain.includes('home-preview') || classTokenCount(localizedHomeMain, 'home-product-entry') !== 1
   || countOccurrences(localizedHomeMain, 'class="button primary"') !== 1
-  || !localizedHomeMain.includes('<a class="button primary" href="/my/shop/">Shop ကို ကြည့်ရန်</a>')
+  || !localizedHomeMain.includes('<a class="button primary" href="/my/shop/">ဆိုင်ကို ကြည့်ရန်</a>')
   || localizedHomeMain.includes('href="/my/contact/"')
   || classTokenCount(localizedHomeMain, 'home-workflow-index') !== 1
   || classTokenCount(localizedHomeMain, 'home-index-list') !== 1
@@ -572,7 +572,7 @@ if (/shop-hero-proof|shop-checkout-(?:390|820|1200)|ကျပ်/.test(localized
 if (localizedHomeMain.includes('class="home-contact"') || !localizedHome.includes('<a class="nav-link" href="/my/contact/">ဆက်သွယ်ရန်</a>')) fail('localized_home_closed_contact_cta_or_navigation_invalid')
 const localizedShop = readStatic('my/shop/index.html')
 if (localizedShop.includes('href="#shop-focus"') || localizedShop.includes('id="shop-focus"') || localizedShop.includes('class="shop-guide-list"')) fail('localized_shop_redundant_basket_guide_present')
-for (const token of ['Shop ကောင်တာ နမူနာမြင်ကွင်း', 'ဆိုင်သည် ဖွံ့ဖြိုးတည်ဆောက်နေသော ကျွန်ုပ်တို့၏ လက်လီအရောင်းလုပ်ငန်းပုံစံဖြစ်သည်။', 'ဤနမူနာတွင် ကုန်ပစ္စည်းများ၊ ခြင်းတောင်းနှင့် စုစုပေါင်းငွေကို အတူပြထားသည်။']) {
+for (const token of ['ကောင်တာအရောင်းကို တစ်မျက်နှာတည်းမှာ ကြည့်ပါ။', 'ကုန်ပစ္စည်းများ၊ ခြင်းတောင်းနှင့် စုစုပေါင်းငွေကို မျက်နှာပြင်တစ်ခုတည်းတွင် မြင်နိုင်သည်။', 'ဤပုံတွင် နမူနာမှတ်တမ်းများကို အသုံးပြုထားသည်။']) {
   if (!localizedShop.includes(token)) fail('localized_shop_scope_missing', { token })
 }
 if (localizedShop.includes('class="shop-hero-actions"')
@@ -592,7 +592,7 @@ if (['shop-checkout-390-my.png', 'shop-checkout-820-my.png', 'shop-checkout-1200
   || countOccurrences(localizedShopBody, 'class="shop-sample-disclosure"') !== 0
   || countOccurrences(localizedShopBody, 'class="home-status"') !== 1
   || !localizedShopBody.includes('စမ်းသပ်အသုံးပြုခွင့်ကို ယခု မဖွင့်သေးပါ။')
-  || !localizedShopBody.includes('<figcaption>Shop နမူနာမျက်နှာပြင် — နမူနာဒေတာသာ ဖြစ်သည်။ ဤစာမျက်နှာတွင် အမှန်တကယ် အရောင်း သို့မဟုတ် ငွေပေးချေမှု မရှိပါ။</figcaption>')
+  || !localizedShopBody.includes('<figcaption>ဆိုင်နမူနာမျက်နှာပြင် — နမူနာဒေတာသာ ဖြစ်သည်။ ဤစာမျက်နှာတွင် အမှန်တကယ် အရောင်း သို့မဟုတ် ငွေပေးချေမှု မရှိပါ။</figcaption>')
   || localizedShopBody.includes('ငှက်ပျောသီး (တစ်ဖီး) · နမူနာလက်ကျန် ၃၄')) fail('localized_shop_capture_or_disclosure_invalid')
 for (const page of manifest.pages) {
   const canonical = new URL(page.route, `${manifest.release.productionDomain}/`).href

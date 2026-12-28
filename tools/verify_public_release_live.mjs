@@ -250,7 +250,7 @@ async function verifyOnce() {
   assert(homepage.includes(homepageClosedStatus), 'homepage_shop_status_missing')
   for (const [route, action] of [
     ['/', '<a class="button primary" href="/shop/">Explore Shop</a>'],
-    ['/my/', '<a class="button primary" href="/my/shop/">Shop ကို ကြည့်ရန်</a>'],
+    ['/my/', '<a class="button primary" href="/my/shop/">ဆိုင်ကို ကြည့်ရန်</a>'],
   ]) assert(pages.get(route)?.includes(action), 'homepage_shop_action_missing', { route, action })
   for (const route of ['/', '/my/']) {
     const main = pages.get(route)?.match(/<main\b[\s\S]*?<\/main>/)?.[0] || ''
@@ -267,8 +267,8 @@ async function verifyOnce() {
       && (main.match(/<picture\b|<img\b/g) || []).length === 0
       && !/shop-hero-proof|shop-mobile-sale|shop-checkout-820|shop-checkout-1200/.test(main)
       && main.includes(isMyanmar
-        ? '<h1>ရောင်းချပုံ မတူသလို POS လည်း ကိုက်ညီသင့်ပါသည်။</h1>'
-        : '<h1>Selling happens differently. Your POS should, too.</h1>')
+        ? '<h1>POS တစ်ခု၊ အရောင်းပုံစံ သုံးမျိုး။</h1>'
+        : '<h1>One POS. Three ways to sell.</h1>')
       && main.includes(isMyanmar
           ? '<p class="home-job">SuperMega သည် မြန်မာနိုင်ငံရှိ ဆိုင်များ၊ ကဖေးများနှင့် ဝန်ဆောင်မှုလုပ်ငန်းများအတွက် POS ထုတ်ကုန်တစ်ခုကို တည်ဆောက်နေပါသည်။</p>'
           : '<p class="home-job">SuperMega is building one point-of-sale product for Myanmar shops, cafés and service businesses.</p>')
@@ -294,15 +294,15 @@ async function verifyOnce() {
     assert(landing.includes(shopClosedStatus), 'landing_status_missing', { product: product.id })
   }
   for (const [route, headline] of [
-    ['/shop/', 'A Shop counter preview.'],
-    ['/my/shop/', 'Shop ကောင်တာ နမူနာမြင်ကွင်း'],
+    ['/shop/', 'The counter, in one view.'],
+    ['/my/shop/', 'ကောင်တာအရောင်းကို တစ်မျက်နှာတည်းမှာ ကြည့်ပါ။'],
   ]) {
     const landing = pages.get(route)
     if (landing != null) assert(landing.includes(`<h1>${headline}</h1>`), 'landing_preview_scope_missing', { route })
   }
   for (const [route, contactRoute, closedStatus] of [
     ['/shop/', '/contact/', shopClosedStatus],
-    ['/my/shop/', '/my/contact/', 'Shop ကို ဖွံ့ဖြိုးနေဆဲဖြစ်သည်။ စမ်းသပ်အသုံးပြုခွင့်ကို ယခု မဖွင့်သေးပါ။'],
+    ['/my/shop/', '/my/contact/', 'ဆိုင်လုပ်ငန်းပုံစံကို ဖွံ့ဖြိုးနေဆဲဖြစ်သည်။ စမ်းသပ်အသုံးပြုခွင့်ကို ယခု မဖွင့်သေးပါ။'],
   ]) {
     const landing = pages.get(route)
     const main = landing?.match(/<main\b[\s\S]*?<\/main>/)?.[0] || ''

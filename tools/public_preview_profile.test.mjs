@@ -197,8 +197,8 @@ function page(pathname){
  if(mutation==='surprise-mailto-single-privacy'&&pathname==='/my/privacy/') html=html.replace('</main>',"<a href='mailto:swanhtet@supermega.dev'>Apply for pilot</a></main>");
  if(mutation==='response-promise'&&pathname==='/contact/') html=html.replace('</main>','<p>We will respond promptly.</p></main>');
  if(mutation==='response-promise-my'&&pathname==='/my/privacy/') html=html.replace('</main>','<p>ပြန်ကြားချက်ကို တစ်ပတ်အတွင်း ရရှိနိုင်ပါသည်။</p></main>');
-  if(mutation==='stale-shop-headline'&&pathname==='/shop/') html=html.replace('<h1>A Shop counter preview.</h1>','<h1>Your counter, in one view.</h1>');
-  if(mutation==='stale-myanmar-shop-headline'&&pathname==='/my/shop/') html=html.replace('<h1>Shop ကောင်တာ နမူနာမြင်ကွင်း</h1>','<h1>ကောင်တာလုပ်ငန်း တစ်နေရာတည်းမှာ</h1>');
+  if(mutation==='stale-shop-headline'&&pathname==='/shop/') html=html.replace('<h1>The counter, in one view.</h1>','<h1>Unverified Shop headline.</h1>');
+  if(mutation==='stale-myanmar-shop-headline'&&pathname==='/my/shop/') html=html.replace('<h1>ကောင်တာအရောင်းကို တစ်မျက်နှာတည်းမှာ ကြည့်ပါ။</h1>','<h1>မစစ်ဆေးရသေးသော ခေါင်းစဉ်</h1>');
  return html;
 }
 child.execFileSync=(executable,args)=>{

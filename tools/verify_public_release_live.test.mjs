@@ -51,10 +51,10 @@ globalThis.fetch=async input=>{
  if(mode==='pilot-pitch'&&u.pathname==='/contact/') html+='<p>Request managed company intelligence.</p>';
  if(mode==='missing-offer'&&u.pathname==='/shop/') html=html.replaceAll('class="platform-image shop-checkout-visual"','REMOVED');
  if(mode==='landing-intake-reintroduced'&&u.pathname==='/shop/') html=html.replace('</main>','<a class="button primary" href="/contact/">Contact us</a></main>');
- if(mode==='unverified-shop-headline'&&u.pathname==='/shop/') html=html.replace('<h1>A Shop counter preview.</h1>','<h1>Your counter, in one view.</h1>');
- if(mode==='unverified-myanmar-shop-headline'&&u.pathname==='/my/shop/') html=html.replace('<h1>Shop ကောင်တာ နမူနာမြင်ကွင်း</h1>','<h1>ကောင်တာလုပ်ငန်း တစ်နေရာတည်းမှာ</h1>');
+ if(mode==='unverified-shop-headline'&&u.pathname==='/shop/') html=html.replace('<h1>The counter, in one view.</h1>','<h1>Unverified Shop headline.</h1>');
+ if(mode==='unverified-myanmar-shop-headline'&&u.pathname==='/my/shop/') html=html.replace('<h1>ကောင်တာအရောင်းကို တစ်မျက်နှာတည်းမှာ ကြည့်ပါ။</h1>','<h1>မစစ်ဆေးရသေးသော ခေါင်းစဉ်</h1>');
  if(mode==='missing-action'&&u.pathname==='/') html=html.replace('<a class="button primary" href="/shop/">Explore Shop</a>','<span class="button primary">REMOVED</span>');
- if(mode==='wrong-myanmar-action'&&u.pathname==='/my/') html=html.replace('<a class="button primary" href="/my/shop/">Shop ကို ကြည့်ရန်</a>','<a class="button primary" href="/shop/">Shop ကို ကြည့်ရန်</a>');
+ if(mode==='wrong-myanmar-action'&&u.pathname==='/my/') html=html.replace('<a class="button primary" href="/my/shop/">ဆိုင်ကို ကြည့်ရန်</a>','<a class="button primary" href="/shop/">ဆိုင်ကို ကြည့်ရန်</a>');
  if(mode==='home-capture-reintroduced'&&u.pathname==='/') html=html.replace('</main>','<img src="/images/shop-checkout-1200-en.png" alt="duplicate"></main>');
  if(mode==='home-contact-reintroduced'&&u.pathname==='/') html=html.replace('</main>','<a class="home-contact-link" href="/contact/">Contact</a></main>');
  if(mode==='dead-public-link'&&u.pathname==='/privacy/') html+='<a href="/missing/">Missing</a>';

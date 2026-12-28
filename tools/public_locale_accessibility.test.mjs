@@ -13,47 +13,42 @@ test('Shop page uses a readable mobile sale and locale-matched tablet and deskto
   const myanmarBody = myanmar.match(/<main\b[\s\S]*?<\/main>/)?.[0] || ''
   assert.match(english, /<html lang="en">/)
   assert.match(myanmar, /<html lang="my">/)
-  for (const image of ['sample-banana.png', 'sample-mango.png', 'shop-checkout-820-en.png', 'shop-checkout-1200-en.png']) {
-    assert.ok(english.includes(`/images/${image}`))
+  assert.doesNotMatch(myanmarBody, /Shop|Café|Service/)
+  for (const size of ['390', '820', '1200']) {
+    assert.ok(english.includes(`/images/shop-checkout-${size}-en.png`))
+    assert.ok(myanmar.includes(`/images/shop-checkout-${size}-my.png`))
+    assert.ok(!myanmar.includes(`/images/shop-checkout-${size}-en.png`))
   }
-  assert.doesNotMatch(english, /shop-sell-390-en\.png|href="#shop-focus"/)
-  assert.match(english, /class="shop-mobile-sale" aria-label="Sample basket"/)
-  assert.match(english, /A Shop counter preview\./)
-  assert.match(english, /Shop is our retail template in development\./)
-  assert.match(english, /This sample shows products, a basket and its total together\./)
+  assert.doesNotMatch(english, /shop-sell-390-en\.png|href="#shop-focus"|class="shop-mobile-sale"|\/images\/sample-banana\.png/)
+  assert.match(english, /class="shop-mobile-capture"/)
+  assert.match(english, /The counter, in one view\./)
+  assert.match(english, /Products, basket and total share one screen\./)
   assert.doesNotMatch(english, /<a class="button primary" href="\/contact\/">Contact us<\/a>|class="shop-hero-actions"/)
   assert.doesNotMatch(english, /Ask about Shop|See Shop screens/)
   assert.doesNotMatch(english, /class="shop-guide-list"|id="shop-focus"|class="shop-contact-bridge"/)
   assert.equal((english.match(/class="shop-sample-disclosure"/g) || []).length, 0)
   assert.equal((english.match(/class="home-status"/g) || []).length, 1)
-  assert.ok(myanmar.includes('/images/sample-banana.png'))
-  assert.ok(myanmar.includes('/images/sample-mango.png'))
-  assert.ok(myanmar.includes('/images/shop-checkout-820-my.png'))
-  assert.ok(myanmar.includes('/images/shop-checkout-1200-my.png'))
   assert.doesNotMatch(myanmar, /shop-sell-390-my\.png|href="#shop-focus"/)
-  assert.ok(!myanmar.includes('/images/shop-checkout-390-en.png'))
-  assert.ok(!myanmar.includes('/images/shop-sell-390-en.png'))
+  assert.doesNotMatch(myanmar, /class="shop-mobile-sale"|\/images\/sample-banana\.png|\/images\/shop-sell-390-en\.png/)
   assert.ok(myanmar.includes('data-shop-locale-proof="myanmar"'))
   assert.match(myanmarBody, /<source media="\(max-width: 900px\)" srcset="\/images\/shop-checkout-820-my\.png"/)
   assert.ok(!myanmar.includes('id="shop"'))
-  assert.match(myanmar, /Shop ကောင်တာ နမူနာမြင်ကွင်း/)
-  assert.match(myanmar, /ဆိုင်သည် ဖွံ့ဖြိုးတည်ဆောက်နေသော ကျွန်ုပ်တို့၏ လက်လီအရောင်းလုပ်ငန်းပုံစံဖြစ်သည်။/)
-  assert.match(myanmar, /ဤနမူနာတွင် ကုန်ပစ္စည်းများ၊ ခြင်းတောင်းနှင့် စုစုပေါင်းငွေကို အတူပြထားသည်။/)
-  assert.match(myanmar, /class="shop-mobile-sale" aria-label="နမူနာခြင်းတောင်း"/)
+  assert.match(myanmar, /ကောင်တာအရောင်းကို တစ်မျက်နှာတည်းမှာ ကြည့်ပါ။/)
+  assert.match(myanmar, /ကုန်ပစ္စည်းများ၊ ခြင်းတောင်းနှင့် စုစုပေါင်းငွေကို မျက်နှာပြင်တစ်ခုတည်းတွင် မြင်နိုင်သည်။/)
+  assert.match(myanmar, /class="shop-mobile-capture"/)
   assert.doesNotMatch(myanmarBody, /id="shop-focus"|class="shop-guide-list"|class="shop-contact-bridge"/)
   assert.equal((myanmarBody.match(/class="shop-sample-disclosure"/g) || []).length, 0)
   assert.equal((myanmarBody.match(/class="home-status"/g) || []).length, 1)
-  assert.match(myanmarBody, /ငှက်ပျောသီး \(တစ်ဖီး\) × ၂/)
   assert.doesNotMatch(myanmarBody, /အက်ပ်မျက်နှာပြင်ပုံ မရရှိသေးပါ|စာသားဖြင့်သာ အကျဉ်းချုပ်/)
   assert.match(myanmar, /href="\/my\/contact\/"/)
-  assert.match(myanmarBody, /<figure class="platform-image shop-checkout-visual" id="shop-preview" aria-label="Shop အရောင်းလုပ်ငန်းစဉ် နမူနာ">/)
+  assert.match(myanmarBody, /<figure class="platform-image shop-checkout-visual" id="shop-preview" aria-label="ဆိုင်အရောင်းလုပ်ငန်းစဉ် နမူနာ">/)
   assert.match(myanmarBody, /<source media="\(max-width: 900px\)" srcset="\/images\/shop-checkout-820-my\.png"/)
-  assert.match(myanmarBody, /src="\/images\/shop-checkout-1200-my\.png" alt="နမူနာကုန်ပစ္စည်းများနှင့် စုစုပေါင်းငွေပါသော Shop အရောင်းမျက်နှာပြင်"/)
-  assert.match(myanmarBody, /<figcaption>Shop နမူနာမျက်နှာပြင် — နမူနာဒေတာသာ ဖြစ်သည်။ ဤစာမျက်နှာတွင် အမှန်တကယ် အရောင်း သို့မဟုတ် ငွေပေးချေမှု မရှိပါ။<\/figcaption>/)
+  assert.match(myanmarBody, /src="\/images\/shop-checkout-1200-my\.png" alt="နမူနာကုန်ပစ္စည်းများနှင့် စုစုပေါင်းငွေပါသော ဆိုင်အရောင်းမျက်နှာပြင်"/)
+  assert.match(myanmarBody, /<figcaption>ဆိုင်နမူနာမျက်နှာပြင် — နမူနာဒေတာသာ ဖြစ်သည်။ ဤစာမျက်နှာတွင် အမှန်တကယ် အရောင်း သို့မဟုတ် ငွေပေးချေမှု မရှိပါ။<\/figcaption>/)
   assert.match(myanmarBody, /စမ်းသပ်အသုံးပြုခွင့်ကို ယခု မဖွင့်သေးပါ။/)
   assert.doesNotMatch(myanmarBody, /<a class="button primary" href="\/my\/contact\/">ဆက်သွယ်ရန်<\/a>|class="shop-hero-actions"/)
   assert.doesNotMatch(myanmarBody, /\b(?:USD|MMK)\b|\$\s*\d|Mango \(each\)|Bananas \(bunch\)/i)
-  assert.equal((myanmarBody.match(/class="shop-mobile-sale"/g) || []).length, 1)
+  assert.equal((myanmarBody.match(/class="shop-mobile-capture"/g) || []).length, 1)
   assert.doesNotMatch(myanmarBody, /shop-grocery-photos\/|နမူနာကုန်ပစ္စည်းဓာတ်ပုံများသာ/)
   assert.doesNotMatch(myanmar, /<meta[^>]+(?:name="description"|property="og:description")[^>]+interface images/)
   assert.doesNotMatch(myanmar, /"description":"[^"]*interface images/)
@@ -64,12 +59,15 @@ test('Myanmar company home offers a localized Shop entry and distinct workflow i
   const home = read('my/index.html')
   const shop = read('my/shop/index.html')
   const body = home.match(/<main\b[\s\S]*?<\/main>/)?.[0] || ''
+  assert.doesNotMatch(body, /Shop|Café|Service/)
   assert.match(home, /<html lang="my">/)
   assert.match(home, /မြန်မာလုပ်ငန်းများအတွက် ဆော့ဖ်ဝဲ/)
-  assert.match(body, /<h1>ရောင်းချပုံ မတူသလို POS လည်း ကိုက်ညီသင့်ပါသည်။<\/h1>/)
+  assert.match(body, /<h1>POS တစ်ခု၊ အရောင်းပုံစံ သုံးမျိုး။<\/h1>/)
   assert.match(body, /SuperMega သည် မြန်မာနိုင်ငံရှိ ဆိုင်များ၊ ကဖေးများနှင့် ဝန်ဆောင်မှုလုပ်ငန်းများအတွက် POS ထုတ်ကုန်တစ်ခုကို တည်ဆောက်နေပါသည်။/)
   assert.ok(body.indexOf('class="home-job"') < body.indexOf('class="home-workflow-index"'))
-  assert.match(body, /<a class="button primary" href="\/my\/shop\/">Shop ကို ကြည့်ရန်<\/a>/)
+  assert.match(body, /<a class="button primary" href="\/my\/shop\/">ဆိုင်ကို ကြည့်ရန်<\/a>/)
+  assert.match(body, /<strong>ဆိုင်<\/strong>[\s\S]*<strong>ကဖေး<\/strong>[\s\S]*<strong>ဝန်ဆောင်မှု<\/strong>/)
+  assert.doesNotMatch(body, /<strong>(?:Shop|Café|Service)<\/strong>/)
   assert.match(body, /aria-label="ဖွံ့ဖြိုးတည်ဆောက်နေသော POS လုပ်ငန်းစဉ်များ"/)
   assert.match(body, /သရုပ်ပြနမူနာ/)
   assert.match(body, /ဖွံ့ဖြိုးတည်ဆောက်နေဆဲ/)
@@ -133,8 +131,8 @@ test('localized header accessible name and closed privacy status match each loca
 
 test('EN and MY Home keep one primary Shop action without an intake action', () => {
   for (const [html, mainHref, primaryAction, heading, status] of [
-    [read('index.html'), '/shop/', 'Explore Shop', 'Selling happens differently. Your POS should, too.', 'Pilot access is not open.'],
-    [read('my/index.html'), '/my/shop/', 'Shop ကို ကြည့်ရန်', 'ရောင်းချပုံ မတူသလို POS လည်း ကိုက်ညီသင့်ပါသည်။', 'စမ်းသပ်အသုံးပြုခွင့်ကို ယခု မဖွင့်သေးပါ။'],
+    [read('index.html'), '/shop/', 'Explore Shop', 'One POS. Three ways to sell.', 'Pilot access is not open.'],
+    [read('my/index.html'), '/my/shop/', 'ဆိုင်ကို ကြည့်ရန်', 'POS တစ်ခု၊ အရောင်းပုံစံ သုံးမျိုး။', 'စမ်းသပ်အသုံးပြုခွင့်ကို ယခု မဖွင့်သေးပါ။'],
   ]) {
     const main = html.match(/<main\b[\s\S]*?<\/main>/)?.[0] || ''
     assert.equal((main.match(/class="button primary"/g) || []).length, 1)
@@ -159,6 +157,7 @@ test('Contact pages state that pilot and support intake are closed', () => {
     [myanmar, 'my', 'ဆက်သွယ်လိုက်ပါ။', 'ဤဝဘ်ဆိုက်မှ စမ်းသပ်အသုံးပြုခွင့် လျှောက်ထားမှုများ သို့မဟုတ် အကူအညီတောင်းဆိုမှုများကို လက်မခံသေးပါ။', 'href="/my/privacy/"', 'ကိုယ်ရေးအချက်အလက်ဆိုင်ရာ အသိပေးချက်'],
   ]) {
     assert.ok(html.includes(`<html lang="${language}">`))
+    if (language === 'my') assert.doesNotMatch(html.match(/<main\b[\s\S]*?<\/main>/)?.[0] || '', /Shop|Café|Service/)
     assert.ok(html.includes(heading))
     assert.ok(html.includes(closedBody))
     assert.match(html, /class="contact-closed journey-panel"/)

@@ -201,8 +201,8 @@ for (const pair of pairedRoutes) {
   validatePreviewLocaleContent(verifiedPages.get(pair.englishRoute), verifiedPages.get(pair.myanmarRoute), pair.myanmarRoute)
 }
 for (const [route, headline] of [
-  ['/shop/', 'A Shop counter preview.'],
-  ['/my/shop/', 'Shop ကောင်တာ နမူနာမြင်ကွင်း'],
+  ['/shop/', 'The counter, in one view.'],
+  ['/my/shop/', 'ကောင်တာအရောင်းကို တစ်မျက်နှာတည်းမှာ ကြည့်ပါ။'],
 ]) {
   if (!verifiedPages.get(route)?.includes(`<h1>${headline}</h1>`)) throw new Error(`preview_shop_headline_unverified:${route}`)
 }
