@@ -213,7 +213,7 @@ check(myanmarShop.includes('aria-label="Shop အရောင်းလုပ်�
   && myanmarShop.includes('ဤနမူနာတွင် ကုန်ပစ္စည်းများ၊ ခြင်းတောင်းနှင့် စုစုပေါင်းငွေကို အတူပြထားသည်။')
   && !myanmarShop.includes('class="shop-hero-actions"')
   && !myanmarShop.includes('<a class="button primary" href="/my/contact/">ဆက်သွယ်ရန်</a>')
-  && myanmarShop.includes('ငှက်ပျောသီး (တစ်ဖီး) × ၂')
+  && myanmarShop.includes('alt="နမူနာခြင်းတောင်း၊ စုစုပေါင်းငွေနှင့် ငွေချေခလုတ်ပါသော Shop အရောင်းမျက်နှာပြင် အသေးစိတ်"')
   && !myanmarShop.includes('shop-grocery-photos/'), 'landing_myanmar_shop_flow_disclosure_is_localized_and_truthful')
 check(myanmarShop.includes('<figcaption>Shop နမူနာမျက်နှာပြင် — နမူနာဒေတာသာ ဖြစ်သည်။ ဤစာမျက်နှာတွင် အမှန်တကယ် အရောင်း သို့မဟုတ် ငွေပေးချေမှု မရှိပါ။</figcaption>'), 'landing_myanmar_shop_figure_has_visible_sample_caption')
 check(new Set(descriptions).size === descriptions.length, 'landing_descriptions_unique')

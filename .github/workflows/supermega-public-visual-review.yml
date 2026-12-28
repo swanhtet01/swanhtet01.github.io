@@ -20,6 +20,7 @@ jobs:
     timeout-minutes: 10
     env:
       REVIEW_SOURCE_SHA: ${{ github.event.pull_request.head.sha }}
+      SUPERMEGA_RELEASE_COMMIT: ${{ github.event.pull_request.head.sha }}
     steps:
       - name: Check out exact website source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -41,6 +42,7 @@ jobs:
         run: |
           set -euo pipefail
           npm run public:build
+          node -e "const release=require('./.vercel/output/static/__release.json');if(release.commit!==process.env.REVIEW_SOURCE_SHA)process.exit(1)"
           node tools/verify_public_vercel_artifact_budget.mjs
           node tools/verify_public_vercel_output.mjs
           node tools/test_public_landing_pages.mjs
