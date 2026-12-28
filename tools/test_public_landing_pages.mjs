@@ -48,6 +48,13 @@ check(publicGeneratorSource.includes('.locale-switch a { min-width: 44px; min-he
   && publicGeneratorSource.includes('.locale-switch a:focus-visible, .nav-link:focus-visible'), 'locale_switch_target_and_focus_source_contract')
 check(publicGeneratorSource.includes('--blue: #5b4ee8;') && publicGeneratorSource.includes('background:#f1f0fb;border:1px solid #dedbf4;'), 'landing_indigo_visual_system_source_contract')
 check(!publicGeneratorSource.includes('#edf4f0') && !publicGeneratorSource.includes('#dce8e1'), 'landing_legacy_green_frames_removed')
+const myanmarFont = readFileSync(resolve(staticDir, 'fonts/NotoSansMyanmar-variable.ttf'))
+const myanmarFontLicense = readFileSync(resolve(staticDir, 'fonts/OFL-NotoSansMyanmar.txt'), 'utf8')
+check(createHash('sha256').update(myanmarFont).digest('hex') === '7abbbfbe2514105d7ce94937aee3feb2ba89b73a256c8b77b5866bd9b83e32ec'
+  && createHash('sha256').update(myanmarFontLicense).digest('hex') === 'c000d317288b00ee3c2bb72f30c57367df29fd9dc31c83bf6e362e21e9178680'
+  && myanmarFontLicense.includes('SIL OPEN FONT LICENSE Version 1.1')
+  && publicGeneratorSource.includes('url("/fonts/NotoSansMyanmar-variable.ttf")')
+  && publicGeneratorSource.includes('html[lang="my"] .eyebrow { font-family: "Noto Sans Myanmar"'), 'myanmar_font_is_self_hosted_with_license')
 
 // Route resolution: landing routes must reach the filesystem handler untouched, while the
 // slash-less and deep variants must 308 onto the canonical landing route.

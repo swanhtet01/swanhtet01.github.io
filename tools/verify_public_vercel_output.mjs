@@ -102,6 +102,8 @@ const expectedStaticFiles = new Set([
   '__release.json',
   'favicon.svg',
   'vercel-insights.js',
+  'fonts/NotoSansMyanmar-variable.ttf',
+  'fonts/OFL-NotoSansMyanmar.txt',
   'images/platform-pages.jpg',
   'images/platform-catalog.jpg',
   'images/sample-banana.png',
@@ -664,6 +666,7 @@ if (config.routes.some((entry) => /contact-submissions/.test(entry.src || '') ||
 if (!config.routes.some((entry) => entry.src === '^/api/health/?$' && entry.dest === '/api/health.js')) fail('public_api_route_missing', { path: '/api/health' })
 if (!config.routes.some((entry) => entry.src === '^/vercel-insights\\.js$' && entry.continue === true && entry.headers?.['cache-control'] === 'no-store, max-age=0')) fail('public_observability_no_store_route_missing')
 if (!config.routes.some((entry) => entry.src === '^/(?:favicon\\.svg|site\\.webmanifest|og-card(?:-(?:shop|plant|website|ecommerce))?\\.png)$' && entry.continue === true && entry.headers?.['cache-control'])) fail('static_asset_cache_route_missing')
+if (!config.routes.some((entry) => entry.src === '^/fonts/(?:NotoSansMyanmar-variable\\.ttf|OFL-NotoSansMyanmar\\.txt)$' && entry.continue === true && entry.headers?.['cache-control'] === 'public, max-age=86400, stale-while-revalidate=604800')) fail('myanmar_font_cache_route_missing')
 if (!config.routes.some((entry) => entry.handle === 'filesystem')) fail('filesystem_route_missing')
 if (!config.routes.some((entry) => entry.src === '^/(.*)$' && entry.status === 404 && entry.dest === '/404.html')) fail('not_found_route_missing')
 

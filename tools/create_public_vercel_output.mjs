@@ -144,6 +144,7 @@ const sharedStyle = `/* Generated using AppDeploy UI skill */
   }
   * { box-sizing: border-box; }
   html { min-width: 320px; scroll-behavior: smooth; background: var(--bg); }
+  @font-face { font-family: "Noto Sans Myanmar"; src: url("/fonts/NotoSansMyanmar-variable.ttf") format("truetype"); font-style: normal; font-weight: 100 900; font-display: swap; }
   body { min-width: 320px; margin: 0; overflow-x: hidden; background: var(--bg); color: var(--ink); font-family: Geist, Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "Myanmar Text", "Noto Sans Myanmar", sans-serif; line-height: 1.55; text-rendering: optimizeLegibility; }
   body::before { display: none; content: ""; }
   body::after { display: none; content: ""; }
@@ -457,6 +458,7 @@ const sharedStyle = `/* Generated using AppDeploy UI skill */
   @media(max-width:900px){.home-identity{padding:70px 0 78px}.home-identity h1{font-size:clamp(50px,8vw,80px)}.home-product-entry{grid-template-columns:minmax(140px,.35fr) minmax(0,1fr);margin-top:70px}.home-entry-actions{grid-column:2;flex-direction:column;align-items:stretch}}
   html[lang="my"] .editorial-hero h1, html[lang="my"] .page-hero h1 { font-size: clamp(30px, 4vw, 46px); line-height: 1.4; letter-spacing: 0; }
   html[lang="my"] body { font-family: "Noto Sans Myanmar", "Myanmar Text", "Segoe UI", sans-serif; line-height: 1.75; }
+  html[lang="my"] .eyebrow { font-family: "Noto Sans Myanmar", sans-serif; letter-spacing: 0; text-transform: none; }
   html[lang="my"] .button { min-height: 52px; padding-block: 10px; font-size: 15px; line-height: 1.65; text-align: center; }
   @media (max-width: 420px) { html[lang="my"] .contact-page .button { width: 100%; } }
   .editorial-hero .lede {max-width:610px;font-size:21px;line-height:1.6;color:var(--muted)}
@@ -1530,6 +1532,7 @@ const vercelConfig = {
     { src: '^/__release\\.json$', headers: { 'cache-control': 'no-store, max-age=0' }, continue: true },
     { src: '^/vercel-insights\\.js$', headers: { 'cache-control': 'no-store, max-age=0' }, continue: true },
     { src: '^/(?:favicon\\.svg|site\\.webmanifest|og-card(?:-(?:shop|plant|website|ecommerce))?\\.png)$', headers: { 'cache-control': 'public, max-age=86400, stale-while-revalidate=604800' }, continue: true },
+    { src: '^/fonts/(?:NotoSansMyanmar-variable\\.ttf|OFL-NotoSansMyanmar\\.txt)$', headers: { 'cache-control': 'public, max-age=86400, stale-while-revalidate=604800' }, continue: true },
     { handle: 'filesystem' },
     { src: '^/my(?:/.*)?$', status: 404, dest: '/my/404.html' },
     { src: '^/(.*)$', status: 404, dest: '/404.html' },
@@ -1558,6 +1561,8 @@ await mkdir(staticDir, { recursive: true })
 await mkdir(functionsDir, { recursive: true })
 
 for (const [relativePath, content] of pageFiles) await writeStatic(relativePath, content)
+// The original Noto font and its OFL license are pinned from google/fonts.
+for (const asset of ['NotoSansMyanmar-variable.ttf', 'OFL-NotoSansMyanmar.txt']) await writeStatic(`fonts/${asset}`, await readFile(resolve(root,'tools/public-assets','fonts',asset)))
 for (const image of ['platform-pages.jpg','platform-catalog.jpg']) await writeStatic(`images/${image}`, await readFile(resolve(root,'tools/public-assets',image)))
 for (const image of ['shop-checkout-820-en.png','shop-checkout-1200-en.png','shop-checkout-820-my.png','shop-checkout-1200-my.png']) await writeStatic(`images/${image}`, await readFile(resolve(root,'tools/public-assets','native-shop-checkout',image)))
 for (const photo of ['banana','mango']) await writeStatic(`images/sample-${photo}.png`, await readFile(resolve(root,'tools/public-assets','shop-grocery-photos',`${photo}.png`)))
