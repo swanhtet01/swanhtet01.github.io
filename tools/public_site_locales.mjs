@@ -30,7 +30,7 @@ export const MY_PUBLIC_COPY = Object.freeze([
   ['Get in touch.', 'ဆက်သွယ်လိုက်ပါ။'],
   ['Ask a question about Shop or SuperMega.', 'Shop သို့မဟုတ် SuperMega အကြောင်း မေးမြန်းနိုင်ပါသည်။'],
   ['Write to SuperMega', 'SuperMega သို့ စာရေးပါ'],
-  ['Write a short question about Shop or SuperMega.', 'Shop သို့မဟုတ် SuperMega အကြောင်း မေးလိုသည်ကို အတိုချုံး ရေးပါ။'],
+  ['Tell us what you sell and how your counter works today. That helps us discuss whether Shop, Café or Service fits your workflow.', 'သင်ရောင်းချသည့်အရာနှင့် လက်ရှိ ကောင်တာလုပ်ငန်းစဉ်ကို ပြောပြပါ။ ထိုအချက်အလက်ဖြင့် Shop၊ Café သို့မဟုတ် Service အမျိုးအစားထဲမှ သင့်လုပ်ငန်းနှင့် ကိုက်ညီနိုင်သည့်အရာကို ဆွေးနွေးနိုင်ပါသည်။'],
   ['Email us', 'အီးမေးလ်ပို့ရန်'],
   ['Please do not send payment details or customer records.', 'ငွေပေးချေမှုအချက်အလက် သို့မဟုတ် ဖောက်သည်မှတ်တမ်းများ မပို့ပါနှင့်။'],
   ['Shop pilot access is not open yet.', 'Shop စမ်းသပ်အသုံးပြုခွင့် မဖွင့်သေးပါ။'],
