@@ -480,28 +480,11 @@ const sharedStyle = `/* Generated using AppDeploy UI skill */
   .shop-hero-actions .button.primary { min-inline-size:168px; padding-inline:22px; border-color:var(--shop); background:var(--shop); box-shadow:0 12px 28px rgba(36,88,216,.16); }
   .shop-hero-actions .button.primary:hover { background:var(--shop-strong); }
   .shop-hero-proof { position:relative; z-index:1; min-width:0; }
-  .shop-mobile-sale { display:none; }
+  .shop-mobile-capture { display:none; }
   @media(max-width:760px){
     .shop-checkout-picture { display:none; }
-    .shop-mobile-sale { display:block; max-width:520px; border:1px solid var(--line-strong); border-radius:12px; padding:18px; background:#fff; }
-    .shop-mobile-sale header { display:flex; align-items:baseline; justify-content:space-between; gap:12px; border-bottom:1px solid var(--line); padding-bottom:14px; }
-    .shop-mobile-sale header span { color:var(--quiet); font-size:13px; font-weight:650; }
-    .shop-mobile-sale header strong { color:var(--ink); font-size:22px; font-weight:750; white-space:nowrap; }
-    .shop-mobile-sale-row { display:grid; grid-template-columns:48px minmax(0,1fr) auto; gap:12px; align-items:center; border-bottom:1px solid var(--line); padding:14px 0; }
-    .shop-mobile-sale-row:last-child { border-bottom:0; padding-bottom:0; }
-    .shop-mobile-sale-row img { width:48px; height:48px; object-fit:cover; border-radius:8px; box-shadow:none; }
-    .shop-mobile-sale-row strong, .shop-mobile-sale-row span { display:block; font-size:13px; line-height:1.4; }
-    .shop-mobile-sale-row strong { color:var(--ink); }
-    .shop-mobile-sale-row span { margin-top:3px; color:var(--quiet); }
-    .shop-mobile-sale-row b { align-self:start; padding-top:3px; font-size:13px; white-space:nowrap; }
-    html[lang="my"] .shop-mobile-sale-row strong, html[lang="my"] .shop-mobile-sale-row span { line-height:1.7; }
-  }
-  @media(max-width:360px){
-    .shop-mobile-sale { padding:14px; }
-    .shop-mobile-sale header { display:block; }
-    .shop-mobile-sale header strong { display:block; margin-top:4px; font-size:21px; }
-    .shop-mobile-sale-row { grid-template-columns:48px minmax(0,1fr); gap:10px; align-items:start; }
-    .shop-mobile-sale-row b { grid-column:2; padding-top:0; }
+    .shop-mobile-capture { display:block; position:relative; width:100%; max-width:390px; height:clamp(430px,67vw,500px); margin-inline:auto; overflow:hidden; border-radius:14px; background:#f4f1ec; }
+    .shop-mobile-capture img { position:absolute; bottom:0; left:0; width:100%; height:auto; max-width:none; border-radius:0; box-shadow:none; }
   }
   .shop-my-visual { min-height:100%; display:flex; flex-direction:column; justify-content:center; border:1px solid var(--line-strong); border-radius:24px; padding:clamp(22px,3vw,36px); background:linear-gradient(145deg,#f1f4ff 0%,#f8f7f1 100%); }
   .shop-my-photo-grid { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:8px; margin:0 0 20px; }
@@ -569,40 +552,32 @@ const sharedStyle = `/* Generated using AppDeploy UI skill */
   .home-product-entry h2 { font-size:clamp(24px,2.4vw,32px); }
   .home-product-entry .home-company-positioning { margin:0 0 4px; color:#596986; font-size:13px; font-weight:650; }
   .home-shop-proof { grid-column:2; grid-row:1 / span 2; align-self:center; }
-  @media(min-width:1101px){.home-identity{grid-template-columns:minmax(310px,.56fr) minmax(0,1.44fr);gap:clamp(24px,3vw,44px);padding:clamp(44px,6vh,76px) 0}.home-identity h1{font-size:clamp(48px,4.7vw,68px);line-height:1.08;letter-spacing:-.045em}.home-shop-proof{border:0;padding:0;background:transparent;box-shadow:none}}
+  @media(min-width:1101px){.home-identity{grid-template-columns:minmax(0,.86fr) minmax(0,1.14fr);gap:clamp(30px,3vw,48px);padding:clamp(60px,8vh,100px) 0}.home-identity h1{max-width:640px;font-size:clamp(52px,4.8vw,66px);line-height:1.08;letter-spacing:-.045em}.home-shop-proof{border:0;padding:0;background:transparent;box-shadow:none}}
   .shop-shell { display:flex; flex-direction:column; min-height:100svh; background:#f7f9fc; }
   .shop-shell > main { flex:1; }
-  .shop-page-hero { grid-template-columns:minmax(260px,.62fr) minmax(0,1.38fr); align-items:center; gap:clamp(28px,4vw,56px); margin:38px auto 72px; border:0; border-radius:28px; padding:clamp(30px,4vw,54px); background:#173c80; box-shadow:0 28px 60px rgba(18,48,108,.19); }
-  .shop-page-hero .eyebrow { color:#bdd1fa; }
-  .shop-page-hero h1 { color:#fff; font-weight:700; text-wrap:balance; }
-  .shop-page-hero .lede { color:#e4ecfc; }
-  .shop-page-hero .home-status { color:#d5e2fb; }
-  .shop-page-hero .shop-checkout-visual.platform-image { border:0; background:#fff; box-shadow:0 22px 50px rgba(6,23,60,.24); }
+  .shop-page-hero { grid-template-columns:minmax(280px,.62fr) minmax(0,1.38fr); align-items:center; gap:clamp(28px,4vw,56px); margin:38px auto 72px; border:1px solid #dbe3f0; border-radius:28px; padding:clamp(30px,4vw,54px); background:linear-gradient(135deg,#fdfdfb 0%,#edf2fb 100%); box-shadow:0 24px 60px rgba(18,48,108,.08); }
+  .shop-page-hero .eyebrow { color:#2458d8; }
+  .shop-page-hero h1 { color:var(--ink); font-size:clamp(39px,4vw,54px); font-weight:710; text-wrap:balance; }
+  .shop-page-hero .lede { color:#41516c; font-size:17px; }
+  .shop-page-hero .home-status { color:#51627e; }
+  .shop-page-hero .shop-checkout-visual.platform-image { border:1px solid #dce4f0; background:#fff; box-shadow:0 18px 42px rgba(18,48,108,.1); }
   .shop-page-hero .shop-checkout-visual figcaption { padding:14px 10px 8px; color:#53627d; line-height:1.65; overflow-wrap:anywhere; }
   html[lang="my"] .shop-page-hero .shop-checkout-visual figcaption { line-height:1.9; }
-  .shop-mobile-sale { box-shadow:0 12px 28px rgba(17,36,77,.12); }
-  .shop-mobile-sale header strong { color:#173c80; font-size:clamp(22px,3vw,28px); }
-  .shop-mobile-sale-row img { border:1px solid #e2e8f2; border-radius:10px; }
   @media(max-width:1100px){.shop-page-hero{grid-template-columns:1fr;align-items:start;margin-top:24px}.shop-hero-copy{max-width:760px;padding-top:0}}
   @media(max-width:760px){
     .home-identity{gap:24px;padding:28px 0 52px}
     .home-story,.home-shop-proof,.home-product-entry.journey-panel{grid-column:1;grid-row:auto}
     .home-product-entry.journey-panel{margin-top:0;padding:18px 18px 20px}
     .home-shop-proof{border-radius:20px;padding:12px}
-    .home-shop-proof .shop-mobile-sale{max-width:none}
-    .shop-page-hero{margin:18px auto 36px;border-radius:22px;padding:30px 20px 24px;background:#173c80;box-shadow:0 16px 34px rgba(18,48,108,.16)}
-    .shop-page-hero .shop-checkout-visual.platform-image{padding:0;background:transparent;box-shadow:none}
-    .shop-page-hero .shop-checkout-visual figcaption{color:#d5e2fb}
-    .shop-page-hero .shop-mobile-sale{max-width:none;border:0;border-radius:16px;padding:16px}
+    .shop-page-hero{margin:18px auto 36px;border-radius:22px;padding:28px 18px 22px;box-shadow:0 14px 32px rgba(18,48,108,.08)}
+    .shop-page-hero .shop-checkout-visual.platform-image{padding:8px;background:#fff}
   }
   @media(max-width:420px){
     .home-identity h1{font-size:clamp(43px,10vw,52px)}
     .shop-page-hero h1{font-size:clamp(38px,10vw,46px)}
     html[lang="my"] .shop-page-hero h1{font-size:clamp(27px,7vw,33px);line-height:1.48}
-    html[lang="my"] .shop-page-hero .shop-mobile-sale-row{grid-template-columns:48px minmax(0,1fr);gap:8px 11px}
-    html[lang="my"] .shop-page-hero .shop-mobile-sale-row b{grid-column:2;padding-top:0}
   }
-  @media(max-width:760px){.home-identity h1{font-size:clamp(40px,9vw,48px)}.home-job{font-size:16px}.home-shop-proof{padding:10px}.home-shop-proof .shop-mobile-sale{padding:16px}}
+  @media(max-width:760px){.home-identity h1{font-size:clamp(40px,9vw,48px)}.home-job{font-size:16px}.home-shop-proof{padding:10px}}
   .home-workflow-index { grid-column:2; grid-row:1 / span 2; align-self:center; min-width:0; border:1px solid #d0daea; border-radius:24px; padding:clamp(24px,3vw,42px); background:#fff; box-shadow:0 22px 50px rgba(22,46,101,.08); }
   .home-index-label { display:block; color:#2354bd; font-size:12px; font-weight:750; letter-spacing:.12em; text-transform:uppercase; }
   .home-index-list { list-style:none; margin:18px 0 0; padding:0; }
@@ -758,15 +733,7 @@ const homeHtml = documentHtml({route:'/',title:homePage.title,description:APP_DE
 function shopSaleVisual(locale) {
  const my = locale === 'my'
  const image = my ? 'my' : 'en'
- const sample = my ? 'နမူနာခြင်းတောင်း' : 'Sample basket'
- const items = my ? [
-   ['banana', 'ငှက်ပျောသီး (တစ်ဖီး) × ၂', 'တစ်ဖီး ၂,၅၀၀ ကျပ်', '၅,၀၀၀ ကျပ်'],
-   ['mango', 'သရက်သီး (တစ်လုံး) × ၁', 'တစ်လုံး ၃,၅၀၀ ကျပ်', '၃,၅၀၀ ကျပ်'],
- ] : [
-   ['banana', 'Bananas (bunch) × 2', '2,500 MMK each', '5,000 MMK'],
-   ['mango', 'Mango (each) × 1', '3,500 MMK each', '3,500 MMK'],
- ]
- const mobile = `<!-- shop-sample-sale:start --><div class="shop-mobile-sale" aria-label="${sample}"><header><span>${sample}</span><strong>${my ? '၈,၅၀၀ ကျပ်' : '8,500 MMK'}</strong></header>${items.map(([photo,name,unit,total]) => `<div class="shop-mobile-sale-row"><img src="/images/sample-${photo}.png" alt="" width="48" height="48" loading="lazy"><div><strong>${name}</strong><span>${unit}</span></div><b>${total}</b></div>`).join('')}</div><!-- shop-sample-sale:end -->`
+ const mobile = `<div class="shop-mobile-capture"><img src="/images/shop-checkout-390-${image}.png" alt="${my ? 'နမူနာခြင်းတောင်း၊ စုစုပေါင်းငွေနှင့် ငွေချေခလုတ်ပါသော Shop အရောင်းမျက်နှာပြင် အသေးစိတ်' : 'Detail from the Shop sample app showing the basket, total and cash action'}" width="390" height="844" loading="lazy" decoding="async"></div>`
  const figure = `<figure class="platform-image shop-checkout-visual" id="shop-preview" aria-label="${my ? 'Shop အရောင်းလုပ်ငန်းစဉ် နမူနာ' : 'Illustrative Shop counter sale'}"><picture class="shop-checkout-picture"><source media="(max-width: 900px)" srcset="/images/shop-checkout-820-${image}.png" type="image/png"><img src="/images/shop-checkout-1200-${image}.png" alt="${my ? 'နမူနာကုန်ပစ္စည်းများနှင့် စုစုပေါင်းငွေပါသော Shop အရောင်းမျက်နှာပြင်' : 'Shop sell screen with sample products, basket and total'}" width="1200" height="900" loading="lazy" decoding="async"></picture>${mobile}<figcaption>${my ? 'Shop နမူနာမျက်နှာပြင် — နမူနာဒေတာသာ ဖြစ်သည်။ ဤစာမျက်နှာတွင် အမှန်တကယ် အရောင်း သို့မဟုတ် ငွေပေးချေမှု မရှိပါ။' : 'Shop sample screen — sample data only. No real sale or payment occurs on this page.'}</figcaption></figure>`
  return `<div class="shop-hero-proof" data-shop-locale-proof="${my ? 'myanmar' : 'english-only'}">${figure}</div>`
 }
@@ -1564,8 +1531,7 @@ for (const [relativePath, content] of pageFiles) await writeStatic(relativePath,
 // The original Noto font and its OFL license are pinned from google/fonts.
 for (const asset of ['NotoSansMyanmar-variable.ttf', 'OFL-NotoSansMyanmar.txt']) await writeStatic(`fonts/${asset}`, await readFile(resolve(root,'tools/public-assets','fonts',asset)))
 for (const image of ['platform-pages.jpg','platform-catalog.jpg']) await writeStatic(`images/${image}`, await readFile(resolve(root,'tools/public-assets',image)))
-for (const image of ['shop-checkout-820-en.png','shop-checkout-1200-en.png','shop-checkout-820-my.png','shop-checkout-1200-my.png']) await writeStatic(`images/${image}`, await readFile(resolve(root,'tools/public-assets','native-shop-checkout',image)))
-for (const photo of ['banana','mango']) await writeStatic(`images/sample-${photo}.png`, await readFile(resolve(root,'tools/public-assets','shop-grocery-photos',`${photo}.png`)))
+for (const image of ['shop-checkout-390-en.png','shop-checkout-820-en.png','shop-checkout-1200-en.png','shop-checkout-390-my.png','shop-checkout-820-my.png','shop-checkout-1200-my.png']) await writeStatic(`images/${image}`, await readFile(resolve(root,'tools/public-assets','native-shop-checkout',image)))
 await writeStatic('favicon.svg', faviconSvg)
 await writeStatic('vercel-insights.js', publicObservabilityScript)
 await writeFile(resolve(staticDir, 'og-card.png'), ogCardPng)

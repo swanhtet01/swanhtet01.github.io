@@ -106,10 +106,10 @@ const expectedStaticFiles = new Set([
   'fonts/OFL-NotoSansMyanmar.txt',
   'images/platform-pages.jpg',
   'images/platform-catalog.jpg',
-  'images/sample-banana.png',
-  'images/sample-mango.png',
+  'images/shop-checkout-390-en.png',
   'images/shop-checkout-820-en.png',
   'images/shop-checkout-1200-en.png',
+  'images/shop-checkout-390-my.png',
   'images/shop-checkout-820-my.png',
   'images/shop-checkout-1200-my.png',
   'og-card.png',
@@ -213,20 +213,17 @@ for (const [route, page] of pages) {
   }
   const expectedCurrent = route === '/shop/' ? 'href="/shop/" aria-current="page"' : route === '/contact/' ? 'href="/contact/" aria-current="page"' : null
   if (expectedCurrent && !page.html.includes(expectedCurrent)) fail('primary_navigation_current_page_missing', { route })
-  let priceCheckHtml = page.html
   if (route === '/shop/') {
-    const sampleSales = [...page.html.matchAll(/<!-- shop-sample-sale:start -->([\s\S]*?)<!-- shop-sample-sale:end -->/g)]
-    if (sampleSales.length !== 1
-      || !sampleSales[0][1].includes('class="shop-mobile-sale"')
-      || (sampleSales[0][1].match(/\bMMK\b/g) || []).length !== 5
-      || !page.html.includes('Shop sample screen — sample data only. No real sale or payment occurs on this page.')) fail('shop_sample_sale_price_boundary_invalid', { route })
-    priceCheckHtml = page.html.replace(sampleSales[0][0], '')
+    if (countOccurrences(page.html, 'class="shop-mobile-capture"') !== 1
+      || page.html.includes('class="shop-mobile-sale"')
+      || !page.html.includes('/images/shop-checkout-390-en.png')
+      || !page.html.includes('Shop sample screen — sample data only. No real sale or payment occurs on this page.')) fail('shop_sample_capture_boundary_invalid', { route })
   }
-  if (route === '/' && (page.html.includes('shop-sample-sale:start')
+  if (route === '/' && (page.html.includes('class="shop-mobile-capture"')
     || page.html.includes('class="shop-hero-proof"')
     || !page.html.includes('class="home-workflow-index"')
     || !page.html.includes('Sample data only. No sale or payment occurs on this website.'))) fail('home_workflow_index_boundary_invalid')
-  if (/\b(?:USD|MMK)\b|\$\s*\d|\d[\d,]*\s*(?:MMK|kyat)/i.test(priceCheckHtml)) fail('public_price_present', { route })
+  if (/\b(?:USD|MMK)\b|\$\s*\d|\d[\d,]*\s*(?:MMK|kyat)/i.test(page.html)) fail('public_price_present', { route })
   if (/target\s*=\s*["']?_blank/i.test(page.html) || page.html.includes('window.open(')) fail('new_tab_navigation_present', { route })
   if (page.html.includes('href="/solutions/"') || page.html.includes('href="/trust/"')) fail('retired_public_navigation_present', { route })
   if (!page.html.includes(`<link rel="canonical" href="${new URL(route, `${manifest.release.productionDomain}/`).href}"`)) fail('canonical_url_wrong', { route })
@@ -347,7 +344,7 @@ if (classTokenCount(homeMain, 'home-product-entry') !== 1
   || classTokenCount(homeMain, 'home-index-list') !== 1
   || !homeMain.includes('<h1>Selling happens differently. Your POS should, too.</h1>')
   || !homeMain.includes('Sample data only. No sale or payment occurs on this website.')
-  || /shop-hero-proof|shop-mobile-sale|shop-checkout-820|shop-checkout-1200/.test(homeMain)) fail('homepage_distinct_workflow_index_missing')
+  || /shop-hero-proof|shop-mobile-capture|shop-mobile-sale|shop-checkout-(?:390|820|1200)/.test(homeMain)) fail('homepage_distinct_workflow_index_missing')
 if (!home.includes('<main class="frame" id="content">')) fail('homepage_contract_missing', { token: 'company layout wrapper' })
 if (home.includes('id="website"') || home.includes('id="ecommerce"')) fail('homepage_internal_product_pitch_present')
 if (home.includes('Sites is managed internally') || home.includes('Commerce is managed internally')) fail('homepage_internal_product_pitch_present')
@@ -389,7 +386,7 @@ for (const [route, html] of [['/', home], ...publicProducts.map(product => [`/${
   if (['/', '/shop/'].includes(route) && /\bsync(?:ed|ing)?\b/i.test(body)) fail('unverified_sync_claim_present', { route })
   if (!['/', '/my/'].includes(route) && !internalDirectRoute && !body.includes('class="platform-image"') && !body.includes('class="platform-image shop-checkout-visual"')) fail('product_visual_missing', { route })
   if (route === '/shop/') {
-    for (const token of ['A Shop counter preview.', 'Shop is our retail template in development.', 'This sample shows products, a basket and its total together.', 'Shop is in development. Pilot access is not open.', 'sample-banana.png', 'sample-mango.png', 'shop-checkout-820-en.png', 'shop-checkout-1200-en.png']) {
+    for (const token of ['A Shop counter preview.', 'Shop is our retail template in development.', 'This sample shows products, a basket and its total together.', 'Shop is in development. Pilot access is not open.', 'shop-checkout-390-en.png', 'shop-checkout-820-en.png', 'shop-checkout-1200-en.png']) {
       if (!body.includes(token)) fail('shop_development_disclosure_missing', { route, token })
     }
     if (countOccurrences(body, 'class="shop-sample-disclosure"') !== 0 || countOccurrences(body, 'class="home-status"') !== 1) fail('shop_single_caption_or_status_missing', { route })
@@ -418,7 +415,7 @@ for (const [route, html] of [['/', home], ...publicProducts.map(product => [`/${
       || classTokenCount(body, 'home-workflow-index') !== 1
       || classTokenCount(body, 'home-index-list') !== 1
       || classTokenCount(body, 'shop-checkout-visual') !== 0
-      || classTokenCount(body, 'shop-mobile-sale') !== 0) fail('homepage_distinct_workflow_index_missing', { route })
+      || classTokenCount(body, 'shop-mobile-capture') !== 0) fail('homepage_distinct_workflow_index_missing', { route })
     if (body.includes('id="website"') || body.includes('id="ecommerce"')) fail('homepage_internal_product_pitch_present', { route })
     if (body.includes('class="feature-line"')) fail('homepage_feature_availability_claim_present', { route })
   } else if (internalDirectRoute) {
@@ -570,8 +567,8 @@ if (localizedHomeMain.includes('home-preview') || classTokenCount(localizedHomeM
   || !localizedHomeMain.includes('aria-label="ဖွံ့ဖြိုးတည်ဆောက်နေသော POS လုပ်ငန်းစဉ်များ"')
   || !localizedHomeMain.includes('သရုပ်ပြနမူနာ')
   || !localizedHomeMain.includes('ဖွံ့ဖြိုးတည်ဆောက်နေဆဲ')
-  || /shop-hero-proof|shop-mobile-sale|shop-checkout-820|shop-checkout-1200|\bMMK\b/.test(localizedHomeMain)) fail('localized_home_distinct_workflow_index_invalid')
-if (/<!-- shop-sample-sale:start -->|shop-hero-proof|shop-checkout-820|shop-checkout-1200|ကျပ်/.test(localizedHomeMain)) fail('localized_home_sample_price_boundary_invalid')
+  || /shop-hero-proof|shop-mobile-capture|shop-mobile-sale|shop-checkout-(?:390|820|1200)|\bMMK\b/.test(localizedHomeMain)) fail('localized_home_distinct_workflow_index_invalid')
+if (/shop-hero-proof|shop-checkout-(?:390|820|1200)|ကျပ်/.test(localizedHomeMain)) fail('localized_home_sample_price_boundary_invalid')
 if (localizedHomeMain.includes('class="home-contact"') || !localizedHome.includes('<a class="nav-link" href="/my/contact/">ဆက်သွယ်ရန်</a>')) fail('localized_home_closed_contact_cta_or_navigation_invalid')
 const localizedShop = readStatic('my/shop/index.html')
 if (localizedShop.includes('href="#shop-focus"') || localizedShop.includes('id="shop-focus"') || localizedShop.includes('class="shop-guide-list"')) fail('localized_shop_redundant_basket_guide_present')
@@ -582,19 +579,15 @@ if (localizedShop.includes('class="shop-hero-actions"')
   || localizedShop.includes('<a class="button primary" href="/my/contact/">ဆက်သွယ်ရန်</a>')
   || countOccurrences(localizedShop, 'class="button primary"') !== 0) fail('localized_shop_intake_action_present')
 const localizedShopBody = localizedShop.match(/<main\b[\s\S]*?<\/main>/)?.[0] || ''
-const localizedSampleSales = [...localizedShopBody.matchAll(/<!-- shop-sample-sale:start -->([\s\S]*?)<!-- shop-sample-sale:end -->/g)]
-if (countOccurrences(localizedShopBody, 'class="shop-mobile-sale"') !== 1
+if (countOccurrences(localizedShopBody, 'class="shop-mobile-capture"') !== 1
   || /\b(?:USD|MMK)\b|\$\s*\d/i.test(localizedShopBody)
   || localizedShopBody.includes('Mango (each)')
   || localizedShopBody.includes('Bananas (bunch)')) fail('localized_shop_english_sample_residue')
-if (localizedSampleSales.length !== 1
-  || !localizedSampleSales[0][1].includes('class="shop-mobile-sale"')
-  || (localizedSampleSales[0][1].match(/ကျပ်/g) || []).length !== 5
-  || /\b(?:USD|MMK)\b|\$\s*\d/i.test(localizedSampleSales[0][1])) fail('localized_shop_sample_sale_price_boundary_invalid')
-if (['sample-banana.png', 'sample-mango.png', 'shop-checkout-820-my.png', 'shop-checkout-1200-my.png'].some(asset => !localizedShop.includes(`/images/${asset}`))
-  || ['shop-sell-390-en.png', 'shop-checkout-390-my.png', 'shop-checkout-390-sale-sheet-en.png', 'shop-checkout-820-en.png', 'shop-checkout-1200-en.png'].some(asset => localizedShop.includes(asset))
+if (['shop-checkout-390-my.png', 'shop-checkout-820-my.png', 'shop-checkout-1200-my.png'].some(asset => !localizedShop.includes(`/images/${asset}`))
+  || ['shop-sell-390-en.png', 'shop-checkout-390-en.png', 'shop-checkout-390-sale-sheet-en.png', 'shop-checkout-820-en.png', 'shop-checkout-1200-en.png'].some(asset => localizedShop.includes(asset))
   || localizedShop.includes('shop-sell-390-my.png')
-  || !localizedShop.includes('class="shop-mobile-sale"')
+  || !localizedShop.includes('class="shop-mobile-capture"')
+  || localizedShop.includes('class="shop-mobile-sale"')
   || !localizedShop.includes('data-shop-locale-proof="myanmar"')
   || countOccurrences(localizedShopBody, 'class="shop-sample-disclosure"') !== 0
   || countOccurrences(localizedShopBody, 'class="home-status"') !== 1

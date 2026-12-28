@@ -65,8 +65,12 @@ jobs:
               grep -Fq "<link rel=\"canonical\" href=\"https://supermega.dev/$prefix$path\"" \
                 "$RUNNER_TEMP/public-visual-route.html"
               grep -Fq '<main class=' "$RUNNER_TEMP/public-visual-route.html"
-              for size in mobile desktop; do
-                if [ "$size" = mobile ]; then dimensions="390,844"; else dimensions="1280,800"; fi
+              sizes=(mobile desktop)
+              if [ "$route" = shop ]; then sizes+=(tablet); fi
+              for size in "${sizes[@]}"; do
+                if [ "$size" = mobile ]; then dimensions="390,844";
+                elif [ "$size" = tablet ]; then dimensions="760,800";
+                else dimensions="1280,800"; fi
                 "$chrome" --headless=new --no-sandbox --disable-gpu --disable-dev-shm-usage --hide-scrollbars \
                   --window-size="$dimensions" --force-device-scale-factor=1 --virtual-time-budget=3000 \
                   --screenshot="visual-evidence/$route-$locale-$size.png" \
@@ -85,7 +89,7 @@ jobs:
               if data[:8] != b'\x89PNG\r\n\x1a\n':
                   raise SystemExit(f'not_png:{image.name}')
               actual = unpack('>II', data[16:24])
-              expected = (390, 844) if image.stem.endswith('-mobile') else (1280, 800)
+              expected = (390, 844) if image.stem.endswith('-mobile') else ((760, 800) if image.stem.endswith('-tablet') else (1280, 800))
               if actual != expected:
                   raise SystemExit(f'viewport_mismatch:{image.name}:{actual}:{expected}')
           PY
