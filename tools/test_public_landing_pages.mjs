@@ -1,8 +1,10 @@
 import { managedPortalEntryPath, managedAccountRequestUrl } from '../showroom/src/core/account-routes.ts'
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { basename, resolve, sep } from 'node:path'
 import { runInNewContext } from 'node:vm'
 
 import { validatePlantBusinessTemplates } from '../showroom/src/products/plant/business-templates.ts'
@@ -167,7 +169,14 @@ for (const page of landingPages) {
       && !html.includes('/images/sample-banana.png')
       && !html.includes('/images/sample-mango.png')
       && !html.includes('shop-sell-390-en.png')
-      && !html.includes('data:image/gif;base64'), 'landing_shop_mobile_shows_product_basket_total_from_one_capture')
+      && !html.includes('data:image/gif;base64'), 'landing_shop_mobile_shows_product_total_basket_from_one_capture')
+    const productIndex = html.indexOf('class="shop-proof-crop shop-proof-product"')
+    const totalIndex = html.indexOf('class="shop-proof-crop shop-proof-total"')
+    const basketIndex = html.indexOf('class="shop-proof-crop shop-proof-basket"')
+    check(productIndex >= 0 && productIndex < totalIndex && totalIndex < basketIndex,
+      'landing_shop_mobile_product_total_basket_order')
+    check(html.includes('class="shop-mobile-proof" role="group" aria-label="Product, total and basket details cropped from one Shop sample screen"'),
+      'landing_shop_mobile_group_label_matches_order')
     check(html.includes('.shop-page-hero { display:grid; grid-template-columns:minmax(300px,.68fr) minmax(0,1.32fr);'), 'landing_shop_desktop_proof_beside_copy')
     check(html.includes('aria-label="Illustrative Shop counter sale"') && html.includes('alt="Shop sell screen with sample products, basket and total"'), 'landing_shop_proof_is_labeled_as_sell_screen')
     check(html.includes('<figcaption>Shop sample screen — sample data only. No real sale or payment occurs on this page.</figcaption>'), 'landing_shop_figure_has_visible_sample_caption')
@@ -349,7 +358,7 @@ for (const [route, html] of [['home', home], ['shop', shopLanding]]) {
 }
 for (const [route, html] of [['/', home], ['/shop/', shopLanding], ['/contact/', contact]]) {
   const header = html.match(/<header class="site-header">([\s\S]*?)<\/header>/)?.[0] || ''
-  check(header.includes('<img class="brand-mark" src="/favicon.svg" alt="" width="54" height="44">'), `shared_company_mark:${route}`)
+  check(header.includes('<svg class="brand-mark" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 44" width="54" height="44" aria-hidden="true" focusable="false"><path d="M10 9 26 22 10 35M35 35h27" fill="none" stroke="#2563eb" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>'), `shared_company_mark:${route}`)
   check(header.includes('<nav class="nav" aria-label="Primary navigation">'), `shared_primary_navigation:${route}`)
   check(header.includes('<a class="nav-link" href="/shop/"'), `shared_shop_navigation:${route}`)
   check(header.includes('<a class="nav-link" href="/contact/"'), `shared_contact_navigation:${route}`)
@@ -583,6 +592,13 @@ const localizedShop = readStatic('my/shop/index.html')
 const localizedContact = readStatic('my/contact/index.html')
 const localizedPrivacy = readStatic('my/privacy/index.html')
 const localizedShopMain = localizedShop.match(/<main class="frame" id="content">[\s\S]*?<\/main>/)?.[0] || ''
+const myProductIndex = localizedShopMain.indexOf('class="shop-proof-crop shop-proof-product"')
+const myTotalIndex = localizedShopMain.indexOf('class="shop-proof-crop shop-proof-total"')
+const myBasketIndex = localizedShopMain.indexOf('class="shop-proof-crop shop-proof-basket"')
+check(myProductIndex >= 0 && myProductIndex < myTotalIndex && myTotalIndex < myBasketIndex,
+  'localized_shop_mobile_product_total_basket_order')
+check(localizedShopMain.includes('class="shop-mobile-proof" role="group" aria-label="ဆိုင်နမူနာမျက်နှာပြင်တစ်ခုမှ ပစ္စည်း၊ စုစုပေါင်းငွေနှင့် ခြင်းတောင်း အသေးစိတ်"'),
+  'localized_shop_mobile_group_label_matches_order')
 check(!/\b(?:Sites|Commerce)\b/.test(localizedHomeMain) && !/\b(?:Sites|Commerce)\b/.test(localizedShopMain), 'localized_home_and_shop_do_not_pitch_internal_products')
 for (const [route, html] of [['localized_home', localizedHome], ['localized_shop', localizedShop]]) {
   check(!/\bsync(?:ed|ing)?\b/i.test(html), `${route}_does_not_claim_unverified_sync`)
@@ -653,5 +669,33 @@ for (const id of activeIds) {
   const html = readStatic(`${id}/index.html`)
   check(!html.includes('<details class="frame product-details">'), `workflows_not_hidden:${id}`)
   check(!html.includes('id="trades"') && !html.includes('id="free-sample"'), `no_sample_catalog:${id}`)
+}
+
+// Run the real output verifier against a copied build. A second SVG shape
+// must fail even when the expected path, color and viewBox remain present.
+const tempRoot = resolve(tmpdir())
+const brandScratch = mkdtempSync(resolve(tempRoot, 'supermega-brand-check-'))
+try {
+  mkdirSync(resolve(brandScratch, '.vercel'), { recursive: true })
+  cpSync(resolve(root, '.vercel', 'output'), resolve(brandScratch, '.vercel', 'output'),
+    { recursive: true })
+  copyFileSync(resolve(root, 'site-manifest.json'), resolve(brandScratch, 'site-manifest.json'))
+  const verifyBrandOutput = () => spawnSync(process.execPath,
+    [resolve(root, 'tools', 'verify_public_vercel_output.mjs')],
+    { cwd: brandScratch, encoding: 'utf8', timeout: 90_000, maxBuffer: 2 * 1024 * 1024 })
+  const baseline = verifyBrandOutput()
+  check(baseline.status === 0, 'brand_unmodified_output_verifier_passes')
+  const faviconPath = resolve(brandScratch, '.vercel', 'output', 'static', 'favicon.svg')
+  const favicon = readFileSync(faviconPath, 'utf8')
+  check(favicon.includes('</svg>'), 'brand_mutation_has_svg_close')
+  writeFileSync(faviconPath, favicon.replace('</svg>', '<circle cx="36" cy="36" r="35" fill="#14243d"/></svg>'))
+  const altered = verifyBrandOutput()
+  check(altered.status === 1 && /"code": "brand_mark_exact_svg_mismatch"/.test(altered.stderr || ''),
+    'brand_extra_svg_shape_rejected_by_output_verifier')
+} finally {
+  if (!brandScratch.startsWith(`${tempRoot}${sep}`) || !basename(brandScratch).startsWith('supermega-brand-check-')) {
+    throw new Error('brand_scratch_cleanup_target_invalid')
+  }
+  rmSync(brandScratch, { recursive: true, force: true })
 }
 console.log(JSON.stringify({ ok: true, contract: 'supermega_public_landing_pages', checks, routes: landingPages.map((page) => page.route) }))

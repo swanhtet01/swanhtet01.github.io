@@ -623,10 +623,9 @@ const AA_PINS = [
     was: 4.32,
   },
   {
-    // NOT repaired by this lane -- it was already over the floor at 4.71 and --core-green did
-    // not move. Pinned anyway because it is the tightest figure on the red tint that no token
-    // change is watching, so deepening the tint would drop it silently while every pin above
-    // still passed. Stricter than the defect required, deliberately.
+    // The original accent measured 4.71 here. The cobalt brand update alone measured
+    // 4.37 on the urgent red tint, so the light-theme link now has a darker cobalt shade.
+    // Pin the computed contrast so later palette changes cannot silently undo the fix.
     text: '.production-mode-banner > a',
     on: '.storage-durability-banner[data-headroom="urgent"]',
     surface: () => bannerSurface('.storage-durability-banner[data-headroom="urgent"]'),

@@ -115,7 +115,12 @@ const previewAppBinding = parsePreviewAppBinding(
 )
 if (previewAppBinding) release.previewNavigation = previewAppBinding
 
-const faviconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="8 12 48 40" role="img" aria-label="SuperMega terminal mark" shape-rendering="geometricPrecision"><path d="M13 18 27 32 13 46" fill="none" stroke="${brand.colors.accent}" stroke-width="4.5" stroke-linecap="square" stroke-linejoin="miter"/><path d="M34 46h17" fill="none" stroke="${brand.colors.ink}" stroke-width="4.5" stroke-linecap="square"/></svg>\n`
+// Match the single unboxed mark used by the Shop shell and native launchers.
+// Only the browser tab needs vertical centering in a square SVG canvas.
+const terminalMarkPath = 'M10 9 26 22 10 35M35 35h27'
+const terminalMarkStroke = `fill="none" stroke="${brand.colors.accent}" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"`
+const faviconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 72" role="img" aria-label="SuperMega terminal mark" shape-rendering="geometricPrecision"><path d="${terminalMarkPath}" transform="translate(0 14)" ${terminalMarkStroke}/></svg>\n`
+const headerMarkSvg = `<svg class="brand-mark" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 44" width="54" height="44" aria-hidden="true" focusable="false"><path d="${terminalMarkPath}" ${terminalMarkStroke}/></svg>`
 
 const sharedStyle = `/* Generated using AppDeploy UI skill */
   :root {
@@ -665,7 +670,7 @@ const sharedStyle = `/* Generated using AppDeploy UI skill */
 `
 
 function brandHtml() {
-  return `<a class="brand" href="/" aria-label="SuperMega home"><img class="brand-mark" src="/favicon.svg" alt="" width="54" height="44"><span class="brand-wordmark" translate="no" aria-hidden="true">SuperMega</span></a>`
+  return `<a class="brand" href="/" aria-label="SuperMega home">${headerMarkSvg}<span class="brand-wordmark" translate="no" aria-hidden="true">SuperMega</span></a>`
 }
 
 function localeSwitchHtml(route, locale = 'en') {
@@ -808,7 +813,7 @@ function shopSaleVisual(locale) {
   const mobileProduct = `<div class="shop-proof-crop shop-proof-product"><img src="${visual}" alt="${my ? 'ဆိုင်နမူနာမျက်နှာပြင်ရှိ ပစ္စည်းရှာဖွေရန်အကွက်နှင့် ထည့်ရန်ခလုတ်များ' : 'Product search and Add buttons in the Shop sample screen'}" width="820" height="1000" loading="eager" fetchpriority="high"></div>`
   const mobileTotal = `<div class="shop-proof-crop shop-proof-total"><img src="${visual}" alt="${my ? 'ဆိုင်နမူနာ စုစုပေါင်းငွေနှင့် ငွေသားအရောင်းခလုတ်' : 'Displayed total and cash action in the Shop sample basket'}" width="820" height="1000" loading="eager"></div>`
   const mobileBasket = `<div class="shop-proof-crop shop-proof-basket"><img src="${visual}" alt="${my ? 'ဆိုင်နမူနာခြင်းတောင်းရှိ ပစ္စည်းများနှင့် အရေအတွက်များ' : 'Items and quantities in the Shop sample basket'}" width="820" height="1000" loading="eager"></div>`
-  const mobile = `<div class="shop-mobile-proof" role="group" aria-label="${my ? 'ဆိုင်နမူနာမျက်နှာပြင်တစ်ခုမှ ပစ္စည်း၊ ခြင်းတောင်းနှင့် စုစုပေါင်းငွေ အသေးစိတ်' : 'Product, basket and total details cropped from one Shop sample screen'}">${mobileProduct}${mobileBasket}${mobileTotal}</div>`
+  const mobile = `<div class="shop-mobile-proof" role="group" aria-label="${my ? 'ဆိုင်နမူနာမျက်နှာပြင်တစ်ခုမှ ပစ္စည်း၊ စုစုပေါင်းငွေနှင့် ခြင်းတောင်း အသေးစိတ်' : 'Product, total and basket details cropped from one Shop sample screen'}">${mobileProduct}${mobileTotal}${mobileBasket}</div>`
   const figure = `<figure class="platform-image shop-checkout-visual" id="shop-preview" aria-label="${my ? 'ဆိုင်အရောင်းလုပ်ငန်းစဉ် နမူနာ' : 'Illustrative Shop counter sale'}"><picture class="shop-checkout-picture"><source media="(min-width: 1101px)" srcset="${desktopVisual}" width="1200" height="900"><img src="${visual}" alt="${my ? 'နမူနာကုန်ပစ္စည်းများနှင့် စုစုပေါင်းငွေပါသော ဆိုင်အရောင်းမျက်နှာပြင်' : 'Shop sell screen with sample products, basket and total'}" width="820" height="1000" loading="eager" fetchpriority="high"></picture>${mobile}<figcaption>${my ? 'ဆိုင်နမူနာမျက်နှာပြင် — နမူနာဒေတာသာ ဖြစ်သည်။ ဤစာမျက်နှာတွင် အမှန်တကယ် အရောင်း သို့မဟုတ် ငွေပေးချေမှု မရှိပါ။' : 'Shop sample screen — sample data only. No real sale or payment occurs on this page.'}</figcaption></figure>`
  return `<div class="shop-hero-proof" data-shop-locale-proof="${my ? 'myanmar' : 'english-only'}">${figure}</div>`
 }

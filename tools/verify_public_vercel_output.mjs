@@ -10,6 +10,10 @@ const staticDir = resolve(root, '.vercel', 'output', 'static')
 const functionsDir = resolve(root, '.vercel', 'output', 'functions', 'api')
 const configPath = resolve(root, '.vercel', 'output', 'config.json')
 const manifest = JSON.parse(readFileSync(resolve(root, 'site-manifest.json'), 'utf8'))
+// Pinned to the same unboxed path, cobalt and round stroke used by the Shop
+// shell and native launchers. Compare whole SVGs so extra backing shapes fail.
+const expectedHeaderMark = '<svg class="brand-mark" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 44" width="54" height="44" aria-hidden="true" focusable="false"><path d="M10 9 26 22 10 35M35 35h27" fill="none" stroke="#2563eb" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+const expectedFavicon = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 72" role="img" aria-label="SuperMega terminal mark" shape-rendering="geometricPrecision"><path d="M10 9 26 22 10 35M35 35h27" transform="translate(0 14)" fill="none" stroke="#2563eb" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>\n'
 
 function fail(code, detail = {}) {
   console.error(JSON.stringify({ ok: false, contract: 'supermega_public_output', code, ...detail }, null, 2))
@@ -136,7 +140,7 @@ const sharedRequired = [
   '.skip-link { position: fixed; z-index: 60; top: 12px; left: 12px; min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; padding: 10px 14px; border-radius: 10px; background: var(--ink); color: #ffffff; font-size: 13px; font-weight: 720; text-decoration: none; transform: translateY(-160%); }',
   '.skip-link:focus { transform: translateY(0); }',
   'aria-label="SuperMega home"',
-  '<img class="brand-mark" src="/favicon.svg" alt="" width="54" height="44">',
+  expectedHeaderMark,
   '<nav class="nav" aria-label="Primary navigation">',
   '<script src="/vercel-insights.js"></script>',
   'href="/privacy/">Privacy</a>',
@@ -508,10 +512,8 @@ const favicon = readStatic('favicon.svg')
 if (manifest.brand.colors.accent !== '#2563eb' || manifest.brand.colors.ink !== '#14243d') fail('brand_cobalt_ink_contract_missing')
 if (/#5b4ee8|#4538c8|rgba\(91,78,232|#f1f0fb|#dedbf4|font-family:Georgia/.test(home)) fail('legacy_indigo_style_present')
 if (home.includes('class="hero-brand"')) fail('homepage_duplicate_brand_lockup_present')
-for (const token of ['SuperMega terminal mark', 'viewBox="8 12 48 40"', manifest.brand.colors.accent, manifest.brand.colors.ink]) {
-  if (!favicon.includes(token)) fail('brand_mark_contract_missing', { token })
-}
-if (favicon.includes('<rect') || home.includes('class="brand-name"')) fail('square_backing_or_text_only_header_returned')
+if (favicon !== expectedFavicon) fail('brand_mark_exact_svg_mismatch')
+if (home.includes('class="brand-name"')) fail('text_only_header_returned')
 
 for (const cardFile of ['og-card.png', ...manifest.customerProducts.map((product) => `og-card-${product.id}.png`)]) {
   const ogCardPath = resolve(staticDir, cardFile)
