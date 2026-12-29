@@ -28,7 +28,7 @@ test('app fetch rejects redirects without following another release endpoint', a
 })
 
 test('protected app and public page CLI reads have deadlines and preserve deployment arguments', async () => {
-  for (const [code, invocation, publicPreview] of [[appGet, "get('/__release.json', 1)", false], [extract(preview, 'function get(', 'function validateClosedContactJourney'), "get('/__release.json')", true]]) {
+  for (const [code, invocation, publicPreview] of [[appGet, "get('/__release.json', 1)", false], [extract(preview, 'function get(', 'function validateContactDraftJourney'), "get('/__release.json')", true]]) {
     let call
     const value = await vm.runInNewContext(`${code}; ${invocation}`, {
       protectedPreview: true, baseUrl: 'https://candidate.vercel.app', expectedCommit: '', process: {platform:'linux'}, cliEnv:{}, maxAttempts:1,

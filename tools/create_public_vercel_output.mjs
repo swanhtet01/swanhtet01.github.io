@@ -115,7 +115,7 @@ const previewAppBinding = parsePreviewAppBinding(
 )
 if (previewAppBinding) release.previewNavigation = previewAppBinding
 
-const faviconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="SuperMega terminal mark" shape-rendering="geometricPrecision"><rect width="64" height="64" rx="8" fill="${brand.colors.background}"/><rect x="1" y="1" width="62" height="62" rx="7" fill="none" stroke="${brand.colors.ink}" stroke-opacity=".16"/><path d="M13 18 27 32 13 46" fill="none" stroke="${brand.colors.accent}" stroke-width="4.5" stroke-linecap="square" stroke-linejoin="miter"/><path d="M34 46h17" fill="none" stroke="${brand.colors.ink}" stroke-width="4.5" stroke-linecap="square"/></svg>\n`
+const faviconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="8 12 48 40" role="img" aria-label="SuperMega terminal mark" shape-rendering="geometricPrecision"><path d="M13 18 27 32 13 46" fill="none" stroke="${brand.colors.accent}" stroke-width="4.5" stroke-linecap="square" stroke-linejoin="miter"/><path d="M34 46h17" fill="none" stroke="${brand.colors.ink}" stroke-width="4.5" stroke-linecap="square"/></svg>\n`
 
 const sharedStyle = `/* Generated using AppDeploy UI skill */
   :root {
@@ -159,8 +159,9 @@ const sharedStyle = `/* Generated using AppDeploy UI skill */
   .frame { width: min(calc(100% - 48px), 1200px); margin-inline: auto; }
   .site-header { position: sticky; top: 0; z-index: 40; border-bottom: 1px solid var(--line); background: rgba(255,255,255,.96); backdrop-filter: blur(18px); }
   .header-inner { min-height: 72px; display: flex; align-items: center; justify-content: space-between; gap: 18px; }
-  .brand { display: inline-flex; min-height: 44px; align-items: center; text-decoration: none; font-size: 13px; font-weight: 760; letter-spacing: -.015em; white-space: nowrap; }
-  .brand-name { color: var(--ink); }
+  .brand { display: inline-flex; width: 54px; min-height: 44px; align-items: center; justify-content: center; border-radius: 10px; text-decoration: none; }
+  .brand-mark { width: 54px; height: 44px; object-fit: contain; }
+  .brand:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
   .nav { display: flex; min-width: 0; align-items: center; justify-content: flex-end; gap: 4px; }
   .nav-link { min-height: 44px; display: inline-flex; align-items: center; border-radius: 10px; padding: 0 11px; color: var(--muted); font-size: 13px; font-weight: 720; text-decoration: none; }
   .nav-link:hover, .nav-link[aria-current="page"] { background: var(--green-soft); color: var(--ink); }
@@ -487,11 +488,18 @@ const sharedStyle = `/* Generated using AppDeploy UI skill */
   .shop-hero-actions .button.primary { min-inline-size:168px; padding-inline:22px; border-color:var(--shop); background:var(--shop); box-shadow:0 12px 28px rgba(36,88,216,.16); }
   .shop-hero-actions .button.primary:hover { background:var(--shop-strong); }
   .shop-hero-proof { position:relative; z-index:1; min-width:0; }
-  .shop-mobile-capture { display:none; }
-  @media(max-width:760px){
+  .shop-mobile-proof { display:none; }
+  @media(max-width:560px){
     .shop-checkout-picture { display:none; }
-    .shop-mobile-capture { display:block; position:relative; width:100%; max-width:390px; height:clamp(430px,67vw,500px); margin-inline:auto; overflow:hidden; border-radius:14px; background:#f4f1ec; }
-    .shop-mobile-capture img { position:absolute; bottom:0; left:0; width:100%; height:auto; max-width:none; border-radius:0; box-shadow:none; }
+    .shop-mobile-proof { display:grid; gap:8px; width:100%; max-width:390px; margin-inline:auto; }
+    .shop-proof-crop { width:100%; overflow:hidden; border:1px solid #dce4eb; border-radius:8px; background:#f7f4ee; }
+    .shop-proof-crop img { width:241%; max-width:none; height:auto; margin-left:-141%; box-shadow:none; }
+    .shop-proof-product { aspect-ratio:1.15; }
+    .shop-proof-product img { width:195%; margin-left:-5%; margin-top:-30%; }
+    .shop-proof-basket { aspect-ratio:1.2; }
+    .shop-proof-basket img { margin-top:-23%; }
+    .shop-proof-total { aspect-ratio:1.3; }
+    .shop-proof-total img { margin-top:-197%; }
   }
   .shop-my-visual { min-height:100%; display:flex; flex-direction:column; justify-content:center; border:1px solid var(--line-strong); border-radius:24px; padding:clamp(22px,3vw,36px); background:linear-gradient(145deg,#f1f4ff 0%,#f8f7f1 100%); }
   .shop-my-photo-grid { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:8px; margin:0 0 20px; }
@@ -514,7 +522,8 @@ const sharedStyle = `/* Generated using AppDeploy UI skill */
   @media(max-width:560px){.shop-checkout-visual.platform-image{padding:10px}}
   @media(max-width:760px){.header-inner{gap:8px}.header-actions{gap:2px}.locale-switch{margin-right:2px}.nav{gap:0}.nav-link{padding-inline:7px;font-size:12px}.editorial-hero{padding:64px 0 40px}.editorial-hero .lede{font-size:18px}.story-heading{grid-template-columns:1fr;gap:18px}.product-story{padding:48px 0}.platform-image{padding:10px;border-radius:14px}.platform-image img{border-radius:8px}.feature-line{gap:12px 20px}}
   @media(max-width:1100px){.shop-page-hero{grid-template-columns:minmax(0,1fr);gap:30px}.shop-hero-copy{max-width:640px}}
-  @media(max-width:420px){.site-header .header-inner{position:relative;flex-wrap:wrap;justify-content:flex-start;align-content:center;gap:0;min-height:100px;padding-block:7px}.site-header .header-inner>.brand{flex:0 0 100%;min-height:44px;justify-content:flex-start;font-size:15px}.site-header .header-actions{width:100%;min-height:44px;display:flex;justify-content:flex-start}.site-header .nav{flex:1;justify-content:flex-start;gap:4px}.site-header .nav-link{min-height:44px;padding-inline:11px;font-size:13px;white-space:nowrap}.site-header .locale-switch{position:absolute;top:7px;right:0;margin:0}}
+  @media(max-width:500px){.site-header .header-inner{display:grid;grid-template-columns:54px minmax(0,1fr);align-items:center;gap:4px 8px;padding-block:6px}.site-header .brand{grid-column:1;grid-row:1}.site-header .header-actions{display:contents}.site-header .locale-switch{grid-column:2;grid-row:1;justify-self:end;margin-right:0}.site-header .nav{grid-column:1 / -1;grid-row:2;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;border-top:1px solid var(--line);gap:0}.site-header .nav-link{min-height:44px;justify-content:center;padding-inline:6px;font-size:12px;white-space:normal}}
+  html[lang="my"] body{overflow-wrap:anywhere}
   @media(max-width:760px){.shop-page-hero{grid-template-columns:1fr;gap:24px;margin-top:18px;border-radius:24px;padding:30px clamp(18px,5vw,32px) 34px}.shop-hero-copy{max-width:620px;padding-top:0}.shop-page-hero .shop-hero-proof{min-width:0}.shop-page-hero h1{font-size:clamp(36px,8vw,46px);line-height:1.13;letter-spacing:-.025em}.shop-page-hero .lede{font-size:17px;margin-top:12px}.shop-hero-actions{margin-top:22px}.shop-page-hero .home-status{margin-top:16px}}
   @media(max-width:760px){.home-identity{padding:54px 0 70px}.home-identity h1{font-size:clamp(46px,10vw,68px);line-height:1.1;letter-spacing:-.045em}.journey-panel{border-radius:16px}.home-product-entry{grid-template-columns:1fr;gap:18px;margin-top:64px}.home-entry-actions{grid-column:auto;flex-wrap:wrap}.home-product-entry p{font-size:17px}}
   @media(max-width:420px){html[lang="my"] .home-identity h1{font-size:clamp(32px,8vw,40px);line-height:1.42}.home-entry-actions .button{width:100%}}
@@ -597,20 +606,63 @@ const sharedStyle = `/* Generated using AppDeploy UI skill */
   @media(max-width:1100px){.home-index-list li{grid-template-columns:30px minmax(0,1fr)}.home-index-state{grid-column:2;text-align:left}}
   @media(max-width:760px){.home-story,.home-workflow-index,.home-product-entry.journey-panel{grid-column:1;grid-row:auto}.home-workflow-index{border-radius:20px;padding:22px}.home-index-list li{padding:18px 0}.home-index-list strong{font-size:28px}}
   @media(max-width:420px){.home-identity h1{font-size:clamp(36px,8vw,43px)}html[lang="my"] .home-identity h1{font-size:clamp(27px,7vw,34px);line-height:1.5}.home-workflow-index{padding:18px}}
-  .home-workflow-index { border-color:#26395d; background:#14223d; box-shadow:0 28px 64px rgba(17,30,55,.18); }
-  .home-index-label { color:#aecbff; }
-  .home-index-list li { border-color:#344766; }
-  .home-index-number { color:#9db0cf; }
-  .home-index-list strong { color:#f8f9fc; }
-  .home-index-state { color:#c7d1e3; }
-  .home-index-list .is-preview strong,.home-index-list .is-preview .home-index-state { color:#a8c8ff; }
-  .home-index-note { border-color:#344766; color:#bdc9dc; }
+  /* Public pages use an editorial frame; the app capture remains the product proof. */
+  .home-shell { background:radial-gradient(circle at 82% 10%,#e8edf1 0,transparent 34%),#f7f4ee; }
+  .home-identity { align-items:start; padding-block:clamp(52px,7vh,86px); }
+  .home-story { align-self:start; padding-top:clamp(10px,3vw,34px); }
+  .home-identity .eyebrow::before,.shop-page-hero .eyebrow::before { width:23px; height:2px; border-radius:0; }
+  html[lang="en"] .home-identity h1,html[lang="en"] .shop-page-hero h1 { font-family:Georgia,"Times New Roman",serif; font-weight:400; letter-spacing:-.052em; }
+  .home-identity h1 { max-width:680px; color:#12203a; line-height:1.04; }
+  .home-job { max-width:460px; margin-top:22px; color:#384967; font-size:clamp(17px,1.55vw,20px); line-height:1.55; }
+  .home-story .home-entry-actions { gap:12px; margin-top:28px; }
+  .home-shell .button.primary { min-width:184px; border-radius:8px; box-shadow:none; }
+  .home-story .home-status { color:#45536a; font-weight:650; }
+  .home-product-entry.journey-panel { border-top-color:#bbc4cb; }
+  .home-product-entry h2 { color:#12203a; }
+  .home-workflow-index { align-self:start; border:0; border-top:2px solid #12203a; border-bottom:1px solid #bbc4cb; border-radius:0; padding:20px 0 0; background:transparent; box-shadow:none; }
+  .home-index-label { color:#405674; font-size:11px; letter-spacing:.16em; }
+  .home-index-list { margin-top:14px; }
+  .home-index-list li { position:relative; grid-template-columns:32px minmax(0,1fr) auto; gap:16px; border-color:#cbd2d6; border-left:3px solid transparent; padding:16px 0 16px 16px; }
+  .home-index-list li:nth-child(1) { border-left-color:#2458d8; }
+  .home-index-list li:nth-child(2) { border-left-color:#a85e43; }
+  .home-index-list li:nth-child(3) { border-left-color:#705c7c; }
+  .home-index-number { color:#60738c; font-size:12px; }
+  .home-index-list strong { color:#17243a; font-size:clamp(27px,2.5vw,34px); font-weight:650; }
+  .home-index-list .is-preview strong { color:#193d83; }
+  .home-index-state,.home-index-list .is-preview .home-index-state { color:#42526a; font-weight:650; }
+  .home-index-note { border-color:#cbd2d6; color:#495a71; }
+  .shop-shell { background:#f7f4ee; }
+  .shop-page-hero { align-items:start; margin:0 auto 72px; border:0; border-bottom:1px solid #cbd2d6; border-radius:0; padding:clamp(48px,7vw,80px) 0 72px; background:transparent; box-shadow:none; }
+  .shop-hero-copy { padding-top:clamp(10px,3vw,36px); }
+  .shop-page-hero h1 { color:#12203a; line-height:1.04; }
+  .shop-page-hero .lede { max-width:440px; color:#3e4d65; font-size:clamp(17px,1.5vw,19px); line-height:1.6; }
+  .shop-page-hero .home-status { max-width:360px; border-top:1px solid #cbd2d6; padding-top:15px; color:#41516a; }
+  .shop-page-hero .shop-checkout-visual.platform-image { border:1px solid #cbd2d6; border-radius:12px; padding:10px; background:#fff; box-shadow:0 16px 36px rgba(21,35,55,.08); }
+  .shop-page-hero .shop-checkout-visual img { border-radius:6px; box-shadow:none; }
+  .shop-page-hero .shop-checkout-visual figcaption { border-top:1px solid #e0e4e8; margin-top:10px; padding:12px 4px 4px; color:#41516a; }
+  @media(max-width:1100px){.shop-page-hero{margin-top:0}.shop-hero-copy{padding-top:0}}
+  @media(max-width:760px){
+    .home-identity{gap:23px;padding:24px 0 38px}
+    .home-story{padding-top:0}
+    .home-identity h1{font-size:clamp(39px,9vw,50px)}
+    .home-job{margin-top:16px;font-size:16px}
+    .home-story .home-entry-actions{margin-top:22px}
+    .home-workflow-index{padding:13px 0 0}
+    .home-index-list li{grid-template-columns:28px minmax(0,1fr);gap:9px;padding:11px 0 11px 12px}
+    .home-index-list strong{font-size:26px}
+    .home-index-state{grid-column:2}
+    .home-index-note{padding-top:12px}
+    .home-product-entry.journey-panel{padding:17px 0 0}
+    .shop-page-hero{gap:24px;margin:0 auto 34px;border-radius:0;padding:30px 0 36px;box-shadow:none}
+    .shop-page-hero .shop-checkout-visual.platform-image{padding:8px}
+  }
+  @media(max-width:420px){html[lang="my"] .home-identity h1{font-family:"Noto Sans Myanmar",sans-serif;font-size:clamp(27px,7vw,34px);line-height:1.5;letter-spacing:0}}
 
 
 `
 
 function brandHtml() {
-  return `<a class="brand" href="/" aria-label="SuperMega home"><span class="brand-name">SuperMega</span></a>`
+  return `<a class="brand" href="/" aria-label="SuperMega home"><img class="brand-mark" src="/favicon.svg" alt="" width="54" height="44"></a>`
 }
 
 function localeSwitchHtml(route, locale = 'en') {
@@ -748,8 +800,9 @@ const homeHtml = documentHtml({route:'/',title:homePage.title,description:APP_DE
 function shopSaleVisual(locale) {
  const my = locale === 'my'
  const image = my ? 'my' : 'en'
-  const mobile = `<div class="shop-mobile-capture"><img src="/images/shop-checkout-390-${image}.png" alt="${my ? 'နမူနာခြင်းတောင်း၊ စုစုပေါင်းငွေနှင့် ငွေချေခလုတ်ပါသော ဆိုင်အရောင်းမျက်နှာပြင် အသေးစိတ်' : 'Detail from the Shop sample app showing the basket, total and cash action'}" width="390" height="844" loading="lazy" decoding="async"></div>`
-  const figure = `<figure class="platform-image shop-checkout-visual" id="shop-preview" aria-label="${my ? 'ဆိုင်အရောင်းလုပ်ငန်းစဉ် နမူနာ' : 'Illustrative Shop counter sale'}"><picture class="shop-checkout-picture"><source media="(max-width: 900px)" srcset="/images/shop-checkout-820-${image}.png" type="image/png"><img src="/images/shop-checkout-1200-${image}.png" alt="${my ? 'နမူနာကုန်ပစ္စည်းများနှင့် စုစုပေါင်းငွေပါသော ဆိုင်အရောင်းမျက်နှာပြင်' : 'Shop sell screen with sample products, basket and total'}" width="1200" height="900" loading="lazy" decoding="async"></picture>${mobile}<figcaption>${my ? 'ဆိုင်နမူနာမျက်နှာပြင် — နမူနာဒေတာသာ ဖြစ်သည်။ ဤစာမျက်နှာတွင် အမှန်တကယ် အရောင်း သို့မဟုတ် ငွေပေးချေမှု မရှိပါ။' : 'Shop sample screen — sample data only. No real sale or payment occurs on this page.'}</figcaption></figure>`
+  const visual = `/images/shop-checkout-820-${image}.png`
+  const mobile = `<div class="shop-mobile-proof" role="group" aria-label="${my ? 'ဆိုင်နမူနာမျက်နှာပြင်တစ်ခုမှ ပစ္စည်း၊ ခြင်းတောင်းနှင့် စုစုပေါင်းငွေ အသေးစိတ်' : 'Product, basket and total details cropped from one Shop sample screen'}"><div class="shop-proof-crop shop-proof-product"><img src="${visual}" alt="${my ? 'ဆိုင်နမူနာမျက်နှာပြင်ရှိ ပစ္စည်းရှာဖွေရန်အကွက်နှင့် ထည့်ရန်ခလုတ်များ' : 'Product search and Add buttons in the Shop sample screen'}" width="820" height="1000" loading="lazy" decoding="async"></div><div class="shop-proof-crop shop-proof-basket"><img src="${visual}" alt="${my ? 'ဆိုင်နမူနာခြင်းတောင်းရှိ ပစ္စည်းများနှင့် အရေအတွက်များ' : 'Items and quantities in the Shop sample basket'}" width="820" height="1000" loading="lazy" decoding="async"></div><div class="shop-proof-crop shop-proof-total"><img src="${visual}" alt="${my ? 'ဆိုင်နမူနာ စုစုပေါင်းငွေနှင့် ငွေသားအရောင်းခလုတ်' : 'Displayed total and cash action in the Shop sample basket'}" width="820" height="1000" loading="lazy" decoding="async"></div></div>`
+  const figure = `<figure class="platform-image shop-checkout-visual" id="shop-preview" aria-label="${my ? 'ဆိုင်အရောင်းလုပ်ငန်းစဉ် နမူနာ' : 'Illustrative Shop counter sale'}"><picture class="shop-checkout-picture"><img src="${visual}" alt="${my ? 'နမူနာကုန်ပစ္စည်းများနှင့် စုစုပေါင်းငွေပါသော ဆိုင်အရောင်းမျက်နှာပြင်' : 'Shop sell screen with sample products, basket and total'}" width="820" height="1000" loading="lazy" decoding="async"></picture>${mobile}<figcaption>${my ? 'ဆိုင်နမူနာမျက်နှာပြင် — နမူနာဒေတာသာ ဖြစ်သည်။ ဤစာမျက်နှာတွင် အမှန်တကယ် အရောင်း သို့မဟုတ် ငွေပေးချေမှု မရှိပါ။' : 'Shop sample screen — sample data only. No real sale or payment occurs on this page.'}</figcaption></figure>`
  return `<div class="shop-hero-proof" data-shop-locale-proof="${my ? 'myanmar' : 'english-only'}">${figure}</div>`
 }
 
@@ -1544,7 +1597,11 @@ await mkdir(functionsDir, { recursive: true })
 
 for (const [relativePath, content] of pageFiles) await writeStatic(relativePath, content)
 // The original Noto font and its OFL license are pinned from google/fonts.
-for (const asset of ['NotoSansMyanmar-variable.ttf', 'OFL-NotoSansMyanmar.txt']) await writeStatic(`fonts/${asset}`, await readFile(resolve(root,'tools/public-assets','fonts',asset)))
+for (const asset of ['NotoSansMyanmar-variable.ttf', 'OFL-NotoSansMyanmar.txt']) {
+  const bytes = await readFile(resolve(root, 'tools/public-assets', 'fonts', asset))
+  const output = asset === 'OFL-NotoSansMyanmar.txt' ? bytes.toString('utf8').replace(/\r\n/g, '\n') : bytes
+  await writeStatic(`fonts/${asset}`, output)
+}
 for (const image of ['platform-pages.jpg','platform-catalog.jpg']) await writeStatic(`images/${image}`, await readFile(resolve(root,'tools/public-assets',image)))
 for (const image of ['shop-checkout-390-en.png','shop-checkout-820-en.png','shop-checkout-1200-en.png','shop-checkout-390-my.png','shop-checkout-820-my.png','shop-checkout-1200-my.png']) await writeStatic(`images/${image}`, await readFile(resolve(root,'tools/public-assets','native-shop-checkout',image)))
 await writeStatic('favicon.svg', faviconSvg)
