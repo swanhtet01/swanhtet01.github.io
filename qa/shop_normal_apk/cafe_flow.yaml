@@ -12,7 +12,9 @@ appId: dev.supermega.supermega_shop.qa
       - tapOn: "Cafe orders"
       - assertVisible: "Cafe orders"
       - tapOn: "New order"
-      - tapOn: "Tea"
+      - tapOn:
+          text: '^Tea\n2,500 MMK · stock 2$'
+          enabled: true
       - tapOn: "Table (optional)"
       - inputText: "T-04"
       - hideKeyboard
