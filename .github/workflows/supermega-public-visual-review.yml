@@ -7,6 +7,7 @@ on:
       - .github/workflows/supermega-public-visual-review.yml
       - site-manifest.json
       - tools/create_public_vercel_output.mjs
+      - tools/capture_public_shop_proof.mjs
       - tools/public_site_locales.mjs
       - tools/public-assets/**
 
@@ -57,7 +58,7 @@ jobs:
             if curl --fail --silent --output /dev/null http://127.0.0.1:8765/; then break; fi
             sleep 0.25
           done
-          for route in home shop contact; do
+          for route in home contact; do
             if [ "$route" = home ]; then path=""; else path="$route/"; fi
             for locale in en my; do
               if [ "$locale" = en ]; then prefix=""; else prefix="my/"; fi
@@ -67,12 +68,8 @@ jobs:
               grep -Fq "<link rel=\"canonical\" href=\"https://supermega.dev/$prefix$path\"" \
                 "$RUNNER_TEMP/public-visual-route.html"
               grep -Fq '<main class=' "$RUNNER_TEMP/public-visual-route.html"
-              sizes=(mobile desktop)
-              if [ "$route" = shop ]; then sizes+=(tablet breakpoint); fi
-              for size in "${sizes[@]}"; do
+              for size in mobile desktop; do
                 if [ "$size" = mobile ]; then dimensions="390,844";
-                elif [ "$size" = tablet ]; then dimensions="760,800";
-                elif [ "$size" = breakpoint ]; then dimensions="1101,800";
                 else dimensions="1280,800"; fi
                 "$chrome" --headless=new --no-sandbox --disable-gpu --disable-dev-shm-usage --hide-scrollbars \
                   --window-size="$dimensions" --force-device-scale-factor=1 --virtual-time-budget=3000 \
@@ -82,6 +79,11 @@ jobs:
               done
             done
           done
+
+          node tools/capture_public_shop_proof.mjs \
+            --base-url http://127.0.0.1:8765/ \
+            --screenshot-dir visual-evidence \
+            --chromium "$chrome"
 
           python3 - <<'PY'
           from pathlib import Path

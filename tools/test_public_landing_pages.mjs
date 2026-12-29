@@ -177,7 +177,9 @@ for (const page of landingPages) {
       && !html.includes('<a class="button primary" href="/contact/">Contact us</a>'), 'landing_shop_has_no_pilot_or_support_intake_action')
     check(!html.includes('Ask about Shop') && !html.includes('See Shop screens') && !html.includes('Discuss Shop'), 'landing_shop_omits_rejected_hero_actions')
     check(html.indexOf('class="shop-hero-copy"') < html.indexOf('class="shop-hero-proof"'), 'landing_shop_copy_precedes_visual')
-    check(html.includes('loading="lazy" decoding="async"'), 'landing_shop_sample_captures_load_lazily')
+    check(countOccurrences(html, 'loading="eager"') === 4
+      && countOccurrences(html, 'loading="eager" fetchpriority="high"') === 2,
+      'landing_shop_sample_captures_load_before_first_view')
     check(html.slice(html.indexOf('<main class="frame" id="content">')).indexOf('class="shop-hero-copy"') < html.slice(html.indexOf('<main class="frame" id="content">')).indexOf('class="shop-hero-proof"')
       && html.includes('.shop-page-hero{margin:18px auto 36px;border-radius:22px;padding:28px 18px 22px;')
       && html.includes('@media(max-width:560px){')
