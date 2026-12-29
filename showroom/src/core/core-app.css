@@ -10,7 +10,7 @@
   --core-bg: #f6f7fb;
   --core-panel: #ffffff;
   --core-panel-raised: #f3f4f8;
-  --core-ink: #151521;
+  --core-ink: #14243d;
   --core-muted: #5f6272;
   /* Was #5f6f67, which fell under the 4.5:1 AA floor on five light surfaces -- not the two
      that were filed. Measured with getComputedStyle on a dev server, each ratio named by the
