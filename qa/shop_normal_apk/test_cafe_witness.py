@@ -64,3 +64,31 @@ class CafeWitness(unittest.TestCase):
         with patch.object(obs, "foreground_status", return_value="ok"):
             self.assertEqual(obs.capture_hierarchy(run), ("cleanup_failure", None, "ok"))
         self.assertEqual(calls, ["rm", "uiautomator", "cat", "rm"])
+
+    def mismatch(self, raw, state="captured", after="17"):
+        with patch.object(w, "current_pid", side_effect=["17", after]), patch.object(
+                w, "capture_hierarchy", return_value=(state, raw, "foreground_mismatch")):
+            return w.witness(self.binding, self.env)
+
+    def test_mismatch_counts(self):
+        result = self.mismatch(sample("Tea&#10;PRIVATE"))
+        self.assertEqual(result["state"], "observed")
+        self.assertEqual(result["foregroundProbe"], "foreground_mismatch")
+        self.assertEqual((result["picker"], result["mergedLabel"], result["exactLabel"],
+                          result["enabledClickable"]), (1, 1, 0, 1))
+        self.assertNotIn("PRIVATE", json.dumps(result))
+        self.assertFalse(result["promotionEligible"])
+
+    def test_mismatch_refusals(self):
+        for result, expected in (
+            (self.mismatch(sample(), after="18"), "unavailable"),
+            (self.mismatch(sample(), after=None), "unavailable"),
+            (self.mismatch(sample(), state="cleanup_failure"), "cleanup_failure"),
+            (self.mismatch(sample().replace(w.APP_ID.encode(), b"other")), "foreign"),
+            (self.mismatch(b"<!DOCTYPE x>"+sample()), "invalid"),
+            (self.mismatch(b"<broken"), "invalid"),
+        ):
+            with self.subTest(expected=expected):
+                self.assertEqual(result["state"], expected)
+                self.assertNotIn("picker", result)
+                self.assertNotIn("PRIVATE", json.dumps(result))

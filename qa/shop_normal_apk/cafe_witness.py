@@ -48,9 +48,13 @@ def witness(binding, env):
     before = current_pid()
     if before:
         state, raw, focus = capture_hierarchy()
+        # Focus is diagnostic only. Keep the same-process and package checks.
+        report["foregroundProbe"] = focus if focus in (
+            "ok", "foreground_mismatch", "foreground_probe_failure",
+            "pid_probe_failure", "not_run") else "unknown"
         if state == "cleanup_failure":
             report["state"] = "cleanup_failure"
-        elif state == "captured" and focus == "ok" and before == current_pid():
+        elif state == "captured" and before == current_pid():
             report.update(classify(raw))
     return report
 
