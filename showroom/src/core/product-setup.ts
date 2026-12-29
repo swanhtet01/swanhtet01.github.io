@@ -12,6 +12,11 @@ import type { ClientSolutionId } from './client-onboarding'
 
 export type SetupProductId = ClientSolutionId
 
+export const publicContactClosedCopy = {
+  en: 'This website isn’t taking pilot applications or support requests.',
+  my: 'ဤဝဘ်ဆိုက်မှ စမ်းသပ်အသုံးပြုခွင့် လျှောက်ထားမှုများ သို့မဟုတ် အကူအညီတောင်းဆိုမှုများကို လက်မခံသေးပါ။',
+} as const
+
 export type WorkflowTemplate = {
   id: string
   name: string

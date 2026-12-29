@@ -1063,7 +1063,14 @@ requireContract('local PostgreSQL rehearsal remains bounded',
   && databaseRehearsal.engine?.loopbackOnly === true
   && databaseRehearsal.runtime?.adapter === 'PostgresTrialStore'
   && databaseRehearsal.runtime?.explicitTransaction === true
-  && databaseRehearsal.migration?.count === databaseImplementationPaths.filter((path) => path.startsWith('supabase/migrations/')).length
+  // The private rehearsal executes 23 migrations. The source receipt also
+  // binds the legacy public baseline and Contact retention SQL, which have
+  // separate Preview rehearsals and must not run in this private cluster.
+  && databaseRehearsal.migration?.count === databaseRehearsal.migration?.names?.length
+  && databaseImplementationPaths.filter((path) => path.startsWith('supabase/migrations/')).length === databaseRehearsal.migration.count + 2
+  && ['20260711081300_public_legacy_baseline.sql', '20261226192243_supermega_contact_retention.sql']
+    .every((name) => databaseImplementationPaths.includes(`supabase/migrations/${name}`)
+      && !databaseRehearsal.migration.names.includes(name))
   && databaseRehearsal.migration?.schemaVersion === 13
   && databaseRehearsal.migration?.productionValidatorReady === true
   && Object.keys(databaseRehearsal.checks || {}).length === 74

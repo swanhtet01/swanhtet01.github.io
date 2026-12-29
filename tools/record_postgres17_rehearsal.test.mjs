@@ -32,6 +32,18 @@ test('core security catalog changes invalidate implementation evidence', async (
     const target = join(folder, securityPath)
     await writeFile(target, `${await readFile(target, 'utf8')}\n# changed security contract\n`)
     assert.notEqual((await implementationEvidence(folder)).digest, baseline.digest)
+    await writeFile(target, await readFile(new URL(`../${securityPath}`, import.meta.url)))
+    const contactPath = 'supabase/migrations/20261226192243_supermega_contact_retention.sql'
+    const contactTarget = join(folder, contactPath)
+    await writeFile(contactTarget, `${await readFile(contactTarget, 'utf8')}\n-- changed Contact source\n`)
+    assert.notEqual((await implementationEvidence(folder)).digest, baseline.digest)
+    await writeFile(contactTarget, await readFile(new URL(`../${contactPath}`, import.meta.url)))
+    const extraMigration = join(folder, 'supabase/migrations/20990101000000_unknown.sql')
+    await writeFile(extraMigration, 'select 1;\n')
+    await assert.rejects(implementationEvidence(folder), /database_rehearsal_migration_inventory_invalid/)
+    await rm(extraMigration)
+    await rm(contactTarget)
+    await assert.rejects(implementationEvidence(folder), /database_rehearsal_migration_inventory_invalid/)
   } finally {
     await rm(folder, { recursive: true, force: true })
   }
@@ -65,7 +77,13 @@ const checkNames = [
 ]
 
 const implementation = await implementationEvidence()
-const migrationNames = implementation.paths.filter((path) => path.startsWith('supabase/migrations/')).map((path) => path.split('/').at(-1))
+const separatelyRehearsedPublicMigrations = [
+  '20260711081300_public_legacy_baseline.sql',
+  '20261226192243_supermega_contact_retention.sql',
+]
+const migrationNames = implementation.paths.filter((path) => path.startsWith('supabase/migrations/'))
+  .map((path) => path.split('/').at(-1))
+  .filter((name) => !separatelyRehearsedPublicMigrations.includes(name))
 test('receipt inventory matches the actual PostgreSQL runner including Website acceptance', () => {
   const python = process.env.SUPERMEGA_PYTHON || (process.platform === 'win32' ? 'python' : 'python3')
   const result = spawnSync(python, ['-c', 'import json; from tools.rehearse_supermega_postgres17 import IMPLEMENTATION_PATHS, CURRENT_MIGRATIONS; print(json.dumps({"paths": list(IMPLEMENTATION_PATHS), "migrations": list(CURRENT_MIGRATIONS)}))'], {
@@ -75,6 +93,9 @@ test('receipt inventory matches the actual PostgreSQL runner including Website a
   const runner = JSON.parse(result.stdout)
   assert.deepEqual(implementation.paths, runner.paths)
   assert.deepEqual(migrationNames, runner.migrations)
+  assert.deepEqual(implementation.paths.filter((path) => path.startsWith('supabase/migrations/')
+    && separatelyRehearsedPublicMigrations.includes(path.split('/').at(-1)))
+    .map((path) => path.split('/').at(-1)), separatelyRehearsedPublicMigrations)
   assert.ok(runner.paths.includes('supermega_runtime/website_acceptance_schema.py'))
   assert.ok(runner.paths.includes('supermega_runtime/ecommerce_decision_schema.py'))
   assert.equal(runner.migrations.at(-1), '20260930010000_app_rls_initplan_optimization.sql')

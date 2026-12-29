@@ -143,12 +143,12 @@ export function derivePublicHomepageExpectedText({ manifest, generatorSource }) 
     '<h1>Your business.<br>Working together.</h1>',
     '<p class="lede">Manage sales and stock. Publish your website. Take orders online.</p>',
     '<p class="platform-note">Shop. Sites. Commerce. One SuperMega account.</p>',
-    'href="https://app.supermega.dev/login">Login</a>',
   ]
-  if (requiredGeneratorBindings.some((fragment) => !occursExactlyOnce(generatorSource, fragment))) {
+  if (requiredGeneratorBindings.some((fragment) => !occursExactlyOnce(generatorSource, fragment))
+    || generatorSource.includes('href="https://app.supermega.dev/login"')) {
     fail('exact_app_preview_public_generator_binding_drift')
   }
-  const expected = ['Your business.', 'Working together.', 'Shop. Sites. Commerce. One SuperMega account.', 'Login']
+  const expected = ['Your business.', 'Working together.', 'Shop. Sites. Commerce. One SuperMega account.']
   if (RETIRED_PUBLIC_HOME_EXPECTED_TEXT.some((retired) => (
     generatorSource.includes(retired) || expected.some((value) => value.includes(retired))
   ))) fail('exact_app_preview_public_retired_copy_present')

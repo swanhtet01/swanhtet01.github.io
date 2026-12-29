@@ -29,6 +29,13 @@ const migrations = [
   '20260929171000_ecommerce_decision_review_fk_index.sql',
   '20260930010000_app_rls_initplan_optimization.sql',
 ]
+// Bound the two public-schema files to the source receipt, but do not apply
+// them in the private-trial rehearsal. Contact requires a separate Supabase
+// Preview rehearsal containing the full legacy public catalog.
+const separatelyRehearsedPublicMigrations = [
+  '20260711081300_public_legacy_baseline.sql',
+  '20261226192243_supermega_contact_retention.sql',
+]
 
 const implementationPaths = [...new Set([
   'supermega_runtime/managed_context.py',
@@ -51,6 +58,7 @@ const implementationPaths = [...new Set([
   'tools/verify_public_browser_quarantine.mjs',
   'tools/verify_managed_runtime_environment_values.mjs',
   ...migrations.map((name) => `supabase/migrations/${name}`),
+  ...separatelyRehearsedPublicMigrations.map((name) => `supabase/migrations/${name}`),
   'kernel/database-rehearsal-evidence.mjs',
   'supermega_runtime/billing_rail.py',
   'tests/test_billing_rail.py',

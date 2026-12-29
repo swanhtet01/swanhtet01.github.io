@@ -15,7 +15,7 @@ import {
   activeSetupProductContracts,
   plantPackSaveAllowed,
   productContracts,
-  managedTrialRequestUrl,
+  publicContactClosedCopy,
   readProductSetup,
   rememberProductSetup,
   resolveSetupTemplateDoor,
@@ -506,15 +506,6 @@ function ActiveProductOnboardingPage({ product }: ProductOnboardingPageProps) {
     }
   }
 
-  function recordGuidedSetupRequest() {
-    recordBehaviorSignal(window.localStorage, {
-      event: 'product_requested',
-      product,
-      route: `/settings/?product=${onboardingProduct.slug}`,
-      detail: `Requested guided ${onboardingProduct.name} setup`,
-    })
-  }
-
   async function recoverUnreadableAppointments() {
     if (workspaceBusy) return
     setWorkspaceBusy(true)
@@ -650,7 +641,7 @@ function ActiveProductOnboardingPage({ product }: ProductOnboardingPageProps) {
             <small id="product-onboarding-submit-hint">{pendingRequestedWorkflowTemplate || pendingRequestedPlantIndustryPack ? 'Choose the saved setup or requested starting point first.' : accountCheckPending ? 'Setup stays paused until account access is known.' : managedHint && workflowReady ? managedHint : workspaceStarted ? `${setup.workspace} is ready. Opening it will not run setup again.` : workflowReady ? 'Saves your setup, then opens the first task.' : 'Enter a business name to continue.'}</small>
           </div>
           <p className="product-onboarding-help">This setup affects {onboardingProduct.name} only. Your other products stay separate.</p>
-          <p className="product-onboarding-help">Need help bringing real data? <a href={managedTrialRequestUrl(product, onboardingTemplate.id)} onClick={recordGuidedSetupRequest}>Ask SuperMega to set up {onboardingProduct.name}</a>.</p>
+          <p className="product-onboarding-help">{publicContactClosedCopy.en} <span aria-hidden="true">·</span> <span lang="my">{publicContactClosedCopy.my}</span></p>
           {appointmentRecoveryRequired ? (
             <div aria-live="assertive" className="product-onboarding-recovery" role="alert">
               <p>{notice}</p>

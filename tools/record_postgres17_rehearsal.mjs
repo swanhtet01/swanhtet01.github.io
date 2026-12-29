@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
-import { access, lstat, mkdir, open, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { access, lstat, mkdir, open, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, resolve } from 'node:path'
 import { spawnSync } from 'node:child_process'
@@ -21,6 +21,17 @@ export {
 } from '../kernel/database-rehearsal-evidence.mjs'
 
 export async function implementationEvidence(repositoryRoot = root) {
+  const migrationPrefix = 'supabase/migrations/'
+  const expectedMigrations = implementationPaths.filter((path) => path.startsWith(migrationPrefix))
+    .map((path) => path.slice(migrationPrefix.length))
+  let observedMigrations
+  try {
+    observedMigrations = (await readdir(resolve(repositoryRoot, 'supabase', 'migrations')))
+      .filter((name) => name.endsWith('.sql')).sort()
+  } catch {
+    fail('database_rehearsal_migration_inventory_invalid')
+  }
+  if (!same(observedMigrations, expectedMigrations)) fail('database_rehearsal_migration_inventory_invalid')
   const digest = createHash('sha256')
   for (const path of implementationPaths) {
     digest.update(path, 'utf8')

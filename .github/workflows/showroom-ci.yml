@@ -74,6 +74,13 @@ jobs:
       - name: Install migration verifier
         run: npm ci --ignore-scripts
 
+      - name: Build and verify generated public output
+        env:
+          SUPERMEGA_RELEASE_COMMIT: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+        run: |
+          npm run public:build
+          node tools/verify_public_vercel_output.mjs
+
       - name: Verify coordinated release and RLS guards
         run: |
           node --test tools/prepare_release_integration_batch.test.mjs

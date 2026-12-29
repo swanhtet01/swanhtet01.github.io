@@ -42,6 +42,7 @@ const expectedMigrationNames = [
   '20260924231714_ecommerce_customer_decisions.sql',
   '20260929171000_ecommerce_decision_review_fk_index.sql',
   '20260930010000_app_rls_initplan_optimization.sql',
+  '20261226192243_supermega_contact_retention.sql',
 ]
 
 export function validateRehearsalMigrationNames(names) {

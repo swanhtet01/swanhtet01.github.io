@@ -165,8 +165,9 @@ export const APP_SHELL_REQUIREMENTS = [
       'Stays on this device. Nothing is sent or published.',
       'This setup affects {onboardingProduct.name} only. Your other products stay separate.',
       'Name your business, then add your products and prices. Records are saved on this device.',
-      'Ask SuperMega to set up {onboardingProduct.name}',
-      'managedTrialRequestUrl(product, onboardingTemplate.id)',
+      'Saves your setup, then opens the first task.',
+      'publicContactClosedCopy.en',
+      'publicContactClosedCopy.my',
     ],
   },
   {
@@ -296,7 +297,7 @@ export const ECOMMERCE_REQUIREMENTS = [
 export const RELEASE_SECURITY_HQ_REQUIREMENTS = [
   {
     id: 'upstream-managed-activation-runbook', authority: 'upstream', file: 'docs/supermega-enterprise-activation.md', tokens: [
-      'all 23 committed migrations', 'Validate core schema v13 and every post-v13 extension', 'Owner approved this exact plan and release.',
+      'all 25 committed migrations', 'Validate core schema v13 and every post-v13 extension', 'Owner approved this exact plan and release.',
       'Activation compensation after a downstream release gate failure.', '`SUPERMEGA_TRIAL_WRITES_ENABLED=true` is written last',
     ],
   },

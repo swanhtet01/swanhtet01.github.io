@@ -6,6 +6,11 @@ const verifyCurrentHead = process.argv.includes('--current-head')
 const selfTest = process.argv.includes('--self-test')
 const artifactSelfTest = process.argv.includes('--artifact-self-test')
 const configuredExpectedCommit = String(process.env.EXPECTED_RELEASE_COMMIT || '').trim().toLowerCase()
+const knownLegacyReleaseCommit = '6647a2b241aa198a490643c5d38f6edb6e4caddc'
+const closedContactCopy = {
+  en: 'This website isn’t taking pilot applications or support requests.',
+  my: 'ဤဝဘ်ဆိုက်မှ စမ်းသပ်အသုံးပြုခွင့် လျှောက်ထားမှုများ သို့မဟုတ် အကူအညီတောင်းဆိုမှုများကို လက်မခံသေးပါ။',
+}
 
 export function extractTrialEvidenceVersion(value) {
   const match = /contract\s*:\s*['"]supermega_trial_evidence['"][\s\S]{0,160}?\bversion\s*:\s*(\d+)/.exec(String(value || ''))
@@ -19,12 +24,36 @@ export function releaseVerificationPath(path, expectedCommit, attempt = 1) {
   return `${path}${separator}__supermega_release=${commit}&__attempt=${Math.max(1, Number(attempt) || 1)}`
 }
 
+export function contactContractForReleaseCommit(value) {
+  const commit = String(value || '').trim().toLowerCase()
+  if (!/^[0-9a-f]{40}$/.test(commit)) throw new Error('contact_contract_release_commit_invalid')
+  return commit === knownLegacyReleaseCommit ? 'legacy-request-v1' : 'closed-intake-v1'
+}
+
+export function productSetupChunkReference(value, source) {
+  const references = [...new Set(String(value || '').match(/product-setup-[A-Za-z0-9_-]+\.js/g) || [])]
+  if (references.length === 0) throw new Error(`product_setup_chunk_reference_missing:${source}`)
+  if (references.length !== 1) throw new Error(`product_setup_chunk_reference_ambiguous:${source}`)
+  return references[0]
+}
+
+export function sharedProductSetupChunkReference({ productOnboardingChunk, settingsChunk }) {
+  const onboardingReference = productSetupChunkReference(productOnboardingChunk, 'onboarding')
+  const settingsReference = productSetupChunkReference(settingsChunk, 'settings')
+  if (onboardingReference !== settingsReference) {
+    throw new Error(`product_setup_chunk_reference_mismatch:${onboardingReference}:${settingsReference}`)
+  }
+  return onboardingReference
+}
+
 export function verifyCurrentReleaseAssets({
   manifest,
   assetCorpus,
   operationsChunk,
   productSystemNavigatorChunk,
   productOnboardingChunk,
+  productSetupChunkReference: fetchedProductSetupChunkReference,
+  productSetupChunk = '',
   settingsChunk,
   ecommerceProductCorpus,
   websiteChunk,
@@ -33,11 +62,33 @@ export function verifyCurrentReleaseAssets({
   managedAccountChunk,
   companyBackupCorpus,
   activationRunbookChunk,
+  expectedContactContract,
+  contactContractReleaseCommit = '',
 }) {
+  if (!['closed-intake-v1', 'legacy-request-v1'].includes(expectedContactContract)) {
+    throw new Error(`unsupported_current_release_contact_contract:${expectedContactContract}`)
+  }
+  const normalizedContactContractReleaseCommit = String(contactContractReleaseCommit || '').trim().toLowerCase()
+  if (normalizedContactContractReleaseCommit) {
+    const releaseContactContract = contactContractForReleaseCommit(normalizedContactContractReleaseCommit)
+    if (releaseContactContract !== expectedContactContract) {
+      throw new Error(`contact_contract_release_commit_mismatch:${releaseContactContract}:${expectedContactContract}`)
+    }
+  } else if (expectedContactContract === 'legacy-request-v1') {
+    throw new Error('legacy_contact_contract_release_commit_missing')
+  }
+  const sharedSetupReference = sharedProductSetupChunkReference({ productOnboardingChunk, settingsChunk })
+  if (fetchedProductSetupChunkReference !== sharedSetupReference) {
+    throw new Error(`product_setup_chunk_fetched_reference_mismatch:${sharedSetupReference}:${fetchedProductSetupChunkReference || 'missing'}`)
+  }
+  const closedContactValues = Object.values(closedContactCopy)
+  const closedIntake = expectedContactContract === 'closed-intake-v1'
+  const onboardingRequired = ['Make ', ' yours', 'One step', 'Name your workspace', 'Prepare your business content to continue.', 'First useful result:', 'Saves your setup, then opens the first task.', 'Enter a business name to continue.', 'This setup affects', 'Opening it will not run setup again.', 'Nothing is sent or published.']
+  if (!closedIntake) onboardingRequired.push('Need help bringing real data?', 'Ask SuperMega to set up ', 'product_requested')
   const groups = [
     ['launcher', assetCorpus, ['SUPERMEGA', 'Switch product', 'Login', 'supermega.last-product.v1', 'Your workspace', 'Shop', 'Website', 'Ecommerce', 'Sales, stock and your daily totals.', 'Your services, photos and contact details.', 'A product catalog and customer requests.', 'Saved on this device.', 'Welcome back', manifest.brand.colors.accent, manifest.brand.colors.ink]],
     ['guided_outcomes', productOnboardingChunk, ['Add your first product', 'Continue to catalog', 'Run a sample production job', 'Create Plant and open the job', 'Prepare your business website', 'Continue to website setup', 'Set up your online store', 'Continue to store setup']],
-    ['onboarding', productOnboardingChunk, ['Make ', ' yours', 'One step', 'Name your workspace', 'Prepare your business content to continue.', 'First useful result:', 'Saves your setup, then opens the first task.', 'Enter a business name to continue.', 'This setup affects', 'Opening it will not run setup again.', 'Nothing is sent or published.', 'Need help bringing real data?', 'Ask SuperMega to set up ', 'product_requested']],
+    ['onboarding', productOnboardingChunk, onboardingRequired],
     ['shop_plant', operationsChunk, ['Review & complete sale', 'Complete sale', 'One review records payment, handoff, stock, and the order record.', 'Keep as open order', 'Create order', 'Creates an open order; payment and handoff stay for Orders.', 'Jobs', 'Problems', 'Record output', 'Close shift', 'Browser-local sample only.', 'It does not charge a wallet or card', 'No payment is captured']],
     ['secondary_tools', productSystemNavigatorChunk, ['Next steps', 'More workflows or your data', 'Keep working in ', 'Choose a workflow or import your data.', 'Make ', ' mine', 'Your data', 'Upload your CSV to review and import your data.', 'Use my Shop data', 'Use my Plant data', 'Use my website content', 'Use my store data', 'next_steps_opened', 'data_setup_opened']],
     ['settings', settingsChunk, ['supermega_trial_evidence', 'Premium company learning', 'Advanced controls', 'Save, export, restore, or reset.', 'Export full evidence', 'Selected product only', 'activation journey', 'Shows where this browser stopped between next steps, own data, and a product request.']],
@@ -50,6 +101,7 @@ export function verifyCurrentReleaseAssets({
     ['company_backup', companyBackupCorpus, ['supermega.company_backup.v1', 'Customer-owned and encrypted', 'Download encrypted backup', 'Auth sessions, company account IDs, and credentials are excluded.']],
     ['activation', activationRunbookChunk, ['Evidence to go live', 'proof gates ready']],
   ]
+  if (closedIntake) groups.push(['closed_contact_policy', productSetupChunk, closedContactValues])
   let checks = 0
   for (const [group, corpus, requiredValues] of groups) {
     for (const required of requiredValues) {
@@ -69,6 +121,17 @@ export function verifyCurrentReleaseAssets({
     checks += 1
     if (productSystemNavigatorChunk.includes(forbidden)) throw new Error(`retired_secondary_tools_release_asset:${forbidden}`)
   }
+  if (closedIntake) {
+    for (const [group, corpus, forbiddenValues] of [
+      ['onboarding', productOnboardingChunk, ['Need help bringing real data?', 'Ask SuperMega to set up ', 'product_requested']],
+      ['settings', settingsChunk, ['Start guided sample', 'Request managed trial', 'Request managed AI', 'Managed trial request']],
+    ]) {
+      for (const forbidden of forbiddenValues) {
+        checks += 1
+        if (corpus.includes(forbidden)) throw new Error(`retired_closed_intake_release_asset:${group}:${forbidden}`)
+      }
+    }
+  }
   for (const forbidden of ['Use Plant in 3 steps.', 'Choose a job, record output, then fix blockers.', 'Plant guided jobs']) {
     checks += 1
     if (operationsChunk.includes(forbidden)) throw new Error(`redundant_plant_release_asset:${forbidden}`)
@@ -82,7 +145,7 @@ export function verifyCurrentReleaseAssets({
     checks += 1
     if (completeCorpus.toLowerCase().includes(forbidden.toLowerCase())) throw new Error(`retired_current_release_asset:${forbidden}`)
   }
-  return { contract: 'supermega.current-release-assets.v1', checks, groups: groups.length }
+  return { contract: 'supermega.current-release-assets.v1', contactContract: closedIntake ? 'closed-intake-v1' : 'legacy-request-v1', checks, groups: groups.length }
 }
 
 async function readArtifactChunk(assetsDir, assetNames, pattern) {
@@ -146,6 +209,8 @@ if (artifactSelfTest) {
     readArtifactChunk(assetsDir, assetNames, /^CompanyBackupPanel-[A-Za-z0-9_-]+\.js$/),
     readArtifactChunk(assetsDir, assetNames, /^ManagedActivationRunbook-[A-Za-z0-9_-]+\.js$/),
   ])
+  const boundProductSetupChunkReference = sharedProductSetupChunkReference({ productOnboardingChunk, settingsChunk })
+  const productSetupChunk = await readFile(join(assetsDir, boundProductSetupChunkReference), 'utf8')
   const evidenceVersion = extractTrialEvidenceVersion(settingsChunk)
   if (!Number.isInteger(evidenceVersion)) throw new Error('artifact_settings_evidence_version_missing')
   const websiteDependencyCorpus = (await Promise.all(
@@ -157,6 +222,8 @@ if (artifactSelfTest) {
     operationsChunk,
     productSystemNavigatorChunk,
     productOnboardingChunk,
+    productSetupChunkReference: boundProductSetupChunkReference,
+    productSetupChunk,
     settingsChunk,
     ecommerceProductCorpus: `${ecommerceChunk}\n${ecommercePacketChunk}`,
     websiteChunk: `${websiteChunk}\n${websiteModelChunk}\n${websiteDependencyCorpus}`,
@@ -165,6 +232,7 @@ if (artifactSelfTest) {
     managedAccountChunk,
     companyBackupCorpus: `${settingsChunk}\n${companyBackupChunk}`,
     activationRunbookChunk,
+    expectedContactContract: 'closed-intake-v1',
   }
   const result = verifyCurrentReleaseAssets(artifactInput)
   const launcherMutations = [
@@ -195,7 +263,103 @@ if (artifactSelfTest) {
     }
     if (!rejected) throw new Error(`login_mutation_not_rejected:${text}`)
   }
-  console.log(JSON.stringify({ ok: true, ...result, launcherMutationChecks: launcherMutations.length, loginMutationChecks: loginRequirements.length, evidenceVersion }, null, 2))
+  const closedContactMutations = [
+    ...Object.values(closedContactCopy).map((text) => ({
+      input: { productSetupChunk: productSetupChunk.replaceAll(text, '') },
+      expected: `missing_current_release_asset:closed_contact_policy:${text}`,
+    })),
+    ...['Need help bringing real data?', 'Ask SuperMega to set up ', 'product_requested'].map((text) => ({
+      input: { productOnboardingChunk: `${productOnboardingChunk}\n${text}` },
+      expected: `retired_closed_intake_release_asset:onboarding:${text}`,
+    })),
+    ...['Start guided sample', 'Request managed trial', 'Request managed AI', 'Managed trial request'].map((text) => ({
+      input: { settingsChunk: `${settingsChunk}\n${text}` },
+      expected: `retired_closed_intake_release_asset:settings:${text}`,
+    })),
+    {
+      input: { productOnboardingChunk: productOnboardingChunk.replaceAll(boundProductSetupChunkReference, '') },
+      expected: 'product_setup_chunk_reference_missing:onboarding',
+    },
+    {
+      input: { settingsChunk: settingsChunk.replaceAll(boundProductSetupChunkReference, '') },
+      expected: 'product_setup_chunk_reference_missing:settings',
+    },
+    {
+      input: { productOnboardingChunk: `${productOnboardingChunk}\nproduct-setup-unexpected.js` },
+      expected: 'product_setup_chunk_reference_ambiguous:onboarding',
+    },
+    {
+      input: { settingsChunk: `${settingsChunk}\nproduct-setup-unexpected.js` },
+      expected: 'product_setup_chunk_reference_ambiguous:settings',
+    },
+    {
+      input: { settingsChunk: settingsChunk.replaceAll(boundProductSetupChunkReference, 'product-setup-unexpected.js') },
+      expected: `product_setup_chunk_reference_mismatch:${boundProductSetupChunkReference}:product-setup-unexpected.js`,
+    },
+    {
+      input: { productSetupChunkReference: 'product-setup-unexpected.js' },
+      expected: `product_setup_chunk_fetched_reference_mismatch:${boundProductSetupChunkReference}:product-setup-unexpected.js`,
+    },
+    {
+      input: {
+        productSetupChunk: Object.values(closedContactCopy).reduce((corpus, text) => corpus.replaceAll(text, ''), productSetupChunk),
+        productOnboardingChunk: `${productOnboardingChunk}\nNeed help bringing real data?\nAsk SuperMega to set up \nproduct_requested`,
+      },
+      expected: `missing_current_release_asset:closed_contact_policy:${closedContactCopy.en}`,
+    },
+  ]
+  for (const { input, expected } of closedContactMutations) {
+    let rejected = false
+    try { verifyCurrentReleaseAssets({ ...artifactInput, ...input }) } catch (error) {
+      if (error.message !== expected) throw error
+      rejected = true
+    }
+    if (!rejected) throw new Error(`closed_contact_mutation_not_rejected:${expected}`)
+  }
+  const legacyContactResult = verifyCurrentReleaseAssets({
+    ...artifactInput,
+    expectedContactContract: 'legacy-request-v1',
+    contactContractReleaseCommit: knownLegacyReleaseCommit,
+    productSetupChunk: 'known legacy release setup fixture',
+    productOnboardingChunk: `${productOnboardingChunk}\nNeed help bringing real data?\nAsk SuperMega to set up \nproduct_requested`,
+  })
+  if (legacyContactResult.contactContract !== 'legacy-request-v1') throw new Error('legacy_contact_contract_not_preserved')
+  let wrongLegacyIdentityRejected = false
+  try {
+    verifyCurrentReleaseAssets({
+      ...artifactInput,
+      expectedContactContract: 'legacy-request-v1',
+      contactContractReleaseCommit: 'f'.repeat(40),
+    })
+  } catch (error) {
+    if (error.message !== 'contact_contract_release_commit_mismatch:closed-intake-v1:legacy-request-v1') throw error
+    wrongLegacyIdentityRejected = true
+  }
+  if (!wrongLegacyIdentityRejected) throw new Error('wrong_legacy_contact_identity_not_rejected')
+  let unboundLegacyRejected = false
+  try {
+    verifyCurrentReleaseAssets({
+      ...artifactInput,
+      expectedContactContract: 'legacy-request-v1',
+      productSetupChunk: 'known legacy release setup fixture',
+      productOnboardingChunk: `${productOnboardingChunk}\nNeed help bringing real data?\nAsk SuperMega to set up \nproduct_requested`,
+    })
+  } catch (error) {
+    if (error.message !== 'legacy_contact_contract_release_commit_missing') throw error
+    unboundLegacyRejected = true
+  }
+  if (!unboundLegacyRejected) throw new Error('unbound_legacy_contact_contract_not_rejected')
+  let legacyIdentityClosedContractRejected = false
+  try {
+    verifyCurrentReleaseAssets({ ...artifactInput, contactContractReleaseCommit: knownLegacyReleaseCommit })
+  } catch (error) {
+    if (error.message !== 'contact_contract_release_commit_mismatch:legacy-request-v1:closed-intake-v1') throw error
+    legacyIdentityClosedContractRejected = true
+  }
+  if (!legacyIdentityClosedContractRejected) throw new Error('legacy_identity_closed_contract_not_rejected')
+  if (contactContractForReleaseCommit(knownLegacyReleaseCommit) !== 'legacy-request-v1'
+    || contactContractForReleaseCommit('f'.repeat(40)) !== 'closed-intake-v1') throw new Error('release_contact_contract_identity_mapping_invalid')
+  console.log(JSON.stringify({ ok: true, ...result, launcherMutationChecks: launcherMutations.length, loginMutationChecks: loginRequirements.length, closedContactMutationChecks: closedContactMutations.length, contactContractCompatibilityChecks: 5, evidenceVersion }, null, 2))
   process.exit(0)
 }
 
@@ -431,6 +595,8 @@ const productOnboardingChunk = (await get(`/${productOnboardingChunkPath}`)).bod
 const settingsChunkPath = /assets\/SettingsPage-[A-Za-z0-9_-]+\.js/.exec(assetCorpus)?.[0]
 if (!settingsChunkPath) throw new Error('settings_chunk_missing')
 const settingsChunk = (await get(`/${settingsChunkPath}`)).body
+const boundProductSetupChunkReference = sharedProductSetupChunkReference({ productOnboardingChunk, settingsChunk })
+const productSetupChunk = (await get(`/assets/${boundProductSetupChunkReference}`)).body
 const managedLoginChunkPath = /assets\/ManagedLoginPage-[A-Za-z0-9_-]+\.js/.exec(assetCorpus)?.[0]
 if (!managedLoginChunkPath) throw new Error('managed_login_chunk_missing')
 const managedLoginChunk = (await get(`/${managedLoginChunkPath}`)).body
@@ -477,6 +643,8 @@ const releaseAssetVerification = verifyCurrentReleaseAssets({
   operationsChunk,
   productSystemNavigatorChunk,
   productOnboardingChunk,
+  productSetupChunkReference: boundProductSetupChunkReference,
+  productSetupChunk,
   settingsChunk,
   ecommerceProductCorpus,
   websiteChunk,
@@ -485,7 +653,10 @@ const releaseAssetVerification = verifyCurrentReleaseAssets({
   managedAccountChunk,
   companyBackupCorpus,
   activationRunbookChunk,
+  expectedContactContract: contactContractForReleaseCommit(release.commit),
+  contactContractReleaseCommit: release.commit,
 })
+const closedIntakeContract = releaseAssetVerification.contactContract === 'closed-intake-v1'
 const legacyCopyAudit = process.env.SUPERMEGA_LEGACY_COPY_AUDIT === '1'
 if (legacyCopyAudit) {
 for (const required of ['SUPERMEGA', 'Company control', 'Start from grounded local records.', 'Free workspace', 'Premium activation', 'Managed data, AI context', 'Check readiness', 'Open product', 'Set up product', 'Shop', 'Plant', 'Website', 'Ecommerce', 'Sample mode', manifest.brand.colors.accent, manifest.brand.colors.ink]) {
@@ -636,18 +807,31 @@ const settingsLiveCopyUpdates = new Map([
   ['Scheduler activation', 'Scheduler go-live'],
   ['Autopilot stays blocked until proof passes', 'Automation stays blocked until proof passes'],
   ['Hosted agents can run only after signed evidence, protected secrets, worker allowlist, budget grants, and no-redirect checks are ready.', 'Hosted workers can run only after signed evidence, protected secrets, worker allowlist, budget grants, and no-redirect checks are ready.'],
+  ['Managed trial request', 'Local setup packet'],
 ])
-for (const required of ['Start guided sample', 'Request managed trial', 'Your AI memory preview is ready.', 'Launch pack checklist', 'Bring the starting data. AI prepares the packet. Owner keeps the gate.', 'Product CSV, stock count, payment proof', 'Job CSV, material list, quality holds', 'Facts, offers, proof, photos, links', 'Catalog rows, order CSV, channel samples', 'One Shop-ready order packet', 'Owner approves production', 'No customer message, payment capture, delivery booking, stock move, refund, or Shop write runs from setup.', 'supermega.launch_pack_manifest.v1', 'supermega.behavior_preference.v1', 'Preferred job', 'map_starting_data', 'rank_first_workflow', 'draft_review_packet', 'summarize_missing_proof', 'model_training_without_owner_approval', 'supermega_trial_evidence', 'activationRows', 'activationEvidencePlan', 'activationManifest', 'activationManifestRows', 'importProvisioning', 'importProvisioningPacket', 'importProvisioningRows', 'supermega.import_provisioning_readiness.v1', 'forbiddenUntilReady', 'version:24', 'schedulerActivation', 'schedulerActivationRows', 'supermega.managed_trial_request.v1', 'managedTrialRequest', 'managedTrialRequestRows', 'Managed trial request', 'What support needs', 'Download managed activation packet', 'No external send or managed write from this packet', 'learningRows', 'learningPlanRows', 'agentPlanRows', 'aiContextQualityRows', 'contextHandoffManifest', 'contextHandoffRows', 'supermega.ai_context_handoff.v1', 'allowedUses', 'forbiddenActions', 'managedWorkspaceProvisioningPacket', 'provisioningRows', 'supermega.managed_workspace_provisioning.v1', 'requiredControls', 'forbiddenUntilProvisioned', 'copy_browser_storage_to_production', 'behaviorTrail', 'behaviorPreference', 'agentBehaviorRows', 'Premium AI context', 'What the system can learn', 'Premium agent plan', 'What the agent can run', 'AI context quality', 'What premium can safely use', 'Premium learning starts only when source records, behavior, decisions, and managed controls are present in the exported evidence.', 'AI context handoff', 'What premium receives', 'Draft and rank only', 'No send/write/train', 'This manifest tells support and the managed agent what it may use, what it must ignore, and which actions remain forbidden.', 'Provisioning packet', 'How this becomes a real workspace', 'Premium activation creates a managed tenant from exported evidence only after roles, data, controls, and write gates are verified.', 'Import provisioning', 'What must pass before real imports', 'Backend health owns this checklist.', 'Order review packet', 'Check before Shop queue', 'Paste the Ecommerce order review JSON.', 'The browser checks schema, row counts, catalog source, source CSV, and forbidden actions locally; no order import, customer message, payment, delivery, stock, Shop write, or managed activation runs.', 'Managed order queue check', 'Server validation passed with zero records written.', 'Local receipt ready; run managed check before owner approval.', 'Run managed queue check', 'Order queue owner approval packet', 'Shop queue import plan', 'Prepare import plan', 'Retry-safe key for the future managed apply command.', 'Managed Shop queue import plan prepared with zero external writes. Apply still requires a decided human approval record and managed write gates.', 'Download approval packet', 'Record owner approval request', 'Managed owner approval request recorded. No Shop queue import, customer message, payment, delivery, stock move, or activation ran.', 'Run managed queue check before preparing owner approval.', 'Approval may unlock only one managed Shop queue import.', 'No import or approval record has been created.', 'No managed request or write has run.', 'No Shop queue import command has been created.', 'Order review packet JSON', 'Paste supermega.ecommerce.order_import_review_packet.v1 JSON', 'Load sample order packet', 'Check order packet locally', 'Download queue packet', 'Clear order packet', 'Queue handoff', 'Ready to package', 'Repair first', 'Ready packet', 'Blocked packet', 'Import and activation blocked', 'Sample Ecommerce order review packet loaded locally. Review it to test the handoff gate.', 'Ecommerce order review packet checked locally. No order import, customer message, payment, delivery, stock, Shop write, or managed activation ran.', 'Ecommerce order queue readiness packet downloaded. No order import, customer message, payment, delivery, stock, Shop write, or managed activation ran.', 'Ecommerce order review packet rejected locally. No order or managed action ran.', 'Ecommerce order review packet cleared locally.', 'Ecommerce activation packet', 'Review before managed setup', 'Paste the downloaded Ecommerce activation JSON.', 'The browser validates schema, source, queue, and forbidden actions locally; no import, managed activation, Shop write, payment, delivery, stock, or customer action runs.', 'Activation packet JSON', 'Paste supermega.ecommerce.managed_store_activation_packet.v1 JSON', 'Load sample packet', 'Review packet locally', 'Clear packet', 'Valid packet', 'Sample loaded', 'Managed activation blocked', 'Sample Ecommerce activation packet loaded locally. Review it to test the handoff gate.', 'Ecommerce activation packet review cleared locally.', 'Ecommerce activation packet reviewed locally. No import, managed activation, Shop write, payment, delivery, stock, or customer action ran.', 'Ecommerce activation packet rejected locally. No managed action ran.', 'Agent behavior memory', 'Behavior memory', 'What owners keep choosing', 'Activation manifest', 'What automation may do next', 'Scheduler activation', 'Autopilot stays blocked until proof passes', 'Hosted agents can run only after signed evidence, protected secrets, worker allowlist, budget grants, and no-redirect checks are ready.', 'supermega.ai_context_export.v1', 'Approved AI context export', 'Review the summary AI can receive.', 'I approve this summary-only context package for managed AI review.', 'Download approved context', 'Export full evidence']) {
+const closedIntakeSettingsUpdates = new Map([
+  ['Start guided sample', 'Start proof run'],
+  ['Request managed trial', 'Local setup packet'],
+])
+for (const required of ['Start guided sample', 'Request managed trial', 'Your AI memory preview is ready.', 'Launch pack checklist', 'Bring the starting data. AI prepares the packet. Owner keeps the gate.', 'Product CSV, stock count, payment proof', 'Job CSV, material list, quality holds', 'Facts, offers, proof, photos, links', 'Catalog rows, order CSV, channel samples', 'One Shop-ready order packet', 'Owner approves production', 'No customer message, payment capture, delivery booking, stock move, refund, or Shop write runs from setup.', 'supermega.launch_pack_manifest.v1', 'supermega.behavior_preference.v1', 'Preferred job', 'map_starting_data', 'rank_first_workflow', 'draft_review_packet', 'summarize_missing_proof', 'model_training_without_owner_approval', 'supermega_trial_evidence', 'activationRows', 'activationEvidencePlan', 'activationManifest', 'activationManifestRows', 'importProvisioning', 'importProvisioningPacket', 'importProvisioningRows', 'supermega.import_provisioning_readiness.v1', 'forbiddenUntilReady', 'version:24', 'schedulerActivation', 'schedulerActivationRows', 'supermega.managed_trial_request.v1', 'managedTrialRequest', 'managedTrialRequestRows', 'Managed trial request', 'စက်အတွင်း စီစဉ်မှုဖိုင်', 'What support needs', 'Download managed activation packet', 'No external send or managed write from this packet', 'learningRows', 'learningPlanRows', 'agentPlanRows', 'aiContextQualityRows', 'contextHandoffManifest', 'contextHandoffRows', 'supermega.ai_context_handoff.v1', 'allowedUses', 'forbiddenActions', 'managedWorkspaceProvisioningPacket', 'provisioningRows', 'supermega.managed_workspace_provisioning.v1', 'requiredControls', 'forbiddenUntilProvisioned', 'copy_browser_storage_to_production', 'behaviorTrail', 'behaviorPreference', 'agentBehaviorRows', 'Premium AI context', 'What the system can learn', 'Premium agent plan', 'What the agent can run', 'AI context quality', 'What premium can safely use', 'Premium learning starts only when source records, behavior, decisions, and managed controls are present in the exported evidence.', 'AI context handoff', 'What premium receives', 'Draft and rank only', 'No send/write/train', 'This manifest tells support and the managed agent what it may use, what it must ignore, and which actions remain forbidden.', 'Provisioning packet', 'How this becomes a real workspace', 'Premium activation creates a managed tenant from exported evidence only after roles, data, controls, and write gates are verified.', 'Import provisioning', 'What must pass before real imports', 'Backend health owns this checklist.', 'Order review packet', 'Check before Shop queue', 'Paste the Ecommerce order review JSON.', 'The browser checks schema, row counts, catalog source, source CSV, and forbidden actions locally; no order import, customer message, payment, delivery, stock, Shop write, or managed activation runs.', 'Managed order queue check', 'Server validation passed with zero records written.', 'Local receipt ready; run managed check before owner approval.', 'Run managed queue check', 'Order queue owner approval packet', 'Shop queue import plan', 'Prepare import plan', 'Retry-safe key for the future managed apply command.', 'Managed Shop queue import plan prepared with zero external writes. Apply still requires a decided human approval record and managed write gates.', 'Download approval packet', 'Record owner approval request', 'Managed owner approval request recorded. No Shop queue import, customer message, payment, delivery, stock move, or activation ran.', 'Run managed queue check before preparing owner approval.', 'Approval may unlock only one managed Shop queue import.', 'No import or approval record has been created.', 'No managed request or write has run.', 'No Shop queue import command has been created.', 'Order review packet JSON', 'Paste supermega.ecommerce.order_import_review_packet.v1 JSON', 'Load sample order packet', 'Check order packet locally', 'Download queue packet', 'Clear order packet', 'Queue handoff', 'Ready to package', 'Repair first', 'Ready packet', 'Blocked packet', 'Import and activation blocked', 'Sample Ecommerce order review packet loaded locally. Review it to test the handoff gate.', 'Ecommerce order review packet checked locally. No order import, customer message, payment, delivery, stock, Shop write, or managed activation ran.', 'Ecommerce order queue readiness packet downloaded. No order import, customer message, payment, delivery, stock, Shop write, or managed activation ran.', 'Ecommerce order review packet rejected locally. No order or managed action ran.', 'Ecommerce order review packet cleared locally.', 'Ecommerce activation packet', 'Review before managed setup', 'Paste the downloaded Ecommerce activation JSON.', 'The browser validates schema, source, queue, and forbidden actions locally; no import, managed activation, Shop write, payment, delivery, stock, or customer action runs.', 'Activation packet JSON', 'Paste supermega.ecommerce.managed_store_activation_packet.v1 JSON', 'Load sample packet', 'Review packet locally', 'Clear packet', 'Valid packet', 'Sample loaded', 'Managed activation blocked', 'Sample Ecommerce activation packet loaded locally. Review it to test the handoff gate.', 'Ecommerce activation packet review cleared locally.', 'Ecommerce activation packet reviewed locally. No import, managed activation, Shop write, payment, delivery, stock, or customer action ran.', 'Ecommerce activation packet rejected locally. No managed action ran.', 'Agent behavior memory', 'Behavior memory', 'What owners keep choosing', 'Activation manifest', 'What automation may do next', 'Scheduler activation', 'Autopilot stays blocked until proof passes', 'Hosted agents can run only after signed evidence, protected secrets, worker allowlist, budget grants, and no-redirect checks are ready.', 'supermega.ai_context_export.v1', 'Approved AI context export', 'Review the summary AI can receive.', 'I approve this summary-only context package for managed AI review.', 'Download approved context', 'Export full evidence']) {
   const source = required === 'supermega.behavior_preference.v1'
     ? assetCorpus
     : required === 'supermega.ai_context_export.v1'
       ? operatingModelsChunk
       : settingsChunk
-  const currentRequired = settingsLiveCopyUpdates.get(required) ?? required
+  const currentRequired = (closedIntakeContract ? closedIntakeSettingsUpdates.get(required) : null) ?? settingsLiveCopyUpdates.get(required) ?? required
   if (!source.includes(currentRequired)) throw new Error(`missing_live_settings_context:${required}`)
 }
-for (const required of ['supermega.ai_memory_preview.v1', 'AI memory preview', 'Download AI memory', 'Request managed AI', 'Raw product records stay out of this preview.', 'No customer message, payment, stock move, production write, domain publish, managed write, or model training runs from this preview.']) {
+if (settingsChunk.includes('Managed trial request')) throw new Error('stale_live_managed_trial_request_label')
+const aiMemoryRequirements = ['supermega.ai_memory_preview.v1', 'AI memory preview', 'Download AI memory', 'Raw product records stay out of this preview.', 'No customer message, payment, stock move, production write, domain publish, managed write, or model training runs from this preview.']
+if (!closedIntakeContract) aiMemoryRequirements.push('Request managed AI')
+for (const required of aiMemoryRequirements) {
   if (!settingsChunk.includes(required)) throw new Error(`missing_live_ai_memory_preview_context:${required}`)
+}
+if (closedIntakeContract) {
+  for (const forbidden of ['Start guided sample', 'Request managed trial', 'Request managed AI', 'Managed trial request']) {
+    if (settingsChunk.includes(forbidden)) throw new Error(`retired_live_closed_intake_context:${forbidden}`)
+  }
 }
 for (const required of ['Review one owner decision', 'Finish proof run', 'Start proof run', 'pilot-outcome-proof']) {
   if (!settingsChunk.includes(required)) throw new Error(`missing_live_managed_trial_request_gate:${required}`)
