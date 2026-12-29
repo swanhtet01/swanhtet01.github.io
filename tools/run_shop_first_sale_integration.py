@@ -5,8 +5,8 @@ import errno
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
-BASE="cc32920ce943f894b085a19d1104b907845bcfde"
-BASE_TREE="e926b28d1283ade8a085d4d3cd500e78de641247"
+BASE="1e8761039044ca58ee2946c8f4718e641957fdf8"
+BASE_TREE="ad90471763a4ba14fe7a327c047b2c26f62a3ad7"
 BASE_NATIVE_TREE="dc61f3865c1e484d7ff5824c08cbd20f3778bedf"
 EXPECTED_NATIVE_TREE="dc61f3865c1e484d7ff5824c08cbd20f3778bedf"
 DIAGNOSTIC_PREDECESSOR="07a6cf28b8489a1b91b653c95e918a5115c4ef3d"
@@ -5074,7 +5074,7 @@ def validate_workflow_context(environment):
 
 # Hash ordered paths and content. Mask only the two digest declarations
 # to avoid self-reference. Raw file digests belong in the detached receipt.
-COMPOSITION_SHA256 = "5fa7379ee5c7111e03a6ff6fb56363a325034c78eea688685fc1da9a9c613c69"
+COMPOSITION_SHA256 = "8699bb11e9ff5021f00b2b358fab9c203829d7a9df1fb13f35e6a35d960c4fda"
 
 def composition_digest(root, names):
     digest = hashlib.sha256()
@@ -5117,7 +5117,7 @@ def check_observer(root, head, names):
     if os.environ.get("QA_EVENT")=="pull_request":
         try: event=json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_bytes())
         except (KeyError,OSError,ValueError): raise Refuse("source_event_invalid") from None
-        need(matches_sync(event,"4016b9c2bee58c180021b630b8962dceb2ecf5ce",head),"source_event_invalid")
+        need(matches_sync(event,"f4bf97710e1fb1bc409ce5b4da2d38b9b4a99856",head),"source_event_invalid")
 
 def check_context(root):
     head=validate_workflow_context(os.environ)
@@ -5833,8 +5833,8 @@ def run_self_tests():
     finally:
         globals()["git"]=saved_git
         os.environ.clear(); os.environ.update(saved_environment)
-    need(BASE=="cc32920ce943f894b085a19d1104b907845bcfde"
-         and BASE_TREE=="e926b28d1283ade8a085d4d3cd500e78de641247"
+    need(BASE=="1e8761039044ca58ee2946c8f4718e641957fdf8"
+         and BASE_TREE=="ad90471763a4ba14fe7a327c047b2c26f62a3ad7"
          and BASE_NATIVE_TREE=="dc61f3865c1e484d7ff5824c08cbd20f3778bedf"
          and EXPECTED_NATIVE_TREE=="dc61f3865c1e484d7ff5824c08cbd20f3778bedf"
          and WORKFLOW==Path(".github/workflows/shop-first-sale-integration.yml")
