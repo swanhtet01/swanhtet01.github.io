@@ -35,13 +35,29 @@ def stop_child(process):
         process.wait(timeout=3)
 
 
-CONFIRM_MARKER = "SUPERMEGA_SHOP_STARTUP_STAGE_V1:start_confirmed:0"
+MARKER = "SUPERMEGA_SHOP_STARTUP_STAGE_V1:start_confirmed:"
 SELL_LABEL = "Sell\nTab 2 of 5"
 MAX_XML_BYTES = 1024 * 1024
 DEVICE_XML_PATH = "/sdcard/shop-sell-transition.xml"
 ACCEPTANCE_LIMIT_MS = 60_000
 DIAGNOSTIC_LIMIT_MS = 75_000
 ARM_LIMIT_MS = 120_000
+
+
+def marker_elapsed_ms(line):
+    if not line.startswith(MARKER):
+        return None
+    elapsed = line[len(MARKER) :]
+    if not re.fullmatch(r"0|[1-9][0-9]{0,5}", elapsed):
+        return None
+    ms = int(elapsed)
+    return ms if ms <= ARM_LIMIT_MS else None
+
+
+def witness_ms(confirmation_us, witness_us):
+    if witness_us < confirmation_us:
+        raise ValueError("clock_invalid")
+    return (witness_us - confirmation_us + 999) // 1000
 
 
 def binding_ok(value):
@@ -346,16 +362,60 @@ def capture_hierarchy(run=run_bounded):
     return state, raw, probe_state
 
 
-def log_reader(process, messages):
-    assert process.stdout is not None
+def context_ok(binding, env):
+    return (
+        env.get("GITHUB_HEAD_REF") == "codex/postgres17-provenance-integration-20261031"
+        and binding["sourceSha"] == env.get("SHOP_SOURCE_SHA")
+        and binding["runId"] == env.get("GITHUB_RUN_ID")
+        and binding.get("sourceTree") == env.get("SHOP_SOURCE_TREE")
+        and bool(re.fullmatch("[0-9a-f]{40}", binding.get("sourceTree") or ""))
+    )
+
+
+def current_pid():
+    state, raw = run_bounded(["adb", "shell", "pidof", APP_ID], 3, 128)
+    if state == "ok" and re.fullmatch(rb"[1-9][0-9]{0,8}", raw.strip()):
+        return raw.strip().decode("ascii")
+    return None
+
+
+def confirmation_error(message):
+    if message == "closed":
+        return "stream_closed"
+    if message is None:
+        return "confirmation_timeout"
+    if current_pid() != message[2]:
+        return "pid_mismatch"
+    return None
+
+
+def log_reader(process, messages, challenge):
+    confirmed = False
+    armed = False
     try:
-        for raw in iter(process.stdout.readline, b""):
-            try:
-                line = raw.decode("utf-8", errors="strict").strip()
-            except UnicodeError:
+        while raw := process.stdout.readline(512):
+            if not raw.endswith(b"\n"):
+                while raw and not raw.endswith(b"\n"):
+                    raw = process.stdout.readline(512)
                 continue
-            if line == CONFIRM_MARKER:
-                messages.put("confirmed")
+            match = re.fullmatch(
+                rb" *([0-9]{1,12})\.([0-9]{6}) +([1-9][0-9]{0,8}) +[0-9]+ +I +(ShopArm|flutter) *: ([ -~]+)\r?\n", raw)
+            if not match:
+                continue
+            sec, frac, pid, tag, payload = (x.decode("ascii") for x in match.groups())
+            tick = int(sec) * 1000000 + int(frac)
+            if not armed and tag == "ShopArm" and payload == challenge:
+                armed = True
+                arm_tick = tick
+                messages.put("armed")
+            elif armed and tag == "flutter" and marker_elapsed_ms(payload) is not None:
+                if confirmed or tick < arm_tick:
+                    messages.put("invalid")
+                    return
+                confirmed = True
+                messages.put(("confirmed", tick, pid))
+            elif confirmed and tag == "ShopArm" and payload == challenge + "_end":
+                messages.put(("end", tick))
                 return
     finally:
         messages.put("closed")
@@ -366,19 +426,31 @@ def observe(binding, output):
     messages = queue.Queue()
     process = None
     try:
+        challenge = os.urandom(16).hex()
         process = subprocess.Popen(
-            ["adb", "logcat", "-v", "raw", "flutter:I", "*:S"],
+            ["adb", "logcat", "-v", "threadtime", "-v", "monotonic", "-v", "usec", "ShopArm:I", "flutter:I", "*:S"],
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
         )
         thread = threading.Thread(
             target=log_reader,
-            args=(process, messages),
+            args=(process, messages, challenge),
             daemon=True,
         )
         thread.start()
+        status, _ = run_bounded(["adb", "shell", "log", "-p", "i", "-t", "ShopArm", challenge], 2, 128)
+        try:
+            ack = messages.get(timeout=2)
+        except queue.Empty:
+            ack = None
+        if status != "ok" or ack != "armed" or process.poll() is not None:
+            report["classification"] = "stream_closed" if ack == "closed" else "arm_failed"
+            write_report(output, report)
+            return 1
+        with Path("exact/sell-observer.ready").open("x", encoding="ascii") as ready:
+            ready.write("READY\n")
         arm_deadline = time.monotonic() + ARM_LIMIT_MS / 1000
-        confirmed = False
+        message = None
         while time.monotonic() < arm_deadline:
             if _TERMINATE_REQUESTED.is_set():
                 report["classification"] = "terminated"
@@ -388,24 +460,25 @@ def observe(binding, output):
                 message = messages.get(timeout=0.5)
             except queue.Empty:
                 continue
-            if message == "confirmed":
-                confirmed = True
-                break
-            if message == "closed":
-                break
-        if not confirmed:
-            report["classification"] = "confirmation_missing"
+            break
+        error = confirmation_error(message)
+        if error:
+            report["classification"] = error
             write_report(output, report)
             return 1
+        _, confirmation_us, pid = message
         report["confirmationObserved"] = True
-        confirmed_at = time.monotonic()
-        deadline = confirmed_at + DIAGNOSTIC_LIMIT_MS / 1000
+        deadline = time.monotonic() + DIAGNOSTIC_LIMIT_MS / 1000
         while time.monotonic() <= deadline:
             if _TERMINATE_REQUESTED.is_set():
                 report["classification"] = "terminated"
                 write_report(output, report)
                 return 1
             capture_state, raw, probe_state = capture_hierarchy()
+            if current_pid() != pid:
+                report["classification"] = "pid_changed"
+                write_report(output, report)
+                return 1
             report["captureAttemptCount"] += 1
             report["lastTransportState"] = capture_state
             probe_counter = {
@@ -431,7 +504,6 @@ def observe(binding, output):
                 time.sleep(0.5)
                 continue
             state, exact, unavailable = classify_hierarchy(raw)
-            elapsed_ms = int((time.monotonic() - confirmed_at) * 1000)
             if state == "invalid":
                 report["invalidXmlCount"] += 1
                 time.sleep(0.5)
@@ -445,6 +517,19 @@ def observe(binding, output):
             report["exactMatchCount"] += exact
             report["wrongOrUnavailableCount"] += unavailable
             if state == "exact_enabled_clickable":
+                # Bound the sample from above on the device's log clock.
+                status, _ = run_bounded(["adb", "shell", "log", "-p", "i", "-t",
+                                         "ShopArm", challenge + "_end"], 2, 128)
+                try:
+                    end = messages.get(timeout=2)
+                except queue.Empty:
+                    end = None
+                if (status != "ok" or not isinstance(end, tuple) or end[0] != "end"
+                        or end[1] < confirmation_us or current_pid() != pid):
+                    report["classification"] = "stream_closed" if end == "closed" else "witness_unbound"
+                    write_report(output, report)
+                    return 1
+                elapsed_ms = witness_ms(confirmation_us, end[1])
                 classification = classify_result(state, elapsed_ms)
                 report["classification"] = classification
                 report["firstEnabledSellElapsedMs"] = elapsed_ms
@@ -502,6 +587,7 @@ def self_test():
     stubborn = _FakeChild(timeout_once=True)
     stop_child(stubborn)
     forced_stop = stubborn.terminated and stubborn.killed and stubborn.waits == 2
+
     exact = b"""<?xml version="1.0"?><hierarchy>
       <node package="dev.supermega.supermega_shop.qa"
         content-desc="Sell&#10;Tab 2 of 5" enabled="true" clickable="true"/>
@@ -676,7 +762,7 @@ def main():
         parser.error("--binding and --output are required")
     with open(args.binding, "r", encoding="utf-8") as source:
         binding = json.load(source)
-    if not binding_ok(binding):
+    if not binding_ok(binding) or not context_ok(binding, os.environ):
         raise ValueError("binding_invalid")
     return observe(binding, args.output)
 

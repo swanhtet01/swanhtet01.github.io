@@ -13,21 +13,22 @@ import zipfile
 
 SOURCE_SHA = os.environ.get("SHOP_SOURCE_SHA", "")
 SOURCE_TREE = os.environ.get("SHOP_SOURCE_TREE", "")
-SOURCE_PARENT = "77f68c7b28d87595ab4b09c1519a0c47d56c9751"
-SOURCE_GRANDPARENT = "5991bf06ae06632ab6376b5d961493bf2de26a06"
+SOURCE_PARENT = "4947b70e818ad2bd591f7ba92b15a244d9880547"
+SOURCE_PARENT_TREE = "eeee2d9eda05317c9b59bfa65bb32f33fb3148e7"
+SOURCE_GRANDPARENT = "77f68c7b28d87595ab4b09c1519a0c47d56c9751"
 RETIRED_SOURCE_PARENT = "5991bf06ae06632ab6376b5d961493bf2de26a06"
 RETIRED_SOURCE_GRANDPARENT = "ee6c9124e7bebbb8093031c5ecfb69d293762c94"
 NATIVE_TREE = "a12e7cb54170091efabd957dc5ad8b91efbd6015"
 RETIRED_NATIVE_TREE = "a69ac9d0655955ca7d1c404211dcb9309ebc6dba"
 EXPECTED_CHANGED_PATHS = (
     ".github/workflows/shop-normal-apk-qa.yml",
-    "qa/shop_normal_apk/cafe_flow.yaml",
+    "qa/shop_normal_apk/observe_sell_transition.py",
     "qa/shop_normal_apk/run_flow.sh",
+    "qa/shop_normal_apk/test_observe_confirmation.py",
     "qa/shop_normal_apk/verify_apk.py",
-    "qa/shop_normal_apk/verify_state.py",
     "tools/run_shop_first_sale_integration.py",
 )
-EXPECTED_CHANGED_STATUSES = ("M", "A", "M", "M", "M", "M")
+EXPECTED_CHANGED_STATUSES = ("M", "M", "M", "A", "M", "M")
 APP_ID = "dev.supermega.supermega_shop.qa"
 RESOURCE_PACKAGES = {APP_ID, "dev.supermega.supermega_shop"}
 ANDROID = "{http://schemas.android.com/apk/res/android}"
@@ -52,7 +53,7 @@ def require(ok, reason):
 
 
 def admit_source_delta(names, statuses, entries):
-    """Only the reviewed first-sale rebind and installed Café QA may differ."""
+    """Only the reviewed observer correction may differ."""
     require(tuple(names) == EXPECTED_CHANGED_PATHS,
             "normal_apk_changed_paths_invalid")
     require(tuple(statuses) == tuple(
@@ -67,8 +68,37 @@ def admit_source_delta(names, statuses, entries):
             "normal_apk_changed_mode_invalid")
 
 
+
+# Hash ordered paths and content. Mask only the two digest declarations
+# to avoid self-reference. Raw file digests belong in the detached receipt.
+COMPOSITION_SHA256 = "d7f98731378dae7ffecc311653099cb13a1886e4e52874c6860b51b9ec12ef47"
+
+def composition_digest(root, names):
+    digest = hashlib.sha256()
+    for name in names:
+        path = root / name
+        if path.is_symlink() or not path.is_file():
+            return None
+        data = path.read_bytes()
+        if name in ("qa/shop_normal_apk/verify_apk.py",
+                    "tools/run_shop_first_sale_integration.py"):
+            pin = ('COMPOSITION_SHA256 = "' + COMPOSITION_SHA256 + '"').encode()
+            if data.count(pin) != 1:
+                return None
+            data = data.replace(pin, b"COMPOSITION_SHA256")
+        digest.update(name.encode() + b"\0" + hashlib.sha256(data).digest())
+    return digest.hexdigest()
+
+def matches_sync(event, parent, head):
+    return (isinstance(event, dict) and event.get("action") == "synchronize"
+            and event.get("before") == parent and event.get("after") == head)
+
 def check_source_delta(root):
     require(root.is_dir() and not root.is_symlink(), "normal_apk_source_root_invalid")
+
+    require(git_head := os.environ.get("SHOP_SOURCE_SHA"), "normal_apk_head_missing")
+    event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_bytes())
+    require(matches_sync(event, SOURCE_PARENT, git_head), "normal_apk_event_invalid")
 
     def git(*args):
         try:
@@ -81,6 +111,16 @@ def check_source_delta(root):
                 and len(result.stderr) <= 4096, "normal_apk_git_probe_failed")
         return result.stdout
 
+    require(git("show", "-s", "--format=%P", "HEAD").strip() == SOURCE_PARENT
+            and git("show", "-s", "--format=%P", "HEAD^").strip() == SOURCE_GRANDPARENT,
+            "normal_apk_ancestry_invalid")
+    require(git("rev-parse", "HEAD^^{tree}").strip() == SOURCE_PARENT_TREE
+            and git("rev-parse", "HEAD:mobile/shop_pos").strip() == NATIVE_TREE
+            and git("rev-parse", "HEAD^:mobile/shop_pos").strip() == NATIVE_TREE,
+            "normal_apk_tree_invalid")
+    require(git("rev-parse", "HEAD").strip() == git_head, "normal_apk_head_invalid")
+    require(composition_digest(root, EXPECTED_CHANGED_PATHS) == COMPOSITION_SHA256,
+            "normal_apk_composition_invalid")
     names = git("diff", "--name-only", "--no-renames", "HEAD^", "HEAD").splitlines()
     statuses = git("diff", "--name-status", "--no-renames", "HEAD^", "HEAD").splitlines()
     entries = []
@@ -180,8 +220,10 @@ def verify_maestro_acquisition_flow(source):
             "maestro_acquisition_flow_invalid")
 
 
-_SELL_DIAGNOSTIC_BLOCK = """python3 exact/observe_sell_transition.py \\
-  --binding exact/same-run-binding.json \\
+_SELL_DIAGNOSTIC_BLOCK = r'''test ! -e exact/sell-observer.ready
+test ! -L exact/sell-observer.ready
+python3 exact/observe_sell_transition.py \
+  --binding exact/same-run-binding.json \
   --output exact/sell-transition.json &
 sell_observer_pid=$!
 stop_sell_observer() {
@@ -190,17 +232,34 @@ stop_sell_observer() {
   fi
   wait "$sell_observer_pid" 2>/dev/null || :
 }
-if ! timeout 120 "$RUNNER_TEMP/maestro-cli/maestro/bin/maestro" test \\
-  exact/sell-transition-probe.yaml; then
+for attempt in {1..50}; do
+  if grep -Fxq READY exact/sell-observer.ready 2>/dev/null; then
+    break
+  fi
+  if ! kill -0 "$sell_observer_pid" 2>/dev/null; then
+    break
+  fi
+  sleep 0.1
+done
+if ! grep -Fxq READY exact/sell-observer.ready; then
   stop_sell_observer
   exit 1
+fi
+kill -0 "$sell_observer_pid" || exit 1
+if timeout 120 "$RUNNER_TEMP/maestro-cli/maestro/bin/maestro" test \
+  exact/sell-transition-probe.yaml; then
+  :
+else
+  probe_status=$?
+  stop_sell_observer
+  exit "$probe_status"
 fi
 set +e
 wait "$sell_observer_pid"
 sell_observer_status=$?
 set -e
 test -s exact/sell-transition.json
-test "$sell_observer_status" -eq 0"""
+test "$sell_observer_status" -eq 0 || exit "$sell_observer_status"'''
 _SELL_CONFIRM_TAP = """- tapOn:
     id: shop.setup.start-new.confirm"""
 _SELL_LABEL = r"(?s)^Sell\s+Tab 2 of 5$"
@@ -216,6 +275,7 @@ def verify_sell_transition_diagnostic(runner, original, probe, continuation):
     )
     require(
         runner.count(_SELL_DIAGNOSTIC_BLOCK) == 1
+        and hashlib.sha256(runner.encode()).hexdigest() == "ccafafe2a6750503b0c0df68b5437515a6128a9d3c3162698160da91689219dd"
         and runner.count("python3 exact/observe_sell_transition.py") == 1
         and runner.count("exact/sell-transition-probe.yaml") == 1
         and runner.count("test \"$sell_observer_status\" -eq 0") == 1
@@ -315,7 +375,8 @@ def verify_sell_observer_source(source):
         "foreignHierarchyCount",
     )
     require(
-        isinstance(source, str) and 0 < len(source) <= 24576
+        isinstance(source, str) and len(source.encode()) == 27678
+        and hashlib.sha256(source.encode()).hexdigest() == "55e202c536e358f9c1919cad5ecbb17defce82e6fd9d5bcee1d2607a833d4785"
         and source.count(_SELL_SIGNAL_INSTALL) == 1
         and source.count(_SELL_CHILD_CLEANUP) == 1
         and source.count("finally:\n        stop_child(process)") == 1
@@ -337,6 +398,10 @@ def verify_sell_observer_source(source):
         and source.count(_SELL_STDERR_OVERSIZE_FIXTURE) == 1
         and source.count(_SELL_ZERO_SAMPLE_FAILURE) == 1
         and source.count("classify_deadline(no_sample) == \"observer_failure\"") == 1
+        and source.count('Path("exact/sell-observer.ready").open("x", encoding="ascii")') == 1
+        and source.count('ready.write("READY\\n")') == 1
+        and source.index("thread.start()")
+            < source.index('Path("exact/sell-observer.ready").open("x"')
         and source.count('node.get("package") == APP_ID') >= 2
         and source.count('"rawUiRetained": False') == 1
         and all(source.count(counter) >= 2 for counter in required_counters)
@@ -370,7 +435,10 @@ def verify_sell_transition_workflow(source):
         and source.count(_SELL_CONTINUATION_COPY) == 1
         and source.count(_SELL_PROBE_COPY) == 1
         and source.count(_SELL_OBSERVER_COPY) == 1
+        and source.count("python3 -B qa/shop_normal_apk/test_observe_confirmation.py") == 1
         and source.count("exact/sell-transition.json") == 1
+        and source.count("exact/failure-stage.json") == 1
+        and "failure-screen.png" not in source and "failure-ui.xml" not in source
         and "cp qa/shop_normal_apk/first_sales.yaml exact/flow.yaml" not in source,
         "sell_transition_workflow_invalid",
     )
@@ -400,15 +468,15 @@ _GRADLE_CACHE_HIT_BLOCK = """      - name: Require exact Gradle dependency cache
         run: test "$SHOP_GRADLE_CACHE_HIT" = 'true'"""
 _WORKFLOW_BEFORE_GUARD = (
     "github.event.before == "
-    "'77f68c7b28d87595ab4b09c1519a0c47d56c9751'"
+    "'4947b70e818ad2bd591f7ba92b15a244d9880547'"
 )
 _WORKFLOW_PARENT_GUARD = (
     "SHOP_SOURCE_PARENT_SHA: "
-    "'77f68c7b28d87595ab4b09c1519a0c47d56c9751'"
+    "'4947b70e818ad2bd591f7ba92b15a244d9880547'"
 )
 _WORKFLOW_GRANDPARENT_GUARD = (
     "SHOP_SOURCE_GRANDPARENT_SHA: "
-    "'5991bf06ae06632ab6376b5d961493bf2de26a06'"
+    "'77f68c7b28d87595ab4b09c1519a0c47d56c9751'"
 )
 
 
@@ -562,7 +630,20 @@ def self_test():
             ),
         ),
     )
+    expect_refusal(
+        "sell_transition_workflow_invalid",
+        lambda: verify_sell_transition_workflow(
+            workflow.replace(
+                "python3 -B qa/shop_normal_apk/test_observe_confirmation.py",
+                "true",
+                1,
+            ),
+        ),
+    )
     for before, after, reason in (
+        ("grep -Fxq READY exact/sell-observer.ready",
+         "true",
+         "sell_transition_diagnostic_invalid"),
         ("test \"$sell_observer_status\" -eq 0",
          "test \"$sell_observer_status\" -ne 0",
          "sell_transition_diagnostic_invalid"),
@@ -671,7 +752,7 @@ def self_test():
     expect_refusal(
         "normal_apk_changed_status_invalid",
         lambda: admit_source_delta(
-            names, statuses[:1] + ("M\t" + names[1],) + statuses[2:], entries))
+            names, statuses[:3] + ("M\t" + names[3],) + statuses[4:], entries))
     expect_refusal(
         "normal_apk_changed_mode_invalid",
         lambda: admit_source_delta(

@@ -5,8 +5,8 @@ import errno
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
-BASE="77f68c7b28d87595ab4b09c1519a0c47d56c9751"
-BASE_TREE="6394f99d47decf42301627812fb3f14b911b15f6"
+BASE="4947b70e818ad2bd591f7ba92b15a244d9880547"
+BASE_TREE="eeee2d9eda05317c9b59bfa65bb32f33fb3148e7"
 BASE_NATIVE_TREE="a12e7cb54170091efabd957dc5ad8b91efbd6015"
 EXPECTED_NATIVE_TREE="a12e7cb54170091efabd957dc5ad8b91efbd6015"
 DIAGNOSTIC_PREDECESSOR="07a6cf28b8489a1b91b653c95e918a5115c4ef3d"
@@ -5071,6 +5071,57 @@ def validate_workflow_context(environment):
         return validate_private_workflow_context(environment)
     raise Refuse("context_invalid")
 
+
+# Hash ordered paths and content. Mask only the two digest declarations
+# to avoid self-reference. Raw file digests belong in the detached receipt.
+COMPOSITION_SHA256 = "d7f98731378dae7ffecc311653099cb13a1886e4e52874c6860b51b9ec12ef47"
+
+def composition_digest(root, names):
+    digest = hashlib.sha256()
+    for name in names:
+        path = root / name
+        if path.is_symlink() or not path.is_file():
+            return None
+        data = path.read_bytes()
+        if name in ("qa/shop_normal_apk/verify_apk.py",
+                    "tools/run_shop_first_sale_integration.py"):
+            pin = ('COMPOSITION_SHA256 = "' + COMPOSITION_SHA256 + '"').encode()
+            if data.count(pin) != 1:
+                return None
+            data = data.replace(pin, b"COMPOSITION_SHA256")
+        digest.update(name.encode() + b"\0" + hashlib.sha256(data).digest())
+    return digest.hexdigest()
+
+def matches_sync(event, parent, head):
+    return (isinstance(event, dict) and event.get("action") == "synchronize"
+            and event.get("before") == parent and event.get("after") == head)
+
+OBSERVER_PATHS = (
+    ".github/workflows/shop-normal-apk-qa.yml",
+    "qa/shop_normal_apk/observe_sell_transition.py",
+    "qa/shop_normal_apk/run_flow.sh",
+    "qa/shop_normal_apk/test_observe_confirmation.py",
+    "qa/shop_normal_apk/verify_apk.py",
+    "tools/run_shop_first_sale_integration.py",
+)
+
+def check_observer(root, head, names):
+    need(tuple(names)==OBSERVER_PATHS,"changed_paths_invalid")
+    need(git(root,"rev-parse","HEAD^^{tree}")==BASE_TREE and
+         git(root,"rev-parse","HEAD^:mobile/shop_pos")==BASE_NATIVE_TREE,
+         "source_parent_tree_invalid")
+    need(git(root,"diff","--name-status","--no-renames","HEAD^","HEAD").splitlines()
+         ==[status+"\t"+name for status,name in zip("MMMAMM",OBSERVER_PATHS,strict=True)],
+         "source_status_invalid")
+    entries=git(root,"ls-tree","HEAD","--",*OBSERVER_PATHS).splitlines()
+    need(len(entries)==6 and all(re.fullmatch(r"100644 blob [0-9a-f]{40}\t"+re.escape(name),entry)
+         for entry,name in zip(entries,OBSERVER_PATHS)),"source_mode_invalid")
+    need(composition_digest(root,names)==COMPOSITION_SHA256,"source_digest_mismatch")
+    if os.environ.get("QA_EVENT")=="pull_request":
+        try: event=json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_bytes())
+        except (KeyError,OSError,ValueError): raise Refuse("source_event_invalid") from None
+        need(matches_sync(event,BASE,head),"source_event_invalid")
+
 def check_context(root):
     head=validate_workflow_context(os.environ)
     current_head=git(root,"rev-parse","HEAD")
@@ -5081,6 +5132,7 @@ def check_context(root):
     names=git(root,"diff-tree","--no-commit-id","--name-only","-r","HEAD").splitlines()
     validate_source_admission(
         current_head,current_parents,head,current_native,names)
+    check_observer(root,head,names)
     need(git(root,"status","--porcelain","--untracked-files=all")=="","checkout_dirty")
     return head
 
@@ -5759,7 +5811,13 @@ def run_self_tests():
             return fixture_head+" "+BASE
         if args==("rev-parse","HEAD:mobile/shop_pos"): return EXPECTED_NATIVE_TREE
         if args==("diff-tree","--no-commit-id","--name-only","-r","HEAD"):
-            return RUNNER_SOURCE_PATH
+            return "\n".join(OBSERVER_PATHS)
+        if args==("rev-parse","HEAD^^{tree}"): return BASE_TREE
+        if args==("rev-parse","HEAD^:mobile/shop_pos"): return BASE_NATIVE_TREE
+        if args==("diff","--name-status","--no-renames","HEAD^","HEAD"):
+            return "\n".join(a+"\t"+b for a,b in zip("MMMAMM",OBSERVER_PATHS))
+        if args==("ls-tree","HEAD","--",*OBSERVER_PATHS):
+            return "\n".join("100644 blob "+"a"*40+"\t"+n for n in OBSERVER_PATHS)
         if args==("status","--porcelain","--untracked-files=all"): return ""
         raise Refuse("offline_context_unexpected_git_query")
     try:
@@ -5778,8 +5836,8 @@ def run_self_tests():
     finally:
         globals()["git"]=saved_git
         os.environ.clear(); os.environ.update(saved_environment)
-    need(BASE=="77f68c7b28d87595ab4b09c1519a0c47d56c9751"
-         and BASE_TREE=="6394f99d47decf42301627812fb3f14b911b15f6"
+    need(BASE=="4947b70e818ad2bd591f7ba92b15a244d9880547"
+         and BASE_TREE=="eeee2d9eda05317c9b59bfa65bb32f33fb3148e7"
          and BASE_NATIVE_TREE=="a12e7cb54170091efabd957dc5ad8b91efbd6015"
          and EXPECTED_NATIVE_TREE=="a12e7cb54170091efabd957dc5ad8b91efbd6015"
          and WORKFLOW==Path(".github/workflows/shop-first-sale-integration.yml")

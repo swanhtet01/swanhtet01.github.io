@@ -1,5 +1,33 @@
 #!/usr/bin/env bash
 set -euo pipefail
+capture_failure_stage() {
+  local pid
+  pid="$(timeout 5 adb shell pidof dev.supermega.supermega_shop.qa 2>/dev/null | tr -d '\r')" || pid=""
+  if [[ "$pid" =~ ^[1-9][0-9]{0,8}$ ]]; then
+    if ! timeout 10 adb logcat -d --pid="$pid" -v raw -t 256 flutter:I '*:S' 2>/dev/null |
+      timeout 10 python3 exact/startup_stage_parser.py \
+        --binding exact/same-run-binding.json --pid "$pid" > exact/failure-stage.json; then
+      python3 exact/startup_stage_parser.py --binding exact/same-run-binding.json \
+        --pid "$pid" --reason capture_failed < /dev/null > exact/failure-stage.json
+    fi
+  else
+    python3 exact/startup_stage_parser.py --binding exact/same-run-binding.json \
+      --pid 0 --reason pid_missing < /dev/null > exact/failure-stage.json
+  fi
+}
+on_exit() {
+  local rc=$?
+  trap - EXIT
+  if ((rc != 0)); then
+    set +e
+    capture_failure_stage 2>/dev/null
+    if ! test -s exact/failure-stage.json; then
+      printf '%s\n' '{"status":"INCOMPLETE","reason":"capture_failed","sellWitness":"NOT_VERIFIED","promotionEligible":false}' > exact/failure-stage.json
+    fi
+  fi
+  exit "$rc"
+}
+trap on_exit EXIT
 export MAESTRO_CLI_NO_ANALYTICS=true
 export MAESTRO_DISABLE_UPDATE_CHECK=true
 
@@ -71,6 +99,8 @@ unzip -q "$RUNNER_TEMP/maestro.zip" -d "$RUNNER_TEMP/maestro-cli"
 # Diagnose the first-open transition without changing the 60-second acceptance
 # limit. The observer retains only a bounded categorical JSON receipt.
 timeout 10 adb logcat -c >/dev/null
+test ! -e exact/sell-observer.ready
+test ! -L exact/sell-observer.ready
 python3 exact/observe_sell_transition.py \
   --binding exact/same-run-binding.json \
   --output exact/sell-transition.json &
@@ -81,41 +111,40 @@ stop_sell_observer() {
   fi
   wait "$sell_observer_pid" 2>/dev/null || :
 }
-if ! timeout 120 "$RUNNER_TEMP/maestro-cli/maestro/bin/maestro" test \
-  exact/sell-transition-probe.yaml; then
+for attempt in {1..50}; do
+  if grep -Fxq READY exact/sell-observer.ready 2>/dev/null; then
+    break
+  fi
+  if ! kill -0 "$sell_observer_pid" 2>/dev/null; then
+    break
+  fi
+  sleep 0.1
+done
+if ! grep -Fxq READY exact/sell-observer.ready; then
   stop_sell_observer
   exit 1
+fi
+kill -0 "$sell_observer_pid" || exit 1
+if timeout 120 "$RUNNER_TEMP/maestro-cli/maestro/bin/maestro" test \
+  exact/sell-transition-probe.yaml; then
+  :
+else
+  probe_status=$?
+  stop_sell_observer
+  exit "$probe_status"
 fi
 set +e
 wait "$sell_observer_pid"
 sell_observer_status=$?
 set -e
 test -s exact/sell-transition.json
-test "$sell_observer_status" -eq 0
+test "$sell_observer_status" -eq 0 || exit "$sell_observer_status"
 
 # The unchanged sale journey runs only after an enabled, clickable Sell witness
 # was observed within its original 60-second acceptance limit.
 # Bind failure diagnostics to only this fresh AVD attempt. Never retain raw logcat.
 timeout 10 adb logcat -c >/dev/null
 if ! timeout 600 "$RUNNER_TEMP/maestro-cli/maestro/bin/maestro" test exact/flow.yaml; then
-  # The ephemeral QA profile has only fictional data. Capture the actual
-  # foreground screen before the emulator action tears it down; never turn a
-  # failed sale into a passing result because a diagnostic was collected.
-  timeout 15 adb exec-out screencap -p > exact/failure-screen.png || :
-  pid="$(timeout 5 adb shell pidof -s dev.supermega.supermega_shop.qa 2>/dev/null | tr -d '\r')" || pid=""
-  if [[ "$pid" =~ ^[1-9][0-9]{0,8}$ ]]; then
-    if ! timeout 10 adb logcat -d --pid="$pid" -v raw -t 256 flutter:I '*:S' 2>/dev/null |
-      timeout 10 python3 exact/startup_stage_parser.py \
-        --binding exact/same-run-binding.json --pid "$pid" > exact/failure-stage.json; then
-      python3 exact/startup_stage_parser.py --binding exact/same-run-binding.json \
-        --pid "$pid" --reason capture_failed < /dev/null > exact/failure-stage.json
-    fi
-  else
-    python3 exact/startup_stage_parser.py --binding exact/same-run-binding.json \
-      --pid 0 --reason pid_missing < /dev/null > exact/failure-stage.json
-  fi
-  timeout 20 adb shell uiautomator dump /sdcard/shop-qa-failure.xml >/dev/null 2>&1 || :
-  timeout 10 adb pull /sdcard/shop-qa-failure.xml exact/failure-ui.xml >/dev/null 2>&1 || :
   exit 1
 fi
 shop_require_offline() {
@@ -132,15 +161,8 @@ shop_require_offline
 timeout 90 python3 exact/state_probe.py snapshot \
   --output exact/first-sale-state.json
 restore_password="$(python3 -c 'import secrets; print(secrets.token_hex(16))')"
-capture_recovery_failure() {
-  # Only this ephemeral synthetic QA profile is visible here. Retain no raw logs.
-  timeout 15 adb exec-out screencap -p > exact/failure-screen.png || :
-  timeout 20 adb shell uiautomator dump /sdcard/shop-qa-failure.xml >/dev/null 2>&1 || :
-  timeout 10 adb pull /sdcard/shop-qa-failure.xml exact/failure-ui.xml >/dev/null 2>&1 || :
-}
 if ! timeout 300 "$RUNNER_TEMP/maestro-cli/maestro/bin/maestro" test \
   -e PHASE=reopen -e "RESTORE_PASSWORD=$restore_password" exact/recovery.yaml; then
-  capture_recovery_failure
   exit 1
 fi
 shop_require_offline
@@ -155,7 +177,6 @@ timeout 120 python3 exact/state_probe.py stage-restore \
   --output exact/restore-stage.json
 if ! timeout 300 "$RUNNER_TEMP/maestro-cli/maestro/bin/maestro" test \
   -e PHASE=restore -e "RESTORE_PASSWORD=$restore_password" exact/recovery.yaml; then
-  capture_recovery_failure
   exit 1
 fi
 shop_require_offline
@@ -167,7 +188,6 @@ timeout 90 python3 exact/state_probe.py snapshot \
 # stopped app-private store after the operator journey.
 if ! timeout 360 "$RUNNER_TEMP/maestro-cli/maestro/bin/maestro" test \
   -e PHASE=service exact/service-flow.yaml; then
-  capture_recovery_failure
   exit 1
 fi
 shop_require_offline
@@ -175,7 +195,6 @@ timeout 90 python3 exact/state_probe.py service-snapshot \
   --output exact/service-state.json
 if ! timeout 300 "$RUNNER_TEMP/maestro-cli/maestro/bin/maestro" test \
   -e PHASE=service-reopen exact/service-flow.yaml; then
-  capture_recovery_failure
   exit 1
 fi
 shop_require_offline
@@ -187,7 +206,6 @@ timeout 90 python3 exact/state_probe.py service-snapshot \
 # after a different Android process starts. The probe never inserts a sale.
 if ! timeout 360 "$RUNNER_TEMP/maestro-cli/maestro/bin/maestro" test \
   -e PHASE=cafe exact/cafe-flow.yaml; then
-  capture_recovery_failure
   exit 1
 fi
 shop_require_offline
@@ -196,7 +214,6 @@ timeout 90 python3 exact/state_probe.py cafe-snapshot \
   --output exact/cafe-state.json
 if ! timeout 300 "$RUNNER_TEMP/maestro-cli/maestro/bin/maestro" test \
   -e PHASE=cafe-reopen exact/cafe-flow.yaml; then
-  capture_recovery_failure
   exit 1
 fi
 shop_require_offline
