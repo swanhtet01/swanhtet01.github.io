@@ -1,6 +1,7 @@
 """One diagnostic snapshot after failed PHASE=cafe. Never a checkout verdict."""
 import json
 import os
+import re
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
@@ -22,9 +23,26 @@ def classify(raw):
     if not nodes:
         return {"state": "foreign"}
     counts = dict(picker=0, exactLabel=0, mergedLabel=0, exactText=0,
-                  enabledClickable=0, disabled=0)
+                  enabledClickable=0, disabled=0, editorAction=0, orderHeading=0,
+                  tableExact=0, tableMerged=0, cashEnabled=0, knownError=0)
+    errors = {
+        "Review the order details and try again.",
+        "The order changed or could not be saved. Refresh and review it.",
+        "Cafe orders could not be read. Try again.",
+    }
     for node in nodes:
         label, text = node.get("content-desc", ""), node.get("text", "")
+        # Per-node hints only. Absence cannot establish dismissal or persistence.
+        values = (label, text)
+        lines = set(label.splitlines() + text.splitlines())
+        counts["editorAction"] += "Add line" in lines
+        counts["orderHeading"] += any(re.fullmatch(r"Order [0-9a-f]{8}", line)
+                                      for line in lines)
+        counts["tableExact"] += "Table: T-04" in values
+        counts["tableMerged"] += ("Table: T-04" in lines and "Table: T-04" not in values)
+        counts["cashEnabled"] += ("Take cash" in values and node.get("enabled") == "true"
+                                  and node.get("clickable") == "true")
+        counts["knownError"] += bool(errors & lines)
         counts["picker"] += "Choose product" in (label, text)
         exact = label == "Tea"
         merged = label.startswith("Tea\n")

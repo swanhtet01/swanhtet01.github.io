@@ -92,3 +92,21 @@ class CafeWitness(unittest.TestCase):
                 self.assertEqual(result["state"], expected)
                 self.assertNotIn("picker", result)
                 self.assertNotIn("PRIVATE", json.dumps(result))
+
+    def test_post_add_signals_are_independent_and_redacted(self):
+        def report(*labels):
+            nodes = ''.join(f'<node package="{w.APP_ID}" content-desc="{s}" '
+                            'enabled="true" clickable="true"/>' for s in labels)
+            return self.mismatch(f'<hierarchy>{nodes}</hierarchy>'.encode())
+        card = report('Order 1234abcd', 'Table: T-04', 'Take cash')
+        self.assertEqual((card['orderHeading'], card['tableExact'], card['tableMerged'],
+                          card['cashEnabled'], card['editorAction']), (1, 1, 0, 1, 0))
+        self.assertNotIn('1234abcd', json.dumps(card))
+        merged = report('Order 1234abcd&#10;Open&#10;Table: T-04&#10;PRIVATE')
+        self.assertEqual((merged['tableMerged'], merged['tableExact']), (1, 0))
+        self.assertNotIn('PRIVATE', json.dumps(merged))
+        error = report('Add line', 'Review the order details and try again.')
+        self.assertEqual((error['editorAction'], error['knownError']), (1, 1))
+        wrong = report('Table: T-040', 'Example: T-04', 'Area: Hall · Table: T-04')
+        self.assertEqual((wrong['tableExact'], wrong['tableMerged']), (0, 0))
+        self.assertEqual(self.mismatch(sample('Take cash', 'false'))['cashEnabled'], 0)

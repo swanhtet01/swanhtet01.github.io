@@ -18,12 +18,14 @@ appId: dev.supermega.supermega_shop.qa
       - tapOn: "Table (optional)"
       - inputText: "T-04"
       - hideKeyboard
+      - assertVisible: "^T-04$"
       - scrollUntilVisible:
           element: "No sugar"
           direction: DOWN
           timeout: 15000
       - tapOn: "No sugar"
       - tapOn: "Add line"
+      - assertNotVisible: "^Add line$"
       - scrollUntilVisible:
           element: "Table: T-04"
           direction: DOWN
