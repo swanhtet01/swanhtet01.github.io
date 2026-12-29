@@ -19,7 +19,7 @@ jobs:
       github.event_name == 'pull_request' &&
       github.event.action == 'synchronize' &&
       contains(github.event.pull_request.labels.*.name, 'shop-normal-apk-qa') &&
-      github.event.before == '5991bf06ae06632ab6376b5d961493bf2de26a06' &&
+      github.event.before == '77f68c7b28d87595ab4b09c1519a0c47d56c9751' &&
       github.event.after == github.event.pull_request.head.sha &&
       github.repository == 'swanhtet01/swanhtet01.github.io' &&
       github.repository_id == '1034056731' &&
@@ -40,8 +40,8 @@ jobs:
       contents: read
     env:
       SHOP_SOURCE_SHA: ${{ github.event.pull_request.head.sha }}
-      SHOP_SOURCE_PARENT_SHA: '5991bf06ae06632ab6376b5d961493bf2de26a06'
-      SHOP_SOURCE_GRANDPARENT_SHA: 'ee6c9124e7bebbb8093031c5ecfb69d293762c94'
+      SHOP_SOURCE_PARENT_SHA: '77f68c7b28d87595ab4b09c1519a0c47d56c9751'
+      SHOP_SOURCE_GRANDPARENT_SHA: '5991bf06ae06632ab6376b5d961493bf2de26a06'
       SHOP_WORKFLOW_SHA: ${{ github.workflow_sha }}
       SHOP_REPOSITORY_ID: ${{ github.repository_id }}
       SHOP_REPOSITORY_PRIVATE: ${{ github.event.repository.private }}
@@ -90,6 +90,8 @@ jobs:
           python3 -B qa/shop_normal_apk/verify_state.py process-stop-self-test
           python3 -B qa/shop_normal_apk/verify_state.py service-self-test \
             --flow qa/shop_normal_apk/service_flow.yaml
+          python3 -B qa/shop_normal_apk/verify_state.py cafe-self-test \
+            --flow qa/shop_normal_apk/cafe_flow.yaml
           bash -n qa/shop_normal_apk/prepare_avd.sh qa/shop_normal_apk/run_flow.sh
           python3 - <<'PY'
           import ast
@@ -222,6 +224,7 @@ jobs:
           cp qa/shop_normal_apk/verify_state.py exact/state_probe.py
           cp qa/shop_normal_apk/first_sales_continuation.yaml exact/flow.yaml
           cp qa/shop_normal_apk/service_flow.yaml exact/service-flow.yaml
+          cp qa/shop_normal_apk/cafe_flow.yaml exact/cafe-flow.yaml
           cp qa/shop_normal_apk/recovery.yaml exact/recovery.yaml
           cp qa/shop_normal_apk/prepare_avd.sh exact/prepare_avd.sh
           cp qa/shop_normal_apk/run_flow.sh exact/run_flow.sh
@@ -299,6 +302,8 @@ jobs:
           assert stage['promotionEligible'] is False
           assert stage['serviceReceiptBinding'] == 'PASS'
           assert stage['serviceProcessRestart'] == 'PASS'
+          assert stage['cafeReceiptBinding'] == 'PASS'
+          assert stage['cafeProcessRestart'] == 'PASS'
           assert stage['physicalPrinterScanner'] == 'NOT_RUN'
           assert stage['kvmAclRestored'] is False
           assert stage['avdDirectoryCleanup'] == 'NOT_RUN'
@@ -329,6 +334,8 @@ jobs:
             exact/restored-state.json
             exact/service-state.json
             exact/service-reopened-state.json
+            exact/cafe-state.json
+            exact/cafe-reopened-state.json
             exact/failure-screen.png
             exact/failure-ui.xml
             exact/failure-stage.json

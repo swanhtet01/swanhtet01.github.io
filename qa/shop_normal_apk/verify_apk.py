@@ -13,18 +13,21 @@ import zipfile
 
 SOURCE_SHA = os.environ.get("SHOP_SOURCE_SHA", "")
 SOURCE_TREE = os.environ.get("SHOP_SOURCE_TREE", "")
-SOURCE_PARENT = "5991bf06ae06632ab6376b5d961493bf2de26a06"
-SOURCE_GRANDPARENT = "ee6c9124e7bebbb8093031c5ecfb69d293762c94"
-RETIRED_SOURCE_PARENT = "ee6c9124e7bebbb8093031c5ecfb69d293762c94"
-RETIRED_SOURCE_GRANDPARENT = "4961c4bd7ee0e996a48598847fea1ca63f5f76bd"
+SOURCE_PARENT = "77f68c7b28d87595ab4b09c1519a0c47d56c9751"
+SOURCE_GRANDPARENT = "5991bf06ae06632ab6376b5d961493bf2de26a06"
+RETIRED_SOURCE_PARENT = "5991bf06ae06632ab6376b5d961493bf2de26a06"
+RETIRED_SOURCE_GRANDPARENT = "ee6c9124e7bebbb8093031c5ecfb69d293762c94"
 NATIVE_TREE = "a12e7cb54170091efabd957dc5ad8b91efbd6015"
 RETIRED_NATIVE_TREE = "a69ac9d0655955ca7d1c404211dcb9309ebc6dba"
 EXPECTED_CHANGED_PATHS = (
     ".github/workflows/shop-normal-apk-qa.yml",
+    "qa/shop_normal_apk/cafe_flow.yaml",
+    "qa/shop_normal_apk/run_flow.sh",
     "qa/shop_normal_apk/verify_apk.py",
     "qa/shop_normal_apk/verify_state.py",
+    "tools/run_shop_first_sale_integration.py",
 )
-EXPECTED_CHANGED_STATUSES = ("M", "M", "M")
+EXPECTED_CHANGED_STATUSES = ("M", "A", "M", "M", "M", "M")
 APP_ID = "dev.supermega.supermega_shop.qa"
 RESOURCE_PACKAGES = {APP_ID, "dev.supermega.supermega_shop"}
 ANDROID = "{http://schemas.android.com/apk/res/android}"
@@ -49,7 +52,7 @@ def require(ok, reason):
 
 
 def admit_source_delta(names, statuses, entries):
-    """Only the reviewed Service stock-evidence probe and strict admission rebind may differ."""
+    """Only the reviewed first-sale rebind and installed Café QA may differ."""
     require(tuple(names) == EXPECTED_CHANGED_PATHS,
             "normal_apk_changed_paths_invalid")
     require(tuple(statuses) == tuple(
@@ -397,15 +400,15 @@ _GRADLE_CACHE_HIT_BLOCK = """      - name: Require exact Gradle dependency cache
         run: test "$SHOP_GRADLE_CACHE_HIT" = 'true'"""
 _WORKFLOW_BEFORE_GUARD = (
     "github.event.before == "
-    "'5991bf06ae06632ab6376b5d961493bf2de26a06'"
+    "'77f68c7b28d87595ab4b09c1519a0c47d56c9751'"
 )
 _WORKFLOW_PARENT_GUARD = (
     "SHOP_SOURCE_PARENT_SHA: "
-    "'5991bf06ae06632ab6376b5d961493bf2de26a06'"
+    "'77f68c7b28d87595ab4b09c1519a0c47d56c9751'"
 )
 _WORKFLOW_GRANDPARENT_GUARD = (
     "SHOP_SOURCE_GRANDPARENT_SHA: "
-    "'ee6c9124e7bebbb8093031c5ecfb69d293762c94'"
+    "'5991bf06ae06632ab6376b5d961493bf2de26a06'"
 )
 
 
@@ -659,13 +662,21 @@ def self_test():
             flow.replace("shop.checkout.cash.confirm", "shop.checkout.skip", 1)))
     expect_refusal(
         "normal_apk_changed_paths_invalid",
-        lambda: admit_source_delta((names[1], names[0]), statuses, entries))
+        lambda: admit_source_delta(
+            (names[1], names[0], *names[2:]), statuses, entries))
+    expect_refusal(
+        "normal_apk_changed_paths_invalid",
+        lambda: admit_source_delta(
+            names[:4] + names[5:], statuses, entries))
     expect_refusal(
         "normal_apk_changed_status_invalid",
-        lambda: admit_source_delta(names, ("A\t" + names[0], statuses[1]), entries))
+        lambda: admit_source_delta(
+            names, statuses[:1] + ("M\t" + names[1],) + statuses[2:], entries))
     expect_refusal(
         "normal_apk_changed_mode_invalid",
-        lambda: admit_source_delta(names, statuses, ("100755 blob\t" + names[0], entries[1])))
+        lambda: admit_source_delta(
+            names, statuses,
+            entries[:1] + ("100755 blob\t" + names[1],) + entries[2:]))
 
     env = {
         "GITHUB_REPOSITORY": "swanhtet01/swanhtet01.github.io",

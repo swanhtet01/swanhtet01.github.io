@@ -182,6 +182,28 @@ shop_require_offline
 timeout 90 python3 exact/state_probe.py service-snapshot \
   --output exact/service-reopened-state.json \
   --compare exact/service-state.json
+# Continue on the same restored, fictional store. A Café order is entered by
+# the operator, paid once, then its exact saved receipt and stock are checked
+# after a different Android process starts. The probe never inserts a sale.
+if ! timeout 360 "$RUNNER_TEMP/maestro-cli/maestro/bin/maestro" test \
+  -e PHASE=cafe exact/cafe-flow.yaml; then
+  capture_recovery_failure
+  exit 1
+fi
+shop_require_offline
+timeout 90 python3 exact/state_probe.py cafe-snapshot \
+  --before exact/service-reopened-state.json \
+  --output exact/cafe-state.json
+if ! timeout 300 "$RUNNER_TEMP/maestro-cli/maestro/bin/maestro" test \
+  -e PHASE=cafe-reopen exact/cafe-flow.yaml; then
+  capture_recovery_failure
+  exit 1
+fi
+shop_require_offline
+timeout 90 python3 exact/state_probe.py cafe-snapshot \
+  --before exact/service-reopened-state.json \
+  --output exact/cafe-reopened-state.json \
+  --compare exact/cafe-state.json
 python3 - <<'PY'
 import json
 from pathlib import Path
@@ -194,14 +216,21 @@ service = json.loads(Path('exact/service-state.json').read_text(encoding='utf-8'
 service_reopened = json.loads(
     Path('exact/service-reopened-state.json').read_text(encoding='utf-8')
 )
+cafe = json.loads(Path('exact/cafe-state.json').read_text(encoding='utf-8'))
+cafe_reopened = json.loads(
+    Path('exact/cafe-reopened-state.json').read_text(encoding='utf-8')
+)
 stage = json.loads(Path('exact/restore-stage.json').read_text(encoding='utf-8'))
 assert all(item['status'] == 'PASS' for item in (
-    first, reopened, restored, service, service_reopened, stage,
+    first, reopened, restored, service, service_reopened,
+    cafe, cafe_reopened, stage,
 ))
 assert first['stateSha256'] == reopened['stateSha256'] == restored['stateSha256']
 assert first['pid'] != reopened['pid']
 assert service['stateSha256'] == service_reopened['stateSha256']
 assert service['pid'] != service_reopened['pid']
+assert cafe['stateSha256'] == cafe_reopened['stateSha256']
+assert cafe['pid'] != cafe_reopened['pid']
 record = {
     'schema': 'supermega.shop_normal_apk_journey_stage.v1',
     'status': 'PASS_PRE_CLEANUP',
@@ -211,7 +240,7 @@ record = {
     'nativeTree': binding['nativeTree'],
     'apkSha256': binding['apkSha256'],
     'signerCertificateSha256': binding['signerCertificateSha256'],
-    'test': 'offline_shop_restore_then_service_booking_cash_receipt_restart',
+    'test': 'offline_shop_restore_service_and_cafe_cash_receipt_restart',
     'platform': 'android_api_34_x86_64_medium_tablet',
     'internalOnly': True,
     'promotionEligible': False,
@@ -222,6 +251,9 @@ record = {
     'serviceReceiptBinding': 'PASS',
     'serviceProcessRestart': 'PASS',
     'serviceStateSha256': service['stateSha256'],
+    'cafeReceiptBinding': 'PASS',
+    'cafeProcessRestart': 'PASS',
+    'cafeStateSha256': cafe['stateSha256'],
     'separateDeviceRestore': 'NOT_RUN',
     'restoreScope': 'same_ephemeral_emulator_cleared_app_profile',
     'stateSha256': first['stateSha256'],

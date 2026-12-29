@@ -35,6 +35,7 @@ MAX_DATABASE_BYTES = 64 * 1024 * 1024
 MAX_EVIDENCE_BYTES = MAX_DATABASE_BYTES + 4096 + 264
 SNAPSHOT_SCHEMA = "supermega.private_shop_installed_state.v1"
 SERVICE_SNAPSHOT_SCHEMA = "supermega.private_service_installed_state.v1"
+CAFE_SNAPSHOT_SCHEMA = "supermega.private_cafe_installed_state.v1"
 STAGE_SCHEMA = "supermega.private_shop_restore_stage.v1"
 EVIDENCE_HMAC_KEY = b"SuperMega-Shop-public-synthetic-QA-integrity-v1"
 EVIDENCE_HEADER_KEYS = (
@@ -602,6 +603,383 @@ def service_snapshot(client, *, compare=None):
     return {
         "schema": SERVICE_SNAPSHOT_SCHEMA, "status": "PASS", "pid": pid, **state,
     }
+
+
+def _read_service_baseline(path):
+    require(path.is_file() and not path.is_symlink() and
+            0 < path.stat().st_size <= 4096, "cafe_baseline_invalid")
+    try:
+        baseline = json.loads(path.read_text(encoding="utf-8"))
+    except (UnicodeError, ValueError) as exc:
+        raise Refusal("cafe_baseline_invalid") from exc
+    require(type(baseline) is dict and
+            baseline.get("schema") == SERVICE_SNAPSHOT_SCHEMA and
+            baseline.get("status") == "PASS" and
+            type(baseline.get("saleId")) is str and
+            type(baseline.get("bookingId")) is str and
+            re.fullmatch(r"[a-f0-9]{64}",
+                         str(baseline.get("stateSha256", ""))),
+            "cafe_baseline_invalid")
+    return baseline
+
+
+def inspect_cafe_database(path, baseline):
+    require(path.is_file() and not path.is_symlink() and
+            0 < path.stat().st_size <= MAX_DATABASE_BYTES,
+            "database_copy_invalid")
+    try:
+        connection = sqlite3.connect(path.resolve(strict=True).as_uri() +
+                                     "?mode=ro", uri=True)
+        connection.row_factory = sqlite3.Row
+        try:
+            connection.execute("PRAGMA query_only=ON")
+            require(connection.execute("PRAGMA quick_check(1)").fetchone()[0]
+                    == "ok", "database_integrity_failed")
+            products = _rows(connection, "SELECT id, name, price_mmk, on_hand "
+                             "FROM shop_products ORDER BY id")
+            sales = _rows(connection, "SELECT id, operation_id, "
+                          "request_fingerprint, total_mmk, payment_method, "
+                          "cash_tendered_mmk FROM shop_sales ORDER BY id")
+            lines = _rows(connection, "SELECT id, sale_id, product_id, "
+                          "product_name, unit_price_mmk, quantity, line_total_mmk "
+                          "FROM shop_sale_lines ORDER BY id")
+            movements = _rows(connection, "SELECT sale_id, product_id, "
+                              "quantity_delta, reason FROM shop_stock_movements "
+                              "ORDER BY id")
+            orders = _rows(connection, "SELECT id, state, state_revision, "
+                           "ticket_version, ticket_json, total_mmk, "
+                           "last_state_operation_id, last_state_fingerprint, "
+                           "completed_sale_id FROM shop_cafe_orders ORDER BY id")
+            events = _rows(connection, "SELECT operation_id, order_id, "
+                           "request_fingerprint, from_state, to_state, sale_id "
+                           "FROM shop_cafe_order_state_events ORDER BY operation_id")
+            service_receipts = _rows(connection, "SELECT sale_id, booking_id "
+                                    "FROM shop_service_cash_receipts_v44")
+            outbox = _rows(connection, "SELECT operation_id, event_type, state, "
+                           "payload_json FROM shop_sync_outbox ORDER BY operation_id")
+        finally:
+            connection.close()
+    except sqlite3.Error as exc:
+        raise Refusal("cafe_database_query_failed") from exc
+    require(len(products) == 1 and products[0]["name"] == "Tea" and
+            products[0]["price_mmk"] == 2500 and
+            products[0]["on_hand"] == 1, "cafe_stock_invalid")
+    require(len(sales) == 3 and len(lines) == 2 and
+            len(movements) == 3 and len(orders) == 1 and
+            len(events) == 1 and len(service_receipts) == 1,
+            "cafe_effect_count_invalid")
+    require(service_receipts[0]["sale_id"] == baseline["saleId"] and
+            service_receipts[0]["booking_id"] == baseline["bookingId"],
+            "service_receipt_changed")
+    order = orders[0]
+    sale_id = order["completed_sale_id"]
+    retail = [item for item in sales if item["id"] not in
+              {baseline["saleId"], sale_id}]
+    service = [item for item in sales if item["id"] == baseline["saleId"]]
+    require(len(retail) == 1 and len(service) == 1 and
+            all(item["operation_id"] == item["id"] and
+                item["total_mmk"] == 2500 and
+                item["payment_method"] == "cash" and
+                item["cash_tendered_mmk"] == 3000
+                for item in (retail[0], service[0])) and
+            not any(item["sale_id"] == baseline["saleId"]
+                    for item in lines + movements),
+            "prior_sale_changed")
+    opening = [item for item in movements if item["sale_id"] is None]
+    retail_lines = [item for item in lines if
+                    item["sale_id"] == retail[0]["id"]]
+    retail_moves = [item for item in movements if
+                    item["sale_id"] == retail[0]["id"]]
+    require(len(opening) == len(retail_lines) == len(retail_moves) == 1 and
+            opening[0]["product_id"] == products[0]["id"] and
+            opening[0]["quantity_delta"] == 3 and
+            opening[0]["reason"] == "opening_stock" and
+            retail_lines[0]["product_id"] == products[0]["id"] and
+            retail_lines[0]["quantity"] == 1 and
+            retail_lines[0]["line_total_mmk"] == 2500 and
+            retail_moves[0]["product_id"] == products[0]["id"] and
+            retail_moves[0]["quantity_delta"] == -1 and
+            retail_moves[0]["reason"] == "cash_sale",
+            "prior_stock_changed")
+    sale_rows = [item for item in sales if item["id"] == sale_id]
+    require(len(sale_rows) == 1 and sale_id != baseline["saleId"] and
+            order["state"] == "completed" and
+            order["state_revision"] == 1 and
+            order["ticket_version"] == 1 and
+            order["total_mmk"] == 2500 and
+            order["last_state_operation_id"] == sale_id,
+            "cafe_sale_binding_invalid")
+    sale = sale_rows[0]
+    require(sale["operation_id"] == sale_id and
+            sale["total_mmk"] == 2500 and
+            sale["payment_method"] == "cash" and
+            sale["cash_tendered_mmk"] == 3000 and
+            sale["request_fingerprint"] ==
+            order["last_state_fingerprint"], "cafe_money_invalid")
+    event = events[0]
+    require(event["operation_id"] == sale_id and
+            event["order_id"] == order["id"] and
+            event["request_fingerprint"] == sale["request_fingerprint"] and
+            event["from_state"] == "open" and
+            event["to_state"] == "completed" and
+            event["sale_id"] == sale_id, "cafe_state_event_invalid")
+    try:
+        ticket = json.loads(order["ticket_json"])
+    except (TypeError, ValueError) as exc:
+        raise Refusal("cafe_ticket_invalid") from exc
+    require(type(ticket) is dict and
+            ticket.get("contract") ==
+            "supermega.shop.cafe-order-source-contract.v1" and
+            ticket.get("id") == order["id"] and
+            ticket.get("version") == 1 and
+            ticket.get("serviceContext") ==
+            {"areaLabel": "", "tableLabel": "T-04"} and
+            type(ticket.get("lines")) is list and
+            len(ticket["lines"]) == 1, "cafe_ticket_invalid")
+    line = ticket["lines"][0]
+    require(type(line) is dict and
+            type(line.get("id")) is str and
+            0 < len(line["id"]) <= 160 and
+            line.get("productId") == products[0]["id"] and
+            line.get("productName") == "Tea" and
+            line.get("quantity") == 1 and
+            line.get("baseUnitPriceMmk") == 2500 and
+            line.get("remark") == "" and
+            type(line.get("modifiers")) is list and
+            len(line["modifiers"]) == 1 and
+            type(line["modifiers"][0]) is dict and
+            line["modifiers"][0] == {
+                "id": "no-sugar", "version": 1,
+                "labelEn": "No sugar", "labelMy": "သကြားမထည့်",
+                "priceDeltaMmk": 0,
+            },
+            "cafe_ticket_line_invalid")
+    cafe_lines = [item for item in lines if item["sale_id"] == sale_id]
+    cafe_moves = [item for item in movements if item["sale_id"] == sale_id]
+    require(len(cafe_lines) == 1 and
+            cafe_lines[0]["id"] == f"{sale_id}:{line['id']}" and
+            cafe_lines[0]["product_id"] == products[0]["id"] and
+            cafe_lines[0]["product_name"] ==
+            "Tea — No sugar/သကြားမထည့်" and
+            cafe_lines[0]["unit_price_mmk"] == 2500 and
+            cafe_lines[0]["quantity"] == 1 and
+            cafe_lines[0]["line_total_mmk"] == 2500 and
+            len(cafe_moves) == 1 and
+            cafe_moves[0]["product_id"] == products[0]["id"] and
+            cafe_moves[0]["quantity_delta"] == -1 and
+            cafe_moves[0]["reason"] == "cafe_cash_sale",
+            "cafe_stock_effect_invalid")
+    cafe_events = [item for item in outbox if
+                   item["event_type"] == "shop.cafe_cash_sale.completed.v1"]
+    require(len(cafe_events) == 1 and
+            cafe_events[0]["operation_id"] == sale_id and
+            cafe_events[0]["state"] == "pending", "cafe_outbox_invalid")
+    try:
+        payload = json.loads(cafe_events[0]["payload_json"])
+    except (TypeError, ValueError) as exc:
+        raise Refusal("cafe_outbox_invalid") from exc
+    require(type(payload) is dict and
+            payload.get("saleId") == sale_id and
+            payload.get("cafeOrderId") == order["id"] and
+            payload.get("totalMmk") == 2500 and
+            payload.get("paymentMethod") == "cash" and
+            payload.get("cashTenderedMmk") == 3000 and
+            payload.get("cashChangeMmk") == 500 and
+            payload.get("serviceContext") == ticket["serviceContext"] and
+            type(payload.get("lines")) is list and
+            len(payload["lines"]) == 1 and
+            type(payload["lines"][0]) is dict and
+            payload["lines"][0].get("productId") == products[0]["id"] and
+            payload["lines"][0].get("modifiers") == line["modifiers"],
+            "cafe_outbox_invalid")
+    canonical = json.dumps({
+        "products": products, "sales": sales, "lines": lines,
+        "movements": movements, "orders": orders, "events": events,
+        "serviceReceipts": service_receipts, "outbox": outbox,
+    }, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
+    return {"stateSha256": digest_bytes(canonical), "orderId": order["id"],
+            "saleId": sale_id, "totalMmk": 2500, "cashTenderedMmk": 3000,
+            "cashChangeMmk": 500, "stockOnHand": 1}
+
+
+def cafe_snapshot(client, *, before, compare=None):
+    baseline = _read_service_baseline(before)
+    client.admit_emulator()
+    pid = client.pid()
+    require(pid is not None, "running_qa_process_required")
+    client.force_stop()
+    with tempfile.TemporaryDirectory(prefix="shop-cafe-installed-state-") as directory:
+        db = Path(directory) / "supermega_shop.sqlite"
+        client.read_private_file(DATABASE, db, MAX_DATABASE_BYTES)
+        wal = Path(directory) / "supermega_shop.sqlite-wal"
+        kind = client.private_kind(DATABASE + "-wal")
+        if kind == "file":
+            client.read_private_file(DATABASE + "-wal", wal, MAX_DATABASE_BYTES)
+        else:
+            require(kind == "absent", "wal_state_invalid")
+        state = inspect_cafe_database(db, baseline)
+    if compare is not None:
+        require(compare.is_file() and not compare.is_symlink() and
+                0 < compare.stat().st_size <= 4096,
+                "cafe_comparison_invalid")
+        try:
+            old = json.loads(compare.read_text(encoding="utf-8"))
+        except (UnicodeError, ValueError) as exc:
+            raise Refusal("cafe_comparison_invalid") from exc
+        require(type(old) is dict and
+                old.get("schema") == CAFE_SNAPSHOT_SCHEMA and
+                old.get("status") == "PASS" and
+                old.get("stateSha256") == state["stateSha256"] and
+                type(old.get("pid")) is int and old["pid"] > 0 and
+                old["pid"] != pid,
+                "cafe_state_or_process_changed")
+    return {"schema": CAFE_SNAPSHOT_SCHEMA, "status": "PASS",
+            "pid": pid, **state}
+
+
+def cafe_self_test(flow_path):
+    require(flow_path.is_file() and not flow_path.is_symlink() and
+            0 < flow_path.stat().st_size <= 8192, "cafe_flow_invalid")
+    source = flow_path.read_text(encoding="utf-8")
+    require(source.startswith("appId: dev.supermega.supermega_shop.qa\n")
+            and source.count("- runFlow:") == 2
+            and source.count("      - launchApp") == 2
+            and source.count('true: ' + chr(36) + '{PHASE == "cafe"}') == 1
+            and source.count('true: ' + chr(36) +
+                             '{PHASE == "cafe-reopen"}') == 1
+            and source.count('assertVisible: "Saved digital receipt"') == 2
+            and "clearState:" not in source and "openLink:" not in source
+            and "runScript:" not in source,
+            "cafe_flow_invalid")
+    for required in ("Product options", "No sugar", "Table: T-04",
+                     "Cash received: 3,000 MMK", "Change: 500 MMK",
+                     "View saved receipt", "^Tea — No sugar × 1$"):
+        require(source.count(required) >= 2, "cafe_flow_invalid")
+    require(source.count('tapOn: "Cash given (optional)"') == 1 and
+            "Tea — No sugar/.*" not in source,
+            "cafe_flow_invalid")
+    cafe_state_self_test()
+
+
+def cafe_state_self_test():
+    baseline = {"saleId": "service-sale", "bookingId": "booking-1"}
+    modifier = {"id": "no-sugar", "version": 1, "labelEn": "No sugar",
+                "labelMy": "သကြားမထည့်", "priceDeltaMmk": 0}
+    context = {"areaLabel": "", "tableLabel": "T-04"}
+    ticket = {"contract": "supermega.shop.cafe-order-source-contract.v1",
+              "id": "cafe-order", "version": 1, "serviceContext": context,
+              "lines": [{"id": "line-1", "productId": "tea",
+                         "productName": "Tea", "quantity": 1,
+                         "baseUnitPriceMmk": 2500, "remark": "",
+                         "modifiers": [modifier]}]}
+    payload = {"saleId": "cafe-sale", "cafeOrderId": "cafe-order",
+               "totalMmk": 2500, "paymentMethod": "cash",
+               "cashTenderedMmk": 3000, "cashChangeMmk": 500,
+               "serviceContext": context,
+               "lines": [{"productId": "tea", "modifiers": [modifier]}]}
+
+    def fixture(path, mutation=None):
+        connection = sqlite3.connect(path)
+        connection.executescript("""
+        CREATE TABLE shop_products (id TEXT, name TEXT, price_mmk INTEGER,
+                                    on_hand INTEGER);
+        CREATE TABLE shop_sales (id TEXT, operation_id TEXT,
+          request_fingerprint TEXT, total_mmk INTEGER, payment_method TEXT,
+          cash_tendered_mmk INTEGER);
+        CREATE TABLE shop_sale_lines (id TEXT, sale_id TEXT, product_id TEXT,
+          product_name TEXT, unit_price_mmk INTEGER, quantity INTEGER,
+          line_total_mmk INTEGER);
+        CREATE TABLE shop_stock_movements (id TEXT, sale_id TEXT,
+          product_id TEXT, quantity_delta INTEGER, reason TEXT);
+        CREATE TABLE shop_cafe_orders (id TEXT, state TEXT,
+          state_revision INTEGER, ticket_version INTEGER, ticket_json TEXT,
+          total_mmk INTEGER, last_state_operation_id TEXT,
+          last_state_fingerprint TEXT, completed_sale_id TEXT);
+        CREATE TABLE shop_cafe_order_state_events (operation_id TEXT,
+          order_id TEXT, request_fingerprint TEXT, from_state TEXT,
+          to_state TEXT, sale_id TEXT);
+        CREATE TABLE shop_service_cash_receipts_v44 (sale_id TEXT,
+          booking_id TEXT);
+        CREATE TABLE shop_sync_outbox (operation_id TEXT, event_type TEXT,
+          state TEXT, payload_json TEXT);
+        """)
+        connection.execute("INSERT INTO shop_products VALUES "
+                           "('tea', 'Tea', 2500, 1)")
+        connection.executemany("INSERT INTO shop_sales VALUES "
+                               "(?, ?, ?, 2500, 'cash', 3000)", [
+            ("retail-sale", "retail-sale", "retail-fingerprint"),
+            ("service-sale", "service-sale", "service-fingerprint"),
+            ("cafe-sale", "cafe-sale", "cafe-fingerprint"),
+        ])
+        connection.executemany("INSERT INTO shop_sale_lines VALUES "
+                               "(?, ?, 'tea', ?, 2500, 1, 2500)", [
+            ("retail-line", "retail-sale", "Tea"),
+            ("cafe-sale:line-1", "cafe-sale",
+             "Tea — No sugar/သကြားမထည့်"),
+        ])
+        connection.executemany("INSERT INTO shop_stock_movements VALUES "
+                               "(?, ?, 'tea', ?, ?)", [
+            ("opening", None, 3, "opening_stock"),
+            ("retail", "retail-sale", -1, "cash_sale"),
+            ("cafe", "cafe-sale", -1, "cafe_cash_sale"),
+        ])
+        connection.execute("INSERT INTO shop_cafe_orders VALUES "
+                           "('cafe-order', 'completed', 1, 1, ?, 2500, "
+                           "'cafe-sale', 'cafe-fingerprint', 'cafe-sale')",
+                           (json.dumps(ticket),))
+        connection.execute("INSERT INTO shop_cafe_order_state_events VALUES "
+                           "('cafe-sale', 'cafe-order', 'cafe-fingerprint', "
+                           "'open', 'completed', 'cafe-sale')")
+        connection.execute("INSERT INTO shop_service_cash_receipts_v44 "
+                           "VALUES ('service-sale', 'booking-1')")
+        connection.execute("INSERT INTO shop_sync_outbox VALUES "
+                           "('cafe-sale', 'shop.cafe_cash_sale.completed.v1', "
+                           "'pending', ?)", (json.dumps(payload),))
+        if mutation == "duplicate_stock":
+            connection.execute("INSERT INTO shop_stock_movements VALUES "
+                               "('duplicate', 'cafe-sale', 'tea', -1, "
+                               "'cafe_cash_sale')")
+        elif mutation == "wrong_tender":
+            connection.execute("UPDATE shop_sales SET cash_tendered_mmk = "
+                               "2999 WHERE id = 'cafe-sale'")
+        elif mutation == "changed_service":
+            connection.execute("UPDATE shop_service_cash_receipts_v44 "
+                               "SET booking_id = 'other'")
+        elif mutation == "changed_retail_stock":
+            connection.execute("UPDATE shop_stock_movements "
+                               "SET quantity_delta = -2 WHERE id = 'retail'")
+        elif mutation == "wrong_receipt_line_name":
+            connection.execute("UPDATE shop_sale_lines "
+                               "SET product_name = 'Tea — No sugar' "
+                               "WHERE sale_id = 'cafe-sale'")
+        elif mutation == "wrong_receipt_line_id":
+            connection.execute("UPDATE shop_sale_lines "
+                               "SET id = 'wrong-line' "
+                               "WHERE sale_id = 'cafe-sale'")
+        elif mutation == "wrong_modifier":
+            changed = dict(payload)
+            changed["lines"] = [{"productId": "tea", "modifiers": []}]
+            connection.execute("UPDATE shop_sync_outbox SET payload_json = ?",
+                               (json.dumps(changed),))
+        connection.commit()
+        connection.close()
+
+    with tempfile.TemporaryDirectory(prefix="cafe-state-self-test-") as directory:
+        valid = Path(directory) / "valid.sqlite"
+        fixture(valid)
+        require(inspect_cafe_database(valid, baseline)["stockOnHand"] == 1,
+                "cafe_state_self_test_invalid")
+        for mutation in ("duplicate_stock", "wrong_tender",
+                         "changed_service", "changed_retail_stock",
+                         "wrong_receipt_line_name", "wrong_receipt_line_id",
+                         "wrong_modifier"):
+            candidate = Path(directory) / f"{mutation}.sqlite"
+            fixture(candidate, mutation)
+            try:
+                inspect_cafe_database(candidate, baseline)
+            except Refusal:
+                continue
+            raise Refusal("cafe_state_negative_accepted")
 
 
 _SERVICE_CATALOG_PRICE_BLOCK = '''      - tapOn: "Facial · 45 min · MMK"
@@ -1479,8 +1857,14 @@ def main():
     service = commands.add_parser("service-snapshot")
     service.add_argument("--output", type=Path, required=True)
     service.add_argument("--compare", type=Path)
+    cafe = commands.add_parser("cafe-snapshot")
+    cafe.add_argument("--output", type=Path, required=True)
+    cafe.add_argument("--before", type=Path, required=True)
+    cafe.add_argument("--compare", type=Path)
     service_test = commands.add_parser("service-self-test")
     service_test.add_argument("--flow", type=Path, required=True)
+    cafe_test = commands.add_parser("cafe-self-test")
+    cafe_test.add_argument("--flow", type=Path, required=True)
     commands.add_parser("process-stop-self-test")
     restore = commands.add_parser("stage-restore")
     restore.add_argument("--output", type=Path, required=True)
@@ -1488,6 +1872,9 @@ def main():
     try:
         if args.command == "service-self-test":
             service_self_test(args.flow)
+            return
+        if args.command == "cafe-self-test":
+            cafe_self_test(args.flow)
             return
         if args.command == "process-stop-self-test":
             process_stop_self_test()
@@ -1500,6 +1887,9 @@ def main():
                               compare_state=args.compare_state)
         elif args.command == "service-snapshot":
             result = service_snapshot(client, compare=args.compare)
+        elif args.command == "cafe-snapshot":
+            result = cafe_snapshot(client, before=args.before,
+                                   compare=args.compare)
         else:
             result = stage_restore(client)
         write_report(args.output, result)

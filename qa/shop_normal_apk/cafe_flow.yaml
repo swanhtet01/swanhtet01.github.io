@@ -1,0 +1,64 @@
+appId: dev.supermega.supermega_shop.qa
+# Fictional Café sale on the same offline, disposable tablet AVD as Shop and
+# Service. Each phase starts after the state probe stopped the app process.
+---
+- runFlow:
+    when:
+      true: ${PHASE == "cafe"}
+    commands:
+      - launchApp
+      - tapOn: '(?s)^Sell\s+Tab 2 of 5$'
+      - tapOn: "Product options"
+      - tapOn: "Cafe orders"
+      - assertVisible: "Cafe orders"
+      - tapOn: "New order"
+      - tapOn: "Tea"
+      - tapOn: "Table (optional)"
+      - inputText: "T-04"
+      - hideKeyboard
+      - scrollUntilVisible:
+          element: "No sugar"
+          direction: DOWN
+          timeout: 15000
+      - tapOn: "No sugar"
+      - tapOn: "Add line"
+      - scrollUntilVisible:
+          element: "Table: T-04"
+          direction: DOWN
+          timeout: 15000
+      - assertVisible: "Table: T-04"
+      - scrollUntilVisible:
+          element: "Take cash"
+          direction: DOWN
+          timeout: 15000
+      - tapOn: "Take cash"
+      - assertVisible: "Take cash?"
+      - tapOn: "Cash given (optional)"
+      - inputText: "3000"
+      - hideKeyboard
+      - tapOn: "Complete cash sale"
+      - assertVisible: "Sale complete"
+      - assertVisible: "Change: 500 MMK"
+      - tapOn: "View saved receipt"
+      - assertVisible: "Saved digital receipt"
+      - assertVisible: '^Tea — No sugar × 1$'
+      - assertVisible: "Cash received: 3,000 MMK"
+      - assertVisible: "Change: 500 MMK"
+- runFlow:
+    when:
+      true: ${PHASE == "cafe-reopen"}
+    commands:
+      - launchApp
+      - tapOn: '(?s)^Sell\s+Tab 2 of 5$'
+      - tapOn: "Product options"
+      - tapOn: "Cafe orders"
+      - assertVisible: "Table: T-04"
+      - scrollUntilVisible:
+          element: "View saved receipt"
+          direction: DOWN
+          timeout: 15000
+      - tapOn: "View saved receipt"
+      - assertVisible: "Saved digital receipt"
+      - assertVisible: '^Tea — No sugar × 1$'
+      - assertVisible: "Cash received: 3,000 MMK"
+      - assertVisible: "Change: 500 MMK"
