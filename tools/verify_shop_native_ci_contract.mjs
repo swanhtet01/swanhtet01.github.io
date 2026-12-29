@@ -722,7 +722,8 @@ export function verifyShopNativeCiContract(source, gradleWrapperSource = '', act
     "test/shop_service_catalog_test.dart"
   ],
   "behavior_shell": [
-    "test/widget_shell_test.dart"
+    "test/widget_shell_test.dart",
+    "test/shop_sell_frame_test.dart"
   ],
   "behavior_checkout": [
     "test/cart_panel_constrained_height_test.dart",
@@ -904,7 +905,7 @@ export function verifyShopNativeCiContract(source, gradleWrapperSource = '', act
   }
   const matrixTestCount = Object.values(expectedShardPaths)
     .reduce((total, paths) => total + paths.length, 0)
-  if (matrixTestCount !== 106) {
+  if (matrixTestCount !== 107) {
     failures.push('native_parallel_shard_expected_inventory_count_invalid')
   }
   // Admission (10m) plus one fully parallel bounded shard job (30m) proves

@@ -123,6 +123,7 @@ jobs:
           test/shop_responsiveness_test.dart
           test/shop_runtime_profile_test.dart
           test/shop_runtime_scope_test.dart
+          test/shop_sell_frame_test.dart
           test/shop_service_agenda_query_test.dart
           test/shop_service_agenda_test.dart
           test/shop_service_booking_contract_test.dart
@@ -254,6 +255,7 @@ jobs:
             behavior_shell)
               tests=(
                 test/widget_shell_test.dart
+                test/shop_sell_frame_test.dart
               )
               ;;
             behavior_checkout)
