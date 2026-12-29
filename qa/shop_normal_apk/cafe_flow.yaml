@@ -27,10 +27,10 @@ appId: dev.supermega.supermega_shop.qa
       - tapOn: "Add line"
       - assertNotVisible: "^Add line$"
       - scrollUntilVisible:
-          element: "Table: T-04"
+          element: '^Order [0-9a-f]{8}\nTable: T-04\nTea · No sugar\nCounter · Pending locally\n2,500 MMK\nTotal · 2,500 MMK$'
           direction: DOWN
           timeout: 15000
-      - assertVisible: "Table: T-04"
+      - assertVisible: '^Order [0-9a-f]{8}\nTable: T-04\nTea · No sugar\nCounter · Pending locally\n2,500 MMK\nTotal · 2,500 MMK$'
       - scrollUntilVisible:
           element: "Take cash"
           direction: DOWN
@@ -56,7 +56,7 @@ appId: dev.supermega.supermega_shop.qa
       - tapOn: '(?s)^Sell\s+Tab 2 of 5$'
       - tapOn: "Product options"
       - tapOn: "Cafe orders"
-      - assertVisible: "Table: T-04"
+      - assertVisible: '^Order [0-9a-f]{8}\nTable: T-04\nTea · No sugar\nCounter · Pending locally\n2,500 MMK\nTotal · 2,500 MMK$'
       - scrollUntilVisible:
           element: "View saved receipt"
           direction: DOWN
