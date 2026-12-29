@@ -89,6 +89,8 @@ def reduce_log(raw, binding, pid, reason=None):
         result["reason"] = "capture_invalid_encoding"
         return result
 
+    # Cumulative app clock, latest attempt only. Never a Sell visibility witness.
+    elapsed_by_stage = {}
     last_index = -1
     last_elapsed = -1
     for line in lines:
@@ -106,6 +108,7 @@ def reduce_log(raw, binding, pid, reason=None):
             result["reason"] = "elapsed_invalid"
             return result
         if index == 0:
+            elapsed_by_stage.clear()
             result["attemptCount"] += 1
             result["stageCount"] = 0
             last_index = -1
@@ -113,12 +116,14 @@ def reduce_log(raw, binding, pid, reason=None):
         if result["attemptCount"] == 0 or index <= last_index or elapsed < last_elapsed:
             result["reason"] = "stage_order_invalid"
             return result
+        elapsed_by_stage[stage] = elapsed
         result["stageCount"] += 1
         result["lastStage"] = stage
         result["lastElapsedMs"] = elapsed
         last_index = index
         last_elapsed = elapsed
     if result["stageCount"]:
+        result["stageElapsedMs"] = elapsed_by_stage
         result["status"] = "STAGES_OBSERVED"
         result["reason"] = None
     return result
@@ -139,11 +144,19 @@ def self_test():
     }
     good = (PREFIX + "start_confirmed:0\n" + PREFIX + "database_reserved:12\n").encode()
     observed = reduce_log(good, binding, 42)
+    complete = "".join(f"{PREFIX}{name}:{i * 50}\n" for i, name in enumerate(STAGES)).encode()
+    timeline = reduce_log(complete, binding, 42)
+    restarted = reduce_log(complete + good, binding, 42)
+    invalid = reduce_log(complete + PREFIX.encode() + b"unknown:1", binding, 42)
     oversized = io.BytesIO(b"x" * (MAX_INPUT_BYTES + 8192))
     captured = read_bounded_log(oversized)
     return all(
         (
             observed["status"] == "STAGES_OBSERVED",
+            timeline.get("stageElapsedMs") == dict(zip(STAGES, range(0, 500, 50))),
+            timeline["sellWitness"] == "NOT_VERIFIED",
+            restarted.get("stageElapsedMs") == {"start_confirmed": 0, "database_reserved": 12},
+            invalid["status"] == "INCOMPLETE" and not invalid.get("stageElapsedMs"),
             binding_ok(binding),
             not binding_ok({**binding, "merchantQa": True}),
             observed["lastStage"] == "database_reserved",
