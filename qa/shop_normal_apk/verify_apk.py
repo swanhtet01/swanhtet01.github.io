@@ -13,22 +13,19 @@ import zipfile
 
 SOURCE_SHA = os.environ.get("SHOP_SOURCE_SHA", "")
 SOURCE_TREE = os.environ.get("SHOP_SOURCE_TREE", "")
-SOURCE_PARENT = "4947b70e818ad2bd591f7ba92b15a244d9880547"
-SOURCE_PARENT_TREE = "eeee2d9eda05317c9b59bfa65bb32f33fb3148e7"
-SOURCE_GRANDPARENT = "77f68c7b28d87595ab4b09c1519a0c47d56c9751"
+SOURCE_PARENT = "533bc7625eed37b617d9de3b1a512a8ef1c0b8bc"
+SOURCE_PARENT_TREE = "b51e16332418bf46e3ffad1688344f3ffbdd68c8"
+SOURCE_GRANDPARENT = "e7e99c3ade436de7028c86d78c6e5576ffa15d82"
 RETIRED_SOURCE_PARENT = "5991bf06ae06632ab6376b5d961493bf2de26a06"
 RETIRED_SOURCE_GRANDPARENT = "ee6c9124e7bebbb8093031c5ecfb69d293762c94"
-NATIVE_TREE = "a12e7cb54170091efabd957dc5ad8b91efbd6015"
+NATIVE_TREE = "dc61f3865c1e484d7ff5824c08cbd20f3778bedf"
 RETIRED_NATIVE_TREE = "a69ac9d0655955ca7d1c404211dcb9309ebc6dba"
 EXPECTED_CHANGED_PATHS = (
     ".github/workflows/shop-normal-apk-qa.yml",
-    "qa/shop_normal_apk/observe_sell_transition.py",
-    "qa/shop_normal_apk/run_flow.sh",
-    "qa/shop_normal_apk/test_observe_confirmation.py",
     "qa/shop_normal_apk/verify_apk.py",
     "tools/run_shop_first_sale_integration.py",
 )
-EXPECTED_CHANGED_STATUSES = ("M", "M", "M", "A", "M", "M")
+EXPECTED_CHANGED_STATUSES = ("M", "M", "M")
 APP_ID = "dev.supermega.supermega_shop.qa"
 RESOURCE_PACKAGES = {APP_ID, "dev.supermega.supermega_shop"}
 ANDROID = "{http://schemas.android.com/apk/res/android}"
@@ -71,7 +68,7 @@ def admit_source_delta(names, statuses, entries):
 
 # Hash ordered paths and content. Mask only the two digest declarations
 # to avoid self-reference. Raw file digests belong in the detached receipt.
-COMPOSITION_SHA256 = "d7f98731378dae7ffecc311653099cb13a1886e4e52874c6860b51b9ec12ef47"
+COMPOSITION_SHA256 = "260228176df9bcbcb7550280b0f149170e4c9faa21b9e7e9cf855402596b830e"
 
 def composition_digest(root, names):
     digest = hashlib.sha256()
@@ -98,7 +95,7 @@ def check_source_delta(root):
 
     require(git_head := os.environ.get("SHOP_SOURCE_SHA"), "normal_apk_head_missing")
     event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_bytes())
-    require(matches_sync(event, SOURCE_PARENT, git_head), "normal_apk_event_invalid")
+    require(matches_sync(event, SOURCE_GRANDPARENT, git_head), "normal_apk_event_invalid")
 
     def git(*args):
         try:
@@ -275,7 +272,7 @@ def verify_sell_transition_diagnostic(runner, original, probe, continuation):
     )
     require(
         runner.count(_SELL_DIAGNOSTIC_BLOCK) == 1
-        and hashlib.sha256(runner.encode()).hexdigest() == "ccafafe2a6750503b0c0df68b5437515a6128a9d3c3162698160da91689219dd"
+        and hashlib.sha256(runner.encode()).hexdigest() == "42d16b06694c6d9e0a2379a509c6dc3a2257e7c4ce1d3c5b243162d822e81140"
         and runner.count("python3 exact/observe_sell_transition.py") == 1
         and runner.count("exact/sell-transition-probe.yaml") == 1
         and runner.count("test \"$sell_observer_status\" -eq 0") == 1
@@ -468,15 +465,15 @@ _GRADLE_CACHE_HIT_BLOCK = """      - name: Require exact Gradle dependency cache
         run: test "$SHOP_GRADLE_CACHE_HIT" = 'true'"""
 _WORKFLOW_BEFORE_GUARD = (
     "github.event.before == "
-    "'4947b70e818ad2bd591f7ba92b15a244d9880547'"
+    "'e7e99c3ade436de7028c86d78c6e5576ffa15d82'"
 )
 _WORKFLOW_PARENT_GUARD = (
     "SHOP_SOURCE_PARENT_SHA: "
-    "'4947b70e818ad2bd591f7ba92b15a244d9880547'"
+    "'533bc7625eed37b617d9de3b1a512a8ef1c0b8bc'"
 )
 _WORKFLOW_GRANDPARENT_GUARD = (
     "SHOP_SOURCE_GRANDPARENT_SHA: "
-    "'77f68c7b28d87595ab4b09c1519a0c47d56c9751'"
+    "'e7e99c3ade436de7028c86d78c6e5576ffa15d82'"
 )
 
 
@@ -693,7 +690,7 @@ def self_test():
         (_GRADLE_CACHE_HIT_BLOCK, ""),
         ("fail-on-cache-miss: true", "fail-on-cache-miss: false"),
         (_WORKFLOW_BEFORE_GUARD,
-         _WORKFLOW_BEFORE_GUARD.replace(SOURCE_PARENT, RETIRED_SOURCE_PARENT)),
+         _WORKFLOW_BEFORE_GUARD.replace(SOURCE_GRANDPARENT, RETIRED_SOURCE_PARENT)),
         (_WORKFLOW_PARENT_GUARD,
          _WORKFLOW_PARENT_GUARD.replace(
              SOURCE_PARENT, RETIRED_SOURCE_PARENT,
@@ -748,11 +745,11 @@ def self_test():
     expect_refusal(
         "normal_apk_changed_paths_invalid",
         lambda: admit_source_delta(
-            names[:4] + names[5:], statuses, entries))
+            names[:-1], statuses, entries))
     expect_refusal(
         "normal_apk_changed_status_invalid",
         lambda: admit_source_delta(
-            names, statuses[:3] + ("M\t" + names[3],) + statuses[4:], entries))
+            names, statuses[:2] + ("A\t" + names[2],), entries))
     expect_refusal(
         "normal_apk_changed_mode_invalid",
         lambda: admit_source_delta(

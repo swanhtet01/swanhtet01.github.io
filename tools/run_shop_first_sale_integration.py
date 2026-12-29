@@ -5,10 +5,10 @@ import errno
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
-BASE="4947b70e818ad2bd591f7ba92b15a244d9880547"
-BASE_TREE="eeee2d9eda05317c9b59bfa65bb32f33fb3148e7"
-BASE_NATIVE_TREE="a12e7cb54170091efabd957dc5ad8b91efbd6015"
-EXPECTED_NATIVE_TREE="a12e7cb54170091efabd957dc5ad8b91efbd6015"
+BASE="533bc7625eed37b617d9de3b1a512a8ef1c0b8bc"
+BASE_TREE="b51e16332418bf46e3ffad1688344f3ffbdd68c8"
+BASE_NATIVE_TREE="dc61f3865c1e484d7ff5824c08cbd20f3778bedf"
+EXPECTED_NATIVE_TREE="dc61f3865c1e484d7ff5824c08cbd20f3778bedf"
 DIAGNOSTIC_PREDECESSOR="07a6cf28b8489a1b91b653c95e918a5115c4ef3d"
 BASE_REF="codex/shop-main-integration-20261022"
 BASE_SHA="4977d4caafa6921e83c97c950a154d3bd8aaf584"
@@ -24,7 +24,7 @@ SOURCE_WIDGET_ONLY=False
 WIDGET_TEST=APP/"test/widget_test_support.dart"
 WIDGET_TEST_SHA="74fa2b1f7a813dfc6bd55f325394176c9a3afadeb89556edbdd40b1838dbde03"
 ENROLLMENT_STORE_TEST=APP/"test/shop_connected_site_enrollment_store_test.dart"
-ENROLLMENT_STORE_TEST_SHA="aa9a5834857751bb5a4d2f1843b35b56b22ca3b40e321933b5771f015dcd23b0"
+ENROLLMENT_STORE_TEST_SHA="738ef3439cc3dab250d1e78649b5d0ad65d2c90c21337242291be1950a13ef6a"
 CART_HEIGHT_TEST=APP/"test/cart_panel_constrained_height_test.dart"
 CART_HEIGHT_TEST_SHA="d4266dbb27df67650d87fba02d18ee11729df27f64fdd0e6cdbbbce388b68244"
 SHOP_TODAY=APP/"lib/shop_today_screen.dart"
@@ -5074,7 +5074,7 @@ def validate_workflow_context(environment):
 
 # Hash ordered paths and content. Mask only the two digest declarations
 # to avoid self-reference. Raw file digests belong in the detached receipt.
-COMPOSITION_SHA256 = "d7f98731378dae7ffecc311653099cb13a1886e4e52874c6860b51b9ec12ef47"
+COMPOSITION_SHA256 = "260228176df9bcbcb7550280b0f149170e4c9faa21b9e7e9cf855402596b830e"
 
 def composition_digest(root, names):
     digest = hashlib.sha256()
@@ -5098,9 +5098,6 @@ def matches_sync(event, parent, head):
 
 OBSERVER_PATHS = (
     ".github/workflows/shop-normal-apk-qa.yml",
-    "qa/shop_normal_apk/observe_sell_transition.py",
-    "qa/shop_normal_apk/run_flow.sh",
-    "qa/shop_normal_apk/test_observe_confirmation.py",
     "qa/shop_normal_apk/verify_apk.py",
     "tools/run_shop_first_sale_integration.py",
 )
@@ -5111,16 +5108,16 @@ def check_observer(root, head, names):
          git(root,"rev-parse","HEAD^:mobile/shop_pos")==BASE_NATIVE_TREE,
          "source_parent_tree_invalid")
     need(git(root,"diff","--name-status","--no-renames","HEAD^","HEAD").splitlines()
-         ==[status+"\t"+name for status,name in zip("MMMAMM",OBSERVER_PATHS,strict=True)],
+         ==[status+"\t"+name for status,name in zip("MMM",OBSERVER_PATHS,strict=True)],
          "source_status_invalid")
     entries=git(root,"ls-tree","HEAD","--",*OBSERVER_PATHS).splitlines()
-    need(len(entries)==6 and all(re.fullmatch(r"100644 blob [0-9a-f]{40}\t"+re.escape(name),entry)
+    need(len(entries)==3 and all(re.fullmatch(r"100644 blob [0-9a-f]{40}\t"+re.escape(name),entry)
          for entry,name in zip(entries,OBSERVER_PATHS)),"source_mode_invalid")
     need(composition_digest(root,names)==COMPOSITION_SHA256,"source_digest_mismatch")
     if os.environ.get("QA_EVENT")=="pull_request":
         try: event=json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_bytes())
         except (KeyError,OSError,ValueError): raise Refuse("source_event_invalid") from None
-        need(matches_sync(event,BASE,head),"source_event_invalid")
+        need(matches_sync(event,"e7e99c3ade436de7028c86d78c6e5576ffa15d82",head),"source_event_invalid")
 
 def check_context(root):
     head=validate_workflow_context(os.environ)
@@ -5815,7 +5812,7 @@ def run_self_tests():
         if args==("rev-parse","HEAD^^{tree}"): return BASE_TREE
         if args==("rev-parse","HEAD^:mobile/shop_pos"): return BASE_NATIVE_TREE
         if args==("diff","--name-status","--no-renames","HEAD^","HEAD"):
-            return "\n".join(a+"\t"+b for a,b in zip("MMMAMM",OBSERVER_PATHS))
+            return "\n".join(a+"\t"+b for a,b in zip("MMM",OBSERVER_PATHS))
         if args==("ls-tree","HEAD","--",*OBSERVER_PATHS):
             return "\n".join("100644 blob "+"a"*40+"\t"+n for n in OBSERVER_PATHS)
         if args==("status","--porcelain","--untracked-files=all"): return ""
@@ -5836,10 +5833,10 @@ def run_self_tests():
     finally:
         globals()["git"]=saved_git
         os.environ.clear(); os.environ.update(saved_environment)
-    need(BASE=="4947b70e818ad2bd591f7ba92b15a244d9880547"
-         and BASE_TREE=="eeee2d9eda05317c9b59bfa65bb32f33fb3148e7"
-         and BASE_NATIVE_TREE=="a12e7cb54170091efabd957dc5ad8b91efbd6015"
-         and EXPECTED_NATIVE_TREE=="a12e7cb54170091efabd957dc5ad8b91efbd6015"
+    need(BASE=="533bc7625eed37b617d9de3b1a512a8ef1c0b8bc"
+         and BASE_TREE=="b51e16332418bf46e3ffad1688344f3ffbdd68c8"
+         and BASE_NATIVE_TREE=="dc61f3865c1e484d7ff5824c08cbd20f3778bedf"
+         and EXPECTED_NATIVE_TREE=="dc61f3865c1e484d7ff5824c08cbd20f3778bedf"
          and WORKFLOW==Path(".github/workflows/shop-first-sale-integration.yml")
          and WORKFLOW_SHA=="44e5578ba445b7065186b1246d8e42fb4b21d23872ea2092e58c0d1aa006252f"
          and NATIVE_WORKFLOW==Path(".github/workflows/shop-native-ci.yml")
