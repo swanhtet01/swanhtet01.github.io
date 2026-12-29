@@ -110,6 +110,24 @@ class ConfirmationMarkerTests(unittest.TestCase):
         self.assertEqual(list(q.queue),["armed","closed"])
 
 
+    def test_same_pid_frame_is_optional_and_never_substitutes_for_sell(self):
+        marker = b"101.000001 42 42 I flutter : " + observer.MARKER.encode() + b"0\n"
+        frame = b"159.100001 42 42 I flutter : SUPERMEGA_SHOP_SELL_FRAME_V1\n"
+        for data, expected in [(frame, 58100), (b"", None), (frame * 2, None),
+                               (frame.replace(b"42", b"43"), None),
+                               (frame.replace(b"159", b"100"), None),
+                               (frame.replace(b"159", b"163"), None),
+                               (frame.replace(b"V1", b"V1 private"), None)]:
+            q = queue.Queue()
+            raw = (b"1.000000 7 7 I ShopArm : fresh\n" + marker + data +
+                   b"162.300001 7 7 I ShopArm : fresh_end\n")
+            log_reader(FakeLogProcess(raw), q, "fresh")
+            end = list(q.queue)[2]
+            self.assertEqual(end, ("end", 162300001, expected) if expected is not None
+                             else ("end", 162300001))
+            self.assertEqual(classify_result("exact_enabled_clickable",
+                             observer.witness_ms(101000001, end[1])), "late_transition")
+
     def test_real_reader_end_and_duplicate(self):
         for duplicate in (False, True):
             q = queue.Queue()

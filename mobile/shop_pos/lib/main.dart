@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart' show HitTestResult;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -225,6 +226,45 @@ class ShopApp extends StatefulWidget {
 }
 
 class _ShopAppState extends State<ShopApp> {
+  late final GlobalKey? _sellIconKey =
+      widget.runtimeScope?.configuration.isSyntheticQa == true
+      ? GlobalKey()
+      : null;
+
+  // One synthetic Flutter frame only. The Android hierarchy is authoritative.
+  void _observeSellFrame(Duration _) {
+    try {
+      if (!mounted || _workspaceTab != 0) return;
+      final context = _sellIconKey?.currentContext;
+      if (context == null || ModalRoute.isCurrentOf(context) != true) return;
+      InkResponse? ink;
+      context.visitAncestorElements((element) {
+        final candidate = element.widget;
+        if (candidate is InkResponse) ink = candidate;
+        return ink == null;
+      });
+      final box = context.findRenderObject();
+      if (ink?.onTap == null ||
+          box is! RenderBox ||
+          !box.attached ||
+          !box.hasSize ||
+          box.size.isEmpty) {
+        return;
+      }
+      final hit = HitTestResult();
+      WidgetsBinding.instance.hitTestInView(
+        hit,
+        box.localToGlobal(box.size.center(Offset.zero)),
+        View.of(context).viewId,
+      );
+      if (hit.path.any((entry) => identical(entry.target, box))) {
+        debugPrint('SUPERMEGA_SHOP_SELL_FRAME_V1');
+      }
+    } catch (_) {
+      // Missing diagnostic evidence must never interfere with startup.
+    }
+  }
+
   final _navigatorKey = GlobalKey<NavigatorState>();
   final _counterKey = GlobalKey<_ShopHomeState>();
   late bool _myanmar = widget.initialMyanmar;
@@ -250,6 +290,9 @@ class _ShopAppState extends State<ShopApp> {
   @override
   void initState() {
     super.initState();
+    if (_sellIconKey != null) {
+      WidgetsBinding.instance.addPostFrameCallback(_observeSellFrame);
+    }
     _savedReceiptPrintCoordinator = SavedReceiptPrintCoordinator(
       widget.database,
     );
@@ -723,6 +766,7 @@ class _ShopAppState extends State<ShopApp> {
                         children: [
                           if (desktop) ...[
                             ShopTaskRail(
+                              sellIconKey: _sellIconKey,
                               myanmar: _myanmar,
                               extended: true,
                               selectedIndex: _workspaceTab,
@@ -833,6 +877,7 @@ class _ShopAppState extends State<ShopApp> {
                                 _counterCompletionVisible)
                         ? null
                         : ShopTaskBottomBar(
+                            sellIconKey: _sellIconKey,
                             myanmar: _myanmar,
                             selectedIndex: _workspaceTab,
                             onDestinationSelected: _selectTask,

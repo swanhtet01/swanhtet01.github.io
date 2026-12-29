@@ -391,6 +391,8 @@ def confirmation_error(message):
 
 def log_reader(process, messages, challenge):
     confirmed = False
+    frame_tick = None
+    frame_invalid = False
     armed = False
     try:
         while raw := process.stdout.readline(512):
@@ -413,9 +415,22 @@ def log_reader(process, messages, challenge):
                     messages.put("invalid")
                     return
                 confirmed = True
+                start_tick, start_pid = tick, pid
                 messages.put(("confirmed", tick, pid))
+            elif confirmed and tag == "flutter" and payload.startswith("SUPERMEGA_SHOP_SELL_FRAME"):
+                if (pid != start_pid or payload != "SUPERMEGA_SHOP_SELL_FRAME_V1"
+                        or frame_tick is not None or tick < start_tick
+                        or tick - start_tick > DIAGNOSTIC_LIMIT_MS * 1000):
+                    frame_invalid = True
+                else:
+                    frame_tick = tick
             elif confirmed and tag == "ShopArm" and payload == challenge + "_end":
-                messages.put(("end", tick))
+                # Same device monotonic log clock. A Flutter frame is diagnostic
+                # only and never replaces the independent enabled hierarchy.
+                if not frame_invalid and frame_tick is not None and start_tick <= frame_tick <= tick:
+                    messages.put(("end", tick, witness_ms(start_tick, frame_tick)))
+                else:
+                    messages.put(("end", tick))
                 return
     finally:
         messages.put("closed")
@@ -529,6 +544,8 @@ def observe(binding, output):
                     report["classification"] = "stream_closed" if end == "closed" else "witness_unbound"
                     write_report(output, report)
                     return 1
+                if len(end) == 3:
+                    report["sellFlutterFrameLogElapsedMs"] = end[2]
                 elapsed_ms = witness_ms(confirmation_us, end[1])
                 classification = classify_result(state, elapsed_ms)
                 report["classification"] = classification

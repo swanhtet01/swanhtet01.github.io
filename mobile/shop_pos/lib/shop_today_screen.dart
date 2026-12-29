@@ -100,6 +100,7 @@ class ShopTaskRail extends StatelessWidget {
     required this.extended,
     required this.selectedIndex,
     required this.onDestinationSelected,
+    this.sellIconKey,
     super.key,
   });
 
@@ -107,6 +108,7 @@ class ShopTaskRail extends StatelessWidget {
   final bool extended;
   final int selectedIndex;
   final ValueChanged<int> onDestinationSelected;
+  final Key? sellIconKey;
 
   @override
   Widget build(BuildContext context) => ColoredBox(
@@ -128,7 +130,7 @@ class ShopTaskRail extends StatelessWidget {
           label: Text(shopCopy(myanmar, 'Today', 'ယနေ့')),
         ),
         NavigationRailDestination(
-          icon: const Icon(Icons.point_of_sale_outlined),
+          icon: Icon(Icons.point_of_sale_outlined, key: sellIconKey),
           label: Text(shopCopy(myanmar, 'Sell', 'ရောင်းရန်')),
         ),
         NavigationRailDestination(
@@ -156,12 +158,14 @@ class ShopTaskBottomBar extends StatelessWidget {
     required this.myanmar,
     required this.selectedIndex,
     required this.onDestinationSelected,
+    this.sellIconKey,
     super.key,
   });
 
   final bool myanmar;
   final int selectedIndex;
   final ValueChanged<int> onDestinationSelected;
+  final Key? sellIconKey;
 
   @override
   Widget build(BuildContext context) {
@@ -192,7 +196,7 @@ class ShopTaskBottomBar extends StatelessWidget {
               label: shopCopy(myanmar, 'Today', 'ယနေ့'),
             ),
             NavigationDestination(
-              icon: const Icon(Icons.point_of_sale_outlined),
+              icon: Icon(Icons.point_of_sale_outlined, key: sellIconKey),
               label: shopCopy(myanmar, 'Sell', 'ရောင်းရန်'),
             ),
             NavigationDestination(
