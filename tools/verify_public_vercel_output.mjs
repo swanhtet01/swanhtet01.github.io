@@ -140,10 +140,14 @@ const sharedRequired = [
   '<nav class="nav" aria-label="Primary navigation">',
   '<script src="/vercel-insights.js"></script>',
   'href="/privacy/">Privacy</a>',
-  '--bg-raised: #f1f1fb;',
-  '--ink: #151521;',
-  '--blue: #5b4ee8;',
-  '.platform-image {margin:0;padding:24px;background:#f1f0fb;border:1px solid #dedbf4;',
+  '--bg-raised: #f1f5fb;',
+  '--ink: #14243d;',
+  `--blue: ${manifest.brand.colors.accent};`,
+  `--green: ${manifest.brand.colors.accent};`,
+  `--shop: ${manifest.brand.colors.accent};`,
+  '--blue-strong: #1d4ed8;',
+  'html[lang="en"] .home-identity h1,html[lang="en"] .shop-page-hero h1 { font-family:inherit; font-weight:650;',
+  '.platform-image {margin:0;padding:24px;background:#eef4ff;border:1px solid #d7e4fb;',
 ]
 
 const forbiddenCopy = [
@@ -501,6 +505,9 @@ if (/\b[0-9]+\s*(?:minutes?|hours?|days?|weeks?|months?|years?)\b|[0-9၀-၉]+\
 if (/\b(?:messages?|copies?)\s+(?:will|are)\s+(?:be\s+)?(?:redacted|deleted)\b|(?:ဖုံးကွယ်|ဖျက်).{0,24}(?:ပေးမည်|ပြုမည်)/i.test(privacy + localizedPrivacy)) fail('unsupported_contact_deletion_promise_present')
 
 const favicon = readStatic('favicon.svg')
+if (manifest.brand.colors.accent !== '#2563eb' || manifest.brand.colors.ink !== '#14243d') fail('brand_cobalt_ink_contract_missing')
+if (/#5b4ee8|#4538c8|rgba\(91,78,232|#f1f0fb|#dedbf4|font-family:Georgia/.test(home)) fail('legacy_indigo_style_present')
+if (home.includes('class="hero-brand"')) fail('homepage_duplicate_brand_lockup_present')
 for (const token of ['SuperMega terminal mark', 'viewBox="8 12 48 40"', manifest.brand.colors.accent, manifest.brand.colors.ink]) {
   if (!favicon.includes(token)) fail('brand_mark_contract_missing', { token })
 }
