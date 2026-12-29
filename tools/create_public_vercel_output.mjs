@@ -159,8 +159,9 @@ const sharedStyle = `/* Generated using AppDeploy UI skill */
   .frame { width: min(calc(100% - 48px), 1200px); margin-inline: auto; }
   .site-header { position: sticky; top: 0; z-index: 40; border-bottom: 1px solid var(--line); background: rgba(255,255,255,.96); backdrop-filter: blur(18px); }
   .header-inner { min-height: 72px; display: flex; align-items: center; justify-content: space-between; gap: 18px; }
-  .brand { display: inline-flex; width: 54px; min-height: 44px; align-items: center; justify-content: center; border-radius: 10px; text-decoration: none; }
-  .brand-mark { width: 54px; height: 44px; object-fit: contain; }
+  .brand { display: inline-flex; min-height: 44px; align-items: center; justify-content: flex-start; gap: 7px; border-radius: 10px; text-decoration: none; }
+  .brand-mark { width: 54px; height: 44px; flex: 0 0 54px; object-fit: contain; }
+  .brand-wordmark { color: var(--ink); font-size: 15px; font-weight: 780; letter-spacing: -.025em; white-space: nowrap; }
   .brand:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
   .nav { display: flex; min-width: 0; align-items: center; justify-content: flex-end; gap: 4px; }
   .nav-link { min-height: 44px; display: inline-flex; align-items: center; border-radius: 10px; padding: 0 11px; color: var(--muted); font-size: 13px; font-weight: 720; text-decoration: none; }
@@ -522,7 +523,7 @@ const sharedStyle = `/* Generated using AppDeploy UI skill */
   @media(max-width:560px){.shop-checkout-visual.platform-image{padding:10px}}
   @media(max-width:760px){.header-inner{gap:8px}.header-actions{gap:2px}.locale-switch{margin-right:2px}.nav{gap:0}.nav-link{padding-inline:7px;font-size:12px}.editorial-hero{padding:64px 0 40px}.editorial-hero .lede{font-size:18px}.story-heading{grid-template-columns:1fr;gap:18px}.product-story{padding:48px 0}.platform-image{padding:10px;border-radius:14px}.platform-image img{border-radius:8px}.feature-line{gap:12px 20px}}
   @media(max-width:1100px){.shop-page-hero{grid-template-columns:minmax(0,1fr);gap:30px}.shop-hero-copy{max-width:640px}}
-  @media(max-width:500px){.site-header .header-inner{display:grid;grid-template-columns:54px minmax(0,1fr);align-items:center;gap:4px 8px;padding-block:6px}.site-header .brand{grid-column:1;grid-row:1}.site-header .header-actions{display:contents}.site-header .locale-switch{grid-column:2;grid-row:1;justify-self:end;margin-right:0}.site-header .nav{grid-column:1 / -1;grid-row:2;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;border-top:1px solid var(--line);gap:0}.site-header .nav-link{min-height:44px;justify-content:center;padding-inline:6px;font-size:12px;white-space:normal}}
+  @media(max-width:500px){.site-header .header-inner{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 8px;padding-block:6px}.site-header .brand{grid-column:1;grid-row:1;min-width:0}.site-header .brand-wordmark{overflow:hidden;text-overflow:ellipsis}.site-header .header-actions{display:contents}.site-header .locale-switch{grid-column:2;grid-row:1;justify-self:end;margin-right:0}.site-header .nav{grid-column:1 / -1;grid-row:2;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;border-top:1px solid var(--line);gap:0}.site-header .nav-link{min-height:44px;justify-content:center;padding-inline:6px;font-size:12px;white-space:normal}}
   html[lang="my"] body{overflow-wrap:anywhere}
   @media(max-width:760px){.shop-page-hero{grid-template-columns:1fr;gap:24px;margin-top:18px;border-radius:24px;padding:30px clamp(18px,5vw,32px) 34px}.shop-hero-copy{max-width:620px;padding-top:0}.shop-page-hero .shop-hero-proof{min-width:0}.shop-page-hero h1{font-size:clamp(36px,8vw,46px);line-height:1.13;letter-spacing:-.025em}.shop-page-hero .lede{font-size:17px;margin-top:12px}.shop-hero-actions{margin-top:22px}.shop-page-hero .home-status{margin-top:16px}}
   @media(max-width:760px){.home-identity{padding:54px 0 70px}.home-identity h1{font-size:clamp(46px,10vw,68px);line-height:1.1;letter-spacing:-.045em}.journey-panel{border-radius:16px}.home-product-entry{grid-template-columns:1fr;gap:18px;margin-top:64px}.home-entry-actions{grid-column:auto;flex-wrap:wrap}.home-product-entry p{font-size:17px}}
@@ -610,6 +611,8 @@ const sharedStyle = `/* Generated using AppDeploy UI skill */
   .home-shell { background:radial-gradient(circle at 82% 10%,#e8edf1 0,transparent 34%),#f7f4ee; }
   .home-identity { align-items:start; padding-block:clamp(52px,7vh,86px); }
   .home-story { align-self:start; padding-top:clamp(10px,3vw,34px); }
+  .hero-brand { display:inline-flex; align-items:center; gap:12px; color:#12203a; font-size:20px; font-weight:780; letter-spacing:-.025em; }
+  .hero-brand-mark { width:76px; height:64px; flex:0 0 auto; object-fit:contain; }
   .home-identity .eyebrow::before,.shop-page-hero .eyebrow::before { width:23px; height:2px; border-radius:0; }
   html[lang="en"] .home-identity h1,html[lang="en"] .shop-page-hero h1 { font-family:Georgia,"Times New Roman",serif; font-weight:400; letter-spacing:-.052em; }
   .home-identity h1 { max-width:680px; color:#12203a; line-height:1.04; }
@@ -644,6 +647,8 @@ const sharedStyle = `/* Generated using AppDeploy UI skill */
   @media(max-width:760px){
     .home-identity{gap:23px;padding:24px 0 38px}
     .home-story{padding-top:0}
+    .hero-brand{gap:8px;font-size:17px}
+    .hero-brand-mark{width:58px;height:48px}
     .home-identity h1{font-size:clamp(39px,9vw,50px)}
     .home-job{margin-top:16px;font-size:16px}
     .home-story .home-entry-actions{margin-top:22px}
@@ -663,7 +668,7 @@ const sharedStyle = `/* Generated using AppDeploy UI skill */
 `
 
 function brandHtml() {
-  return `<a class="brand" href="/" aria-label="SuperMega home"><img class="brand-mark" src="/favicon.svg" alt="" width="54" height="44"></a>`
+  return `<a class="brand" href="/" aria-label="SuperMega home"><img class="brand-mark" src="/favicon.svg" alt="" width="54" height="44"><span class="brand-wordmark" translate="no" aria-hidden="true">SuperMega</span></a>`
 }
 
 function localeSwitchHtml(route, locale = 'en') {
@@ -794,7 +799,7 @@ function productStory(id, standalone = false, story = stories[id]) {
 }
 const homeHtml = documentHtml({route:'/',title:homePage.title,description:APP_DESCRIPTION,
  schema:{'@type':'Organization',name:'SuperMega',url:canonical('/'),description:APP_DESCRIPTION},
-   content:`<main class="frame" id="content"><section class="editorial-hero home-identity"><div class="home-story"><span class="eyebrow">SuperMega</span><h1>One POS. Three ways to sell.</h1><p class="home-job">SuperMega is building one point-of-sale product for Myanmar shops, cafés and service businesses.</p><div class="home-entry-actions"><a class="button primary" href="/shop/">Explore Shop</a><p class="home-status">Pilot access is not open.</p></div></div><div class="home-workflow-index" role="group" aria-label="POS workflows in development"><span class="home-index-label">POS workflows</span><ol class="home-index-list"><li class="is-preview"><span class="home-index-number">01</span><strong>Shop</strong><span class="home-index-state">Illustrative preview</span></li><li><span class="home-index-number">02</span><strong>Café</strong><span class="home-index-state">In development</span></li><li><span class="home-index-number">03</span><strong>Service</strong><span class="home-index-state">In development</span></li></ol><p class="home-index-note">Sample data only. No sale or payment occurs on this website.</p></div><div class="home-product-entry journey-panel" id="home-shop-entry"><h2>SuperMega POS</h2><p class="home-company-positioning">${escapeHtml(manifest.company.positioning)}</p><p>Shop is an illustrative counter preview. Café and Service templates are in development.</p></div></section></main>`,
+  content:`<main class="frame" id="content"><section class="editorial-hero home-identity"><div class="home-story"><div class="hero-brand" translate="no"><img class="hero-brand-mark" src="/favicon.svg" alt="" width="76" height="64"><span>SuperMega</span></div><h1>One POS. Three ways to sell.</h1><p class="home-job">SuperMega is building one point-of-sale product for Myanmar shops, cafés and service businesses.</p><div class="home-entry-actions"><a class="button primary" href="/shop/">Explore Shop</a><p class="home-status">Pilot access is not open.</p></div></div><div class="home-workflow-index" role="group" aria-label="POS workflows in development"><span class="home-index-label">POS workflows</span><ol class="home-index-list"><li class="is-preview"><span class="home-index-number">01</span><strong>Shop</strong><span class="home-index-state">Illustrative preview</span></li><li><span class="home-index-number">02</span><strong>Café</strong><span class="home-index-state">In development</span></li><li><span class="home-index-number">03</span><strong>Service</strong><span class="home-index-state">In development</span></li></ol><p class="home-index-note">Sample data only. No sale or payment occurs on this website.</p></div><div class="home-product-entry journey-panel" id="home-shop-entry"><h2>SuperMega POS</h2><p class="home-company-positioning">${escapeHtml(manifest.company.positioning)}</p><p>Shop is an illustrative counter preview. Café and Service templates are in development.</p></div></section></main>`,
 
 })
 
