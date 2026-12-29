@@ -679,9 +679,10 @@ def inspect_cafe_database(path, baseline):
     require(len(retail) == 1 and len(service) == 1 and
             all(item["operation_id"] == item["id"] and
                 item["total_mmk"] == 2500 and
-                item["payment_method"] == "cash" and
-                item["cash_tendered_mmk"] == 3000
+                item["payment_method"] == "cash"
                 for item in (retail[0], service[0])) and
+            retail[0]["cash_tendered_mmk"] == 2500 and
+            service[0]["cash_tendered_mmk"] == 3000 and
             not any(item["sale_id"] == baseline["saleId"]
                     for item in lines + movements),
             "prior_sale_changed")
@@ -906,10 +907,10 @@ def cafe_state_self_test():
         connection.execute("INSERT INTO shop_products VALUES "
                            "('tea', 'Tea', 2500, 1)")
         connection.executemany("INSERT INTO shop_sales VALUES "
-                               "(?, ?, ?, 2500, 'cash', 3000)", [
-            ("retail-sale", "retail-sale", "retail-fingerprint"),
-            ("service-sale", "service-sale", "service-fingerprint"),
-            ("cafe-sale", "cafe-sale", "cafe-fingerprint"),
+                               "(?, ?, ?, 2500, 'cash', ?)", [
+            ("retail-sale", "retail-sale", "retail-fingerprint", 2500),
+            ("service-sale", "service-sale", "service-fingerprint", 3000),
+            ("cafe-sale", "cafe-sale", "cafe-fingerprint", 3000),
         ])
         connection.executemany("INSERT INTO shop_sale_lines VALUES "
                                "(?, ?, 'tea', ?, 2500, 1, 2500)", [
@@ -942,6 +943,9 @@ def cafe_state_self_test():
         elif mutation == "wrong_tender":
             connection.execute("UPDATE shop_sales SET cash_tendered_mmk = "
                                "2999 WHERE id = 'cafe-sale'")
+        elif mutation == "wrong_retail_tender":
+            connection.execute("UPDATE shop_sales SET cash_tendered_mmk = "
+                               "3000 WHERE id = 'retail-sale'")
         elif mutation == "changed_service":
             connection.execute("UPDATE shop_service_cash_receipts_v44 "
                                "SET booking_id = 'other'")
@@ -969,7 +973,7 @@ def cafe_state_self_test():
         fixture(valid)
         require(inspect_cafe_database(valid, baseline)["stockOnHand"] == 1,
                 "cafe_state_self_test_invalid")
-        for mutation in ("duplicate_stock", "wrong_tender",
+        for mutation in ("duplicate_stock", "wrong_tender", "wrong_retail_tender",
                          "changed_service", "changed_retail_stock",
                          "wrong_receipt_line_name", "wrong_receipt_line_id",
                          "wrong_modifier"):
@@ -977,7 +981,9 @@ def cafe_state_self_test():
             fixture(candidate, mutation)
             try:
                 inspect_cafe_database(candidate, baseline)
-            except Refusal:
+            except Refusal as exc:
+                if mutation == "wrong_retail_tender":
+                    require(str(exc) == "prior_sale_changed", "wrong_retail_refusal")
                 continue
             raise Refusal("cafe_state_negative_accepted")
 
