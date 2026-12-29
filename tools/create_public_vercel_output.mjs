@@ -494,7 +494,7 @@ const sharedStyle = `/* Generated using AppDeploy UI skill */
     .shop-mobile-proof { display:grid; gap:8px; width:100%; max-width:390px; margin-inline:auto; }
     .shop-proof-crop { width:100%; overflow:hidden; border:1px solid #dce4eb; border-radius:8px; background:#f7f4ee; }
     .shop-proof-crop img { width:241%; max-width:none; height:auto; margin-left:-141%; box-shadow:none; }
-    .shop-proof-product { aspect-ratio:1.9; }
+    .shop-proof-product { aspect-ratio:2.7; }
     .shop-proof-product img { width:195%; margin-left:-5%; margin-top:-40%; }
     .shop-proof-basket { aspect-ratio:1.2; }
     .shop-proof-basket img { margin-top:-23%; }
@@ -657,6 +657,7 @@ const sharedStyle = `/* Generated using AppDeploy UI skill */
     .shop-page-hero .shop-checkout-visual.platform-image{padding:8px}
   }
   @media(max-width:420px){html[lang="my"] .home-identity h1{font-family:"Noto Sans Myanmar",sans-serif;font-size:clamp(27px,7vw,34px);line-height:1.5;letter-spacing:0}}
+  @media(min-width:1101px){html[lang="my"] .shop-page-hero h1{font-size:clamp(32px,3vw,42px);line-height:1.32;letter-spacing:0}}
 
 
 `
@@ -805,7 +806,7 @@ function shopSaleVisual(locale) {
   const mobileProduct = `<div class="shop-proof-crop shop-proof-product"><img src="${visual}" alt="${my ? 'ဆိုင်နမူနာမျက်နှာပြင်ရှိ ပစ္စည်းရှာဖွေရန်အကွက်နှင့် ထည့်ရန်ခလုတ်များ' : 'Product search and Add buttons in the Shop sample screen'}" width="820" height="1000" loading="lazy" decoding="async"></div>`
   const mobileTotal = `<div class="shop-proof-crop shop-proof-total"><img src="${visual}" alt="${my ? 'ဆိုင်နမူနာ စုစုပေါင်းငွေနှင့် ငွေသားအရောင်းခလုတ်' : 'Displayed total and cash action in the Shop sample basket'}" width="820" height="1000" loading="lazy" decoding="async"></div>`
   const mobileBasket = `<div class="shop-proof-crop shop-proof-basket"><img src="${visual}" alt="${my ? 'ဆိုင်နမူနာခြင်းတောင်းရှိ ပစ္စည်းများနှင့် အရေအတွက်များ' : 'Items and quantities in the Shop sample basket'}" width="820" height="1000" loading="lazy" decoding="async"></div>`
-  const mobile = `<div class="shop-mobile-proof" role="group" aria-label="${my ? 'ဆိုင်နမူနာမျက်နှာပြင်တစ်ခုမှ ပစ္စည်း၊ စုစုပေါင်းငွေနှင့် ခြင်းတောင်း အသေးစိတ်' : 'Product, total and basket details cropped from one Shop sample screen'}">${mobileProduct}${mobileTotal}${mobileBasket}</div>`
+  const mobile = `<div class="shop-mobile-proof" role="group" aria-label="${my ? 'ဆိုင်နမူနာမျက်နှာပြင်တစ်ခုမှ ပစ္စည်း၊ ခြင်းတောင်းနှင့် စုစုပေါင်းငွေ အသေးစိတ်' : 'Product, basket and total details cropped from one Shop sample screen'}">${mobileProduct}${mobileBasket}${mobileTotal}</div>`
   const figure = `<figure class="platform-image shop-checkout-visual" id="shop-preview" aria-label="${my ? 'ဆိုင်အရောင်းလုပ်ငန်းစဉ် နမူနာ' : 'Illustrative Shop counter sale'}"><picture class="shop-checkout-picture"><source media="(min-width: 1101px)" srcset="${desktopVisual}" width="1200" height="900"><img src="${visual}" alt="${my ? 'နမူနာကုန်ပစ္စည်းများနှင့် စုစုပေါင်းငွေပါသော ဆိုင်အရောင်းမျက်နှာပြင်' : 'Shop sell screen with sample products, basket and total'}" width="820" height="1000" loading="lazy" decoding="async"></picture>${mobile}<figcaption>${my ? 'ဆိုင်နမူနာမျက်နှာပြင် — နမူနာဒေတာသာ ဖြစ်သည်။ ဤစာမျက်နှာတွင် အမှန်တကယ် အရောင်း သို့မဟုတ် ငွေပေးချေမှု မရှိပါ။' : 'Shop sample screen — sample data only. No real sale or payment occurs on this page.'}</figcaption></figure>`
  return `<div class="shop-hero-proof" data-shop-locale-proof="${my ? 'myanmar' : 'english-only'}">${figure}</div>`
 }
