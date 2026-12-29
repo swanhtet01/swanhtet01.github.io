@@ -227,6 +227,7 @@ jobs:
           cp qa/shop_normal_apk/verify_state.py exact/state_probe.py
           cp qa/shop_normal_apk/first_sales_continuation.yaml exact/flow.yaml
           cp qa/shop_normal_apk/service_flow.yaml exact/service-flow.yaml
+          cp qa/shop_normal_apk/cafe_witness.py exact/cafe_witness.py
           cp qa/shop_normal_apk/cafe_flow.yaml exact/cafe-flow.yaml
           cp qa/shop_normal_apk/recovery.yaml exact/recovery.yaml
           cp qa/shop_normal_apk/prepare_avd.sh exact/prepare_avd.sh
@@ -337,6 +338,7 @@ jobs:
             exact/restored-state.json
             exact/service-state.json
             exact/service-reopened-state.json
+            exact/cafe-failure.json
             exact/cafe-state.json
             exact/cafe-reopened-state.json
             exact/failure-stage.json

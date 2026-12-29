@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
@@ -48,6 +49,16 @@ String _signV2PairingClaim(String claim) {
       .encode([...fixed(signature.r), ...fixed(lowS)])
       .replaceAll('=', '');
 }
+
+void Function(sqlite.Database) _writerBusySetup(SendPort signal, bool deny) =>
+    (raw) {
+      raw.busyHandler = (count) {
+        if (count == 0) signal.send(true);
+        if (deny || count >= 500) return false;
+        sleep(const Duration(milliseconds: 10));
+        return true;
+      };
+    };
 
 void main() {
   test('v2 owner signature binds P-256 profile, key and tenant', () async {
@@ -803,135 +814,147 @@ void main() {
     }
   });
 
-  test('second SQLite writer delay cannot consume expired v2 nonce', () async {
-    const pointHex =
-        '046b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c2'
-        '964fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5';
-    final point = Uint8List.fromList([
-      for (var i = 0; i < pointHex.length; i += 2)
-        int.parse(pointHex.substring(i, i + 2), radix: 16),
-    ]);
-    final publicKey = base64Url.encode(point).replaceAll('=', '');
-    final fingerprint = sha256.convert(point).toString();
-    final root = await Directory.systemTemp.createTemp('shop-v42-lock-');
-    final file = File('${root.path}/shop.sqlite');
-    final holder = ShopDatabase(NativeDatabase.createInBackground(file));
-    final contender = ShopDatabase(
-      NativeDatabase.createInBackground(
-        file,
-        setup: (raw) => raw.execute('PRAGMA busy_timeout = 5000'),
-      ),
-    );
-    final locked = Completer<void>();
-    final release = Completer<void>();
-    final preflightRead = Completer<void>();
-    try {
-      await holder.verifyReadyForUse();
-      await contender.verifyReadyForUse();
-      var reads = 0;
-      final store = ShopConnectedSiteEnrollmentStore(
-        database: contender,
-        nowMillis: () {
-          reads += 1;
-          if (reads == 1) preflightRead.complete();
-          return reads == 1 ? _now : _now + 1000;
-        },
-      );
-      await store.registerPairingNonce(
-        tenantId: _tenant,
-        siteId: _site,
-        coordinatorDeviceId: _coordinator,
-        nonce: _nonce,
-        issuedAtMillis: _now - 1000,
-        expiresAtMillis: _now + 1000,
-      );
-      final claim = canonicalConnectedSiteJson({
-        'schema': 'supermega.shop.pairing-claim.v2',
-        'tenantId': _tenant,
-        'siteId': _site,
-        'coordinatorDeviceId': _coordinator,
-        'nonce': _nonce,
-        'expiresAtMillis': _now + 1000,
-        'observedAtMillis': _now,
-        'signingProfile': 'p256-sha256-v2',
-        'signingKeyId': 'key-v2',
-        'publicKeyBase64Url': publicKey,
-        'clientFingerprint': fingerprint,
-      });
-      final holding = holder.transaction(() async {
-        await holder.customStatement(
-          'INSERT INTO shop_site_pairing_nonces '
-          '(nonce, tenant_id, site_id, coordinator_device_id, '
-          'issued_at_millis, expires_at_millis) VALUES (?, ?, ?, ?, ?, ?)',
-          [
-            'other_pairing_nonce_000000001',
-            _tenant,
-            _site,
-            _coordinator,
-            _now - 1000,
-            _now + 1000,
-          ],
+  for (final deny in [true, false]) {
+    test(
+      'second SQLite writer delay cannot consume expired v2 nonce: ${deny ? "lock denied" : "expired entry"}',
+      () async {
+        const pointHex =
+            '046b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c2'
+            '964fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5';
+        final point = Uint8List.fromList([
+          for (var i = 0; i < pointHex.length; i += 2)
+            int.parse(pointHex.substring(i, i + 2), radix: 16),
+        ]);
+        final publicKey = base64Url.encode(point).replaceAll('=', '');
+        final fingerprint = sha256.convert(point).toString();
+        final root = await Directory.systemTemp.createTemp('shop-v42-lock-');
+        final file = File('${root.path}/shop.sqlite');
+        final busy = ReceivePort();
+        final signal = busy.sendPort;
+        final holder = ShopDatabase(
+          NativeDatabase.createInBackground(
+            file,
+            setup: (raw) => raw.execute('PRAGMA busy_timeout = 5000'),
+          ),
         );
-        locked.complete();
-        await release.future;
-      });
-      await locked.future.timeout(const Duration(seconds: 10));
-      final pending = store.consumeAndCreatePendingV2(
-        tenantId: _tenant,
-        siteId: _site,
-        coordinatorDeviceId: _coordinator,
-        nonce: _nonce,
-        expiresAtMillis: _now + 1000,
-        observedAtMillis: _now,
-        signingKeyId: 'key-v2',
-        publicKeyBase64Url: publicKey,
-        clientFingerprint: fingerprint,
-        possessionSignatureBase64Url: _signV2PairingClaim(claim),
-      );
-      try {
-        await preflightRead.future.timeout(const Duration(seconds: 10));
-        await Future<void>.delayed(const Duration(milliseconds: 50));
-      } finally {
-        release.complete();
-        await holding;
-      }
-      expect(await pending.timeout(const Duration(seconds: 10)), isFalse);
-      expect(
-        (await contender
-                .customSelect(
-                  'SELECT consumed_at_millis FROM shop_site_pairing_nonces '
-                  'WHERE nonce = ?',
-                  variables: [const Variable<String>(_nonce)],
-                )
-                .getSingle())
-            .readNullable<int>('consumed_at_millis'),
-        isNull,
-      );
-      expect(
-        (await contender
-                .customSelect(
-                  'SELECT COUNT(*) AS n FROM shop_site_v2_pending_enrollments',
-                )
-                .getSingle())
-            .read<int>('n'),
-        0,
-      );
-      expect(
-        reads,
-        anyOf(1, 2),
-        reason:
-            'A lock acquisition may fail closed before the transaction '
-            'callback (one read) or enter and reject the expired nonce '
-            '(two reads). Both paths must leave the nonce unconsumed and '
-            'create no pending enrollment.',
-      );
-    } finally {
-      if (!release.isCompleted) release.complete();
-      await contender.close();
-      await holder.close();
-      await root.delete(recursive: true);
-    }
-  });
+        final contender = ShopDatabase(
+          NativeDatabase.createInBackground(
+            file,
+            setup: _writerBusySetup(signal, deny),
+          ),
+        );
+        final locked = Completer<void>();
+        final release = Completer<void>();
+        Future<void>? holding;
+        Future<bool>? pending;
+        try {
+          await holder.verifyReadyForUse();
+          await contender.verifyReadyForUse();
+          var reads = 0;
+          final store = ShopConnectedSiteEnrollmentStore(
+            database: contender,
+            nowMillis: () {
+              reads += 1;
+              return reads == 1 ? _now : _now + 1000;
+            },
+          );
+          await store.registerPairingNonce(
+            tenantId: _tenant,
+            siteId: _site,
+            coordinatorDeviceId: _coordinator,
+            nonce: _nonce,
+            issuedAtMillis: _now - 1000,
+            expiresAtMillis: _now + 1000,
+          );
+          final claim = canonicalConnectedSiteJson({
+            'schema': 'supermega.shop.pairing-claim.v2',
+            'tenantId': _tenant,
+            'siteId': _site,
+            'coordinatorDeviceId': _coordinator,
+            'nonce': _nonce,
+            'expiresAtMillis': _now + 1000,
+            'observedAtMillis': _now,
+            'signingProfile': 'p256-sha256-v2',
+            'signingKeyId': 'key-v2',
+            'publicKeyBase64Url': publicKey,
+            'clientFingerprint': fingerprint,
+          });
+          holding = holder.transaction(() async {
+            await holder.customStatement(
+              'INSERT INTO shop_site_pairing_nonces '
+              '(nonce, tenant_id, site_id, coordinator_device_id, '
+              'issued_at_millis, expires_at_millis) VALUES (?, ?, ?, ?, ?, ?)',
+              [
+                'other_pairing_nonce_000000001',
+                _tenant,
+                _site,
+                _coordinator,
+                _now - 1000,
+                _now + 1000,
+              ],
+            );
+            locked.complete();
+            await release.future;
+          });
+          await locked.future.timeout(const Duration(seconds: 10));
+          pending = store.consumeAndCreatePendingV2(
+            tenantId: _tenant,
+            siteId: _site,
+            coordinatorDeviceId: _coordinator,
+            nonce: _nonce,
+            expiresAtMillis: _now + 1000,
+            observedAtMillis: _now,
+            signingKeyId: 'key-v2',
+            publicKeyBase64Url: publicKey,
+            clientFingerprint: fingerprint,
+            possessionSignatureBase64Url: _signV2PairingClaim(claim),
+          );
+          // Release only after SQLite itself reports a blocked writer.
+          await busy.first.timeout(const Duration(seconds: 10));
+          if (deny) {
+            expect(await pending.timeout(const Duration(seconds: 10)), isFalse);
+          }
+          release.complete();
+          await holding;
+          expect(await pending.timeout(const Duration(seconds: 10)), isFalse);
+          expect(
+            (await contender
+                    .customSelect(
+                      'SELECT consumed_at_millis FROM shop_site_pairing_nonces '
+                      'WHERE nonce = ?',
+                      variables: [const Variable<String>(_nonce)],
+                    )
+                    .getSingle())
+                .readNullable<int>('consumed_at_millis'),
+            isNull,
+          );
+          expect(
+            (await contender
+                    .customSelect(
+                      'SELECT COUNT(*) AS n FROM shop_site_v2_pending_enrollments',
+                    )
+                    .getSingle())
+                .read<int>('n'),
+            0,
+          );
+          expect(reads, deny ? 1 : 2);
+        } finally {
+          if (!release.isCompleted) release.complete();
+          try {
+            await Future.wait<void>([
+              ?holding,
+              if (pending != null) pending.then<void>((_) {}),
+            ]);
+          } finally {
+            busy.close();
+            await contender.close();
+            await holder.close();
+            await root.delete(recursive: true);
+          }
+        }
+      },
+    );
+  }
 
   test(
     'empty v41 upgrades to verified v42 and restores on a fresh target',

@@ -206,6 +206,8 @@ timeout 90 python3 exact/state_probe.py service-snapshot \
 # after a different Android process starts. The probe never inserts a sale.
 if ! timeout 360 "$RUNNER_TEMP/maestro-cli/maestro/bin/maestro" test \
   -e PHASE=cafe exact/cafe-flow.yaml; then
+  # Keep the failure verdict even if diagnostics fail. No retry or UI action.
+  timeout -k 3 50 python3 -B exact/cafe_witness.py >/dev/null 2>&1 || :
   exit 1
 fi
 shop_require_offline
