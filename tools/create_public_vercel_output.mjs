@@ -494,11 +494,11 @@ const sharedStyle = `/* Generated using AppDeploy UI skill */
     .shop-mobile-proof { display:grid; gap:8px; width:100%; max-width:390px; margin-inline:auto; }
     .shop-proof-crop { width:100%; overflow:hidden; border:1px solid #dce4eb; border-radius:8px; background:#f7f4ee; }
     .shop-proof-crop img { width:241%; max-width:none; height:auto; margin-left:-141%; box-shadow:none; }
-    .shop-proof-product { aspect-ratio:1.15; }
-    .shop-proof-product img { width:195%; margin-left:-5%; margin-top:-30%; }
+    .shop-proof-product { aspect-ratio:1.9; }
+    .shop-proof-product img { width:195%; margin-left:-5%; margin-top:-40%; }
     .shop-proof-basket { aspect-ratio:1.2; }
     .shop-proof-basket img { margin-top:-23%; }
-    .shop-proof-total { aspect-ratio:1.3; }
+    .shop-proof-total { aspect-ratio:2; }
     .shop-proof-total img { margin-top:-197%; }
   }
   .shop-my-visual { min-height:100%; display:flex; flex-direction:column; justify-content:center; border:1px solid var(--line-strong); border-radius:24px; padding:clamp(22px,3vw,36px); background:linear-gradient(145deg,#f1f4ff 0%,#f8f7f1 100%); }
@@ -782,7 +782,7 @@ assert(typeof homePage.title === 'string' && homePage.title.includes('SuperMega'
 assert(typeof homePage.description === 'string' && homePage.description.length >= 40, 'home_page_description_invalid')
 
 const stories = {
-  shop: {title:'The counter, in one view.', body:'Products, basket and total share one screen. This capture uses sample records. Order follow-up and stock tools are in development.', features:[]},
+  shop: {title:'The counter, in one view.', body:'Products, basket and total together. Sample data only.', features:[]},
  website: {title:'A website that works for you.', body:'Manage your pages, services and inquiries without rebuilding your website.', image:'platform-pages.jpg', alt:'Page editor with page paths and content checks', features:['Page editing','Search metadata','Inquiry inbox']},
  ecommerce: {title:'Turn your catalog into orders.', body:'Browse products and send an order. Your team confirms each order and payment. Arrange delivery with your customer. Manage stock in Shop.', image:'platform-catalog.jpg', alt:'Catalog with product cards, prices and cart controls', features:['Product catalog','Cart and requests','Order follow-through']},
 }
@@ -801,8 +801,12 @@ function shopSaleVisual(locale) {
  const my = locale === 'my'
  const image = my ? 'my' : 'en'
   const visual = `/images/shop-checkout-820-${image}.png`
-  const mobile = `<div class="shop-mobile-proof" role="group" aria-label="${my ? 'ဆိုင်နမူနာမျက်နှာပြင်တစ်ခုမှ ပစ္စည်း၊ ခြင်းတောင်းနှင့် စုစုပေါင်းငွေ အသေးစိတ်' : 'Product, basket and total details cropped from one Shop sample screen'}"><div class="shop-proof-crop shop-proof-product"><img src="${visual}" alt="${my ? 'ဆိုင်နမူနာမျက်နှာပြင်ရှိ ပစ္စည်းရှာဖွေရန်အကွက်နှင့် ထည့်ရန်ခလုတ်များ' : 'Product search and Add buttons in the Shop sample screen'}" width="820" height="1000" loading="lazy" decoding="async"></div><div class="shop-proof-crop shop-proof-basket"><img src="${visual}" alt="${my ? 'ဆိုင်နမူနာခြင်းတောင်းရှိ ပစ္စည်းများနှင့် အရေအတွက်များ' : 'Items and quantities in the Shop sample basket'}" width="820" height="1000" loading="lazy" decoding="async"></div><div class="shop-proof-crop shop-proof-total"><img src="${visual}" alt="${my ? 'ဆိုင်နမူနာ စုစုပေါင်းငွေနှင့် ငွေသားအရောင်းခလုတ်' : 'Displayed total and cash action in the Shop sample basket'}" width="820" height="1000" loading="lazy" decoding="async"></div></div>`
-  const figure = `<figure class="platform-image shop-checkout-visual" id="shop-preview" aria-label="${my ? 'ဆိုင်အရောင်းလုပ်ငန်းစဉ် နမူနာ' : 'Illustrative Shop counter sale'}"><picture class="shop-checkout-picture"><img src="${visual}" alt="${my ? 'နမူနာကုန်ပစ္စည်းများနှင့် စုစုပေါင်းငွေပါသော ဆိုင်အရောင်းမျက်နှာပြင်' : 'Shop sell screen with sample products, basket and total'}" width="820" height="1000" loading="lazy" decoding="async"></picture>${mobile}<figcaption>${my ? 'ဆိုင်နမူနာမျက်နှာပြင် — နမူနာဒေတာသာ ဖြစ်သည်။ ဤစာမျက်နှာတွင် အမှန်တကယ် အရောင်း သို့မဟုတ် ငွေပေးချေမှု မရှိပါ။' : 'Shop sample screen — sample data only. No real sale or payment occurs on this page.'}</figcaption></figure>`
+ const desktopVisual = `/images/shop-checkout-1200-${image}.png`
+  const mobileProduct = `<div class="shop-proof-crop shop-proof-product"><img src="${visual}" alt="${my ? 'ဆိုင်နမူနာမျက်နှာပြင်ရှိ ပစ္စည်းရှာဖွေရန်အကွက်နှင့် ထည့်ရန်ခလုတ်များ' : 'Product search and Add buttons in the Shop sample screen'}" width="820" height="1000" loading="lazy" decoding="async"></div>`
+  const mobileTotal = `<div class="shop-proof-crop shop-proof-total"><img src="${visual}" alt="${my ? 'ဆိုင်နမူနာ စုစုပေါင်းငွေနှင့် ငွေသားအရောင်းခလုတ်' : 'Displayed total and cash action in the Shop sample basket'}" width="820" height="1000" loading="lazy" decoding="async"></div>`
+  const mobileBasket = `<div class="shop-proof-crop shop-proof-basket"><img src="${visual}" alt="${my ? 'ဆိုင်နမူနာခြင်းတောင်းရှိ ပစ္စည်းများနှင့် အရေအတွက်များ' : 'Items and quantities in the Shop sample basket'}" width="820" height="1000" loading="lazy" decoding="async"></div>`
+  const mobile = `<div class="shop-mobile-proof" role="group" aria-label="${my ? 'ဆိုင်နမူနာမျက်နှာပြင်တစ်ခုမှ ပစ္စည်း၊ စုစုပေါင်းငွေနှင့် ခြင်းတောင်း အသေးစိတ်' : 'Product, total and basket details cropped from one Shop sample screen'}">${mobileProduct}${mobileTotal}${mobileBasket}</div>`
+  const figure = `<figure class="platform-image shop-checkout-visual" id="shop-preview" aria-label="${my ? 'ဆိုင်အရောင်းလုပ်ငန်းစဉ် နမူနာ' : 'Illustrative Shop counter sale'}"><picture class="shop-checkout-picture"><source media="(min-width: 1101px)" srcset="${desktopVisual}" width="1200" height="900"><img src="${visual}" alt="${my ? 'နမူနာကုန်ပစ္စည်းများနှင့် စုစုပေါင်းငွေပါသော ဆိုင်အရောင်းမျက်နှာပြင်' : 'Shop sell screen with sample products, basket and total'}" width="820" height="1000" loading="lazy" decoding="async"></picture>${mobile}<figcaption>${my ? 'ဆိုင်နမူနာမျက်နှာပြင် — နမူနာဒေတာသာ ဖြစ်သည်။ ဤစာမျက်နှာတွင် အမှန်တကယ် အရောင်း သို့မဟုတ် ငွေပေးချေမှု မရှိပါ။' : 'Shop sample screen — sample data only. No real sale or payment occurs on this page.'}</figcaption></figure>`
  return `<div class="shop-hero-proof" data-shop-locale-proof="${my ? 'myanmar' : 'english-only'}">${figure}</div>`
 }
 

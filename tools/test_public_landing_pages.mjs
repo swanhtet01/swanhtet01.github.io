@@ -136,7 +136,7 @@ for (const page of landingPages) {
   check((html.match(/<h1>/g) || []).length === 1, `landing_single_headline:${page.route}`)
   check(html.includes('class="platform-image"') || html.includes('class="platform-image shop-checkout-visual"'), `landing_interface:${page.route}`)
   if (page.route === '/shop/') {
-    for (const disclosure of ['The counter, in one view.', 'Products, basket and total share one screen.', 'This capture uses sample records.', 'Shop is in development. Pilot access is not open.']) {
+    for (const disclosure of ['The counter, in one view.', 'Products, basket and total together.', 'Sample data only.', 'Shop is in development. Pilot access is not open.']) {
       check(html.includes(disclosure), `landing_shop_clear_scope:${disclosure}`)
     }
     for (const repeatedExample of ['1 · Find', '2 · Add', '3 · Review', 'A counter sale, step by step', 'Illustrative screen and flow use synthetic records.', 'Bananas (bunch) · sample on-hand count 34', 'Sample total: 8,500 (fictional example)', 'Static app-interface render using synthetic sample records. No sale or payment is processed here.']) {
@@ -145,12 +145,12 @@ for (const page of landingPages) {
     check(countOccurrences(html, 'class="shop-sample-disclosure"') === 0, 'landing_shop_has_no_duplicate_synthetic_data_disclosure')
     check(countOccurrences(html, 'class="home-status"') === 1 && html.includes('Shop is in development. Pilot access is not open.'), 'landing_shop_has_one_pilot_status_notice')
     check(countOccurrences(html, 'src="/images/shop-checkout-820-en.png"') === 4
+      && countOccurrences(html, '<source media="(min-width: 1101px)" srcset="/images/shop-checkout-1200-en.png" width="1200" height="900">') === 1
       && countOccurrences(html, 'class="shop-mobile-proof"') === 1
       && html.includes('class="shop-proof-crop shop-proof-product"')
       && html.includes('class="shop-proof-crop shop-proof-basket"')
       && html.includes('class="shop-proof-crop shop-proof-total"')
       && !html.includes('/images/shop-checkout-390-en.png')
-      && !html.includes('/images/shop-checkout-1200-en.png')
       && !html.includes('class="shop-mobile-capture"')
       && !html.includes('class="shop-mobile-sale"')
       && !html.includes('/images/sample-banana.png')
@@ -201,8 +201,8 @@ check(!readStatic('shop/index.html').includes('Nothing is sent until you press S
 check(myanmarShop.includes('href="/my/contact/">'), 'landing_myanmar_shop_contact_uses_local_contact_page')
 check(myanmarShop.includes('html[lang="my"] .shop-page-hero h1{font-size:clamp(26px,7vw,32px);line-height:1.48}'), 'landing_myanmar_shop_narrow_type_is_readable')
 check(countOccurrences(myanmarShop, 'src="/images/shop-checkout-820-my.png"') === 4
+  && countOccurrences(myanmarShop, '<source media="(min-width: 1101px)" srcset="/images/shop-checkout-1200-my.png" width="1200" height="900">') === 1
   && !myanmarShop.includes('/images/shop-checkout-390-my.png')
-  && !myanmarShop.includes('/images/shop-checkout-1200-my.png')
   && !myanmarShop.includes('/images/shop-sell-390-my.png')
   && !myanmarShop.includes('/images/shop-sell-390-en.png')
   && !myanmarShop.includes('/images/shop-checkout-390-en.png')
@@ -216,8 +216,8 @@ check(myanmarShop.includes('aria-label="ဆိုင်အရောင်းလ�
   && countOccurrences(myanmarShop, 'class="home-status"') === 1
   && myanmarShop.includes('စမ်းသပ်အသုံးပြုခွင့်ကို ယခု မဖွင့်သေးပါ။')
   && myanmarShop.includes('ကောင်တာအရောင်းကို တစ်မျက်နှာတည်းမှာ ကြည့်ပါ။')
-  && myanmarShop.includes('ကုန်ပစ္စည်းများ၊ ခြင်းတောင်းနှင့် စုစုပေါင်းငွေကို မျက်နှာပြင်တစ်ခုတည်းတွင် မြင်နိုင်သည်။')
-  && myanmarShop.includes('ဤပုံတွင် နမူနာမှတ်တမ်းများကို အသုံးပြုထားသည်။')
+  && myanmarShop.includes('ပစ္စည်း၊ ခြင်းတောင်းနှင့် စုစုပေါင်းငွေကို တစ်နေရာတည်းတွင် ကြည့်ပါ။')
+  && myanmarShop.includes('နမူနာဒေတာသာ ပြထားသည်။')
   && !myanmarShop.includes('class="shop-hero-actions"')
   && !myanmarShop.includes('<a class="button primary" href="/my/contact/">ဆက်သွယ်ရန်</a>')
   && myanmarShop.includes('alt="ဆိုင်နမူနာခြင်းတောင်းရှိ ပစ္စည်းများနှင့် အရေအတွက်များ"')
@@ -601,8 +601,8 @@ check(!localizedHomeMain.includes('home-preview')
   && !/shop-hero-proof|shop-mobile-proof|shop-mobile-sale|shop-checkout-(?:390|820|1200)|\bMMK\b/.test(localizedHomeMain)
   && !localizedHomeMain.includes('href="/my/contact/"'), 'localized_home_distinct_workflow_index_without_shop_capture')
 check(countOccurrences(localizedShop, 'src="/images/shop-checkout-820-my.png"') === 4
+  && countOccurrences(localizedShop, '<source media="(min-width: 1101px)" srcset="/images/shop-checkout-1200-my.png" width="1200" height="900">') === 1
   && !localizedShop.includes('/images/shop-checkout-390-my.png')
-  && !localizedShop.includes('/images/shop-checkout-1200-my.png')
   && !localizedShop.includes('/images/shop-sell-390-my.png')
   && !localizedShop.includes('/images/shop-sell-390-en.png')
   && !localizedShop.includes('/images/shop-checkout-390-en.png')

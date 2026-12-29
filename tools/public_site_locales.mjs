@@ -28,7 +28,7 @@ export const MY_PUBLIC_COPY = Object.freeze([
   ['Sample data only. No sale or payment occurs on this website.', 'နမူနာဒေတာသာ ဖြစ်သည်။ ဤဝဘ်ဆိုက်တွင် အရောင်း သို့မဟုတ် ငွေပေးချေမှု မလုပ်ဆောင်ပါ။'],
   ['Products. Basket. Total.', 'ကုန်ပစ္စည်းများ။ ခြင်းတောင်း။ စုစုပေါင်းငွေ။'],
   ['An illustrative Shop counter preview showing products, a basket and its total together.', 'ကုန်ပစ္စည်းများ၊ ခြင်းတောင်းနှင့် စုစုပေါင်းငွေကို အတူပြထားသည့် Shop ကောင်တာနမူနာမြင်ကွင်းဖြစ်သည်။'],
-  ['Products, basket and total share one screen. This capture uses sample records. Order follow-up and stock tools are in development.', 'ကုန်ပစ္စည်းများ၊ ခြင်းတောင်းနှင့် စုစုပေါင်းငွေကို မျက်နှာပြင်တစ်ခုတည်းတွင် မြင်နိုင်သည်။ ဤပုံတွင် နမူနာမှတ်တမ်းများကို အသုံးပြုထားသည်။ အော်ဒါနှင့် ကုန်လက်ကျန်လုပ်ဆောင်ချက်များကို ဖွံ့ဖြိုးနေဆဲဖြစ်သည်။'],
+  ['Products, basket and total together. Sample data only.', 'ပစ္စည်း၊ ခြင်းတောင်းနှင့် စုစုပေါင်းငွေကို တစ်နေရာတည်းတွင် ကြည့်ပါ။ နမူနာဒေတာသာ ပြထားသည်။'],
   ['Contact SuperMega with a question about Shop or the company. Shop pilot access is not open yet.', 'Shop သို့မဟုတ် SuperMega ကုမ္ပဏီအကြောင်း မေးခွန်းရှိပါက SuperMega သို့ ဆက်သွယ်ပါ။ Shop စမ်းသပ်အသုံးပြုခွင့် မဖွင့်သေးပါ။'],
   ['Get in touch.', 'ဆက်သွယ်လိုက်ပါ။'],
   ['Ask a question about Shop or SuperMega.', 'ဆိုင်လုပ်ငန်းပုံစံ သို့မဟုတ် SuperMega အကြောင်း မေးမြန်းနိုင်ပါသည်။'],

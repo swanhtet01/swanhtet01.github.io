@@ -216,9 +216,10 @@ for (const [route, page] of pages) {
   if (route === '/shop/') {
     if (countOccurrences(page.html, 'class="shop-mobile-proof"') !== 1
       || countOccurrences(page.html, 'src="/images/shop-checkout-820-en.png"') !== 4
+      || countOccurrences(page.html, '<picture class="shop-checkout-picture"><source media="(min-width: 1101px)" srcset="/images/shop-checkout-1200-en.png" width="1200" height="900"><img src="/images/shop-checkout-820-en.png"') !== 1
+      || countOccurrences(page.html, '/images/shop-checkout-1200-en.png') !== 1
       || page.html.includes('class="shop-mobile-sale"')
       || page.html.includes('/images/shop-checkout-390-en.png')
-      || page.html.includes('/images/shop-checkout-1200-en.png')
       || !page.html.includes('Shop sample screen — sample data only. No real sale or payment occurs on this page.')) fail('shop_sample_capture_boundary_invalid', { route })
   }
   if (route === '/' && (page.html.includes('class="shop-mobile-proof"')
@@ -388,7 +389,7 @@ for (const [route, html] of [['/', home], ...publicProducts.map(product => [`/${
   if (['/', '/shop/'].includes(route) && /\bsync(?:ed|ing)?\b/i.test(body)) fail('unverified_sync_claim_present', { route })
   if (!['/', '/my/'].includes(route) && !internalDirectRoute && !body.includes('class="platform-image"') && !body.includes('class="platform-image shop-checkout-visual"')) fail('product_visual_missing', { route })
   if (route === '/shop/') {
-    for (const token of ['The counter, in one view.', 'Products, basket and total share one screen.', 'This capture uses sample records.', 'Shop is in development. Pilot access is not open.', 'shop-checkout-820-en.png', 'shop-proof-crop shop-proof-product', 'shop-proof-crop shop-proof-basket', 'shop-proof-crop shop-proof-total']) {
+    for (const token of ['The counter, in one view.', 'Products, basket and total together.', 'Sample data only.', 'Shop is in development. Pilot access is not open.', 'shop-checkout-820-en.png', 'shop-proof-crop shop-proof-product', 'shop-proof-crop shop-proof-basket', 'shop-proof-crop shop-proof-total']) {
       if (!body.includes(token)) fail('shop_development_disclosure_missing', { route, token })
     }
     if (countOccurrences(body, 'class="shop-sample-disclosure"') !== 0 || countOccurrences(body, 'class="home-status"') !== 1) fail('shop_single_caption_or_status_missing', { route })
@@ -575,7 +576,7 @@ if (/shop-hero-proof|shop-checkout-(?:390|820|1200)|ကျပ်/.test(localized
 if (localizedHomeMain.includes('class="home-contact"') || !localizedHome.includes('<a class="nav-link" href="/my/contact/">ဆက်သွယ်ရန်</a>')) fail('localized_home_closed_contact_cta_or_navigation_invalid')
 const localizedShop = readStatic('my/shop/index.html')
 if (localizedShop.includes('href="#shop-focus"') || localizedShop.includes('id="shop-focus"') || localizedShop.includes('class="shop-guide-list"')) fail('localized_shop_redundant_basket_guide_present')
-for (const token of ['ကောင်တာအရောင်းကို တစ်မျက်နှာတည်းမှာ ကြည့်ပါ။', 'ကုန်ပစ္စည်းများ၊ ခြင်းတောင်းနှင့် စုစုပေါင်းငွေကို မျက်နှာပြင်တစ်ခုတည်းတွင် မြင်နိုင်သည်။', 'ဤပုံတွင် နမူနာမှတ်တမ်းများကို အသုံးပြုထားသည်။']) {
+for (const token of ['ကောင်တာအရောင်းကို တစ်မျက်နှာတည်းမှာ ကြည့်ပါ။', 'ပစ္စည်း၊ ခြင်းတောင်းနှင့် စုစုပေါင်းငွေကို တစ်နေရာတည်းတွင် ကြည့်ပါ။', 'နမူနာဒေတာသာ ပြထားသည်။']) {
   if (!localizedShop.includes(token)) fail('localized_shop_scope_missing', { token })
 }
 if (localizedShop.includes('class="shop-hero-actions"')
@@ -584,11 +585,13 @@ if (localizedShop.includes('class="shop-hero-actions"')
 const localizedShopBody = localizedShop.match(/<main\b[\s\S]*?<\/main>/)?.[0] || ''
 if (countOccurrences(localizedShopBody, 'class="shop-mobile-proof"') !== 1
   || countOccurrences(localizedShopBody, 'src="/images/shop-checkout-820-my.png"') !== 4
+  || countOccurrences(localizedShopBody, '<picture class="shop-checkout-picture"><source media="(min-width: 1101px)" srcset="/images/shop-checkout-1200-my.png" width="1200" height="900"><img src="/images/shop-checkout-820-my.png"') !== 1
+  || countOccurrences(localizedShopBody, '/images/shop-checkout-1200-my.png') !== 1
   || /\b(?:USD|MMK)\b|\$\s*\d/i.test(localizedShopBody)
   || localizedShopBody.includes('Mango (each)')
   || localizedShopBody.includes('Bananas (bunch)')) fail('localized_shop_english_sample_residue')
 if (!localizedShop.includes('/images/shop-checkout-820-my.png')
-  || ['shop-checkout-390-my.png', 'shop-checkout-1200-my.png'].some(asset => localizedShop.includes(`/images/${asset}`))
+  || localizedShop.includes('/images/shop-checkout-390-my.png')
   || ['shop-sell-390-en.png', 'shop-checkout-390-en.png', 'shop-checkout-390-sale-sheet-en.png', 'shop-checkout-820-en.png', 'shop-checkout-1200-en.png'].some(asset => localizedShop.includes(asset))
   || localizedShop.includes('shop-sell-390-my.png')
   || !localizedShop.includes('class="shop-mobile-proof"')
