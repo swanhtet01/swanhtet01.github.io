@@ -5,10 +5,10 @@ import errno
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
-BASE="4392230225faf324e1a585886418b55777edcabb"
-BASE_TREE="22e9a23d7a2970f4c562e4fe8acf1ebc0af2c0e1"
-BASE_NATIVE_TREE="dc61f3865c1e484d7ff5824c08cbd20f3778bedf"
-EXPECTED_NATIVE_TREE="dc61f3865c1e484d7ff5824c08cbd20f3778bedf"
+BASE="77fd8d694a30fbe7b00c44bd84c1844e5e48c893"
+BASE_TREE="80218119e1cf6701ed3a4b49e7fe5d3477e49f22"
+BASE_NATIVE_TREE="05530d98382e3a53859414cacb7ebfc4f87e6ee2"
+EXPECTED_NATIVE_TREE="05530d98382e3a53859414cacb7ebfc4f87e6ee2"
 DIAGNOSTIC_PREDECESSOR="07a6cf28b8489a1b91b653c95e918a5115c4ef3d"
 BASE_REF="codex/shop-main-integration-20261022"
 BASE_SHA="4977d4caafa6921e83c97c950a154d3bd8aaf584"
@@ -28,9 +28,9 @@ ENROLLMENT_STORE_TEST_SHA="738ef3439cc3dab250d1e78649b5d0ad65d2c90c21337242291be
 CART_HEIGHT_TEST=APP/"test/cart_panel_constrained_height_test.dart"
 CART_HEIGHT_TEST_SHA="d4266dbb27df67650d87fba02d18ee11729df27f64fdd0e6cdbbbce388b68244"
 SHOP_TODAY=APP/"lib/shop_today_screen.dart"
-SHOP_TODAY_SHA="278f8ce9105f50acbbc9f84420a750ca8aba2b63f9744f64a3fc6be2d890bf9f"
+SHOP_TODAY_SHA="ef2439f1a3aeb2ebde9dbd24c3613dc2935756b0411943768b283c159304796a"
 MAIN=APP/"lib/main.dart"
-MAIN_SHA="4aaead0239fdd4e3e61af3cd62de96555389879f0048623eb21bdaa172c48c2b"
+MAIN_SHA="a9ec2e795ee8643ebf4c1fe94a5ec9e4b66357b3bbd3a6ec04fffcd50023115d"
 PRINTER_SERVICES=APP/"lib/printer_services.dart"
 PRINTER_SERVICES_SHA="19186d4ec8c88a9b05a01f92a35fa3ff06685221f5c8c6108700618a2b6c1bdb"
 RECENT_SALES=APP/"lib/recent_sales_screen.dart"
@@ -48,7 +48,7 @@ SHOP_DATABASE_SHA="a52918315ede49ec0e2d748f15cc48c6e0deae441e2ba680d7a5da7a23944
 WORKFLOW=Path(".github/workflows/shop-first-sale-integration.yml")
 WORKFLOW_SHA="44e5578ba445b7065186b1246d8e42fb4b21d23872ea2092e58c0d1aa006252f"
 NATIVE_WORKFLOW=Path(".github/workflows/shop-native-ci.yml")
-NATIVE_WORKFLOW_SHA="28bad6ac473a98ba047094c66691272586d1037ab8d2e6aec1cb7a56c275de68"
+NATIVE_WORKFLOW_SHA="a3e14f285caf6fc766af82464e91ad04a28389b46f8240a57c83f6bff8bca714"
 ANDROID_QA_RETRY_HELPER=Path("tools/retry_shop_android_qa_build.py")
 ANDROID_QA_RETRY_HELPER_SHA="7129b8a7441c86804dfca21eb5fda494011f688c6d2dd07c55cfd1b7806bc77b"
 BUILD_IDENTITY_GENERATOR=Path("tools/generate_shop_build_identity.mjs")
@@ -4982,7 +4982,7 @@ def validate_source_admission(current_head,current_parents,expected_head,
                       or (name==NATIVE_WORKFLOW.as_posix()
                           and RUNNER_SOURCE_PATH in names
                           and NATIVE_WORKFLOW_SHA==
-                              "28bad6ac473a98ba047094c66691272586d1037ab8d2e6aec1cb7a56c275de68"))
+                              "a3e14f285caf6fc766af82464e91ad04a28389b46f8240a57c83f6bff8bca714"))
                  and not (name.startswith("tools/") and
                           ((name.endswith(".py") and name!=RUNNER_SOURCE_PATH)
                            or name.endswith(TOOLS_IMPORTABLE_BINARY_SUFFIXES)))
@@ -5074,7 +5074,7 @@ def validate_workflow_context(environment):
 
 # Hash ordered paths and content. Mask only the two digest declarations
 # to avoid self-reference. Raw file digests belong in the detached receipt.
-COMPOSITION_SHA256 = "faf2bf8edcf02325ff6618f7cae5405addcff9fb355102a432abe93ee030b1cc"
+COMPOSITION_SHA256 = "b6994c4ac8d925ec372a26ef4bbf861b326a6bcb7f00b1d2431b074886b7806e"
 
 def composition_digest(root, names):
     digest = hashlib.sha256()
@@ -5117,7 +5117,7 @@ def check_observer(root, head, names):
     if os.environ.get("QA_EVENT")=="pull_request":
         try: event=json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_bytes())
         except (KeyError,OSError,ValueError): raise Refuse("source_event_invalid") from None
-        need(matches_sync(event,"d494f5b1950bde3e2e87d8410c431ed71160ec59",head),"source_event_invalid")
+        need(matches_sync(event,"49b6e584d27738fdb8a773049a86c8179465e9b8",head),"source_event_invalid")
 
 def check_context(root):
     head=validate_workflow_context(os.environ)
@@ -5833,14 +5833,14 @@ def run_self_tests():
     finally:
         globals()["git"]=saved_git
         os.environ.clear(); os.environ.update(saved_environment)
-    need(BASE=="4392230225faf324e1a585886418b55777edcabb"
-         and BASE_TREE=="22e9a23d7a2970f4c562e4fe8acf1ebc0af2c0e1"
-         and BASE_NATIVE_TREE=="dc61f3865c1e484d7ff5824c08cbd20f3778bedf"
-         and EXPECTED_NATIVE_TREE=="dc61f3865c1e484d7ff5824c08cbd20f3778bedf"
+    need(BASE=="77fd8d694a30fbe7b00c44bd84c1844e5e48c893"
+         and BASE_TREE=="80218119e1cf6701ed3a4b49e7fe5d3477e49f22"
+         and BASE_NATIVE_TREE=="05530d98382e3a53859414cacb7ebfc4f87e6ee2"
+         and EXPECTED_NATIVE_TREE=="05530d98382e3a53859414cacb7ebfc4f87e6ee2"
          and WORKFLOW==Path(".github/workflows/shop-first-sale-integration.yml")
          and WORKFLOW_SHA=="44e5578ba445b7065186b1246d8e42fb4b21d23872ea2092e58c0d1aa006252f"
          and NATIVE_WORKFLOW==Path(".github/workflows/shop-native-ci.yml")
-         and NATIVE_WORKFLOW_SHA=="28bad6ac473a98ba047094c66691272586d1037ab8d2e6aec1cb7a56c275de68"
+         and NATIVE_WORKFLOW_SHA=="a3e14f285caf6fc766af82464e91ad04a28389b46f8240a57c83f6bff8bca714"
          and RUNNER_SOURCE_PATH=="tools/run_shop_first_sale_integration.py"
          and BUILD_IDENTITY_GENERATOR==Path("tools/generate_shop_build_identity.mjs")
          and BUILD_IDENTITY_GENERATOR_SHA==

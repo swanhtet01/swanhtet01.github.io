@@ -13,12 +13,13 @@ import zipfile
 
 SOURCE_SHA = os.environ.get("SHOP_SOURCE_SHA", "")
 SOURCE_TREE = os.environ.get("SHOP_SOURCE_TREE", "")
-SOURCE_PARENT = "4392230225faf324e1a585886418b55777edcabb"
-SOURCE_PARENT_TREE = "22e9a23d7a2970f4c562e4fe8acf1ebc0af2c0e1"
-SOURCE_GRANDPARENT = "d494f5b1950bde3e2e87d8410c431ed71160ec59"
+SOURCE_PARENT = "77fd8d694a30fbe7b00c44bd84c1844e5e48c893"
+SOURCE_PARENT_TREE = "80218119e1cf6701ed3a4b49e7fe5d3477e49f22"
+SOURCE_GRANDPARENT = "0806d982ff8bced6d28dd051b42373b2787f99a7"
+SOURCE_BEFORE = "49b6e584d27738fdb8a773049a86c8179465e9b8"
 RETIRED_SOURCE_PARENT = "5991bf06ae06632ab6376b5d961493bf2de26a06"
 RETIRED_SOURCE_GRANDPARENT = "ee6c9124e7bebbb8093031c5ecfb69d293762c94"
-NATIVE_TREE = "dc61f3865c1e484d7ff5824c08cbd20f3778bedf"
+NATIVE_TREE = "05530d98382e3a53859414cacb7ebfc4f87e6ee2"
 RETIRED_NATIVE_TREE = "a69ac9d0655955ca7d1c404211dcb9309ebc6dba"
 EXPECTED_CHANGED_PATHS = (
     ".github/workflows/shop-normal-apk-qa.yml",
@@ -68,7 +69,7 @@ def admit_source_delta(names, statuses, entries):
 
 # Hash ordered paths and content. Mask only the two digest declarations
 # to avoid self-reference. Raw file digests belong in the detached receipt.
-COMPOSITION_SHA256 = "faf2bf8edcf02325ff6618f7cae5405addcff9fb355102a432abe93ee030b1cc"
+COMPOSITION_SHA256 = "b6994c4ac8d925ec372a26ef4bbf861b326a6bcb7f00b1d2431b074886b7806e"
 
 def composition_digest(root, names):
     digest = hashlib.sha256()
@@ -95,7 +96,7 @@ def check_source_delta(root):
 
     require(git_head := os.environ.get("SHOP_SOURCE_SHA"), "normal_apk_head_missing")
     event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_bytes())
-    require(matches_sync(event, SOURCE_GRANDPARENT, git_head), "normal_apk_event_invalid")
+    require(matches_sync(event, SOURCE_BEFORE, git_head), "normal_apk_event_invalid")
 
     def git(*args):
         try:
@@ -372,8 +373,8 @@ def verify_sell_observer_source(source):
         "foreignHierarchyCount",
     )
     require(
-        isinstance(source, str) and len(source.encode()) == 27678
-        and hashlib.sha256(source.encode()).hexdigest() == "55e202c536e358f9c1919cad5ecbb17defce82e6fd9d5bcee1d2607a833d4785"
+        isinstance(source, str) and len(source.encode()) == 28679
+        and hashlib.sha256(source.encode()).hexdigest() == "19c360656d6f19d384c87b040dc7cad86ef7ee4c7990ee622696b8b8072d22c3"
         and source.count(_SELL_SIGNAL_INSTALL) == 1
         and source.count(_SELL_CHILD_CLEANUP) == 1
         and source.count("finally:\n        stop_child(process)") == 1
@@ -465,15 +466,15 @@ _GRADLE_CACHE_HIT_BLOCK = """      - name: Require exact Gradle dependency cache
         run: test "$SHOP_GRADLE_CACHE_HIT" = 'true'"""
 _WORKFLOW_BEFORE_GUARD = (
     "github.event.before == "
-    "'d494f5b1950bde3e2e87d8410c431ed71160ec59'"
+    "'49b6e584d27738fdb8a773049a86c8179465e9b8'"
 )
 _WORKFLOW_PARENT_GUARD = (
     "SHOP_SOURCE_PARENT_SHA: "
-    "'4392230225faf324e1a585886418b55777edcabb'"
+    "'77fd8d694a30fbe7b00c44bd84c1844e5e48c893'"
 )
 _WORKFLOW_GRANDPARENT_GUARD = (
     "SHOP_SOURCE_GRANDPARENT_SHA: "
-    "'d494f5b1950bde3e2e87d8410c431ed71160ec59'"
+    "'0806d982ff8bced6d28dd051b42373b2787f99a7'"
 )
 
 
@@ -690,7 +691,7 @@ def self_test():
         (_GRADLE_CACHE_HIT_BLOCK, ""),
         ("fail-on-cache-miss: true", "fail-on-cache-miss: false"),
         (_WORKFLOW_BEFORE_GUARD,
-         _WORKFLOW_BEFORE_GUARD.replace(SOURCE_GRANDPARENT, RETIRED_SOURCE_PARENT)),
+         _WORKFLOW_BEFORE_GUARD.replace(SOURCE_BEFORE, RETIRED_SOURCE_PARENT)),
         (_WORKFLOW_PARENT_GUARD,
          _WORKFLOW_PARENT_GUARD.replace(
              SOURCE_PARENT, RETIRED_SOURCE_PARENT,
