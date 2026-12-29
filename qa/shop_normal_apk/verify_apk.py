@@ -13,9 +13,9 @@ import zipfile
 
 SOURCE_SHA = os.environ.get("SHOP_SOURCE_SHA", "")
 SOURCE_TREE = os.environ.get("SHOP_SOURCE_TREE", "")
-SOURCE_PARENT = "1e8761039044ca58ee2946c8f4718e641957fdf8"
-SOURCE_PARENT_TREE = "ad90471763a4ba14fe7a327c047b2c26f62a3ad7"
-SOURCE_GRANDPARENT = "f4bf97710e1fb1bc409ce5b4da2d38b9b4a99856"
+SOURCE_PARENT = "37bf3e5b18d1bc0e1878d095c6d011633555d464"
+SOURCE_PARENT_TREE = "c7d7396cba4f415526f251c53b9eda9a8f994969"
+SOURCE_GRANDPARENT = "91e33df78a138f4910d021acc678800f9943c73b"
 RETIRED_SOURCE_PARENT = "5991bf06ae06632ab6376b5d961493bf2de26a06"
 RETIRED_SOURCE_GRANDPARENT = "ee6c9124e7bebbb8093031c5ecfb69d293762c94"
 NATIVE_TREE = "dc61f3865c1e484d7ff5824c08cbd20f3778bedf"
@@ -68,7 +68,7 @@ def admit_source_delta(names, statuses, entries):
 
 # Hash ordered paths and content. Mask only the two digest declarations
 # to avoid self-reference. Raw file digests belong in the detached receipt.
-COMPOSITION_SHA256 = "8699bb11e9ff5021f00b2b358fab9c203829d7a9df1fb13f35e6a35d960c4fda"
+COMPOSITION_SHA256 = "ee3d2e8db9d77a787c07fa44fd4f6539cfeb481b00bd5f1696a42a250134eb60"
 
 def composition_digest(root, names):
     digest = hashlib.sha256()
@@ -465,15 +465,15 @@ _GRADLE_CACHE_HIT_BLOCK = """      - name: Require exact Gradle dependency cache
         run: test "$SHOP_GRADLE_CACHE_HIT" = 'true'"""
 _WORKFLOW_BEFORE_GUARD = (
     "github.event.before == "
-    "'f4bf97710e1fb1bc409ce5b4da2d38b9b4a99856'"
+    "'91e33df78a138f4910d021acc678800f9943c73b'"
 )
 _WORKFLOW_PARENT_GUARD = (
     "SHOP_SOURCE_PARENT_SHA: "
-    "'1e8761039044ca58ee2946c8f4718e641957fdf8'"
+    "'37bf3e5b18d1bc0e1878d095c6d011633555d464'"
 )
 _WORKFLOW_GRANDPARENT_GUARD = (
     "SHOP_SOURCE_GRANDPARENT_SHA: "
-    "'f4bf97710e1fb1bc409ce5b4da2d38b9b4a99856'"
+    "'91e33df78a138f4910d021acc678800f9943c73b'"
 )
 
 
