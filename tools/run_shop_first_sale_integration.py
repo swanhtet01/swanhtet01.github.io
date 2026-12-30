@@ -5,8 +5,8 @@ import errno
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
-BASE="a2297d09ba2d274878a8d12e3837591dc3a81b81"
-BASE_TREE="725f1dd53df9d39eb5fd7868ecb83a4fa5e517cd"
+BASE="6dccae36e3854d9439ec5203ee9d4143fd64f093"
+BASE_TREE="5743f9b3ad45c4bb7471558f1fbd2c81612da3b7"
 BASE_NATIVE_TREE="f8a322bf6af42ceafea21872ebe7da7d09598eb7"
 EXPECTED_NATIVE_TREE="f8a322bf6af42ceafea21872ebe7da7d09598eb7"
 DIAGNOSTIC_PREDECESSOR="07a6cf28b8489a1b91b653c95e918a5115c4ef3d"
@@ -5075,7 +5075,7 @@ def validate_workflow_context(environment):
 
 # Hash the runner path and content. Mask only its digest declaration
 # to avoid self-reference. Raw file digests belong in the detached receipt.
-COMPOSITION_SHA256 = "47fa3d6a256c7e65c41b2afd5b5bf3c9e293eadefe2ac930464017847f600628"
+COMPOSITION_SHA256 = "0b654800f20efa69aa695ff70d3523d8ffbbab9eda8b8f978648edd15caa0be8"
 
 def composition_digest(root, names):
     digest = hashlib.sha256()
@@ -5830,8 +5830,8 @@ def run_self_tests():
     finally:
         globals()["git"]=saved_git
         os.environ.clear(); os.environ.update(saved_environment)
-    need(BASE=="a2297d09ba2d274878a8d12e3837591dc3a81b81"
-         and BASE_TREE=="725f1dd53df9d39eb5fd7868ecb83a4fa5e517cd"
+    need(BASE=="6dccae36e3854d9439ec5203ee9d4143fd64f093"
+         and BASE_TREE=="5743f9b3ad45c4bb7471558f1fbd2c81612da3b7"
          and BASE_NATIVE_TREE=="f8a322bf6af42ceafea21872ebe7da7d09598eb7"
          and EXPECTED_NATIVE_TREE=="f8a322bf6af42ceafea21872ebe7da7d09598eb7"
          and WORKFLOW==Path(".github/workflows/shop-first-sale-integration.yml")
