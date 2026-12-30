@@ -9,6 +9,36 @@ import 'package:supermega_shop/shop_cafe_order_store.dart';
 import 'package:supermega_shop/shop_database.dart';
 
 void main() {
+  test('fresh verification detects a changed same-name trigger', () async {
+    final database = ShopDatabase(NativeDatabase.memory());
+    addTearDown(database.close);
+    await database.verifyReadyForUse();
+
+    const name = 'shop_cafe_local_preparation_baselines_v45_no_update';
+    final original = shopCafeLocalPreparationDefinitionsV45[name]!;
+    final changed = original.replaceFirst(
+      'cafe_local_preparation_baseline_immutable',
+      'CAFE_LOCAL_PREPARATION_BASELINE_IMMUTABLE',
+    );
+    expect(changed, isNot(original));
+    await database.customStatement('DROP TRIGGER $name');
+    await database.customStatement(changed);
+    await expectLater(database.verifyReadyForUse(), throwsStateError);
+
+    await database.customStatement('DROP TRIGGER $name');
+    await database.customStatement(original);
+    await database.verifyReadyForUse();
+  });
+
+  test('schema normalization respects token boundaries and quotes', () {
+    expect(
+      canonicalShopSchemaSql("CREATE TABLE IF NOT EXISTS T (x DEFAULT 'A B')"),
+      "create table t (x default 'A B')",
+    );
+    expect(canonicalShopSchemaSql('XIF NOT EXISTS'), 'xif not exists');
+    expect(canonicalShopSchemaSql('IF NOT EXISTS_X'), 'if not exists_x');
+  });
+
   test('populated v44 upgrade preserves cafe order and stock', () async {
     final root = await Directory.systemTemp.createTemp(
       'shop-cafe-local-preparation-v44-',

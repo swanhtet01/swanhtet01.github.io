@@ -6332,9 +6332,21 @@ Map<String, String> shopCafeCancellationSchemaDefinitionsV20() =>
       ),
     };
 
+// Cache only pure string conversions during fresh creation. Never cache
+// schema rows, validation outcomes, or a lookup by object name.
+final _creationSqlKey = Object();
+
 String canonicalShopSchemaSql(String value) {
+  final cache = Zone.current[_creationSqlKey] as Map<String, String>?;
+  if (cache == null) return _normalizeShopSchemaSql(value);
+  return cache.putIfAbsent(value, () => _normalizeShopSchemaSql(value));
+}
+
+String _normalizeShopSchemaSql(String value) {
   final output = StringBuffer();
   final ifNotExists = RegExp(r'if\s+not\s+exists\b', caseSensitive: false);
+  final word = RegExp(r'[A-Za-z0-9_]');
+  final whitespace = RegExp(r'\s');
   var index = 0;
   var pendingSpace = false;
   while (index < value.length) {
@@ -6364,14 +6376,13 @@ String canonicalShopSchemaSql(String value) {
     }
 
     final optionalClause = ifNotExists.matchAsPrefix(value, index);
-    final hasWordBefore =
-        index > 0 && RegExp(r'[A-Za-z0-9_]').hasMatch(value[index - 1]);
-    if (!hasWordBefore && optionalClause != null) {
+    if (optionalClause != null &&
+        (index == 0 || !word.hasMatch(value[index - 1]))) {
       index = optionalClause.end;
       pendingSpace = true;
       continue;
     }
-    if (RegExp(r'\s').hasMatch(character)) {
+    if (whitespace.hasMatch(character)) {
       pendingSpace = true;
       index++;
       continue;
@@ -6917,9 +6928,21 @@ class ShopDatabase extends _$ShopDatabase {
   @override
   int get schemaVersion => _testOnlyLegacyCloudFeedV40 ? 40 : 45;
 
+  Future<void> _createTransaction(Future<void> Function() create) async {
+    final cache = <String, String>{};
+    try {
+      await runZoned(
+        () => transaction(create),
+        zoneValues: {_creationSqlKey: cache},
+      );
+    } finally {
+      cache.clear();
+    }
+  }
+
   @override
   MigrationStrategy get migration => MigrationStrategy(
-    onCreate: (migrator) => transaction(() async {
+    onCreate: (migrator) => _createTransaction(() async {
       await _requireEmptyCreateOrigin();
       await migrator.createAll();
       await _createWalletCheckoutTable();
@@ -14327,43 +14350,32 @@ class ShopDatabase extends _$ShopDatabase {
       "WHERE name NOT LIKE 'sqlite_%' "
       "AND type IN ('table', 'trigger', 'view', 'index')",
     ).get();
+    // Nested verifiers see different schema versions. Build the exclusions
+    // once per read in the current zone, never once per sqlite_master row.
+    final zone = Zone.current;
+    final hidden = <String>{
+      if (zone[#shopAllowV45NestedSchemaVerification] == true)
+        ...shopCafeLocalPreparationDefinitionsV45.keys,
+      if (zone[#shopAllowV44NestedSchemaVerification] == true)
+        ...shopServiceCashDefinitionsV44.keys,
+      if (zone[#shopAllowV43NestedSchemaVerification] == true)
+        ...shopServiceBookingDefinitionsV43.keys,
+      if (zone[#shopAllowV38NestedSchemaVerification] == true) ...[
+        ...shopConnectedTrustedTimeIssuerSchemaDefinitionsV38().keys,
+        ...shopConnectedTrustedTimeClientSchemaDefinitionsV39().keys,
+      ],
+      if (zone[#shopAllowV40NestedSchemaVerification] == true)
+        ...shopConnectedCloudFeedSchemaDefinitionsV40().keys,
+      if (zone[#shopAllowV40NestedSchemaVerification] == true ||
+          zone[#shopAllowV41NestedSchemaVerification] == true)
+        ...shopConnectedCloudFeedSchemaDefinitionsV41().keys,
+      if (zone[#shopAllowV42NestedSchemaVerification] == true)
+        ...shopConnectedDeviceProfileSchemaDefinitionsV42().keys,
+    };
     final objects = <String, _ShopSchemaObject>{};
     for (final row in rows) {
       final name = row.read<String>('name').toLowerCase();
-      if (Zone.current[#shopAllowV45NestedSchemaVerification] == true &&
-          shopCafeLocalPreparationDefinitionsV45.containsKey(name)) {
-        continue;
-      }
-      if (Zone.current[#shopAllowV44NestedSchemaVerification] == true &&
-          shopServiceCashDefinitionsV44.containsKey(name)) {
-        continue;
-      }
-      if (Zone.current[#shopAllowV43NestedSchemaVerification] == true &&
-          shopServiceBookingDefinitionsV43.containsKey(name)) {
-        continue;
-      }
-      if (Zone.current[#shopAllowV38NestedSchemaVerification] == true &&
-          (shopConnectedTrustedTimeIssuerSchemaDefinitionsV38().containsKey(
-                name,
-              ) ||
-              shopConnectedTrustedTimeClientSchemaDefinitionsV39().containsKey(
-                name,
-              ))) {
-        continue;
-      }
-      if (Zone.current[#shopAllowV40NestedSchemaVerification] == true &&
-          shopConnectedCloudFeedSchemaDefinitionsV40().containsKey(name)) {
-        continue;
-      }
-      if ((Zone.current[#shopAllowV40NestedSchemaVerification] == true ||
-              Zone.current[#shopAllowV41NestedSchemaVerification] == true) &&
-          shopConnectedCloudFeedSchemaDefinitionsV41().containsKey(name)) {
-        continue;
-      }
-      if (Zone.current[#shopAllowV42NestedSchemaVerification] == true &&
-          shopConnectedDeviceProfileSchemaDefinitionsV42().containsKey(name)) {
-        continue;
-      }
+      if (hidden.contains(name)) continue;
       if (objects.containsKey(name)) {
         throw StateError('The Shop database has duplicate schema names.');
       }
