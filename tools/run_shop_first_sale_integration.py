@@ -5,10 +5,10 @@ import errno
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
-BASE="de8d2e64041e5ace214be5b5fa42fa31d7ee9249"
-BASE_TREE="88cea6af7b01af68e7dd5aa38bc5b07ba1f4f1f2"
-BASE_NATIVE_TREE="05530d98382e3a53859414cacb7ebfc4f87e6ee2"
-EXPECTED_NATIVE_TREE="05530d98382e3a53859414cacb7ebfc4f87e6ee2"
+BASE="a2297d09ba2d274878a8d12e3837591dc3a81b81"
+BASE_TREE="725f1dd53df9d39eb5fd7868ecb83a4fa5e517cd"
+BASE_NATIVE_TREE="f8a322bf6af42ceafea21872ebe7da7d09598eb7"
+EXPECTED_NATIVE_TREE="f8a322bf6af42ceafea21872ebe7da7d09598eb7"
 DIAGNOSTIC_PREDECESSOR="07a6cf28b8489a1b91b653c95e918a5115c4ef3d"
 BASE_REF="codex/shop-main-integration-20261022"
 BASE_SHA="4977d4caafa6921e83c97c950a154d3bd8aaf584"
@@ -44,7 +44,7 @@ CATALOG_SEARCH_TEST_SHA="89a4c8279337df8f25779a1eb5e233f44282596da5642508dc18df2
 SHOP_TODAY_CASH_SHIFT_TEST=APP/"test/shop_today_cash_shift_test.dart"
 SHOP_TODAY_CASH_SHIFT_TEST_SHA="b2d4773881698efd8c0f0aeb23336613b7b41e9ad717f569237b8250c63e7837"
 SHOP_DATABASE=APP/"lib/shop_database.dart"
-SHOP_DATABASE_SHA="a52918315ede49ec0e2d748f15cc48c6e0deae441e2ba680d7a5da7a2394405d"
+SHOP_DATABASE_SHA="6244ae6732f42f51d797315b2fb0e9d015081683217f634936bd3865588c020f"
 WORKFLOW=Path(".github/workflows/shop-first-sale-integration.yml")
 WORKFLOW_SHA="44e5578ba445b7065186b1246d8e42fb4b21d23872ea2092e58c0d1aa006252f"
 NATIVE_WORKFLOW=Path(".github/workflows/shop-native-ci.yml")
@@ -4970,7 +4970,8 @@ def validate_source_admission(current_head,current_parents,expected_head,
          "source_binding_invalid")
     need(current_native==EXPECTED_NATIVE_TREE,
          "source_native_tree_binding_invalid")
-    need(type(names) is list and 1<=len(names)<=SOURCE_ADMISSION_MAX_CHANGED_PATHS
+    need(type(names) is list and names==[RUNNER_SOURCE_PATH]
+         and len(names)<=SOURCE_ADMISSION_MAX_CHANGED_PATHS
          and all(type(name) is str and name and "\\" not in name
                  and not name.startswith("/")
                  and all(part not in ("",".","..") for part in name.split("/"))
@@ -5072,9 +5073,9 @@ def validate_workflow_context(environment):
     raise Refuse("context_invalid")
 
 
-# Hash ordered paths and content. Mask only the two digest declarations
+# Hash the runner path and content. Mask only its digest declaration
 # to avoid self-reference. Raw file digests belong in the detached receipt.
-COMPOSITION_SHA256 = "d757058cd06375b91492675c4342992e0131c733972e666ab502bfe92b9f4e87"
+COMPOSITION_SHA256 = "47fa3d6a256c7e65c41b2afd5b5bf3c9e293eadefe2ac930464017847f600628"
 
 def composition_digest(root, names):
     digest = hashlib.sha256()
@@ -5083,8 +5084,7 @@ def composition_digest(root, names):
         if path.is_symlink() or not path.is_file():
             return None
         data = path.read_bytes()
-        if name in ("qa/shop_normal_apk/verify_apk.py",
-                    "tools/run_shop_first_sale_integration.py"):
+        if name == RUNNER_SOURCE_PATH:
             pin = ('COMPOSITION_SHA256 = "' + COMPOSITION_SHA256 + '"').encode()
             if data.count(pin) != 1:
                 return None
@@ -5096,11 +5096,7 @@ def matches_sync(event, parent, head):
     return (isinstance(event, dict) and event.get("action") == "synchronize"
             and event.get("before") == parent and event.get("after") == head)
 
-OBSERVER_PATHS = (
-    ".github/workflows/shop-normal-apk-qa.yml",
-    "qa/shop_normal_apk/verify_apk.py",
-    "tools/run_shop_first_sale_integration.py",
-)
+OBSERVER_PATHS = (RUNNER_SOURCE_PATH,)
 
 def check_observer(root, head, names):
     need(tuple(names)==OBSERVER_PATHS,"changed_paths_invalid")
@@ -5108,16 +5104,17 @@ def check_observer(root, head, names):
          git(root,"rev-parse","HEAD^:mobile/shop_pos")==BASE_NATIVE_TREE,
          "source_parent_tree_invalid")
     need(git(root,"diff","--name-status","--no-renames","HEAD^","HEAD").splitlines()
-         ==[status+"\t"+name for status,name in zip("MMM",OBSERVER_PATHS,strict=True)],
+         ==["M\t"+RUNNER_SOURCE_PATH],
          "source_status_invalid")
     entries=git(root,"ls-tree","HEAD","--",*OBSERVER_PATHS).splitlines()
-    need(len(entries)==3 and all(re.fullmatch(r"100644 blob [0-9a-f]{40}\t"+re.escape(name),entry)
-         for entry,name in zip(entries,OBSERVER_PATHS)),"source_mode_invalid")
+    need(len(entries)==1 and re.fullmatch(
+        r"100644 blob [0-9a-f]{40}\t"+re.escape(RUNNER_SOURCE_PATH),entries[0]),
+        "source_mode_invalid")
     need(composition_digest(root,names)==COMPOSITION_SHA256,"source_digest_mismatch")
     if os.environ.get("QA_EVENT")=="pull_request":
         try: event=json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_bytes())
         except (KeyError,OSError,ValueError): raise Refuse("source_event_invalid") from None
-        need(matches_sync(event,"9193f56233068cb848902383dcc3423b0039f846",head),"source_event_invalid")
+        need(matches_sync(event,BASE,head),"source_event_invalid")
 
 def check_context(root):
     head=validate_workflow_context(os.environ)
@@ -5812,7 +5809,7 @@ def run_self_tests():
         if args==("rev-parse","HEAD^^{tree}"): return BASE_TREE
         if args==("rev-parse","HEAD^:mobile/shop_pos"): return BASE_NATIVE_TREE
         if args==("diff","--name-status","--no-renames","HEAD^","HEAD"):
-            return "\n".join(a+"\t"+b for a,b in zip("MMM",OBSERVER_PATHS))
+            return "M\t"+RUNNER_SOURCE_PATH
         if args==("ls-tree","HEAD","--",*OBSERVER_PATHS):
             return "\n".join("100644 blob "+"a"*40+"\t"+n for n in OBSERVER_PATHS)
         if args==("status","--porcelain","--untracked-files=all"): return ""
@@ -5820,11 +5817,11 @@ def run_self_tests():
     try:
         globals()["git"]=context_git
         os.environ.clear(); os.environ.update(private_context)
-        need(check_context(Path("."))==fixture_head,
+        need(check_context(root)==fixture_head,
              "offline_private_check_context_positive")
         cases+=1
         os.environ["QA_HEAD_SHA"]=private_sha
-        try: check_context(Path("."))
+        try: check_context(root)
         except Refuse as error:
             need(str(error)=="source_binding_invalid",
                  "offline_private_check_context_wrong_shop_head_reason")
@@ -5833,10 +5830,10 @@ def run_self_tests():
     finally:
         globals()["git"]=saved_git
         os.environ.clear(); os.environ.update(saved_environment)
-    need(BASE=="de8d2e64041e5ace214be5b5fa42fa31d7ee9249"
-         and BASE_TREE=="88cea6af7b01af68e7dd5aa38bc5b07ba1f4f1f2"
-         and BASE_NATIVE_TREE=="05530d98382e3a53859414cacb7ebfc4f87e6ee2"
-         and EXPECTED_NATIVE_TREE=="05530d98382e3a53859414cacb7ebfc4f87e6ee2"
+    need(BASE=="a2297d09ba2d274878a8d12e3837591dc3a81b81"
+         and BASE_TREE=="725f1dd53df9d39eb5fd7868ecb83a4fa5e517cd"
+         and BASE_NATIVE_TREE=="f8a322bf6af42ceafea21872ebe7da7d09598eb7"
+         and EXPECTED_NATIVE_TREE=="f8a322bf6af42ceafea21872ebe7da7d09598eb7"
          and WORKFLOW==Path(".github/workflows/shop-first-sale-integration.yml")
          and WORKFLOW_SHA=="44e5578ba445b7065186b1246d8e42fb4b21d23872ea2092e58c0d1aa006252f"
          and NATIVE_WORKFLOW==Path(".github/workflows/shop-native-ci.yml")
@@ -5859,19 +5856,18 @@ def run_self_tests():
     validate_source_admission(
         fixture_head,[BASE],fixture_head,EXPECTED_NATIVE_TREE,exact_paths)
     cases+=1
-    validate_source_admission(
-        fixture_head,[BASE],fixture_head,EXPECTED_NATIVE_TREE,
-        exact_paths+[NATIVE_WORKFLOW.as_posix()])
+    event={"action":"synchronize","before":BASE,"after":fixture_head}
+    need(matches_sync(event,BASE,fixture_head),"offline_sync_invalid")
     cases+=1
+    for key,value in (("action","opened"),("before","2"*40),("after","3"*40)):
+        need(not matches_sync({**event,key:value},BASE,fixture_head),
+             "offline_sync_mismatch_accepted")
+        cases+=1
     native_budget_paths=exact_paths+[
       NATIVE_WORKFLOW.as_posix(),
       "tools/verify_shop_native_ci_contract.mjs",
       "tools/verify_shop_native_ci_contract.test.mjs",
     ]
-    validate_source_admission(
-        fixture_head,[BASE],fixture_head,EXPECTED_NATIVE_TREE,
-        native_budget_paths)
-    cases+=1
     saved_native_workflow_sha=NATIVE_WORKFLOW_SHA
     try:
         globals()["NATIVE_WORKFLOW_SHA"]="0"*64
@@ -5895,13 +5891,18 @@ def run_self_tests():
       "tools/postgres17_windows_evidence_bootstrap.test.mjs",
       "tools/postgres17_windows_evidence_contract.mjs",
     ]
-    validate_source_admission(
-        fixture_head,[BASE],
-        fixture_head,EXPECTED_NATIVE_TREE,non_native_paths)
-    cases+=1
     # The final runner admission is a source-only child of the frozen native
     # candidate. UI and widget-test edits belong in its parent, never here.
     admission_failures=(
+      (fixture_head,[BASE],fixture_head,EXPECTED_NATIVE_TREE,
+       exact_paths+[NATIVE_WORKFLOW.as_posix()],"changed_paths_invalid"),
+      (fixture_head,[BASE],fixture_head,EXPECTED_NATIVE_TREE,
+       native_budget_paths,"changed_paths_invalid"),
+      (fixture_head,[BASE],fixture_head,EXPECTED_NATIVE_TREE,
+       non_native_paths,"changed_paths_invalid"),
+      (fixture_head,[BASE],fixture_head,EXPECTED_NATIVE_TREE,
+       [".github/workflows/shop-normal-apk-qa.yml",
+        "qa/shop_normal_apk/verify_apk.py",RUNNER_SOURCE_PATH],"changed_paths_invalid"),
       (fixture_head,[],fixture_head,EXPECTED_NATIVE_TREE,exact_paths,
        "source_binding_invalid"),
       (fixture_head,[BASE,"6"*40],fixture_head,EXPECTED_NATIVE_TREE,exact_paths,
