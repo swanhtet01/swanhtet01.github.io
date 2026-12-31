@@ -5,8 +5,24 @@ import errno
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
-BASE="6dccae36e3854d9439ec5203ee9d4143fd64f093"
-BASE_TREE="5743f9b3ad45c4bb7471558f1fbd2c81612da3b7"
+BASE="9dcdd50169ab290ff26ffb1734829d36c8d18fa3"
+BASE_TREE="d3781b3dcf32b101a748d0e381b78eaec9342ac4"
+# One reviewed two-commit advance, never a generic non-native allowance.
+PUBLIC_PREDECESSOR="30ea222b7eaaa813c0c16343e2f2e2d8520df353"
+PG17_IDENTITY_POSTIMAGES={
+    "hq/research/postgres17-edb-source-authenticode-observation.json":
+        "50a31e9c023d8c2b63e7e49e429d42b76e6303c2",
+    "hq/research/postgres17-official-source-policy.json":
+        "80a7dbe40a7ca1fc1daf136832019cc51112c109",
+    "hq/research/postgres17-psycopg-3.3.4-pypi-release.json":
+        "461ec82a8a5d127c2eafc5c4e307c642eb0e8997",
+    "hq/research/postgres17-publisher-policy.json":
+        "f7fb945870c2e958c6dca7c7e806d98878d6de56",
+    "hq/research/postgres17-toolchain-profile.json":
+        "e7dc3bd794ec1ecc9aa7f71825ab0bf65e793620",
+    "tools/postgres17_windows_evidence_bootstrap.test.mjs":
+        "b8e8eec466b587dfeed70f161f9d9e54cae2df11",
+}
 BASE_NATIVE_TREE="f8a322bf6af42ceafea21872ebe7da7d09598eb7"
 EXPECTED_NATIVE_TREE="f8a322bf6af42ceafea21872ebe7da7d09598eb7"
 DIAGNOSTIC_PREDECESSOR="07a6cf28b8489a1b91b653c95e918a5115c4ef3d"
@@ -5075,7 +5091,7 @@ def validate_workflow_context(environment):
 
 # Hash the runner path and content. Mask only its digest declaration
 # to avoid self-reference. Raw file digests belong in the detached receipt.
-COMPOSITION_SHA256 = "0b654800f20efa69aa695ff70d3523d8ffbbab9eda8b8f978648edd15caa0be8"
+COMPOSITION_SHA256 = "f97521a21c5633e42e5722cf9aeeb49aad2e2d1758542145ba455145944fc79a"
 
 def composition_digest(root, names):
     digest = hashlib.sha256()
@@ -5098,11 +5114,30 @@ def matches_sync(event, parent, head):
 
 OBSERVER_PATHS = (RUNNER_SOURCE_PATH,)
 
+def validate_pg17_identity_chain(parent_commit,entries):
+    need(type(parent_commit) is str and "\n\n" in parent_commit,
+         "source_pg17_parent_invalid")
+    header=parent_commit.split("\n\n",1)[0].splitlines()
+    need(header[:2]==["tree "+BASE_TREE,"parent "+PUBLIC_PREDECESSOR]
+         and sum(line.startswith("tree ") for line in header)==1
+         and sum(line.startswith("parent ") for line in header)==1,
+         "source_pg17_parent_invalid")
+    expected=["100644 blob "+blob+"\t"+path
+              for path,blob in PG17_IDENTITY_POSTIMAGES.items()]
+    need(type(entries) is list and entries==expected,
+         "source_pg17_postimages_invalid")
+
 def check_observer(root, head, names):
     need(tuple(names)==OBSERVER_PATHS,"changed_paths_invalid")
     need(git(root,"rev-parse","HEAD^^{tree}")==BASE_TREE and
          git(root,"rev-parse","HEAD^:mobile/shop_pos")==BASE_NATIVE_TREE,
          "source_parent_tree_invalid")
+    # fetch-depth: 2 retains the exact parent object, but may hide its parent
+    # from rev-list. Its raw header still binds the reviewed public predecessor;
+    # no fetch or fabricated ancestor is needed. BASE pins the entire object.
+    validate_pg17_identity_chain(
+        git(root,"cat-file","commit","HEAD^"),
+        git(root,"ls-tree","HEAD^","--",*PG17_IDENTITY_POSTIMAGES).splitlines())
     need(git(root,"diff","--name-status","--no-renames","HEAD^","HEAD").splitlines()
          ==["M\t"+RUNNER_SOURCE_PATH],
          "source_status_invalid")
@@ -5114,7 +5149,7 @@ def check_observer(root, head, names):
     if os.environ.get("QA_EVENT")=="pull_request":
         try: event=json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_bytes())
         except (KeyError,OSError,ValueError): raise Refuse("source_event_invalid") from None
-        need(matches_sync(event,BASE,head),"source_event_invalid")
+        need(matches_sync(event,PUBLIC_PREDECESSOR,head),"source_event_invalid")
 
 def check_context(root):
     head=validate_workflow_context(os.environ)
@@ -5532,6 +5567,51 @@ def run_kvm_acl_phase_observation_tests():
         RUN_PROGRESS=saved_progress
     return cases
 
+def run_pg17_identity_chain_tests():
+    parent=("tree "+BASE_TREE+"\nparent "+PUBLIC_PREDECESSOR+
+            "\nauthor Synthetic Fixture <fixture@example.invalid> 0 +0000\n"+
+            "committer Synthetic Fixture <fixture@example.invalid> 0 +0000\n\n"+
+            "Reviewed identity parent\n")
+    entries=["100644 blob "+blob+"\t"+path
+             for path,blob in PG17_IDENTITY_POSTIMAGES.items()]
+    need(len(entries)==6 and list(PG17_IDENTITY_POSTIMAGES)==
+         sorted(PG17_IDENTITY_POSTIMAGES),"offline_pg17_path_contract_invalid")
+    validate_pg17_identity_chain(parent,entries)
+    cases=1
+    for altered in (
+      None,"",parent.replace("\n\n","\n"),
+      parent.replace(BASE_TREE,"0"*40),
+      parent.replace(PUBLIC_PREDECESSOR,"1"*40),
+      parent.replace("parent "+PUBLIC_PREDECESSOR+"\n",""),
+      parent.replace("\nauthor ","\nparent "+BASE+"\nauthor "),
+      parent.replace("\nauthor ","\ntree "+BASE_TREE+"\nauthor "),
+    ):
+        try: validate_pg17_identity_chain(altered,entries)
+        except Refuse as error:
+            need(str(error)=="source_pg17_parent_invalid",
+                 "offline_pg17_parent_wrong_reason")
+        else: raise Refuse("offline_pg17_parent_expected_refusal")
+        cases+=1
+    altered_entries=[None,tuple(entries),[],entries[:-1],entries+entries[:1],
+                     list(reversed(entries))]
+    for index in range(len(entries)):
+        mutated=list(entries)
+        mutated[index]=mutated[index].replace(
+            list(PG17_IDENTITY_POSTIMAGES.values())[index],"0"*40)
+        altered_entries.append(mutated)
+    for old,new in (("100644","100755"),("100644","120000"),
+                    (" blob "," tree "),
+                    (next(iter(PG17_IDENTITY_POSTIMAGES)),"unreviewed.json")):
+        altered_entries.append([entries[0].replace(old,new),*entries[1:]])
+    for altered in altered_entries:
+        try: validate_pg17_identity_chain(parent,altered)
+        except Refuse as error:
+            need(str(error)=="source_pg17_postimages_invalid",
+                 "offline_pg17_postimages_wrong_reason")
+        else: raise Refuse("offline_pg17_postimages_expected_refusal")
+        cases+=1
+    return cases
+
 def run_self_tests():
     need(len(IMAGE_FILES)==24 and sum(item[0] for item in IMAGE_FILES.values())==IMAGE_EXPANDED_BYTES
          and IMAGE_FILES["x86_64/system.img"]==(1622147072,IMAGE_SHA256),
@@ -5808,6 +5888,11 @@ def run_self_tests():
             return "\n".join(OBSERVER_PATHS)
         if args==("rev-parse","HEAD^^{tree}"): return BASE_TREE
         if args==("rev-parse","HEAD^:mobile/shop_pos"): return BASE_NATIVE_TREE
+        if args==("cat-file","commit","HEAD^"):
+            return "tree "+BASE_TREE+"\nparent "+PUBLIC_PREDECESSOR+"\n\nfixture"
+        if args==("ls-tree","HEAD^","--",*PG17_IDENTITY_POSTIMAGES):
+            return "\n".join("100644 blob "+blob+"\t"+path
+                             for path,blob in PG17_IDENTITY_POSTIMAGES.items())
         if args==("diff","--name-status","--no-renames","HEAD^","HEAD"):
             return "M\t"+RUNNER_SOURCE_PATH
         if args==("ls-tree","HEAD","--",*OBSERVER_PATHS):
@@ -5827,11 +5912,37 @@ def run_self_tests():
                  "offline_private_check_context_wrong_shop_head_reason")
         else: raise Refuse("offline_private_check_context_wrong_shop_head_accepted")
         cases+=1
+        with tempfile.TemporaryDirectory(prefix="shop-pg17-event-") as temporary:
+            event_path=Path(temporary)/"event.json"
+            event={"action":"synchronize","before":PUBLIC_PREDECESSOR,
+                   "after":fixture_head}
+            event_path.write_text(json.dumps(event),encoding="utf-8")
+            os.environ.clear(); os.environ.update(public_context)
+            os.environ["GITHUB_EVENT_PATH"]=str(event_path)
+            need(check_context(root)==fixture_head,
+                 "offline_public_pg17_check_context_positive")
+            cases+=1
+            for altered in (
+              {**event,"before":BASE},
+              {**event,"before":"6dccae36e3854d9439ec5203ee9d4143fd64f093"},
+              {**event,"after":"0"*40},
+              {**event,"action":"opened"},
+              {"action":"synchronize","after":fixture_head},
+            ):
+                event_path.write_text(json.dumps(altered),encoding="utf-8")
+                try: check_context(root)
+                except Refuse as error:
+                    need(str(error)=="source_event_invalid",
+                         "offline_public_pg17_event_wrong_reason")
+                else: raise Refuse("offline_public_pg17_event_expected_refusal")
+                cases+=1
     finally:
         globals()["git"]=saved_git
         os.environ.clear(); os.environ.update(saved_environment)
-    need(BASE=="6dccae36e3854d9439ec5203ee9d4143fd64f093"
-         and BASE_TREE=="5743f9b3ad45c4bb7471558f1fbd2c81612da3b7"
+    cases+=run_pg17_identity_chain_tests()
+    need(BASE=="9dcdd50169ab290ff26ffb1734829d36c8d18fa3"
+         and BASE_TREE=="d3781b3dcf32b101a748d0e381b78eaec9342ac4"
+         and PUBLIC_PREDECESSOR=="30ea222b7eaaa813c0c16343e2f2e2d8520df353"
          and BASE_NATIVE_TREE=="f8a322bf6af42ceafea21872ebe7da7d09598eb7"
          and EXPECTED_NATIVE_TREE=="f8a322bf6af42ceafea21872ebe7da7d09598eb7"
          and WORKFLOW==Path(".github/workflows/shop-first-sale-integration.yml")
@@ -5856,11 +5967,11 @@ def run_self_tests():
     validate_source_admission(
         fixture_head,[BASE],fixture_head,EXPECTED_NATIVE_TREE,exact_paths)
     cases+=1
-    event={"action":"synchronize","before":BASE,"after":fixture_head}
-    need(matches_sync(event,BASE,fixture_head),"offline_sync_invalid")
+    event={"action":"synchronize","before":PUBLIC_PREDECESSOR,"after":fixture_head}
+    need(matches_sync(event,PUBLIC_PREDECESSOR,fixture_head),"offline_sync_invalid")
     cases+=1
     for key,value in (("action","opened"),("before","2"*40),("after","3"*40)):
-        need(not matches_sync({**event,key:value},BASE,fixture_head),
+        need(not matches_sync({**event,key:value},PUBLIC_PREDECESSOR,fixture_head),
              "offline_sync_mismatch_accepted")
         cases+=1
     native_budget_paths=exact_paths+[
@@ -5909,6 +6020,10 @@ def run_self_tests():
        "source_binding_invalid"),
       (fixture_head,["6"*40],fixture_head,EXPECTED_NATIVE_TREE,exact_paths,
        "source_binding_invalid"),
+      (fixture_head,[PUBLIC_PREDECESSOR],fixture_head,EXPECTED_NATIVE_TREE,exact_paths,
+       "source_binding_invalid"),
+      (fixture_head,["6dccae36e3854d9439ec5203ee9d4143fd64f093"],
+       fixture_head,EXPECTED_NATIVE_TREE,exact_paths,"source_binding_invalid"),
       ("4"*40,[BASE],fixture_head,EXPECTED_NATIVE_TREE,exact_paths,
        "source_binding_invalid"),
       (fixture_head,[BASE],fixture_head,"5"*40,exact_paths,
