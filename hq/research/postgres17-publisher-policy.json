@@ -20,8 +20,8 @@
   ],
   "approval": { "status": "pending", "reviewedBy": null, "reviewedAt": null },
   "blockers": [
-    "The canonical EDB PostgreSQL 17.11-5 signature observation is retained and digest-bound; the publisher policy and isolated-host runtime re-observation remain pending independent review.",
-    "The signer and timestamp raw-DER SHA-256 values remain pending independent policy review.",
+    "The canonical EDB PostgreSQL 17.12-4 signature observation is retained and digest-bound as independently accepted private Stage-1 identity input; publisher-policy approval and isolated-host runtime re-observation remain pending.",
+    "The signer and timestamp raw-DER SHA-256 values match the retained Stage-1 observation but remain pending independent publisher-policy approval.",
     "This pending policy cannot approve a rehearsal profile or authorize installer execution."
   ]
 }

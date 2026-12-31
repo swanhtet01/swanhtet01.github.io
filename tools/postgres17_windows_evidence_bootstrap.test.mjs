@@ -839,7 +839,7 @@ test('pending source registry policy cannot authenticate any production artifact
   assert.equal(inspection.ready, false)
   assert.ok(inspection.blockers.includes('registry_policy_not_reviewed'))
   assert.ok(inspection.blockers.includes('registry_policy_independent_approval_missing'))
-  for (const component of ['python', 'psycopg', 'psycopg_binary', 'openssl', 'node', 'git']) {
+  for (const component of ['python', 'psycopg_binary', 'openssl', 'node', 'git']) {
     assert.ok(inspection.blockers.includes(`registry_component_missing:${component}`))
   }
 })
@@ -1138,4 +1138,70 @@ test('retained evidence verifier requires exact stage schemas and cross-file dig
   } finally {
     await rm(rehearsalDirectory, { recursive: true, force: true })
   }
+})
+
+test('retained pure psycopg source metadata stays exact and pending', async () => {
+  const [policyBytes, metadataBytes] = await Promise.all([
+    readFile(new URL('../hq/research/postgres17-official-source-policy.json', import.meta.url)),
+    readFile(new URL('../hq/research/postgres17-psycopg-3.3.4-pypi-release.json',
+      import.meta.url)),
+  ])
+  const policy = JSON.parse(policyBytes)
+  const artifact = policy.artifacts.find(({ component }) => component === 'psycopg')
+  assert.deepEqual(artifact, {
+    sourceId: 'psycopg-3.3.4-py3-none-any',
+    component: 'psycopg',
+    artifactHost: 'files.pythonhosted.org',
+    metadataHost: 'pypi.org',
+    artifactUrl:
+      'https://files.pythonhosted.org/packages/5c/e0/7b3dee031daae7743609ce3c746565d4a3ed7c2c186479eb48e34e838c64/psycopg-3.3.4-py3-none-any.whl',
+    metadataUrl: 'https://pypi.org/pypi/psycopg/3.3.4/json',
+    packageName: 'psycopg',
+    packageVersion: '3.3.4',
+    platform: 'any',
+    fileName: 'psycopg-3.3.4-py3-none-any.whl',
+    bytes: 213001,
+    sha256: 'b6bbc25ccf05c8fad3b061d9db2ef0909a555171b84b07f29458a447253d679a',
+    metadataKind: 'pypi-json-v1',
+    authenticationMethod: PYPI_RELEASE_JSON_METHOD,
+    authenticationRequirements: {
+      nonYanked: true,
+      packageType: 'bdist_wheel',
+      requiredWheelTag: 'py3-none-any',
+    },
+    metadataBytes: 5932,
+    metadataSha256: '6803e7a5c0bf202fce4b9fd01d8cd1a1d036271652f538baacbc7fe0b88f2f93',
+  })
+  assert.equal(metadataBytes.length, artifact.metadataBytes)
+  assert.equal(sha256(metadataBytes), artifact.metadataSha256)
+
+  const metadata = JSON.parse(metadataBytes)
+  assert.equal(metadata.info.name, artifact.packageName)
+  assert.equal(metadata.info.version, artifact.packageVersion)
+  const wheels = metadata.urls.filter(({ filename }) => filename === artifact.fileName)
+  assert.equal(wheels.length, 1)
+  assert.deepEqual({
+    url: wheels[0].url,
+    size: wheels[0].size,
+    sha256: wheels[0].digests.sha256,
+    packageType: wheels[0].packagetype,
+    yanked: wheels[0].yanked,
+  }, {
+    url: artifact.artifactUrl,
+    size: artifact.bytes,
+    sha256: artifact.sha256,
+    packageType: artifact.authenticationRequirements.packageType,
+    yanked: false,
+  })
+
+  const inspection = inspectOfficialRegistryPolicy(policy)
+  assert.equal(inspection.ready, false)
+  assert.equal(inspection.artifactCount, 1)
+  assert.ok(inspection.blockers.includes('registry_policy_not_reviewed'))
+  assert.ok(inspection.blockers.includes('registry_policy_independent_approval_missing'))
+  assert.ok(!inspection.blockers.includes('registry_component_missing:psycopg'))
+  for (const component of ['python', 'psycopg_binary', 'openssl', 'node', 'git']) {
+    assert.ok(inspection.blockers.includes('registry_component_missing:' + component))
+  }
+  assert.ok(inspection.blockers.includes('registry_bundle_parent_missing:postgresql'))
 })
