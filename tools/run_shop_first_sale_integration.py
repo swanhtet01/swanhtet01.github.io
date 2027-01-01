@@ -5,10 +5,10 @@ import errno
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
-BASE="9dcdd50169ab290ff26ffb1734829d36c8d18fa3"
-BASE_TREE="d3781b3dcf32b101a748d0e381b78eaec9342ac4"
-# One reviewed two-commit advance, never a generic non-native allowance.
-PUBLIC_PREDECESSOR="30ea222b7eaaa813c0c16343e2f2e2d8520df353"
+BASE="bf05334b602f3761cb42e071c4ad53e7df9367cf"
+BASE_TREE="129a7fdaf10d26de7ceba2a07fedbdf85123565a"
+# One reviewed verifier child plus runner-only admission; no generic allowance.
+PUBLIC_PREDECESSOR="7f1a6a99f4fd918805eb86ebcb958def443b87bc"
 PG17_IDENTITY_POSTIMAGES={
     "hq/research/postgres17-edb-source-authenticode-observation.json":
         "50a31e9c023d8c2b63e7e49e429d42b76e6303c2",
@@ -22,6 +22,16 @@ PG17_IDENTITY_POSTIMAGES={
         "e7dc3bd794ec1ecc9aa7f71825ab0bf65e793620",
     "tools/postgres17_windows_evidence_bootstrap.test.mjs":
         "b8e8eec466b587dfeed70f161f9d9e54cae2df11",
+}
+# Exact accepted bf05334b additions. Parent SHA/tree bind all other source;
+# these independent mode/blob/byte pins also protect current working inputs.
+VERIFIER_SOURCE_BINDINGS={
+    'docs/SHOP-NATIVE-SIGNING-READBACK.md':
+        ('571e8dd97537cf9e92df72715fb2d9ce58437419',7454,'5af4fb0caf19ab6cd62b5cf17e54b5223aff7028b40b0c192d70a9e01ca80a07'),
+    'tools/verify_shop_android_release_artifact.py':
+        ('fdfd4b7f52fdedbf1836c4c26d744785a0b9e6bf',13139,'6b20bd267ba2cf922a49d1fee2e1e6ffd3d28a5b80ae171c24a86c43defb1863'),
+    'tools/verify_shop_android_release_artifact_test.py':
+        ('21dd19cc7565de6a7a80feca49a6418a55526412',13168,'3763df22808e20899a6147227914ff4cf8dfadf153ea81cb72eda535355707b3'),
 }
 BASE_NATIVE_TREE="f8a322bf6af42ceafea21872ebe7da7d09598eb7"
 EXPECTED_NATIVE_TREE="f8a322bf6af42ceafea21872ebe7da7d09598eb7"
@@ -5091,7 +5101,7 @@ def validate_workflow_context(environment):
 
 # Hash the runner path and content. Mask only its digest declaration
 # to avoid self-reference. Raw file digests belong in the detached receipt.
-COMPOSITION_SHA256 = "f97521a21c5633e42e5722cf9aeeb49aad2e2d1758542145ba455145944fc79a"
+COMPOSITION_SHA256 = "d21e3bdd5423ea57b8611dd4bc233283de652f984eafb3ef11192a85acb521d0"
 
 def composition_digest(root, names):
     digest = hashlib.sha256()
@@ -5127,17 +5137,36 @@ def validate_pg17_identity_chain(parent_commit,entries):
     need(type(entries) is list and entries==expected,
          "source_pg17_postimages_invalid")
 
+def validate_verifier_postimages(entries):
+    expected=["100644 blob "+pin[0]+"\t"+path
+              for path,pin in VERIFIER_SOURCE_BINDINGS.items()]
+    need(type(entries) is list and entries==expected,
+         "source_verifier_postimages_invalid")
+
+def check_verifier_worktree(root):
+    for name,(_blob,size,digest) in VERIFIER_SOURCE_BINDINGS.items():
+        path=root/name
+        need(not path.is_symlink() and path.is_file() and
+             path.stat().st_size==size,"source_verifier_file_invalid")
+        need(hashlib.sha256(path.read_bytes()).hexdigest()==digest,
+             "source_verifier_digest_mismatch")
+
 def check_observer(root, head, names):
     need(tuple(names)==OBSERVER_PATHS,"changed_paths_invalid")
     need(git(root,"rev-parse","HEAD^^{tree}")==BASE_TREE and
          git(root,"rev-parse","HEAD^:mobile/shop_pos")==BASE_NATIVE_TREE,
          "source_parent_tree_invalid")
-    # fetch-depth: 2 retains the exact parent object, but may hide its parent
-    # from rev-list. Its raw header still binds the reviewed public predecessor;
-    # no fetch or fabricated ancestor is needed. BASE pins the entire object.
+    # fetch-depth: 2 retains exact bf05334b, whose raw header binds public
+    # 7f1a6a99. No grandparent fetch or fabricated ancestor is needed. The
+    # frozen PG17 postimages stay checked; this grants no rehearsal authority.
     validate_pg17_identity_chain(
         git(root,"cat-file","commit","HEAD^"),
         git(root,"ls-tree","HEAD^","--",*PG17_IDENTITY_POSTIMAGES).splitlines())
+    validate_verifier_postimages(
+        git(root,"ls-tree","HEAD^","--",*VERIFIER_SOURCE_BINDINGS).splitlines())
+    validate_verifier_postimages(
+        git(root,"ls-tree","HEAD","--",*VERIFIER_SOURCE_BINDINGS).splitlines())
+    check_verifier_worktree(root)
     need(git(root,"diff","--name-status","--no-renames","HEAD^","HEAD").splitlines()
          ==["M\t"+RUNNER_SOURCE_PATH],
          "source_status_invalid")
@@ -5567,6 +5596,59 @@ def run_kvm_acl_phase_observation_tests():
         RUN_PROGRESS=saved_progress
     return cases
 
+def run_verifier_admission_tests(root):
+    # Same check_observer inputs used by the mounted check_context path.
+    entries=["100644 blob "+pin[0]+"\t"+name
+             for name,pin in VERIFIER_SOURCE_BINDINGS.items()]
+    need(list(VERIFIER_SOURCE_BINDINGS)==[
+        "docs/SHOP-NATIVE-SIGNING-READBACK.md",
+        "tools/verify_shop_android_release_artifact.py",
+        "tools/verify_shop_android_release_artifact_test.py"],
+        "offline_verifier_paths_invalid")
+    validate_verifier_postimages(entries)
+    check_verifier_worktree(root)
+    cases=2
+    mutations=[None,tuple(entries),[],entries[:-1],entries+entries[:1],
+               list(reversed(entries)),entries+["100644 blob "+"0"*40+"\textra"]]
+    for index in range(len(entries)):
+        for altered in (entries[index].replace("100644","100755",1),
+                        entries[index].replace("100644","120000",1),
+                        entries[index].replace(entries[index].split()[2],"0"*40,1)):
+            mutation=list(entries); mutation[index]=altered; mutations.append(mutation)
+    for mutation in mutations:
+        try: validate_verifier_postimages(mutation)
+        except Refuse as error:
+            need(str(error)=="source_verifier_postimages_invalid",
+                 "offline_verifier_postimage_wrong_reason")
+        else: raise Refuse("offline_verifier_postimage_expected_refusal")
+        cases+=1
+    with tempfile.TemporaryDirectory(prefix="shop-verifier-pins-") as temporary:
+        fixture=Path(temporary)
+        for name in VERIFIER_SOURCE_BINDINGS:
+            path=fixture/name; path.parent.mkdir(parents=True,exist_ok=True)
+            path.write_bytes((root/name).read_bytes())
+        check_verifier_worktree(fixture); cases+=1
+        for name in VERIFIER_SOURCE_BINDINGS:
+            path=fixture/name; original=path.read_bytes()
+            for mode,reason in (("bytes","source_verifier_digest_mismatch"),
+                                ("size","source_verifier_file_invalid"),
+                                ("missing","source_verifier_file_invalid"),
+                                ("link","source_verifier_file_invalid")):
+                if mode=="bytes": path.write_bytes(bytes([original[0]^1])+original[1:])
+                elif mode=="size": path.write_bytes(original+b"x")
+                elif mode=="missing": path.unlink()
+                else:
+                    path.unlink(); path.symlink_to(root/name)
+                try: check_verifier_worktree(fixture)
+                except Refuse as error:
+                    need(str(error)==reason,"offline_verifier_file_wrong_reason")
+                else: raise Refuse("offline_verifier_file_expected_refusal")
+                finally:
+                    if path.is_symlink(): path.unlink()
+                    path.write_bytes(original)
+                cases+=1
+    return cases
+
 def run_pg17_identity_chain_tests():
     parent=("tree "+BASE_TREE+"\nparent "+PUBLIC_PREDECESSOR+
             "\nauthor Synthetic Fixture <fixture@example.invalid> 0 +0000\n"+
@@ -5879,7 +5961,9 @@ def run_self_tests():
         cases+=1
     saved_git=git
     saved_environment=dict(os.environ)
+    context_overrides={}
     def context_git(_root,*args):
+        if args in context_overrides: return context_overrides[args]
         if args==("rev-parse","HEAD"): return fixture_head
         if args==("rev-list","--parents","-n","1","HEAD"):
             return fixture_head+" "+BASE
@@ -5893,6 +5977,10 @@ def run_self_tests():
         if args==("ls-tree","HEAD^","--",*PG17_IDENTITY_POSTIMAGES):
             return "\n".join("100644 blob "+blob+"\t"+path
                              for path,blob in PG17_IDENTITY_POSTIMAGES.items())
+        if args in (("ls-tree","HEAD^","--",*VERIFIER_SOURCE_BINDINGS),
+                    ("ls-tree","HEAD","--",*VERIFIER_SOURCE_BINDINGS)):
+            return "\n".join("100644 blob "+pin[0]+"\t"+path
+                             for path,pin in VERIFIER_SOURCE_BINDINGS.items())
         if args==("diff","--name-status","--no-renames","HEAD^","HEAD"):
             return "M\t"+RUNNER_SOURCE_PATH
         if args==("ls-tree","HEAD","--",*OBSERVER_PATHS):
@@ -5905,6 +5993,38 @@ def run_self_tests():
         need(check_context(root)==fixture_head,
              "offline_private_check_context_positive")
         cases+=1
+        # Exercise the mounted admission path, not just a summary predicate.
+        for query,value,reason in (
+          (("rev-list","--parents","-n","1","HEAD"),
+           fixture_head+" "+PUBLIC_PREDECESSOR,"source_binding_invalid"),
+          (("rev-parse","HEAD^^{tree}"),"0"*40,"source_parent_tree_invalid"),
+          (("rev-parse","HEAD^:mobile/shop_pos"),"0"*40,"source_parent_tree_invalid"),
+          (("rev-parse","HEAD:mobile/shop_pos"),"0"*40,"source_native_tree_binding_invalid"),
+          (("diff-tree","--no-commit-id","--name-only","-r","HEAD"),
+           RUNNER_SOURCE_PATH+"\ntools/extra.py","changed_paths_invalid"),
+          (("cat-file","commit","HEAD^"),
+           "tree "+BASE_TREE+"\nparent "+"0"*40+"\n\nfixture",
+           "source_pg17_parent_invalid"),
+          (("ls-tree","HEAD^","--",*PG17_IDENTITY_POSTIMAGES),"",
+           "source_pg17_postimages_invalid"),
+          (("ls-tree","HEAD^","--",*VERIFIER_SOURCE_BINDINGS),"",
+           "source_verifier_postimages_invalid"),
+          (("ls-tree","HEAD","--",*VERIFIER_SOURCE_BINDINGS),"",
+           "source_verifier_postimages_invalid"),
+          (("diff","--name-status","--no-renames","HEAD^","HEAD"),
+           "M\t"+RUNNER_SOURCE_PATH+"\nA\textra","source_status_invalid"),
+          (("ls-tree","HEAD","--",*OBSERVER_PATHS),
+           "100755 blob "+"a"*40+"\t"+RUNNER_SOURCE_PATH,"source_mode_invalid"),
+          (("status","--porcelain","--untracked-files=all"),"?? extra",
+           "checkout_dirty"),
+        ):
+            context_overrides[query]=value
+            try: check_context(root)
+            except Refuse as error:
+                need(str(error)==reason,"offline_verifier_context_wrong_reason")
+            else: raise Refuse("offline_verifier_context_expected_refusal")
+            finally: context_overrides.clear()
+            cases+=1
         os.environ["QA_HEAD_SHA"]=private_sha
         try: check_context(root)
         except Refuse as error:
@@ -5939,10 +6059,13 @@ def run_self_tests():
     finally:
         globals()["git"]=saved_git
         os.environ.clear(); os.environ.update(saved_environment)
+    verifier_cases=run_verifier_admission_tests(root)
+    need(verifier_cases==31,"offline_verifier_admission_case_count")
+    cases+=verifier_cases
     cases+=run_pg17_identity_chain_tests()
-    need(BASE=="9dcdd50169ab290ff26ffb1734829d36c8d18fa3"
-         and BASE_TREE=="d3781b3dcf32b101a748d0e381b78eaec9342ac4"
-         and PUBLIC_PREDECESSOR=="30ea222b7eaaa813c0c16343e2f2e2d8520df353"
+    need(BASE=="bf05334b602f3761cb42e071c4ad53e7df9367cf"
+         and BASE_TREE=="129a7fdaf10d26de7ceba2a07fedbdf85123565a"
+         and PUBLIC_PREDECESSOR=="7f1a6a99f4fd918805eb86ebcb958def443b87bc"
          and BASE_NATIVE_TREE=="f8a322bf6af42ceafea21872ebe7da7d09598eb7"
          and EXPECTED_NATIVE_TREE=="f8a322bf6af42ceafea21872ebe7da7d09598eb7"
          and WORKFLOW==Path(".github/workflows/shop-first-sale-integration.yml")
