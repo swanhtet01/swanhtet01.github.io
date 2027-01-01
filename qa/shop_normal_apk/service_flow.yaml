@@ -1,0 +1,106 @@
+appId: dev.supermega.supermega_shop.qa
+---
+- runFlow:
+    when:
+      true: ${PHASE == "service"}
+    commands:
+      - launchApp
+      - tapOn: '(?s)^ဆက်တင်များ\s+တဘ်\s+(?:5|၅)\s+အနက်\s+(?:5|၅)\s+ခု$'
+      - tapOn: "English"
+      - scrollUntilVisible:
+          element: '(?s)^Service setup\s+Configure services, staff and rooms\.$'
+          direction: DOWN
+          timeout: 15000
+      - tapOn:
+          text: '(?s)^Service setup\s+Configure services, staff and rooms\.$'
+      - tapOn: "Start from a preset"
+      - tapOn: "Massage · 60 min · MMK"
+      - inputText: "2500"
+      - tapOn: "Facial · 45 min · MMK"
+      - inputText: "3000"
+      - tapOn: "Foot massage · 30 min · MMK"
+      - inputText: "2000"
+      - hideKeyboard
+      - scrollUntilVisible:
+          element: '^Staff name \(optional\)$'
+          direction: DOWN
+          timeout: 15000
+      - tapOn: '^Staff name \(optional\)$'
+      - inputText: "Aye"
+      - hideKeyboard
+      - tapOn: "Save services"
+      - scrollUntilVisible:
+          element: '^Open schedule$'
+          direction: DOWN
+          timeout: 15000
+      - tapOn: '^Open schedule$'
+      - tapOn: "New booking"
+      - scrollUntilVisible:
+          element: '^Booking label \(optional\)$'
+          direction: DOWN
+          timeout: 15000
+      - tapOn: '^Booking label \(optional\)$'
+      - inputText: "Fictional Service QA"
+      - hideKeyboard
+      - scrollUntilVisible:
+          element: '^Service$'
+          direction: DOWN
+          timeout: 15000
+      - tapOn: '^Service$'
+      - tapOn: "Massage"
+      - scrollUntilVisible:
+          element: '^Eligible staff$'
+          direction: DOWN
+          timeout: 15000
+      - tapOn: '^Eligible staff$'
+      - tapOn: "Aye"
+      - tapOn: "Save booking"
+      - assertVisible: '(?s)^09:00–10:00\s+Booked\s+Massage\s+Fictional Service QA\s+Staff: Aye\s+Booking: [0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      - scrollUntilVisible:
+          element: '^Check in$'
+          direction: DOWN
+          timeout: 15000
+      - assertVisible: '^Check in$'
+      - tapOn: '^Check in$'
+      - assertVisible: '(?s)^09:00–10:00\s+Checked in\s+Massage\s+Fictional Service QA\s+Staff: Aye\s+Booking: [0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      - scrollUntilVisible:
+          element: '^Charge$'
+          direction: DOWN
+          timeout: 15000
+      - assertVisible: '^Charge$'
+      - tapOn: '^Charge$'
+      - assertVisible: "Receive cash"
+      - tapOn: "Cash received"
+      - eraseText
+      - inputText: "3000"
+      - hideKeyboard
+      - tapOn: "Confirm cash received"
+      - assertVisible: "Saved receipt"
+      - assertVisible: '^Booking: [0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      - assertVisible: "Total: 2,500 MMK"
+      - assertVisible: "Cash received: 3,000 MMK"
+      - assertVisible: "Change: 500 MMK"
+- runFlow:
+    when:
+      true: ${PHASE == "service-reopen"}
+    commands:
+      - launchApp
+      - tapOn:
+          text: '(?s)^Today\s+Tab 1 of 5$'
+      - scrollUntilVisible:
+          element: '^Service schedule$'
+          direction: DOWN
+          timeout: 15000
+      - tapOn: '^Service schedule$'
+      - assertVisible: '(?s)^09:00–10:00\s+Completed\s+Massage\s+Fictional Service QA\s+Staff: Aye\s+Booking: [0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      - scrollUntilVisible:
+          element: '^View sale$'
+          direction: DOWN
+          timeout: 15000
+      - assertVisible: '^View sale$'
+      - tapOn: '^View sale$'
+      - assertVisible: "Saved receipt"
+      - assertVisible: '^Booking: [0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      - assertVisible: "Total: 2,500 MMK"
+      - assertVisible: "Cash received: 3,000 MMK"
+      - assertVisible: "Change: 500 MMK"

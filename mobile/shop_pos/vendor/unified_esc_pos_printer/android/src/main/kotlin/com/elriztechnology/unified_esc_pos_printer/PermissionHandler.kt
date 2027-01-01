@@ -20,15 +20,20 @@ class PermissionHandler(private val context: Context) {
 
     fun setActivity(activity: Activity?) {
         this.activity = activity
+        if (activity == null) {
+            val pending = pendingResult
+            pendingResult = null
+            pending?.success(false)
+        }
     }
 
-    fun requestPermissions(result: MethodChannel.Result) {
+    fun requestPermissions(includeDiscovery: Boolean, result: MethodChannel.Result) {
         // Check what's still missing using the application context. This works
         // even without an Activity (e.g. from a background isolate such as a
         // Firebase Messaging background handler or WorkManager), so callers can
         // proceed when the permissions were already granted in a prior
         // foreground session (issue #12).
-        val needed = getRequiredPermissions().filter {
+        val needed = getRequiredPermissions(includeDiscovery).filter {
             ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
         }
 
@@ -47,8 +52,24 @@ class PermissionHandler(private val context: Context) {
             return
         }
 
+        // Android allows one outstanding request for this request code. Never
+        // overwrite the first MethodChannel result while its system prompt is
+        // open; the second caller can retry once the first request completes.
+        if (pendingResult != null) {
+            result.error(
+                "PERMISSION_REQUEST_IN_PROGRESS",
+                "Bluetooth permission request is already in progress",
+                null,
+            )
+            return
+        }
         pendingResult = result
-        ActivityCompat.requestPermissions(act, needed.toTypedArray(), REQUEST_CODE)
+        try {
+            ActivityCompat.requestPermissions(act, needed.toTypedArray(), REQUEST_CODE)
+        } catch (_: Exception) {
+            pendingResult = null
+            result.success(false)
+        }
     }
 
     fun onRequestPermissionsResult(
@@ -60,25 +81,32 @@ class PermissionHandler(private val context: Context) {
 
         val allGranted = grantResults.isNotEmpty() &&
                 grantResults.all { it == PackageManager.PERMISSION_GRANTED }
-        pendingResult?.success(allGranted)
+        val pending = pendingResult
         pendingResult = null
+        pending?.success(allGranted)
         return true
     }
 
-    private fun getRequiredPermissions(): List<String> {
+    private fun getRequiredPermissions(includeDiscovery: Boolean): List<String> {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            // Android 12+
-            listOf(
-                Manifest.permission.BLUETOOTH_SCAN,
-                Manifest.permission.BLUETOOTH_CONNECT,
-            )
+            if (includeDiscovery) {
+                listOf(
+                    Manifest.permission.BLUETOOTH_SCAN,
+                    Manifest.permission.BLUETOOTH_CONNECT,
+                )
+            } else {
+                listOf(Manifest.permission.BLUETOOTH_CONNECT)
+            }
         } else {
-            // Pre-Android 12
-            listOf(
-                Manifest.permission.BLUETOOTH,
-                Manifest.permission.BLUETOOTH_ADMIN,
-                Manifest.permission.ACCESS_FINE_LOCATION,
-            )
+            if (includeDiscovery) {
+                listOf(
+                    Manifest.permission.BLUETOOTH,
+                    Manifest.permission.BLUETOOTH_ADMIN,
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                )
+            } else {
+                listOf(Manifest.permission.BLUETOOTH)
+            }
         }
     }
 }

@@ -1,0 +1,184 @@
+name: PostgreSQL 17 Windows Capture Admission
+
+on:
+  pull_request:
+    types: [labeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: postgres17-windows-capture-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
+  cancel-in-progress: false
+
+jobs:
+  evidence:
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.action == 'labeled' &&
+      github.event.label.name == 'pg17-windows-capture' &&
+      github.actor_id == '98728123' &&
+      github.event.pull_request.number == 752 &&
+      github.event.pull_request.state == 'open' &&
+      github.event.pull_request.draft == true &&
+      github.event.pull_request.user.id == 98728123 &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.base.repo.full_name == github.repository &&
+      github.event.pull_request.head.ref == 'codex/postgres17-provenance-integration-20261031' &&
+      github.event.pull_request.base.ref == 'codex/shop-main-integration-20261022'
+    runs-on: windows-2022
+    timeout-minutes: 30
+    env:
+      EVENT_NAME: ${{ github.event_name }}
+      EVENT_ACTION: ${{ github.event.action }}
+      LABEL_NAME: ${{ github.event.label.name }}
+      ACTOR_ID: ${{ github.actor_id }}
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+      PR_STATE: ${{ github.event.pull_request.state }}
+      PR_DRAFT: ${{ github.event.pull_request.draft }}
+      PR_AUTHOR_ID: ${{ github.event.pull_request.user.id }}
+      PR_HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
+      PR_BASE_REPOSITORY: ${{ github.event.pull_request.base.repo.full_name }}
+      PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
+      PR_BASE_REF: ${{ github.event.pull_request.base.ref }}
+      EXACT_SHA: ${{ github.event.pull_request.head.sha }}
+      SELECTED_REF: refs/heads/codex/postgres17-provenance-integration-20261031
+      EXPECTED_PARENT_SHA: 2cd7d6818c7886c615d1adbb5658b2c6516ba865
+      EXPECTED_PARENT_TREE: 1046a7c8231e6b2fbd2cd8eb6d2bdebf734776d8
+      EXPECTED_WORKFLOW_PREIMAGE_BLOB: ffb65d79564f25b2fb676a726bb4574d20e94a54
+      EVIDENCE_STAGE: capture
+      PGUSER: ''
+      PGPASSWORD: ''
+    steps:
+      - name: Validate exact PR label admission
+        shell: pwsh
+        run: |
+          if ($env:EVENT_NAME -cne 'pull_request') { throw 'capture_event_invalid' }
+          if ($env:EVENT_ACTION -cne 'labeled') { throw 'capture_action_invalid' }
+          if ($env:LABEL_NAME -cne 'pg17-windows-capture') { throw 'capture_label_invalid' }
+          if ($env:ACTOR_ID -cne '98728123') { throw 'capture_actor_invalid' }
+          if ($env:PR_NUMBER -cne '752') { throw 'capture_pr_invalid' }
+          if ($env:PR_STATE -cne 'open') { throw 'capture_pr_state_invalid' }
+          if ($env:PR_DRAFT -cne 'true') { throw 'capture_pr_draft_invalid' }
+          if ($env:PR_AUTHOR_ID -cne '98728123') { throw 'capture_pr_author_invalid' }
+          if ($env:PR_HEAD_REPOSITORY -cne $env:GITHUB_REPOSITORY) { throw 'capture_head_repository_invalid' }
+          if ($env:PR_BASE_REPOSITORY -cne $env:GITHUB_REPOSITORY) { throw 'capture_base_repository_invalid' }
+          if ($env:PR_HEAD_REF -cne 'codex/postgres17-provenance-integration-20261031') {
+            throw 'capture_head_ref_invalid'
+          }
+          if ($env:PR_BASE_REF -cne 'codex/shop-main-integration-20261022') {
+            throw 'capture_base_ref_invalid'
+          }
+          if ($env:EXACT_SHA -cnotmatch '^[0-9a-f]{40}$') { throw 'exact_sha_invalid' }
+          if ($env:SELECTED_REF -cne ('refs/heads/' + $env:PR_HEAD_REF)) {
+            throw 'capture_selected_ref_invalid'
+          }
+          if ($env:EVIDENCE_STAGE -cne 'capture') { throw 'evidence_stage_invalid' }
+
+      - name: Pin LF checkout behavior
+        shell: pwsh
+        run: |
+          git config --global core.autocrlf false
+          $autocrlf = (git config --global --get core.autocrlf).Trim()
+          if ($LASTEXITCODE -ne 0 -or $autocrlf -cne 'false') {
+            throw 'capture_autocrlf_invalid'
+          }
+
+      - name: Checkout exact PR head without persisted credentials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Verify clean exact direct successor
+        shell: pwsh
+        run: |
+          $head = (git rev-parse HEAD).Trim()
+          $tree = (git rev-parse 'HEAD^{tree}').Trim()
+          $parent = (git rev-parse 'HEAD^1').Trim()
+          $parentTree = (git rev-parse 'HEAD^1^{tree}').Trim()
+          $preimageBlob = (git rev-parse 'HEAD^1:.github/workflows/postgres17-windows-evidence.yml').Trim()
+          if ($head -cne $env:EXACT_SHA) { throw 'checkout_sha_mismatch' }
+          if ($tree -cnotmatch '^[0-9a-f]{40}$') { throw 'checkout_tree_invalid' }
+          if ($parent -cne $env:EXPECTED_PARENT_SHA) { throw 'capture_parent_mismatch' }
+          if ($parentTree -cne $env:EXPECTED_PARENT_TREE) { throw 'capture_parent_tree_mismatch' }
+          if ($preimageBlob -cne $env:EXPECTED_WORKFLOW_PREIMAGE_BLOB) {
+            throw 'capture_workflow_preimage_mismatch'
+          }
+          $changed = @(git diff-tree --no-commit-id --name-only -r HEAD | Sort-Object)
+          $expectedChanged = @(
+            '.github/workflows/postgres17-windows-evidence.yml',
+            'tools/postgres17_windows_evidence_bootstrap.test.mjs'
+          )
+          if ($LASTEXITCODE -ne 0 -or $changed.Count -ne 2 -or
+              ($changed -join "`n") -cne ($expectedChanged -join "`n")) {
+            throw 'capture_changed_paths_invalid'
+          }
+          foreach ($path in $expectedChanged) {
+            $bytes = [System.IO.File]::ReadAllBytes((Join-Path $env:GITHUB_WORKSPACE $path))
+            if ($bytes -contains 13) { throw 'capture_checkout_line_endings_invalid' }
+          }
+          if (git status --porcelain=v1 --untracked-files=all) { throw 'checkout_not_clean' }
+
+      - name: Set up pinned Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22.22.0
+          cache: npm
+
+      - name: Verify source contracts
+        shell: pwsh
+        run: >-
+          node --test
+          tools/postgres17_windows_evidence_bootstrap.test.mjs
+          tools/postgres17_windows_trace_observer.test.mjs
+
+      - name: Run non-executing Capture
+        shell: pwsh
+        run: |
+          $postgresAmbientNames = @('PGUSER', 'PGPASSWORD')
+          foreach ($name in $postgresAmbientNames) {
+            if (-not [string]::IsNullOrEmpty(
+                [Environment]::GetEnvironmentVariable($name, 'Process'))) {
+              throw ('capture_postgres_ambient_override_' + $name.ToLowerInvariant())
+            }
+          }
+          $unexpectedAmbientOverrides = @(
+            'PYTHONPATH', 'PYTHONHOME', 'NODE_PATH', 'GIT_CONFIG', 'GIT_CONFIG_COUNT',
+            'PGHOST', 'PGPORT', 'PGDATABASE', 'PGPASSWORD', 'PGSERVICE',
+            'PGSERVICEFILE', 'CL', '_CL_', 'LINK'
+          )
+          foreach ($name in $unexpectedAmbientOverrides) {
+            if (-not [string]::IsNullOrEmpty(
+                [Environment]::GetEnvironmentVariable($name, 'Process'))) {
+              throw ('capture_unexpected_ambient_override_' + $name.ToLowerInvariant())
+            }
+          }
+          foreach ($name in $postgresAmbientNames) {
+            [Environment]::SetEnvironmentVariable($name, $null, 'Process')
+            if (-not [string]::IsNullOrEmpty(
+                [Environment]::GetEnvironmentVariable($name, 'Process'))) {
+              throw ('capture_postgres_sanitize_failed_' + $name.ToLowerInvariant())
+            }
+          }
+          & ./tools/postgres17_windows_evidence_bootstrap.ps1 `
+            -Stage Capture `
+            -SelectedRef $env:SELECTED_REF `
+            -ExactSha $env:EXACT_SHA `
+            -RepositoryRoot '${{ github.workspace }}' `
+            -OutputDirectory '${{ runner.temp }}\supermega-sanitized-evidence'
+
+      - name: Verify exact sanitized evidence contract
+        shell: pwsh
+        run: node tools/postgres17_windows_evidence_contract.mjs '${{ runner.temp }}\supermega-sanitized-evidence' capture $env:EXACT_SHA
+
+      - name: Upload only allowlisted sanitized JSON
+        if: success()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: postgres17-sanitized-evidence-${{ github.event.pull_request.head.sha }}
+          path: ${{ runner.temp }}\supermega-sanitized-evidence\postgres17-stage1-candidate.json
+          if-no-files-found: error
+          retention-days: 7
+          include-hidden-files: false

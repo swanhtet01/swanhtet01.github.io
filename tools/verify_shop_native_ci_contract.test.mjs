@@ -3,17 +3,50 @@ import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 
 import { verifyShopNativeCiContract } from './verify_shop_native_ci_contract.mjs'
 
-const workflow = await readFile('.github/workflows/shop-native-ci.yml', 'utf8')
+const workflow = (await readFile('.github/workflows/shop-native-ci.yml', 'utf8'))
+  .replaceAll('\r\n', '\n')
 const gradleWrapper = await readFile('mobile/shop_pos/android/gradle/wrapper/gradle-wrapper.properties', 'utf8')
 const qaManifest = await readFile('mobile/shop_pos/android/app/src/qa/AndroidManifest.xml', 'utf8')
+const windowsOverlayScript = await readFile('mobile/shop_pos/windows_overlay/apply.ps1', 'utf8')
+const windowsSecurityBridge = await readFile(
+  'mobile/shop_pos/windows_overlay/runner/connected_security_bridge.cpp',
+  'utf8',
+)
+const windowsCoordinatorHost = await readFile(
+  'mobile/shop_pos/windows_overlay/runner/connected_coordinator_host.cpp',
+  'utf8',
+)
+const windowsSecurityStore = await readFile(
+  'mobile/shop_pos/windows_overlay/runner/connected_security_store.cpp',
+  'utf8',
+)
+const windowsSecurityStoreHeader = await readFile(
+  'mobile/shop_pos/windows_overlay/runner/connected_security_store.h',
+  'utf8',
+)
 const actualTestPaths = (await readdir('mobile/shop_pos/test', { withFileTypes: true }))
   .filter(entry => entry.isFile() && entry.name.endsWith('_test.dart'))
   .map(entry => `test/${entry.name}`)
+
+function windowsMaterialFileName(alias, materialId) {
+  const token = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/
+  if (!token.test(alias) || !token.test(materialId)) return null
+  const field = value => {
+    const bytes = Buffer.from(value, 'utf8')
+    const length = Buffer.alloc(4)
+    length.writeUInt32BE(bytes.length)
+    return Buffer.concat([length, bytes])
+  }
+  return `${createHash('sha256')
+    .update(Buffer.concat([Buffer.from('SMCS1'), field(alias), field(materialId)]))
+    .digest('hex')}.dpapi`
+}
 
 test('Android QA source declares the exact fail-closed recovery capability tuple', () => {
   for (const token of [
@@ -39,14 +72,220 @@ test('native CI retains checksums for the actual Android and Windows QA files', 
   assert.equal(result.androidReleaseArtifactRetained, false)
   assert.equal(result.windowsArtifactKind, 'unsigned')
   assert.equal(result.iosArtifactRetained, false)
-  assert.equal(result.minimumRetentionDays, 14)
+  assert.equal(result.minimumRetentionDays, 1)
+  assert.equal(result.testableCandidateRetentionDays, 3)
+  assert.equal(result.galleryRetentionDays, 14)
   assert.equal(result.flutterVersion, '3.47.8')
   assert.equal(result.gradleDistribution, 'gradle-9.3.1-bin.zip')
   assert.equal(result.gradleDistributionSha256, 'b266d5ff6b90eada6dc3b20cb090e3731302e553a27c5d3e4df1f0d76beaff06')
 })
 
-test('iOS and Windows QA artifacts inspect signing and use canonical source binding', () => {
+test('native CI contract treats LF and CRLF as the same workflow while preserving denials', () => {
+  const lf = workflow.replaceAll('\r\n', '\n')
+  const crlf = lf.replaceAll('\n', '\r\n')
+  const clean = verifyShopNativeCiContract(lf, gradleWrapper, actualTestPaths)
+  assert.equal(clean.ok, true)
+  assert.deepEqual(
+    verifyShopNativeCiContract(crlf, gradleWrapper, actualTestPaths).failures,
+    clean.failures,
+  )
+  const unsafe = crlf.replace('persist-credentials: false', 'persist-credentials: true')
+  assert.ok(verifyShopNativeCiContract(unsafe, gradleWrapper, actualTestPaths)
+    .failures.includes('native_checkout_credentials_persisted_or_unspecified'))
+})
+
+test('Android release diagnostic stays executable inside the unsigned-release gate', () => {
+  const invocation = 'printf \'%s\' "$release_output" | node "$GITHUB_WORKSPACE/tools/classify_shop_android_build_output.mjs"'
+  const missing = verifyShopNativeCiContract(workflow.replace(invocation, ''), gradleWrapper, actualTestPaths)
+  assert.ok(missing.failures.includes('android_release_diagnostic_invocation_missing'))
+
+  const skipped = verifyShopNativeCiContract(
+    workflow.replace('if [ "$release_marker" = absent ]; then', 'if false; then'),
+    gradleWrapper,
+    actualTestPaths,
+  )
+  assert.ok(skipped.failures.includes('android_release_diagnostic_invocation_missing'))
+
+  const duplicated = verifyShopNativeCiContract(
+    workflow.replace(invocation, `${invocation}\n            ${invocation}`),
+    gradleWrapper,
+    actualTestPaths,
+  )
+  assert.ok(duplicated.failures.includes('android_release_diagnostic_invocation_missing'))
+
+  const noStatusLine = verifyShopNativeCiContract(
+    workflow.replace('unsigned_release_flutter_status=%s marker=%s release_apk=%s', 'unsigned_release_status_removed'),
+    gradleWrapper,
+    actualTestPaths,
+  )
+  assert.ok(noStatusLine.failures.includes('android_release_diagnostic_invocation_missing'))
+
+  const aggregateInvocation = 'printf \'%s\' "$aggregate_output" | node "$GITHUB_WORKSPACE/tools/classify_shop_android_build_output.mjs"'
+  const missingAggregate = verifyShopNativeCiContract(
+    workflow.replace(aggregateInvocation, ''), gradleWrapper, actualTestPaths,
+  )
+  assert.ok(missingAggregate.failures.includes('android_release_diagnostic_invocation_missing'))
+
+  const skippedAggregate = verifyShopNativeCiContract(
+    workflow.replace('if [ "$aggregate_marker" = absent ]; then', 'if false; then'),
+    gradleWrapper, actualTestPaths,
+  )
+  assert.ok(skippedAggregate.failures.includes('android_release_diagnostic_invocation_missing'))
+
+  const noAggregateStatus = verifyShopNativeCiContract(
+    workflow.replace('unsigned_release_gradle_status=%s marker=%s release_apk=%s', 'unsigned_aggregate_status_removed'),
+    gradleWrapper, actualTestPaths,
+  )
+  assert.ok(noAggregateStatus.failures.includes('android_release_diagnostic_invocation_missing'))
+})
+
+test('Native CI triggers for every Android release diagnostic source file', () => {
+  const required = [
+    'tools/classify_shop_android_build_output.mjs',
+    'tools/classify_shop_android_build_output.test.mjs',
+    'tools/verify_shop_native_ci_contract.mjs',
+    'tools/verify_shop_native_ci_contract.test.mjs',
+  ]
+  assert.equal(verifyShopNativeCiContract(workflow, gradleWrapper, actualTestPaths).ok, true)
+  for (const path of required) {
+    const omitted = workflow.replace(`      - "${path}"\n`, '')
+    assert.ok(verifyShopNativeCiContract(omitted, gradleWrapper, actualTestPaths)
+      .failures.includes('native_diagnostic_path_filter_missing'), path)
+  }
+})
+
+test('held-sale layout remains a bounded fail-closed Android gate', () => {
+  const heldSale = [
+    '      - name: Check held-sale desktop catalog in isolation',
+    "        run: timeout --signal=TERM --kill-after=10s 90s flutter test test/widget_checkout_test.dart --plain-name 'held-sale desktop catalog keeps its product controls visible' --reporter expanded --timeout 60s",
+  ].join('\n')
+  assert.equal(workflow.split(heldSale).length - 1, 1)
+  const nextStep = workflow.indexOf('\n      - name:', workflow.indexOf(heldSale) + heldSale.length)
+  const block = workflow.slice(workflow.indexOf(heldSale), nextStep)
+  assert.doesNotMatch(block, /continue-on-error:|\n        if:/)
+})
+test('compiled Local Pilot contract remains an unchanged early Android gate', () => {
+  const localPilot = '      - name: Build and inspect isolated Android Local Pilot\n'
+  const interruption = '      - name: Run real Flutter process-interruption scenarios\n'
+  assert.equal(workflow.split(localPilot).length - 1, 1)
+  assert.ok(workflow.indexOf(localPilot) < workflow.indexOf(interruption))
+  assert.ok(workflow.includes(
+    'python3 ../../tools/verify_shop_android_local_pilot_apk.py \\\n'
+      + '            --apk build/app/outputs/flutter-apk/app-localpilot-debug.apk',
+  ))
+})
+test('both built Android flavors must pass the compiled backup check before retention', () => {
+  const productionStep = [
+    '      - name: Verify compiled Android production backup policy',
+    '        working-directory: ${{ github.workspace }}',
+    '        run: python3 tools/verify_shop_android_apk_backup.py --profile production --apk mobile/shop_pos/build/app/outputs/flutter-apk/app-production-debug.apk',
+  ].join('\n')
+  const qaStep = [
+    '      - name: Verify compiled Android QA backup policy',
+    '        working-directory: ${{ github.workspace }}',
+    '        run: python3 tools/verify_shop_android_apk_backup.py --profile qa --apk app-qa-debug.apk',
+  ].join('\n')
+  assert.ok(workflow.includes(productionStep), 'production APK check must be a real step')
+  assert.ok(workflow.includes(qaStep), 'QA APK check must be a real step')
+
+  for (const [mutated, expected] of [
+    [workflow.replace(productionStep, ''), 'android_production_compiled_backup_policy_not_verified'],
+    [workflow.replace(qaStep, ''), 'android_qa_compiled_backup_policy_not_verified'],
+    [workflow.replace(productionStep, productionStep.replace('--profile production', '--profile qa')),
+      'android_production_compiled_backup_policy_not_verified'],
+    [workflow.replace(qaStep, qaStep.replace('--profile qa', '--profile production')),
+      'android_qa_compiled_backup_policy_not_verified'],
+    [workflow.replace(productionStep, productionStep.replace('app-production-debug.apk', 'app-qa-debug.apk')),
+      'android_production_compiled_backup_policy_not_verified'],
+    [workflow.replace(qaStep, qaStep.replace('app-qa-debug.apk', 'app-production-debug.apk')),
+      'android_qa_compiled_backup_policy_not_verified'],
+    [workflow.replace(productionStep, productionStep.replace('        run:', '        if: false\n        run:')),
+      'android_production_compiled_backup_policy_not_verified'],
+    [workflow.replace(qaStep, qaStep.replace('        run:', '        continue-on-error: true\n        run:')),
+      'android_qa_compiled_backup_policy_not_verified'],
+    [workflow.replace(productionStep, `${productionStep}\n\n${productionStep}`),
+      'android_production_compiled_backup_policy_not_verified'],
+    [workflow.replace(qaStep, `${qaStep}\n\n${qaStep}`),
+      'android_qa_compiled_backup_policy_not_verified'],
+  ]) {
+    const result = verifyShopNativeCiContract(mutated, gradleWrapper, actualTestPaths)
+    assert.ok(result.failures.includes(expected), expected)
+  }
+
+  const productionEarly = workflow.replace(productionStep, '')
+    .replace('      - name: Build Android debug APK', `${productionStep}\n\n      - name: Build Android debug APK`)
+  assert.ok(verifyShopNativeCiContract(productionEarly, gradleWrapper, actualTestPaths)
+    .failures.includes('android_production_compiled_backup_policy_not_verified_order'))
+  const qaLate = workflow.replace(qaStep, '')
+    .replace('      - name: Hash Android QA artifact', `${qaStep}\n\n      - name: Hash Android QA artifact`)
+  assert.ok(verifyShopNativeCiContract(qaLate, gradleWrapper, actualTestPaths)
+    .failures.includes('android_qa_compiled_backup_policy_not_verified_order'))
+})
+
+test('visual capture remains bounded and reports its terminal status', () => {
+  for (const [token, failure] of [
+    [
+      'visual_capture_start budget_seconds=420 per_test_timeout_seconds=60',
+      'native_visual_capture_test_not_separately_bounded',
+    ],
+    [
+      'timeout --signal=TERM --kill-after=10s 420s flutter test test/visual_capture_test.dart --update-goldens --reporter expanded --timeout 60s',
+      'native_visual_capture_test_not_separately_bounded',
+    ],
+    [
+      'visual_capture_status=$?',
+      'native_visual_capture_status_not_captured',
+    ],
+    [
+      'visual_capture_complete status=$visual_capture_status elapsed_seconds=$visual_capture_elapsed',
+      'native_visual_capture_diagnostics_missing',
+    ],
+    [
+      'if [ "$visual_capture_status" -ne 0 ]; then',
+      'native_visual_capture_failure_not_propagated',
+    ],
+    [
+      'exit "$visual_capture_status"',
+      'native_visual_capture_failure_not_propagated',
+    ],
+  ]) {
+    const result = verifyShopNativeCiContract(
+      workflow.replace(token, 'visual-capture-control-omitted'),
+      gradleWrapper,
+      actualTestPaths,
+    )
+    assert.ok(result.failures.includes(failure), failure)
+  }
+  const staleBudget = workflow
+    .replace(
+      'visual_capture_start budget_seconds=420 per_test_timeout_seconds=60',
+      'visual_capture_start budget_seconds=300 per_test_timeout_seconds=60',
+    )
+    .replace(
+      'timeout --signal=TERM --kill-after=10s 420s flutter test test/visual_capture_test.dart --update-goldens --reporter expanded --timeout 60s',
+      'timeout --signal=TERM --kill-after=10s 300s flutter test test/visual_capture_test.dart --update-goldens --reporter expanded --timeout 60s',
+    )
+  const staleResult = verifyShopNativeCiContract(
+    staleBudget,
+    gradleWrapper,
+    actualTestPaths,
+  )
+  assert.equal(
+    staleResult.failures.filter(
+      (failure) => failure === 'native_visual_capture_test_not_separately_bounded',
+    ).length,
+    2,
+  )
+})
+
+test('Android, iOS and Windows QA artifacts inspect signing and use canonical source binding', () => {
   for (const [command, failure] of [
+    ['apksigner" verify --verbose --print-certs app-qa-debug.apk', 'android_qa_signature_not_verified'],
+    ['flutter --version --machine > app-qa-debug.apk.toolchain.json', 'android_qa_observed_toolchain_missing'],
+    [
+      'node tools/write_shop_qa_artifact_manifest.mjs --platform android --artifact app-qa-debug.apk --checksum app-qa-debug.apk.sha256 --toolchain app-qa-debug.apk.toolchain.json --signing app-qa-debug.apk.signing.json --identity app-qa-debug.apk.identity.json --output app-qa-debug.apk.manifest',
+      'android_qa_canonical_manifest_missing',
+    ],
     ['codesign -dv --verbose=4', 'ios_qa_signature_not_inspected'],
     ['code object is not signed at all', 'ios_qa_unsigned_result_not_verified'],
     ['flutter --version --machine > Runner.app.zip.toolchain.json', 'ios_qa_observed_toolchain_missing'],
@@ -71,10 +310,144 @@ test('iOS and Windows QA artifacts inspect signing and use canonical source bind
   }
 })
 
-test('native CI retains exactly the contracted 18-file public gallery artifact', () => {
+test('Android canonical publication rechecks exact source and clears release signing inputs', () => {
+  for (const [token, failure] of [
+    ['git diff --exit-code', 'android_qa_clean_source_precheck_missing'],
+    ['test "$(git rev-parse HEAD)" = "${{ github.sha }}"', 'android_qa_source_head_recheck_missing'],
+    ['sha256sum --check "${RUNNER_TEMP}/shop-build-identity.sha256"', 'android_qa_generated_identity_recheck_missing'],
+    ['"buildIdentitySha256": os.environ["BUILD_IDENTITY_SHA256"]', 'android_qa_generated_identity_not_bound'],
+    ["test -z \"$changed_paths\" || test \"$changed_paths\" = 'mobile/shop_pos/lib/shop_build_identity.g.dart'", 'android_qa_source_drift_recheck_missing'],
+    ['test "$untracked_before_manifest" = "$expected_before_manifest"', 'android_qa_untracked_source_drift_recheck_missing'],
+    ['test "$untracked_after_manifest" = "$expected_after_manifest"', 'android_qa_untracked_source_drift_recheck_missing'],
+    ['re.fullmatch(r"lib/([^/]+)/[^/]+\\.so", line)', 'android_qa_abi_inventory_not_root_anchored'],
+    ['apksigner_jar="$android_sdk_root/build-tools/$build_tools_version/lib/apksigner.jar"', 'android_qa_apksigner_jar_not_bound'],
+    ["ORG_GRADLE_PROJECT_SHOP_ANDROID_KEYSTORE_PATH: ''", 'android_qa_ci_may_inherit_signing_credentials:SHOP_ANDROID_KEYSTORE_PATH'],
+  ]) {
+    const result = verifyShopNativeCiContract(
+      workflow.replaceAll(token, 'android-canonical-control-omitted'),
+      gradleWrapper,
+      actualTestPaths,
+    )
+    assert.ok(result.failures.includes(failure), failure)
+  }
+})
+
+test('both generated Windows runners apply the fail-closed security overlay', () => {
+  assert.equal(
+    workflow.split('& .\\windows_overlay\\apply.ps1').length - 1,
+    2,
+  )
+  const missing = verifyShopNativeCiContract(
+    workflow.replace('& .\\windows_overlay\\apply.ps1', 'echo overlay-omitted'),
+    gradleWrapper,
+    actualTestPaths,
+  )
+  assert.ok(
+    missing.failures.includes('windows_connected_security_overlay_missing'),
+  )
+  for (const token of [
+    'connected_coordinator_host.cpp',
+    'connected_coordinator_host.h',
+    'connected_security_bridge.cpp',
+    'connected_security_store.cpp',
+    'windows_security_overlay_registration_anchor_invalid',
+    'advapi32.lib',
+    'bcrypt.lib',
+    'crypt32.lib',
+    'windows_security_overlay_destination_exists',
+  ]) {
+    assert.ok(windowsOverlayScript.includes(token), token)
+  }
+  assert.ok(windowsSecurityBridge.includes('result->NotImplemented()'))
+  assert.ok(windowsSecurityBridge.includes('SupportsPersistentNonExportableEd25519'))
+  assert.ok(windowsSecurityBridge.includes('RegisterConnectedCoordinatorHostChannel(engine, false)'))
+  for (const token of [
+    'call.method_name() == "readTrustedTimeClock"',
+    'supermega.connected-trusted-time-platform-clock-request.v1',
+    'windows_system_boot_identifier_get_tick_count64_v1',
+    'NtQuerySystemInformation',
+    'kSystemBootEnvironmentInformation = 90',
+    'environment.boot_identifier',
+    'std::any_of(guid',
+    'GetTickCount64()',
+    'BCryptHashData',
+    'connected_trusted_time_platform_clock_unavailable',
+  ]) {
+    assert.ok(windowsSecurityBridge.includes(token), token)
+  }
+  assert.ok(
+    windowsSecurityBridge.indexOf(
+      'call.method_name() == "readTrustedTimeClock"',
+    ) < windowsSecurityBridge.indexOf('if (IsKnownMethod(call.method_name()))'),
+  )
+  assert.equal(windowsSecurityBridge.includes('GetSystemTime'), false)
+  assert.equal(windowsSecurityBridge.includes('system_clock'), false)
+  assert.ok(windowsSecurityStore.includes('CRYPTPROTECT_UI_FORBIDDEN'))
+  assert.ok(windowsSecurityStore.includes('PROTECTED_DACL_SECURITY_INFORMATION'))
+  assert.ok(windowsSecurityStore.includes("std::vector<uint8_t> identity{'S', 'M', 'C', 'S', '1'}"))
+  assert.ok(windowsSecurityStore.includes('BCryptHashData'))
+  assert.ok(windowsSecurityStore.includes('SupportsPersistentNonExportableEd25519() { return false; }'))
+  assert.ok(windowsSecurityStoreHeader.includes('class IdentityMetadataStore'))
+  assert.ok(windowsSecurityStoreHeader.includes('class PersistentEd25519KeyStore'))
+})
+
+test('Windows coordinator host stays visible, single-owner, and default-off', () => {
+  for (const token of [
+    'connected_coordinator_host_v1',
+    'supermega.connected-coordinator-host-status.v1',
+    'Local\\\\SuperMegaShopConnectedCoordinatorHostV1',
+    'call.method_name() == "status"',
+    'call.method_name() == "start"',
+    'call.method_name() == "markListening"',
+    'call.method_name() == "stop"',
+    'supermega.connected-coordinator-host-request.v1',
+    'connected_site_disabled',
+    'coordinator_start_rejected',
+    'transportListening',
+    'sharedWritesAvailable',
+    'restartCleanupComplete',
+    'visibleStatusRequired',
+    'CreateMutexW',
+    'WAIT_ABANDONED',
+    'ReleaseOwnership()',
+    'coordinator_listener_transition_invalid',
+    'coordinator_already_started',
+  ]) {
+    assert.ok(windowsCoordinatorHost.includes(token), token)
+  }
+  for (const forbidden of [
+    /\bHttpServer\b/,
+    /\bWSAStartup\b/,
+    /\bsocket\s*\(/,
+    /\blisten\s*\(/,
+    /\bbind\s*\(/,
+    /\bconnect\s*\(/,
+  ]) {
+    assert.equal(forbidden.test(windowsCoordinatorHost), false, forbidden)
+  }
+})
+
+test('Windows sealed-state filenames are digest-only and collision resistant', () => {
+  const colon = windowsMaterialFileName('shop:counter', 'tls:stream')
+  const upper = windowsMaterialFileName('Foo', 'tls')
+  const lower = windowsMaterialFileName('foo', 'tls')
+  const reserved = windowsMaterialFileName('CON', 'NUL')
+  for (const name of [colon, upper, lower, reserved]) {
+    assert.match(name, /^[0-9a-f]{64}\.dpapi$/)
+    assert.equal(name.includes(':'), false)
+  }
+  assert.notEqual(upper, lower)
+  assert.equal(windowsMaterialFileName('../escape', 'tls'), null)
+  assert.equal(windowsMaterialFileName('alias', '..\\escape'), null)
+  assert.equal(windowsMaterialFileName('a'.repeat(129), 'tls'), null)
+  assert.equal(windowsMaterialFileName('alias', 'm'.repeat(129)), null)
+})
+
+test('native CI retains exactly the contracted 20-file public gallery artifact', () => {
   const lastGalleryPath = 'mobile/shop_pos/test/goldens/shop_today_820_my.png'
   for (const changed of [
     workflow.replace('mobile/shop_pos/test/goldens/shop_checkout_1200_en.png\n', ''),
+    workflow.replace('mobile/shop_pos/test/goldens/shop_sell_820_en.png\n', ''),
     workflow.replace(
       'mobile/shop_pos/test/goldens/shop_checkout_1200_en.png',
       'mobile/shop_pos/test/goldens/shop_checkout_1200_en.png\n            mobile/shop_pos/test/goldens/shop_checkout_1200_en.png',
@@ -123,7 +496,7 @@ test('Android QA label is parsed structurally from the built manifest', () => {
     'xml.etree.ElementTree',
     'findall("application")',
     'apps[0].get(android + "label")',
-    'sys.exit(None if valid else "shop_android_qa_identity_or_capability_mismatch")',
+    'raise SystemExit("shop_android_qa_identity_or_capability_mismatch")',
   ]) {
     const missing = verifyShopNativeCiContract(
       workflow.replace(token, 'label-inspection-omitted'),
@@ -142,7 +515,7 @@ test('Android QA analyzer is resolved from one consistent runner SDK root', () =
     'test -x "$analyzer"',
   ]) {
     const missing = verifyShopNativeCiContract(
-      workflow.replace(token, 'sdk-analyzer-discovery-omitted'),
+      workflow.replaceAll(token, 'sdk-analyzer-discovery-omitted'),
       gradleWrapper,
     )
     assert.ok(missing.failures.includes('android_qa_postbuild_analyzer_not_pinned_to_sdk'))
@@ -159,12 +532,14 @@ test('Android QA analyzer is resolved from one consistent runner SDK root', () =
 })
 
 test('Android QA label parser fails closed for wrong, missing, duplicate, and malformed manifests', async () => {
-  const parser = workflow.match(/python3 -c '([^'\n]+)' "\$manifest_xml"/)?.[1]
+  const parser = workflow.match(/python3 - "\$manifest_xml" app-qa-debug\.apk\.files\.txt app-qa-debug\.apk\.identity\.json <<'PY'\n([\s\S]*?)\n          PY/)?.[1]
+    ?.split('\n').map(line => line.replace(/^          /, '')).join('\n')
   assert.ok(parser, 'workflow must retain an executable Android manifest parser')
   const directory = await mkdtemp(join(tmpdir(), 'shop-android-qa-manifest-'))
   try {
     const fixtures = [
-      { name: 'valid.xml', source: '<manifest xmlns:android="http://schemas.android.com/apk/res/android"><application android:label="Shop QA"><meta-data android:name="dev.supermega.shop.qa.capabilityContract" android:value="supermega.shop.android-qa-capabilities.v1"/><meta-data android:name="dev.supermega.shop.qa.evidenceContract" android:value="supermega.shop.synthetic-qa-evidence.v1"/><meta-data android:name="dev.supermega.shop.qa.scopedEncryptedRestore" android:value="true"/><meta-data android:name="dev.supermega.shop.qa.scopedSyntheticExport" android:value="true"/><meta-data android:name="dev.supermega.shop.qa.generalExternalFileAccess" android:value="false"/></application></manifest>', status: 0 },
+      { name: 'valid.xml', source: '<manifest xmlns:android="http://schemas.android.com/apk/res/android" platformBuildVersionCode="36"><application android:label="Shop QA"><meta-data android:name="dev.supermega.shop.qa.capabilityContract" android:value="supermega.shop.android-qa-capabilities.v1"/><meta-data android:name="dev.supermega.shop.qa.evidenceContract" android:value="supermega.shop.synthetic-qa-evidence.v1"/><meta-data android:name="dev.supermega.shop.qa.scopedEncryptedRestore" android:value="true"/><meta-data android:name="dev.supermega.shop.qa.scopedSyntheticExport" android:value="true"/><meta-data android:name="dev.supermega.shop.qa.generalExternalFileAccess" android:value="false"/></application></manifest>', files: '/assets/packages/printer/lib/resources/asset.bin\n/lib/\n/lib/armeabi-v7a/\n/lib/armeabi-v7a/libapp.so\n/lib/arm64-v8a/\n/lib/arm64-v8a/libapp.so\n/lib/x86_64/\n/lib/x86_64/libapp.so\n', status: 0 },
+      { name: 'malformed-lib.xml', source: '<manifest xmlns:android="http://schemas.android.com/apk/res/android" platformBuildVersionCode="36"><application android:label="Shop QA"><meta-data android:name="dev.supermega.shop.qa.capabilityContract" android:value="supermega.shop.android-qa-capabilities.v1"/><meta-data android:name="dev.supermega.shop.qa.evidenceContract" android:value="supermega.shop.synthetic-qa-evidence.v1"/><meta-data android:name="dev.supermega.shop.qa.scopedEncryptedRestore" android:value="true"/><meta-data android:name="dev.supermega.shop.qa.scopedSyntheticExport" android:value="true"/><meta-data android:name="dev.supermega.shop.qa.generalExternalFileAccess" android:value="false"/></application></manifest>', files: '/lib/resources/not-a-shared-object\n', status: 1 },
       { name: 'wrong.xml', source: '<manifest xmlns:android="http://schemas.android.com/apk/res/android"><application android:label="Shop"/></manifest>', status: 1 },
       { name: 'wrong-capability.xml', source: '<manifest xmlns:android="http://schemas.android.com/apk/res/android"><application android:label="Shop QA"><meta-data android:name="dev.supermega.shop.qa.capabilityContract" android:value="supermega.shop.android-qa-capabilities.v999"/></application></manifest>', status: 1 },
       { name: 'unsafe-external.xml', source: '<manifest xmlns:android="http://schemas.android.com/apk/res/android"><application android:label="Shop QA"><meta-data android:name="dev.supermega.shop.qa.generalExternalFileAccess" android:value="true"/></application></manifest>', status: 1 },
@@ -175,12 +550,28 @@ test('Android QA label parser fails closed for wrong, missing, duplicate, and ma
     ]
     for (const fixture of fixtures) {
       const path = join(directory, fixture.name)
+      const filesPath = join(directory, `${fixture.name}.files`)
+      const outputPath = join(directory, `${fixture.name}.json`)
       await writeFile(path, fixture.source, 'utf8')
-      const result = spawnSync('python3', ['-c', parser, path], {
+      await writeFile(filesPath, fixture.files ?? '/lib/arm64-v8a/libapp.so\n', 'utf8')
+      const result = spawnSync('python3', ['-c', parser, path, filesPath, outputPath], {
         encoding: 'utf8',
-        env: { ...process.env, PYTHONOPTIMIZE: '1' },
+        env: {
+          ...process.env,
+          PYTHONOPTIMIZE: '1',
+          APPLICATION_ID: 'dev.supermega.supermega_shop.qa',
+          VERSION_CODE: '1',
+          VERSION_NAME: '1.0.0',
+          MIN_SDK: '24',
+          TARGET_SDK: '36',
+          BUILD_IDENTITY_SHA256: '9'.repeat(64),
+        },
       })
       assert.equal(result.status, fixture.status, fixture.name)
+      if (fixture.status === 0) {
+        const identity = JSON.parse(await readFile(outputPath, 'utf8'))
+        assert.deepEqual(identity.abis, ['arm64-v8a', 'armeabi-v7a', 'x86_64'])
+      }
     }
   } finally {
     await rm(directory, { recursive: true, force: true })
@@ -195,11 +586,74 @@ test('native CI pins one exact Flutter SDK across production and QA native jobs'
   assert.ok(mutable.failures.includes('flutter_sdk_not_exactly_pinned_for_all_native_jobs'))
   assert.ok(mutable.failures.includes('flutter_sdk_uses_mutable_stable_channel'))
 
-  const missingGuard = verifyShopNativeCiContract(
-    workflow.replace('npm run shop:native:ci-contract:verify', 'true'),
+  const toolchainCommand = 'npm run shop:native:ci-contract:verify'
+  const replaceJobToolchainGuard = (
+    source,
+    jobName,
+    nextJobName,
+    replacement,
+  ) => {
+    const start = source.indexOf(`  ${jobName}:\n`)
+    const end = source.indexOf(`\n  ${nextJobName}:\n`, start)
+    assert.ok(start >= 0 && end > start)
+    const job = source.slice(start, end)
+    assert.equal(job.split(toolchainCommand).length - 1, 1)
+    return source.slice(0, start)
+      + job.replace(toolchainCommand, replacement)
+      + source.slice(end)
+  }
+  for (const [jobName, nextJobName] of [
+    ['flutter-test-admission', 'flutter-test-shards'],
+    ['flutter-test-shards', 'android-build'],
+    ['android-build', 'android'],
+  ]) {
+    for (const [label, replacement] of [
+      ['removed', 'true'],
+      ['comment', `true\n        # ${toolchainCommand}`],
+      [
+        'environment',
+        `true\n        env:\n          SHOP_INERT_COMMAND: '${toolchainCommand}'`,
+      ],
+    ]) {
+      const missingJobGuard = verifyShopNativeCiContract(
+        replaceJobToolchainGuard(
+          workflow,
+          jobName,
+          nextJobName,
+          replacement,
+        ),
+        gradleWrapper,
+      )
+      assert.ok(
+        missingJobGuard.failures.includes(
+          `native_toolchain_contract_command_missing:${jobName}`,
+        ),
+        `${jobName}:${label}`,
+      )
+    }
+  }
+
+  const missingAllGuards = verifyShopNativeCiContract(
+    workflow.replaceAll(toolchainCommand, 'true'),
     gradleWrapper,
   )
-  assert.ok(missingGuard.failures.includes('native_toolchain_contract_command_missing'))
+  assert.ok(
+    missingAllGuards.failures.includes(
+      'native_toolchain_contract_command_missing',
+    ),
+  )
+  for (const jobName of [
+    'flutter-test-admission',
+    'flutter-test-shards',
+    'android-build',
+  ]) {
+    assert.ok(
+      missingAllGuards.failures.includes(
+        `native_toolchain_contract_command_missing:${jobName}`,
+      ),
+      jobName,
+    )
+  }
 
   const missingQaFormat = verifyShopNativeCiContract(
     workflow.replaceAll('lib/shop_runtime_scope.dart', 'lib/shop_runtime_scope_omitted.dart'),
@@ -210,6 +664,19 @@ test('native CI pins one exact Flutter SDK across production and QA native jobs'
   const missingCorrectionFormat = verifyShopNativeCiContract(
     workflow.replaceAll('lib/shop_correction_consumption.dart', 'lib/shop_correction_consumption_omitted.dart'),
     gradleWrapper,
+  )
+
+  const missingSuccessorFormat = verifyShopNativeCiContract(
+    workflow.replace(
+      '            lib/shop_connected_trusted_time_client_store.dart \\\n',
+      '',
+    ),
+    gradleWrapper,
+  )
+  assert.ok(
+    missingSuccessorFormat.failures.includes(
+      'connected_successor_format_gate_missing:lib/shop_connected_trusted_time_client_store.dart',
+    ),
   )
   assert.ok(
     missingCorrectionFormat.failures.includes(
@@ -230,7 +697,7 @@ test('native CI checkouts never persist the workflow credential', () => {
     workflow.replace('uses: actions/checkout@', 'uses: actions/not-checkout@'),
     gradleWrapper,
   )
-  assert.ok(missingCheckout.failures.includes('native_checkout_step_count_not_exactly_six'))
+  assert.ok(missingCheckout.failures.includes('native_checkout_step_count_not_exactly_eight'))
 
   const persisted = verifyShopNativeCiContract(
     workflow.replace('persist-credentials: false', 'persist-credentials: true'),
@@ -282,75 +749,105 @@ test('native CI checkouts never persist the workflow credential', () => {
   )
 })
 
-test('production identity is generated only after every default-profile test shard', () => {
-  const generatedTooEarly = verifyShopNativeCiContract(
+test('Android QA readback checkout remains exact-source and same-run guarded', () => {
+  const readback = workflow.match(/\n  android-qa-original-zip-readback:[\s\S]*?(?=\n  ios-qa:)/)?.[0]
+  assert.ok(readback)
+  const changeReadback = mutate => workflow.replace(readback, mutate(readback))
+  const readbackCheckout = readback.match(
+    /      - name: Check out exact merge source[\s\S]*?(?=\n\n      - name: Require)/,
+  )?.[0]
+  assert.ok(readbackCheckout)
+  const cases = [
+    [workflow.replace(readback, ''), 'android_qa_readback_job_missing_or_duplicate'],
+    [workflow.replace('\n  ios-qa:', `${readback}\n  ios-qa:`), 'android_qa_readback_job_missing_or_duplicate'],
+    [changeReadback(block => block.replace(`${readbackCheckout}\n\n`, '')),
+      'android_qa_readback_checkout_invalid'],
+    [changeReadback(block => block.replace('\n\n      - name: Require',
+      `\n\n${readbackCheckout}\n\n      - name: Require`)), 'android_qa_readback_checkout_invalid'],
+    [changeReadback(block => block.replace(
+      'actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803',
+      'actions/checkout@0000000000000000000000000000000000000000',
+    )), 'android_qa_readback_checkout_invalid'],
+    [changeReadback(block => block.replace('ref: ${{ github.sha }}', 'ref: ${{ github.ref }}')),
+      'android_qa_readback_checkout_invalid'],
+    [changeReadback(block => block.replace(
+      '        with:\n          ref: ${{ github.sha }}',
+      '        env:\n          ref: ${{ github.sha }}',
+    )), 'android_qa_readback_checkout_invalid'],
+    [changeReadback(block => block.replace('persist-credentials: false', 'persist-credentials: true')),
+      'native_checkout_credentials_persisted_or_unspecified'],
+    [changeReadback(block => block.replace(
+      '          ref: ${{ github.sha }}\n          persist-credentials: false',
+      '          ref: ${{ github.sha }}\n        env:\n          persist-credentials: false',
+    )), 'native_checkout_credentials_persisted_or_unspecified'],
+    [changeReadback(block => block.replace("github.event.pull_request.number == 752", 'true')),
+      'android_qa_readback_job_unrestricted'],
+    [changeReadback(block => block.replace(
+      '[[ "$QA_ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]]', 'true',
+    )), 'android_qa_readback_artifact_binding_invalid'],
+    [changeReadback(block => block.replace(
+      '[[ "$QA_ARTIFACT_DIGEST" =~ ^[0-9a-f]{64}$ ]]',
+      '[[ "$QA_ARTIFACT_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]',
+    )), 'android_qa_readback_artifact_binding_invalid'],
+    [changeReadback(block => block.replace('skip-decompress: true', 'skip-decompress: false')),
+      'android_qa_readback_artifact_binding_invalid'],
+    [changeReadback(block => block.replace(
+      'test "$(git rev-parse HEAD)" = "$QA_MERGE_SHA"',
+      'true',
+    )), 'android_qa_readback_artifact_binding_invalid'],
+    [changeReadback(block => block.replace(
+      '      - name: Verify ZIP, six members and source identity',
+      '      - name: Verify ZIP, six members and source identity\n        if: false',
+    )), 'android_qa_readback_artifact_binding_invalid'],
+    [changeReadback(block => block.replace(
+      'artifact-ids: ${{ needs.android-qa.outputs.qa_artifact_id }}',
+      'artifact-ids: 0',
+    )), 'android_qa_readback_artifact_binding_invalid'],
+    [workflow.replace('qa_artifact_digest: ${{ steps.qa_upload.outputs.artifact-digest }}',
+      'qa_artifact_digest: unset'), 'android_qa_readback_artifact_binding_invalid'],
+  ]
+  for (const [changed, failure] of cases) {
+    const result = verifyShopNativeCiContract(changed, gradleWrapper)
+    assert.ok(result.failures.includes(failure), failure)
+  }
+})
+
+test('every default-profile test remains admitted exactly once', () => {
+  for (const path of [
+    'test/shop_member_identity_test.dart',
+    'test/shop_mmk_input_test.dart',
+    'test/shop_pending_cash_checkout_test.dart',
+    'test/shop_sqlite_full_recovery_test.dart',
+    'test/shop_connected_trusted_time_client_store_test.dart',
+  ]) {
+    const omitted = verifyShopNativeCiContract(
+      workflow.replace('                ' + path + '\n', ''),
+      gradleWrapper,
+      actualTestPaths,
+    )
+    assert.ok(
+      omitted.failures.includes('native_test_shard_assignment_missing:' + path),
+      path,
+    )
+  }
+
+  const duplicatePath = 'test/shop_mmk_input_test.dart'
+  const duplicated = verifyShopNativeCiContract(
     workflow.replace(
-      '      - name: Check first-sale widget in isolation',
-      '      - name: Generate Android production identity\n        run: node tools/generate_shop_build_identity.mjs --platform android --profile production\n\n      - name: Check first-sale widget in isolation',
+      '                ' + duplicatePath + '\n',
+      '                ' + duplicatePath + '\n                ' + duplicatePath + '\n',
     ),
     gradleWrapper,
+    actualTestPaths,
   )
-  assert.ok(generatedTooEarly.failures.includes('android_production_identity_generated_before_default_profile_tests'))
-
-  const omittedShard = verifyShopNativeCiContract(
-    workflow.replaceAll('test/shop_member_identity_test.dart', 'test/omitted_member_identity_test.dart'),
-    gradleWrapper,
-  )
-  assert.ok(omittedShard.failures.includes('native_test_shard_missing:test/shop_member_identity_test.dart'))
-
-  const omittedMmkShard = verifyShopNativeCiContract(
-    workflow.replaceAll('test/shop_mmk_input_test.dart', 'test/omitted_mmk_input_test.dart'),
-    gradleWrapper,
-  )
-  assert.ok(omittedMmkShard.failures.includes('native_test_shard_missing:test/shop_mmk_input_test.dart'))
-
-  const omittedPendingCashShard = verifyShopNativeCiContract(
-    workflow.replaceAll(
-      'test/shop_pending_cash_checkout_test.dart',
-      'test/omitted_pending_cash_checkout_test.dart',
-    ),
-    gradleWrapper,
-  )
-  assert.ok(
-    omittedPendingCashShard.failures.includes(
-      'native_test_shard_missing:test/shop_pending_cash_checkout_test.dart',
-    ),
-  )
-
-  const omittedSqliteFullShard = verifyShopNativeCiContract(
-    workflow.replaceAll(
-      'test/shop_sqlite_full_recovery_test.dart',
-      'test/omitted_sqlite_full_recovery_test.dart',
-    ),
-    gradleWrapper,
-  )
-  assert.ok(
-    omittedSqliteFullShard.failures.includes(
-      'native_test_shard_missing:test/shop_sqlite_full_recovery_test.dart',
-    ),
-  )
-
-  const duplicatedMmkShard = verifyShopNativeCiContract(
-    workflow.replace(
-      '            test/shop_mmk_input_test.dart \\',
-      '            test/shop_mmk_input_test.dart \\\n            test/shop_mmk_input_test.dart \\',
-    ),
-    gradleWrapper,
-  )
-  assert.ok(duplicatedMmkShard.failures.includes('native_test_shard_duplicate:test/shop_mmk_input_test.dart'))
-
-  const duplicatedMmkFormatGate = verifyShopNativeCiContract(
-    workflow.replace(
-      'dart format lib/camera_barcode_scanner.dart',
-      'dart format test/shop_mmk_input_test.dart lib/camera_barcode_scanner.dart',
-    ),
-    gradleWrapper,
-  )
-  assert.ok(duplicatedMmkFormatGate.failures.includes('qa_dart_format_gate_duplicate:test/shop_mmk_input_test.dart'))
+  assert.ok(duplicated.failures.includes(
+    'native_test_shard_assignment_duplicate:' + duplicatePath,
+  ))
 
   const missingInventoryGate = verifyShopNativeCiContract(
     workflow.replace('diff -u /tmp/shop-test-files.expected /tmp/shop-test-files.actual', 'true'),
     gradleWrapper,
+    actualTestPaths,
   )
   assert.ok(missingInventoryGate.failures.includes('native_test_inventory_equality_gate_missing'))
 
@@ -359,98 +856,108 @@ test('production identity is generated only after every default-profile test sha
     gradleWrapper,
     actualTestPaths,
   )
-  assert.ok(
-    missingWorkerInventory.failures.includes('native_test_inventory_does_not_match_filesystem'),
-  )
+  assert.ok(missingWorkerInventory.failures.includes(
+    'native_test_inventory_does_not_match_filesystem',
+  ))
 
-  const missingProcessHarness = verifyShopNativeCiContract(
-    workflow.replace(
-      'FLUTTER_BIN="$flutter_bin" timeout --signal=TERM --kill-after=10s 180s python3 scripts/test_shop_process_interruption.py',
-      'true',
-    ),
-    gradleWrapper,
-  )
-  assert.ok(
-    missingProcessHarness.failures.includes('native_process_interruption_harness_not_bounded_or_missing'),
-  )
+  for (const [command, failure] of [
+    [
+      'FLUTTER_BIN="$flutter_bin" timeout --signal=TERM --kill-after=10s 300s python3 scripts/test_shop_process_interruption.py',
+      'native_process_interruption_harness_not_bounded_or_missing',
+    ],
+    [
+      'FLUTTER_BIN="$flutter_bin" timeout --signal=TERM --kill-after=10s 360s python3 scripts/test_cloud_feed_process_interruption.py',
+      'native_cloud_feed_interruption_harness_not_bounded_or_missing',
+    ],
+  ]) {
+    const missing = verifyShopNativeCiContract(workflow.replace(command, 'true'), gradleWrapper)
+    assert.ok(missing.failures.includes(failure), failure)
+  }
 })
-
-test('default-profile test shards share one evidence-backed aggregate budget', () => {
-  const widened = verifyShopNativeCiContract(
-    workflow.replace(
-      'SHOP_FLUTTER_TEST_AGGREGATE_BUDGET_SECONDS: "300"',
-      'SHOP_FLUTTER_TEST_AGGREGATE_BUDGET_SECONDS: "360"',
-    ),
-    gradleWrapper,
-  )
-  assert.ok(
-    widened.failures.includes(
-      'native_test_aggregate_budget_not_bounded_to_300_seconds',
-    ),
+test('default-profile shards use a complete bounded parallel schedule', () => {
+  assert.deepEqual(
+    verifyShopNativeCiContract(workflow, gradleWrapper, actualTestPaths).failures,
+    [],
   )
 
-  const missingStart = verifyShopNativeCiContract(
-    workflow.replace(
-      'started_at="$(date +%s)"',
-      'true',
-    ),
-    gradleWrapper,
-  )
-  assert.ok(
-    missingStart.failures.includes('native_test_aggregate_budget_start_missing'),
-  )
+  const mutations = [
+    ['timeout-minutes: 120', 'timeout-minutes: 60',
+      'native_android_job_timeout_not_120_minutes'],
+    ['timeout-minutes: 10', 'timeout-minutes: 11',
+      'native_test_admission_timeout_invalid'],
+    ['timeout-minutes: 30', 'timeout-minutes: 31',
+      'native_parallel_shard_job_timeout_invalid'],
+    ['needs: flutter-test-admission', 'needs: []',
+      'native_parallel_shards_not_admission_gated'],
+    ['needs:\n      - android-build\n      - flutter-test-shards',
+      'needs:\n      - android-build',
+      'native_android_aggregate_needs_invalid'],
+    ['if: ${{ always() }}', 'if: ${{ success() }}',
+      'native_android_aggregate_not_always_evaluated'],
+    ['test "$SHOP_ANDROID_BUILD_RESULT" = "success"', 'true',
+      'native_android_build_result_not_fail_closed'],
+    ['test "$SHOP_FLUTTER_SHARDS_RESULT" = "success"', 'true',
+      'native_android_shard_result_not_fail_closed'],
 
-  const unboundedPersistence = verifyShopNativeCiContract(
-    workflow.replace(
-      'TMPDIR="$persistence_tmp" timeout --signal=TERM --kill-after=10s "${SHOP_FLUTTER_TEST_AGGREGATE_BUDGET_SECONDS}s" flutter test --concurrency=1',
-      'TMPDIR="$behavior_tmp" flutter test --concurrency=2',
-    ),
-    gradleWrapper,
-  )
-  assert.ok(
-    unboundedPersistence.failures.includes(
-      'native_persistence_shard_not_bounded_or_sequential',
-    ),
-  )
+    ['fail-fast: false', 'fail-fast: true',
+      'native_parallel_shards_fail_fast_enabled'],
+    ['max-parallel: 14', 'max-parallel: 13',
+      'native_parallel_shard_capacity_invalid'],
+    ['          - shard: connected\n            budget: 600',
+      '          - shard: connected\n            budget: 601',
+      'native_parallel_shard_matrix_invalid'],
+    ['          - shard: persistence_backup\n            budget: 900',
+      '          - shard: persistence_backup\n            budget: 600',
+      'native_parallel_shard_matrix_invalid'],
+    ['600|900) ;;', '600|900|1200) ;;',
+      'native_parallel_shard_budget_allowlist_missing'],
+    ['set -euo pipefail', 'set -uo pipefail',
+      'native_parallel_shard_shell_not_fail_closed'],
+    ['rm -rf -- "$shard_tmp" || status=1', 'true',
+      'native_parallel_shard_cleanup_missing'],
+    ['test ! -e "$shard_tmp" || status=1', 'true',
+      'native_parallel_shard_cleanup_readback_missing'],
+    ['if [ "$shard_status" -eq 124 ]; then', 'if false; then',
+      'native_parallel_shard_timeout_status_not_classified'],
+    ['if [ "$shard_status" -ne 0 ]; then', 'if false; then',
+      'native_parallel_shard_nonzero_status_not_classified'],
+    ['test "$shard_status" -eq 0', 'true',
+      'native_parallel_shard_status_not_fail_closed'],
+  ]
+  for (const [before, after, failure] of mutations) {
+    const result = verifyShopNativeCiContract(
+      workflow.replace(before, after),
+      gradleWrapper,
+      actualTestPaths,
+    )
+    assert.ok(result.failures.includes(failure), failure)
+  }
 
-  const unboundedBehavior = verifyShopNativeCiContract(
+  const wrongConnected = verifyShopNativeCiContract(
     workflow.replace(
-      'TMPDIR="$behavior_tmp" timeout --signal=TERM --kill-after=10s "${SHOP_FLUTTER_TEST_AGGREGATE_BUDGET_SECONDS}s" flutter test --concurrency=1',
-      'TMPDIR="$behavior_tmp" flutter test --concurrency=2',
+      '                test/shop_connected_site_database_adapter_test.dart\n',
+      '                test/shop_connected_site_replica_store_test.dart\n',
     ),
     gradleWrapper,
+    actualTestPaths,
   )
-  assert.ok(
-    unboundedBehavior.failures.includes(
-      'native_behavior_shard_not_bounded_or_sequential',
-    ),
-  )
+  assert.ok(wrongConnected.failures.includes(
+    'native_connected_shard_inventory_or_order_wrong',
+  ))
+  assert.ok(wrongConnected.failures.includes(
+    'native_test_shard_assignment_duplicate:test/shop_connected_site_replica_store_test.dart',
+  ))
 
-  const missingElapsedGuard = verifyShopNativeCiContract(
+  const serialSchedule = verifyShopNativeCiContract(
     workflow.replace(
-      'if [ "$elapsed" -gt "$SHOP_FLUTTER_TEST_AGGREGATE_BUDGET_SECONDS" ]; then',
-      'if false; then',
+      'name: Run bounded Flutter test shard',
+      'name: Run isolated Flutter test shards',
     ),
     gradleWrapper,
+    actualTestPaths,
   )
-  assert.ok(
-    missingElapsedGuard.failures.includes(
-      'native_test_aggregate_budget_elapsed_guard_missing',
-    ),
-  )
-
-  const sharedTemp = verifyShopNativeCiContract(
-    workflow.replace(
-      'persistence_tmp="$(mktemp -d "${RUNNER_TEMP}/shop-persistence.XXXXXX")"',
-      'persistence_tmp="$behavior_tmp"',
-    ),
-    gradleWrapper,
-  )
-  assert.ok(
-    sharedTemp.failures.includes('native_persistence_shard_temp_isolation_missing'),
-  )
+  assert.ok(serialSchedule.failures.includes('native_serial_flutter_shard_schedule_retained'))
 })
-
 test('Gradle wrapper uses the checksum-pinned 9.3.1 bin distribution', () => {
   const mutableArchive = verifyShopNativeCiContract(
     workflow,
@@ -516,9 +1023,32 @@ test('no-codesign iOS output cannot be retained as an installable artifact', () 
   assert.ok(result.failures.includes('unsigned_ios_build_must_not_be_retained_as_installable'))
 })
 
-test('native QA artifacts remain available through the launch window', () => {
-  const result = verifyShopNativeCiContract(workflow.replaceAll('retention-days: 14', 'retention-days: 7'))
-  assert.ok(result.failures.includes('native_artifact_retention_below_launch_window'))
+test('native artifact retention policy is exact and storage bounded', () => {
+  const swapped = workflow
+    .replace(
+      /(name: supermega-shop-android-production-debug-\$\{\{ github\.sha \}\}[\s\S]*?retention-days:) 3/,
+      '$1 1',
+    )
+    .replace(
+      /(name: synthetic-qa-promotion-ineligible-\$\{\{ github\.sha \}\}-sha-256-android[\s\S]*?retention-days:) 1/,
+      '$1 3',
+    )
+  for (const mutation of [
+    workflow.replace('retention-days: 14', 'retention-days: 3'),
+    workflow.replace('retention-days: 3', 'retention-days: 2'),
+    workflow.replace('retention-days: 1', 'retention-days: 2'),
+  ]) {
+    const result = verifyShopNativeCiContract(mutation)
+    assert.ok(result.failures.includes('native_artifact_retention_policy_invalid'))
+  }
+  const swappedResult = verifyShopNativeCiContract(swapped)
+  assert.ok(swappedResult.failures.includes(
+    'native_artifact_retention_binding_invalid:supermega-shop-android-production-debug-${{ github.sha }}',
+  ))
+  assert.ok(swappedResult.failures.includes(
+    'native_artifact_retention_binding_invalid:synthetic-qa-promotion-ineligible-${{ github.sha }}-sha-256-android',
+  ))
+  assert.ok(!swappedResult.failures.includes('native_artifact_retention_policy_invalid'))
 })
 
 test('Android release packaging stays fail-closed and unretained', () => {
@@ -544,4 +1074,43 @@ test('Android release packaging stays fail-closed and unretained', () => {
     ),
   )
   assert.ok(retainedRelease.failures.includes('unauthorized_android_release_artifact_retained'))
+})
+
+test('Android jobs use exact dependency-only Gradle caches before locked resolution', () => {
+  assert.deepEqual(verifyShopNativeCiContract(workflow, gradleWrapper, actualTestPaths).failures, [])
+  const mutations = [
+    workflow.replace('actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9', 'actions/cache@v6'),
+    workflow.replace('            ~/.gradle/caches/modules-2/files-2.1', '            ~/.gradle/caches'),
+    workflow.replace("          key: shop-gradle-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles(", "          key: shop-gradle-${{ runner.os }}-${{ hashFiles("),
+    workflow.replace(/      - name: Cache Gradle dependencies[\s\S]*?\n\n(?=      - name: Resolve locked dependencies)/, ''),
+  ]
+  for (const mutation of mutations) {
+    const failures = verifyShopNativeCiContract(mutation, gradleWrapper, actualTestPaths).failures
+    assert.ok(failures.includes('android_gradle_dependency_cache_invalid') || failures.includes('android_qa_gradle_dependency_cache_invalid'))
+  }
+})
+
+test('three-template formatting and new shard admission fail closed', () => {
+  assert.deepEqual(verifyShopNativeCiContract(workflow, gradleWrapper, actualTestPaths).failures, [])
+  const missingFormat = verifyShopNativeCiContract(
+    workflow.replace('            lib/shop_service_cash_store.dart', '            lib/shop_service_cash_store_omitted.dart'),
+    gradleWrapper,
+    actualTestPaths,
+  )
+  assert.ok(missingFormat.failures.includes('three_template_format_gate_missing:lib/shop_service_cash_store.dart'))
+
+  const mutatingFormat = verifyShopNativeCiContract(
+    workflow.replace('      - name: Check three-template Dart formatting\n        run: |\n          dart format --output=none --set-exit-if-changed',
+      '      - name: Check three-template Dart formatting\n        run: |\n          dart format'),
+    gradleWrapper,
+    actualTestPaths,
+  )
+  assert.ok(mutatingFormat.failures.includes('three_template_format_gate_not_fail_closed'))
+
+  const missingServiceShard = verifyShopNativeCiContract(
+    workflow.replace('              test/shop_service_cash_store_test.dart', '              test/shop_service_cash_store_omitted_test.dart'),
+    gradleWrapper,
+    actualTestPaths,
+  )
+  assert.ok(missingServiceShard.failures.includes('native_test_shard_assignment_missing:test/shop_service_cash_store_test.dart'))
 })

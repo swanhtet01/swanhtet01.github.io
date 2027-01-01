@@ -9,6 +9,7 @@ import 'package:supermega_shop/shop_cafe_order_screen.dart';
 import 'package:supermega_shop/shop_cafe_order_contract.dart';
 import 'package:supermega_shop/shop_cafe_kitchen_entitlement.dart';
 import 'package:supermega_shop/shop_cafe_order_store.dart';
+import 'package:supermega_shop/shop_copy.dart';
 import 'package:supermega_shop/shop_database.dart';
 import 'package:supermega_shop/shop_models.dart';
 
@@ -39,6 +40,25 @@ class _DelayedCafeCatalogReadDatabase extends ShopDatabase {
     readCalls += 1;
     if (delayReads) await allowReads.future;
     return super.readActiveProducts();
+  }
+}
+
+class _DelayedCafeCashReadDatabase extends ShopDatabase {
+  _DelayedCafeCashReadDatabase() : super(NativeDatabase.memory());
+
+  final allowCashRead = Completer<void>();
+  bool delayCashRead = false;
+
+  @override
+  Future<ShopPendingCashCheckout?> readPendingCashCheckout({
+    required String checkoutKind,
+    required String subjectId,
+  }) async {
+    if (delayCashRead) await allowCashRead.future;
+    return super.readPendingCashCheckout(
+      checkoutKind: checkoutKind,
+      subjectId: subjectId,
+    );
   }
 }
 
@@ -89,6 +109,7 @@ void main() {
 
   Future<void> addLine(
     WidgetTester tester, {
+    bool compact = false,
     bool modifier = false,
     String remark = '',
     String area = '',
@@ -112,16 +133,34 @@ void main() {
       );
     }
     if (station == 'bar') {
+      if (compact) {
+        await tester.ensureVisible(
+          find.byKey(const ValueKey('cafe-preparation-station')),
+        );
+        await tester.pumpAndSettle();
+      }
       await tester.tap(find.byKey(const ValueKey('cafe-preparation-station')));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Bar').last);
       await tester.pumpAndSettle();
     }
     if (modifier) {
+      if (compact) {
+        await tester.ensureVisible(
+          find.byKey(const ValueKey('cafe-modifier:no-sugar@1')),
+        );
+        await tester.pumpAndSettle();
+      }
       await tester.tap(find.byKey(const ValueKey('cafe-modifier:no-sugar@1')));
     }
     if (remark.isNotEmpty) {
       await tester.enterText(find.byKey(const ValueKey('cafe-remark')), remark);
+    }
+    if (compact) {
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('cafe-add-line-confirm')),
+      );
+      await tester.pumpAndSettle();
     }
     await tester.tap(find.byKey(const ValueKey('cafe-add-line-confirm')));
     await tester.pumpAndSettle();
@@ -413,6 +452,264 @@ void main() {
       await openScreen(tester, database, myanmar: true);
       expect(find.textContaining('စက်အတွင်း ပို့ပြီး'), findsOneWidget);
     } finally {
+      await database.close();
+    }
+  });
+
+  testWidgets(
+    'operator keeps one no-sugar order through table move ready cash and receipt',
+    (tester) async {
+      tester.view.physicalSize = const Size(820, 480);
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final database = ShopDatabase(NativeDatabase.memory());
+      try {
+        await database.addProduct(
+          id: 'coffee',
+          name: 'Tea',
+          priceMmk: 2500,
+          openingStock: 3,
+        );
+        await openScreen(tester, database);
+        await addLine(
+          tester,
+          compact: true,
+          modifier: true,
+          table: 'T-04',
+          station: 'bar',
+        );
+        expect(find.byType(FloatingActionButton), findsNothing);
+        expect(
+          find.ancestor(
+            of: find.byKey(const ValueKey('cafe-new-order')),
+            matching: find.byType(AppBar),
+          ),
+          findsOneWidget,
+        );
+        final store = ShopCafeOrderStore(
+          database,
+          kitchenEntitlement: premiumKitchen,
+        );
+        final created = (await store.readActive()).single;
+        final orderId = created.ticket.id;
+        final lineId = created.ticket.lines.single.id;
+        expect(created.ticket.lines.single.modifiers.single.id, 'no-sugar');
+        expect(created.ticket.serviceContext?.tableLabel, 'T-04');
+        expect(await database.countSales(), 0);
+        expect((await database.readActiveProducts()).single.onHand, 3);
+
+        final advance = find.byKey(ValueKey('cafe-kitchen-advance:$lineId'));
+        await tester.tap(advance);
+        await tester.pumpAndSettle();
+        expect(find.textContaining('Preparing locally'), findsOneWidget);
+        await tester.tap(find.byKey(ValueKey('cafe-move:$orderId')));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.byKey(const ValueKey('cafe-move-table')),
+          'T-09',
+        );
+        await tester.pump();
+        expect(
+          tester
+              .widget<FilledButton>(
+                find.byKey(const ValueKey('cafe-move-confirm')),
+              )
+              .onPressed,
+          isNotNull,
+        );
+        await tester.tap(find.byKey(const ValueKey('cafe-move-confirm')));
+        await tester.pumpAndSettle();
+        final afterMove = (await store.read(orderId))!;
+        expect(afterMove.ticket.serviceContext?.tableLabel, 'T-09');
+        expect(find.textContaining('Table: T-09'), findsOneWidget);
+        expect(find.textContaining('Preparing locally'), findsOneWidget);
+
+        await tester.tap(advance);
+        await tester.pumpAndSettle();
+        expect(find.textContaining('Ready locally'), findsOneWidget);
+        final ready = (await store.read(orderId))!;
+        expect(ready.ticket.id, orderId);
+        expect(ready.ticket.serviceContext?.tableLabel, 'T-09');
+        expect(ready.ticket.lines.single.modifiers.single.id, 'no-sugar');
+        expect(await database.countSales(), 0);
+        expect((await database.readActiveProducts()).single.onHand, 3);
+        final movementsBefore = await database.countStockMovements();
+        final outboxBefore = await database.countOutboxOperations();
+
+        await tester.tap(find.byKey(ValueKey('cafe-complete:$orderId')));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.byKey(const ValueKey('cafe-cash-given')),
+          '2500',
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const ValueKey('cafe-complete-cash-confirm')),
+        );
+        await tester.pumpAndSettle();
+
+        final receipt = (await database.readRecentSales()).single;
+        final completed = await database
+            .customSelect(
+              'SELECT state, completed_sale_id FROM shop_cafe_orders WHERE id = ?',
+              variables: [Variable<String>(orderId)],
+            )
+            .getSingle();
+        expect(completed.read<String>('state'), 'completed');
+        expect(completed.read<String>('completed_sale_id'), receipt.id);
+        expect(find.text(receipt.id), findsOneWidget);
+        await tester.tap(
+          find.byKey(const ValueKey('cafe-completion-view-receipt')),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey('cafe-saved-receipt')),
+          findsOneWidget,
+        );
+        expect(find.text('Tea — No sugar × 1'), findsOneWidget);
+        expect(await database.countSales(), 1);
+        expect((await database.readActiveProducts()).single.onHand, 2);
+        expect(await database.countStockMovements(), movementsBefore + 1);
+        expect(await database.countOutboxOperations(), outboxBefore + 1);
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await openScreen(tester, database);
+        expect(await store.readActive(), isEmpty);
+        final replay = (await store.read(orderId))!;
+        expect(replay.state, 'completed');
+        expect(replay.completedSaleId, receipt.id);
+        expect(replay.ticket.serviceContext?.tableLabel, 'T-09');
+        expect(replay.ticket.lines.single.modifiers.single.id, 'no-sugar');
+        final saved = (await store.readSavedReceiptPresentation(
+          receipt.id,
+          myanmar: false,
+        ))!;
+        expect(saved.verifiedCafeBinding, isTrue);
+        expect(saved.receipt.id, receipt.id);
+        expect(saved.lines.single.productName, 'Tea — No sugar');
+        expect(await database.countSales(), 1);
+        expect((await database.readActiveProducts()).single.onHand, 2);
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await database.close();
+      }
+    },
+  );
+
+  for (final myanmar in [false, true]) {
+    testWidgets('new cafe order stays reachable at phone width '
+        '${myanmar ? 'MY' : 'EN'}', (tester) async {
+      tester.view.physicalSize = const Size(390, 800);
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final database = await readyDatabase();
+      try {
+        await openScreen(tester, database, myanmar: myanmar);
+        final newOrder = find.byKey(const ValueKey('cafe-new-order'));
+        expect(newOrder, findsOneWidget);
+        expect(find.byType(FloatingActionButton), findsNothing);
+        final bounds = tester.getRect(newOrder);
+        expect(bounds.left, greaterThanOrEqualTo(0));
+        expect(bounds.right, lessThanOrEqualTo(390));
+        await tester.tap(newOrder);
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey('cafe-product:coffee')),
+          findsOneWidget,
+        );
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await database.close();
+      }
+    });
+  }
+
+  for (final myanmar in [false, true]) {
+    testWidgets('new cafe order stays reachable at tablet landscape '
+        '${myanmar ? 'MY' : 'EN'}', (tester) async {
+      tester.view.physicalSize = const Size(820, 480);
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final database = await readyDatabase();
+      try {
+        await openScreen(tester, database, myanmar: myanmar);
+        final newOrder = find.byKey(const ValueKey('cafe-new-order'));
+        expect(newOrder.hitTestable(), findsOneWidget);
+        expect(find.text(myanmar ? 'မှာစာသစ်' : 'New order'), findsOneWidget);
+        final bounds = tester.getRect(newOrder);
+        expect(bounds.left, greaterThanOrEqualTo(0));
+        expect(bounds.right, lessThanOrEqualTo(820));
+        expect(bounds.top, greaterThanOrEqualTo(0));
+        expect(bounds.bottom, lessThanOrEqualTo(480));
+        expect(bounds.height, greaterThanOrEqualTo(48));
+        await tester.tap(newOrder);
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey('cafe-product:coffee')),
+          findsOneWidget,
+        );
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await database.close();
+      }
+    });
+  }
+
+  testWidgets('phone order controls do not shift during cash read', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final database = _DelayedCafeCashReadDatabase();
+    try {
+      await database.addProduct(
+        id: 'coffee',
+        name: 'Tea',
+        priceMmk: 2500,
+        openingStock: 3,
+      );
+      await openScreen(tester, database);
+      await addLine(tester, table: 'T-04');
+      final orderId = (await ShopCafeOrderStore(
+        database,
+      ).readActive()).single.ticket.id;
+      final orderCard = find.byKey(ValueKey('cafe-order:$orderId'));
+      final cash = find.byKey(ValueKey('cafe-complete:$orderId'));
+      final newOrder = find.byKey(const ValueKey('cafe-new-order'));
+      await tester.ensureVisible(cash);
+      await tester.pumpAndSettle();
+      final cardTop = tester.getTopLeft(orderCard);
+      final newOrderBounds = tester.getRect(newOrder);
+
+      database.delayCashRead = true;
+      await tester.tap(cash);
+      await tester.pump();
+      expect(tester.getTopLeft(orderCard), cardTop);
+      expect(tester.getRect(newOrder), newOrderBounds);
+      expect(tester.widget<FilledButton>(newOrder).onPressed, isNull);
+
+      database.allowCashRead.complete();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Not yet'));
+      await tester.pumpAndSettle();
+      expect(await database.countSales(), 0);
+      expect((await database.readActiveProducts()).single.onHand, 3);
+    } finally {
+      if (!database.allowCashRead.isCompleted) {
+        database.allowCashRead.complete();
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
       await database.close();
     }
   });
@@ -1309,7 +1606,23 @@ void main() {
         expect((await database.readActiveProducts()).single.onHand, 4);
         expect(await database.countStockMovements(), stockMovementsBefore + 1);
         expect(await database.countOutboxOperations(), outboxBefore + 1);
-        expect(find.text('Sale saved'), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('cafe-sale-completion')),
+          findsOneWidget,
+        );
+        expect(find.text('Sale complete'), findsOneWidget);
+        await tester.tap(
+          find.byKey(const ValueKey('cafe-completion-new-order')),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey('cafe-product:coffee')),
+          findsOneWidget,
+        );
+        expect(await database.countSales(), 1);
+        expect((await database.readActiveProducts()).single.onHand, 4);
+        expect(await database.countStockMovements(), stockMovementsBefore + 1);
+        expect(await database.countOutboxOperations(), outboxBefore + 1);
       } finally {
         await database.close();
       }
@@ -1399,11 +1712,150 @@ void main() {
 
       expect(await database.countSales(), 1);
       expect((await database.readActiveProducts()).single.onHand, 4);
-      expect(find.textContaining('Change 2,000 MMK'), findsOneWidget);
+      expect(find.text('Change: 2,000 MMK'), findsOneWidget);
     } finally {
       await database.close();
     }
   });
+
+  testWidgets(
+    'cafe completion makes the next order and localized saved receipt explicit',
+    (tester) async {
+      tester.view.physicalSize = const Size(820, 1000);
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = 1.4;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+      for (final myanmar in [false, true]) {
+        final database = ShopDatabase(NativeDatabase.memory());
+        try {
+          await database.addProduct(
+            id: 'coffee',
+            name: 'Tea',
+            priceMmk: 2500,
+            openingStock: 3,
+          );
+          await openScreen(tester, database, myanmar: myanmar);
+          await addLine(tester, modifier: true);
+          final order = (await ShopCafeOrderStore(
+            database,
+          ).readActive()).single;
+          final movementsBefore = await database.countStockMovements();
+          final outboxBefore = await database.countOutboxOperations();
+
+          await tester.tap(
+            find.byKey(ValueKey('cafe-complete:${order.ticket.id}')),
+          );
+          await tester.pumpAndSettle();
+          await tester.enterText(
+            find.byKey(const ValueKey('cafe-cash-given')),
+            myanmar ? '၃၀၀၀' : '3000',
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(
+            find.byKey(const ValueKey('cafe-complete-cash-confirm')),
+          );
+          await tester.pumpAndSettle();
+
+          final receipt = (await database.readRecentSales()).single;
+          expect(
+            find.byKey(const ValueKey('cafe-sale-completion')),
+            findsOneWidget,
+          );
+          expect(find.text(receipt.id), findsOneWidget);
+          expect(
+            find.byKey(const ValueKey('cafe-completion-new-order')),
+            findsOneWidget,
+          );
+          expect(
+            find.byKey(const ValueKey('cafe-completion-view-receipt')),
+            findsOneWidget,
+          );
+          for (final key in const [
+            ValueKey('cafe-completion-new-order'),
+            ValueKey('cafe-completion-view-receipt'),
+          ]) {
+            final size = tester.getSize(find.byKey(key));
+            expect(size.width, greaterThanOrEqualTo(48));
+            expect(size.height, greaterThanOrEqualTo(48));
+          }
+          expect(
+            find.text(myanmar ? 'အရောင်းပြီးပါပြီ' : 'Sale complete'),
+            findsOneWidget,
+          );
+          expect(
+            find.text(
+              myanmar
+                  ? 'ငွေသားပေးချေမှု မှတ်တမ်းတင်ပြီး'
+                  : 'Cash payment recorded',
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(
+              of: find.byKey(const ValueKey('cafe-sale-completion')),
+              matching: find.text(shopMmk(2500, myanmar: myanmar)),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.text(
+              '${myanmar ? 'ပြန်အမ်းငွေ' : 'Change'}: '
+              '${shopMmk(500, myanmar: myanmar)}',
+            ),
+            findsOneWidget,
+          );
+
+          await tester.tap(
+            find.byKey(const ValueKey('cafe-completion-view-receipt')),
+          );
+          await tester.pumpAndSettle();
+          expect(
+            find.byKey(const ValueKey('cafe-saved-receipt')),
+            findsOneWidget,
+          );
+          expect(find.text(receipt.id), findsOneWidget);
+          expect(
+            find.text(
+              '${myanmar ? 'Tea — သကြားမထည့်' : 'Tea — No sugar'} × '
+              '${shopNumber(1, myanmar: myanmar)}',
+            ),
+            findsOneWidget,
+          );
+          expect(find.textContaining('No sugar/သကြားမထည့်'), findsNothing);
+          expect(await database.countSales(), 1);
+          expect((await database.readActiveProducts()).single.onHand, 2);
+          expect(await database.countStockMovements(), movementsBefore + 1);
+          expect(await database.countOutboxOperations(), outboxBefore + 1);
+
+          await tester.tap(
+            find.byKey(const ValueKey('cafe-saved-receipt-done')),
+          );
+          await tester.pumpAndSettle();
+          await tester.pumpWidget(const SizedBox.shrink());
+          await openScreen(tester, database, myanmar: myanmar);
+          expect(await database.countSales(), 1);
+          expect((await database.readActiveProducts()).single.onHand, 2);
+
+          await tester.tap(find.byKey(const ValueKey('cafe-new-order')));
+          await tester.pumpAndSettle();
+          expect(
+            find.byKey(const ValueKey('cafe-product:coffee')),
+            findsOneWidget,
+          );
+          expect(await database.countSales(), 1);
+          expect((await database.readActiveProducts()).single.onHand, 2);
+          expect(await database.countStockMovements(), movementsBefore + 1);
+          expect(await database.countOutboxOperations(), outboxBefore + 1);
+        } finally {
+          await tester.pumpWidget(const SizedBox.shrink());
+          await database.close();
+        }
+      }
+    },
+  );
 
   testWidgets(
     'cafe cash tender accepts Myanmar digits and shows Myanmar change',
@@ -1432,7 +1884,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(await database.countSales(), 1);
-        expect(find.textContaining('ပြန်အမ်းငွေ ၂,၀၀၀ ကျပ်'), findsOneWidget);
+        expect(find.text('ပြန်အမ်းငွေ: ၂,၀၀၀ ကျပ်'), findsOneWidget);
       } finally {
         await database.close();
       }
@@ -1517,6 +1969,78 @@ void main() {
   );
 
   testWidgets(
+    'counter reservation reports usable cafe stock without changing effects',
+    (tester) async {
+      final database = await readyDatabase();
+      try {
+        await database.customUpdate(
+          "UPDATE shop_products SET on_hand = 1 WHERE id = 'coffee'",
+        );
+        await database.saveCounterSaleDraft(
+          operationId: 'reserved-counter-screen-sale',
+          quantities: const {'coffee': 1},
+        );
+        await database.beginPendingCashCheckout(
+          operationId: 'reserved-counter-screen-sale',
+          checkoutKind: 'counter',
+          subjectId: 'reserved-counter-screen-sale',
+        );
+        await openScreen(tester, database);
+        await addLine(tester);
+        final order =
+            (await database
+                    .customSelect('SELECT id FROM shop_cafe_orders')
+                    .getSingle())
+                .read<String>('id');
+        final movementsBefore = await database.countStockMovements();
+        final outboxBefore = await database.countOutboxOperations();
+
+        await tester.tap(find.byKey(ValueKey('cafe-complete:$order')));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const ValueKey('cafe-complete-cash-confirm')),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.text(
+            'Coffee has 0 available for this order, but it needs 1. '
+            'Edit or remove the item before taking cash.',
+          ),
+          findsOneWidget,
+        );
+        expect(await database.countSales(), 0);
+        expect((await database.readActiveProducts()).single.onHand, 1);
+        expect(await database.countStockMovements(), movementsBefore);
+        expect(await database.countOutboxOperations(), outboxBefore);
+        expect(
+          (await database
+                  .customSelect('SELECT state FROM shop_cafe_orders')
+                  .getSingle())
+              .read<String>('state'),
+          'open',
+        );
+        expect(
+          await database.readPendingCashCheckout(
+            checkoutKind: 'counter',
+            subjectId: 'reserved-counter-screen-sale',
+          ),
+          isNotNull,
+        );
+        expect(
+          await database.readPendingCashCheckout(
+            checkoutKind: 'cafe',
+            subjectId: order,
+          ),
+          isNull,
+        );
+      } finally {
+        await database.close();
+      }
+    },
+  );
+
+  testWidgets(
     'stale stock failure changes no sale stock proof or outbox state',
     (tester) async {
       final database = await readyDatabase();
@@ -1544,7 +2068,7 @@ void main() {
         expect(find.byKey(const ValueKey('cafe-error')), findsOneWidget);
         expect(
           find.text(
-            'Coffee has 0 in stock, but this order needs 1. '
+            'Coffee has 0 available for this order, but it needs 1. '
             'Edit or remove the item before taking cash.',
           ),
           findsOneWidget,
@@ -1602,7 +2126,7 @@ void main() {
 
         expect(
           find.text(
-            'Coffee has 1 in stock, but this order needs 2. '
+            'Coffee has 1 available for this order, but it needs 2. '
             'Edit or remove the item before taking cash.',
           ),
           findsOneWidget,
@@ -1652,7 +2176,7 @@ void main() {
 
       expect(
         find.textContaining(
-          'Coffee လက်ကျန် ၀ ခုသာရှိပြီး ဤမှာစာတွင် ၁ ခုလိုပါသည်။',
+          'ဤမှာစာအတွက် Coffee ၀ ခုသာ ရနိုင်ပြီး ၁ ခုလိုပါသည်။',
         ),
         findsOneWidget,
       );
@@ -1826,7 +2350,7 @@ void main() {
                   .getSingle())
               .read<String>('ticket_json');
       expect(json, isNot(contains('preparationStation')));
-      expect(find.textContaining('Pending locally'), findsNothing);
+      expect(find.textContaining('Counter · Pending locally'), findsOneWidget);
     } finally {
       await database.close();
     }
@@ -2019,8 +2543,11 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('cafe-product:coffee')));
       await tester.pumpAndSettle();
-      expect(find.textContaining('အခြေခံမှာစာသာ သုံးနိုင်သည်'), findsOneWidget);
-      expect(find.textContaining('Premium'), findsOneWidget);
+      final entitlementCopy = tester.widget<Text>(
+        find.byKey(const ValueKey('cafe-kitchen-entitlement-unavailable')),
+      );
+      expect(entitlementCopy.data, contains('ကောင်တာပြင်ဆင်မှု ပါဝင်သည်'));
+      expect(entitlementCopy.data, contains('Premium'));
     } finally {
       await database.close();
     }

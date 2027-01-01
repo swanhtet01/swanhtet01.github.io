@@ -41,12 +41,16 @@ function parseCsv(bytes) {
 test('reference contract maps only the existing immutable operational sources', () => {
   assert.deepEqual(SOURCE_SCHEMA_MAP, {
     shift: 'shop_cash_shifts', shiftSales: 'shop_cash_shift_sales', sales: 'shop_sales',
-    saleLines: 'shop_sale_lines', stockMovements: 'shop_stock_movements', reversals: 'shop_sale_reversals',
-    reversalLines: 'shop_sale_reversal_lines', walletReconciliations: 'shop_wallet_reversal_reconciliations',
+    saleLines: 'shop_sale_lines', serviceCashReceipts: 'shop_service_cash_receipts_v44',
+    serviceBookings: 'shop_service_bookings_v43', syncOutbox: 'shop_sync_outbox',
+    stockMovements: 'shop_stock_movements', cashMovements: 'shop_cash_movements',
+    reversals: 'shop_sale_reversals', reversalLines: 'shop_sale_reversal_lines',
+    walletReconciliations: 'shop_wallet_reversal_reconciliations',
   })
   assert.deepEqual(SELECTION_RULES, {
-    sales: 'shop_cash_shift_sales linkage', shiftCloseTotals: 'persisted shop_cash_shifts snapshot',
-    corrections: 'created_at_millis within closed shift window', stock: 'created_at_millis within closed shift window',
+    sales: 'shop_cash_shift_sales linkage', serviceEvidence: 'validated immutable Service receipt snapshot',
+    shiftCloseTotals: 'persisted shop_cash_shifts snapshot', corrections: 'created_at_millis within closed shift window',
+    stock: 'created_at_millis within closed shift window', cashMovements: 'shop_cash_movements linkage to closed shift',
     walletOutcome: 'reconciliation created_at_millis at or before shift close',
   })
   assert.equal(DATA_SCOPE, 'device_local_closed_shift_event_window')
@@ -98,6 +102,69 @@ test('spreadsheet formula defenses cover every dangerous prefix without changing
 test('Yangon timestamps are fixed +06:30 across the UTC date boundary', () => {
   assert.equal(yangonTimestamp(1792864200000), '2026-10-25T00:20:00.000+06:30')
   assert.equal(yangonTimestamp(1792866000000), '2026-10-25T00:50:00.000+06:30')
+})
+
+test('Service-only v2 rows are typed, formula-safe and contain no product or stock semantics', () => {
+  const serviceOnly = clone(fixture)
+  serviceOnly.sales = [{
+    id: 'service-sale-1', paymentMethod: 'cash', totalMmk: 2500,
+    createdAtMillis: 1792864800000, lines: [],
+    service: { bookingId: 'service-booking-1', serviceId: 'massage', serviceName: '=Fictional massage', staffId: 'staff-a', staffName: 'Aye', priceMmk: 2500 },
+  }]
+  serviceOnly.reversals = []
+  serviceOnly.walletReconciliations = []
+  serviceOnly.stockMovements = []
+  serviceOnly.cashMovements = []
+  Object.assign(serviceOnly.shift, {
+    cashSalesCount: 1, cashSalesTotalMmk: 2500,
+    walletSalesCount: 0, walletSalesTotalMmk: 0,
+    cashReversalCount: 0, cashReversalTotalMmk: 0,
+    expectedCashMmk: 12500, countedCashMmk: 12500,
+    differenceMmk: 0, cashDrawerOutflowMmk: 0,
+    cashMovementCount: 0, cashInTotalMmk: 0, cashOutTotalMmk: 0,
+  })
+
+  const result = encodeReferenceCsv(serviceOnly)
+  assert.deepEqual(result.rows.map(row => row.row_type), ['shift_summary', 'sale', 'service_sale'])
+  const service = result.rows[2]
+  assert.deepEqual({
+    saleId: service.sale_id, bookingId: service.booking_id,
+    serviceId: service.service_id, serviceName: service.service_name,
+    staffId: service.staff_id, staffName: service.staff_name,
+    amountMmk: service.amount_mmk,
+  }, {
+    saleId: 'service-sale-1', bookingId: 'service-booking-1',
+    serviceId: 'massage', serviceName: '=Fictional massage',
+    staffId: 'staff-a', staffName: 'Aye', amountMmk: 2500,
+  })
+  for (const field of ['product_id', 'product_name', 'quantity', 'unit_price_mmk', 'stock_delta']) assert.equal(service[field], undefined)
+  const parsed = parseCsv(result.bytes)
+  const serviceCsv = parsed.find(row => row[CSV_HEADERS.indexOf('row_type')] === 'service_sale')
+  assert.equal(serviceCsv[CSV_HEADERS.indexOf('service_name')], "'=Fictional massage")
+  assert.equal(serviceCsv[CSV_HEADERS.indexOf('product_id')], '')
+  assert.equal(serviceCsv[CSV_HEADERS.indexOf('stock_delta')], '')
+})
+
+test('Service evidence fails closed when missing, mixed with products, mispriced, non-cash or duplicated', () => {
+  const valid = clone(fixture)
+  valid.sales[0].lines = []
+  valid.sales[0].service = { bookingId: 'service-booking-1', serviceId: 'massage', serviceName: 'Fictional massage', staffId: 'staff-a', staffName: 'Aye', priceMmk: 5000 }
+
+  const missing = clone(valid); delete missing.sales[0].service
+  assert.throws(() => encodeReferenceCsv(missing), /reference_sale_lines_required/)
+
+  const mixed = clone(valid); mixed.sales[0].lines = clone(fixture.sales[0].lines)
+  assert.throws(() => encodeReferenceCsv(mixed), /reference_service_sale_product_lines_forbidden/)
+
+  const mispriced = clone(valid); mispriced.sales[0].service.priceMmk = 4999
+  assert.throws(() => encodeReferenceCsv(mispriced), /reference_service_sale_total_invalid/)
+
+  const nonCash = clone(valid); nonCash.sales[0].paymentMethod = 'wavepay'
+  assert.throws(() => encodeReferenceCsv(nonCash), /reference_service_sale_payment_invalid/)
+
+  const duplicate = clone(valid)
+  duplicate.sales.push({ ...clone(duplicate.sales[0]), id: 'service-sale-2', createdAtMillis: 1792864900000 })
+  assert.throws(() => encodeReferenceCsv(duplicate), /reference_service_booking_duplicate/)
 })
 
 test('wallet states remain merchant-recorded and late outcomes cannot rewrite a closed shift', () => {
@@ -216,5 +283,5 @@ test('reference module is pure and cannot save, upload, mutate a database or cla
   assert.doesNotMatch(source, /writeFile|createWriteStream|fetch\(|sqlite|drift|file_saver|path_provider/u)
   assert.doesNotMatch(source, /localeCompare/u)
   assert.match(source, /REFERENCE CONTRACT ONLY/)
-  assert.equal(REFERENCE_CONTRACT, 'supermega.shop.operational-csv.reference.v1')
+  assert.equal(REFERENCE_CONTRACT, 'supermega.shop.operational-csv.reference.v2')
 })

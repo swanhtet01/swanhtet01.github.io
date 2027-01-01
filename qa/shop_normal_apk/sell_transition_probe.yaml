@@ -1,0 +1,46 @@
+# Black-box journey against the exact admitted debug APK. No Flutter rebuild.
+# Each language starts from a new synthetic QA profile on the ephemeral AVD.
+appId: dev.supermega.supermega_shop.qa
+name: Shop offline first sales in English and Myanmar
+---
+- setAirplaneMode: enabled
+- launchApp:
+    clearState: true
+# A cold AVD may surface a Pixel Launcher ANR over Shop. Close only that
+# host launcher once so Android can restart it, then fail if the dialog remains
+# or returns. Never accept a Shop tap made while the dialog covers the app.
+- runFlow:
+    when:
+      visible: "^Pixel Launcher isn't responding$"
+    commands:
+      - assertVisible:
+          id: '^android:id/aerr_close$'
+          enabled: true
+      - tapOn:
+          id: '^android:id/aerr_close$'
+          enabled: true
+      - assertNotVisible: "^Pixel Launcher isn't responding$"
+      - assertNotVisible:
+          id: '^android:id/aerr_close$'
+- assertNotVisible: "^Pixel Launcher isn't responding$"
+- extendedWaitUntil:
+    visible:
+      id: shop.setup.start-new
+    timeout: 30000
+- assertNotVisible: "^Pixel Launcher isn't responding$"
+- assertVisible:
+    id: shop.setup.start-new
+    enabled: true
+- tapOn:
+    id: shop.setup.start-new
+- extendedWaitUntil:
+    visible:
+      id: shop.setup.start-new.confirm
+    timeout: 30000
+- assertVisible:
+    id: shop.setup.start-new.confirm
+    enabled: true
+- assertNotVisible: "^Pixel Launcher isn't responding$"
+- tapOn:
+    id: shop.setup.start-new.confirm
+- assertNotVisible: "^Pixel Launcher isn't responding$"

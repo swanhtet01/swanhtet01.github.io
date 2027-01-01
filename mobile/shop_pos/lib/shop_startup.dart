@@ -10,7 +10,9 @@ import 'package:uuid/uuid.dart';
 import 'shop_backup.dart';
 import 'shop_copy.dart';
 import 'shop_database.dart';
+import 'shop_installed_qa_selectors.dart';
 import 'shop_qa_evidence_store.dart';
+import 'shop_runtime_profile.dart';
 import 'shop_runtime_scope.dart';
 
 typedef PickShopBackup = Future<XFile?> Function();
@@ -19,6 +21,46 @@ typedef CloseOpenedShopDatabase = Future<void> Function(ShopDatabase database);
 typedef VerifyShopDatabaseFile = Future<void> Function(File file);
 typedef OpenShopDatabase = ShopDatabase Function(Directory documents);
 typedef VerifyOpenedShopDatabase = Future<void> Function(ShopDatabase database);
+typedef BeforeCloseShopDatabase = Future<void> Function();
+typedef ShopCloseFailureObserver = void Function(
+  Object error,
+  StackTrace stackTrace,
+);
+typedef ShopStartupStageObserver = void Function(
+  String stage,
+  Duration elapsed,
+);
+
+Future<void> _verifyRuntimeStoreInIsolate(String databasePath) =>
+    Isolate.run(() => ShopBackup.verifyRuntimeStore(File(databasePath)));
+
+/// Stops external users of SQLite before closing the database. Coordinator
+/// cleanup gets one bounded retry. If it remains uncertain, SQLite stays open
+/// and the failure is reported rather than risking a live listener using a
+/// closed handle.
+Future<void> closeShopResourcesInOrder({
+  required BeforeCloseShopDatabase? beforeCloseDatabase,
+  required Future<void> Function() closeDatabase,
+  required ShopCloseFailureObserver onFailure,
+}) async {
+  if (beforeCloseDatabase != null) {
+    try {
+      await beforeCloseDatabase();
+    } catch (_) {
+      try {
+        await beforeCloseDatabase();
+      } catch (error, stackTrace) {
+        onFailure(error, stackTrace);
+        return;
+      }
+    }
+  }
+  try {
+    await closeDatabase();
+  } catch (error, stackTrace) {
+    onFailure(error, stackTrace);
+  }
+}
 
 Future<XFile?> pickShopBackupForRuntime({
   required ShopRuntimeScope? runtimeScope,
@@ -48,9 +90,12 @@ class ShopStartup extends StatefulWidget {
     this.verifyDatabaseFile,
     this.databaseFactory,
     this.verifyOpenedDatabase,
+    this.beforeCloseDatabase,
+    this.onCloseFailure,
     this.runtimeScope,
     this.qaEvidenceStore,
     this.scopedPreferences,
+    this.startupStageObserver,
     this.allowTestFileAccessWithoutScope = false,
     super.key,
   });
@@ -76,9 +121,18 @@ class ShopStartup extends StatefulWidget {
   /// Defaults to the database's eager semantic verifier. Widget tests may run
   /// that same verifier in Flutter's real-async zone.
   final VerifyOpenedShopDatabase? verifyOpenedDatabase;
+
+  /// Stops application-owned services before the SQLite handle is closed.
+  /// Connected coordination uses this to prevent listener/database races.
+  final BeforeCloseShopDatabase? beforeCloseDatabase;
+  final ShopCloseFailureObserver? onCloseFailure;
   final ShopRuntimeScope? runtimeScope;
   final ShopQaEvidenceStore? qaEvidenceStore;
   final ShopScopedPreferences? scopedPreferences;
+
+  /// Synthetic QA may observe allowlisted startup stages and elapsed time.
+  /// Production does not provide this callback, and no store data is exposed.
+  final ShopStartupStageObserver? startupStageObserver;
 
   final bool allowTestFileAccessWithoutScope;
 
@@ -99,18 +153,84 @@ class _ShopStartupState extends State<ShopStartup> {
   File? _selectedArchive;
   String? _selectedName;
   String? _message;
+  late final BeforeCloseShopDatabase? _beforeCloseDatabase;
+  late final ShopCloseFailureObserver _onCloseFailure;
+  Stopwatch? _startupStageClock;
+
+  void _beginStartupStages() {
+    if (widget.startupStageObserver == null) return;
+    _startupStageClock = Stopwatch()..start();
+    _reportStartupStage('start_confirmed');
+  }
+
+  void _reportStartupStage(String stage) {
+    final observer = widget.startupStageObserver;
+    final clock = _startupStageClock;
+    if (observer == null || clock == null) return;
+    try {
+      observer(stage, clock.elapsed);
+    } catch (_) {
+      // Diagnostics must never affect store admission or ownership.
+    }
+  }
+
+  void _endStartupStages() {
+    _startupStageClock?.stop();
+    _startupStageClock = null;
+  }
+
+  static void _reportCloseFailure(Object error, StackTrace stackTrace) {
+    FlutterError.reportError(
+      FlutterErrorDetails(
+        exception: error,
+        stack: stackTrace,
+        library: 'supermega_shop',
+        context: ErrorDescription('while closing Shop resources'),
+      ),
+    );
+  }
 
   File get _databaseFile => ShopDatabase.privateDatabaseFile(widget.documents);
   bool get _externalFileSavingAllowed =>
       widget.runtimeScope?.capabilities.externalFileSaving ??
       widget.allowTestFileAccessWithoutScope;
-  bool get _qaEvidenceAvailable =>
-      widget.runtimeScope?.configuration.isSyntheticQa == true &&
-      widget.runtimeScope?.capabilities.syntheticEvidence == true &&
-      ((widget.qaEvidenceStore?.isBoundTo(widget.runtimeScope!) ?? false) ||
-          (widget.qaEvidenceStore == null && Platform.isAndroid));
+  bool get _qaEvidenceAvailable => ShopQaEvidenceStore.availableForRuntime(
+    widget.runtimeScope,
+    evidenceStore: widget.qaEvidenceStore,
+    isAndroid: Platform.isAndroid,
+    isWindows: Platform.isWindows,
+  );
   bool get _backupRestoreAvailable =>
       _externalFileSavingAllowed || _qaEvidenceAvailable;
+  ShopBackupEdition get _backupEdition =>
+      widget.runtimeScope?.configuration.profile ==
+          ShopRuntimeProfile.localPilot
+      ? ShopBackupEdition.localPilot
+      : ShopBackupEdition.production;
+
+  String _syntheticRestoreDiagnostic(Object error, String? lastStage) {
+    const stages = <String>{
+      'restore_archive_read_started',
+      'restore_archive_read_complete',
+      'restore_decryption_complete',
+      'restore_snapshot_verified',
+      'restore_migration_verified',
+      'restore_publication_started',
+      'restore_file_published',
+      'restore_publication_verified',
+    };
+    final stage = stages.contains(lastStage) ? lastStage! : 'restore_precheck';
+    final reason = error is FormatException
+        ? error.message == 'Could not authenticate the Shop backup.'
+              ? 'authentication_rejected'
+              : 'format_rejected'
+        : error is FileSystemException
+        ? 'filesystem_rejected'
+        : error is StateError
+        ? 'state_rejected'
+        : 'other_rejected';
+    return ' [QA restore: $stage/$reason]';
+  }
 
   Future<bool> _hasRestoreMarker() async =>
       await FileSystemEntity.type(
@@ -122,6 +242,8 @@ class _ShopStartupState extends State<ShopStartup> {
   @override
   void initState() {
     super.initState();
+    _beforeCloseDatabase = widget.beforeCloseDatabase;
+    _onCloseFailure = widget.onCloseFailure ?? _reportCloseFailure;
     unawaited(_inspectExistingStore());
   }
 
@@ -175,20 +297,20 @@ class _ShopStartupState extends State<ShopStartup> {
     _opening = true;
     ShopDatabase? pendingDatabase;
     try {
+      _reportStartupStage('database_preparation_started');
       if (await _databaseFile.length() > 0) {
         final verifier = widget.verifyDatabaseFile;
         if (verifier == null) {
-          final databasePath = _databaseFile.path;
-          await Isolate.run(
-            () => ShopBackup.verifyRuntimeStore(File(databasePath)),
-          );
+          await _verifyRuntimeStoreInIsolate(_databaseFile.path);
         } else {
           await verifier(_databaseFile);
         }
       }
+      _reportStartupStage('database_file_check_complete');
       pendingDatabase =
           widget.databaseFactory?.call(widget.documents) ??
           ShopDatabase.inPrivateDocuments(widget.documents);
+      _reportStartupStage('database_object_created');
 
       // Opening Drift is deliberately eager here. The verified database stays
       // local until migrations, structure, and semantic audit checks pass, so
@@ -199,10 +321,13 @@ class _ShopStartupState extends State<ShopStartup> {
       } else {
         await openedVerifier(pendingDatabase);
       }
+      _reportStartupStage('database_ready');
       await pendingDatabase.verifyManagedWorkspaceUnavailableWithoutSession();
+      _reportStartupStage('managed_workspace_checked');
       if (!mounted) return;
 
       final openedShop = widget.buildShop(pendingDatabase, _myanmar);
+      _reportStartupStage('shop_widget_built');
       if (!mounted) return;
 
       final acceptedDatabase = pendingDatabase;
@@ -214,6 +339,7 @@ class _ShopStartupState extends State<ShopStartup> {
         _message = null;
       });
       pendingDatabase = null;
+      _reportStartupStage('shop_transition_scheduled');
     } catch (_) {
       if (mounted) {
         setState(() {
@@ -262,14 +388,17 @@ class _ShopStartupState extends State<ShopStartup> {
             child: Text(
               shopCopy(_myanmar, 'Start new Shop', 'Shop အသစ် စတင်ရန်'),
             ),
-          ),
+          ).withInstalledQaIdentifier('shop.setup.start-new.confirm'),
         ],
       ),
     );
     if (confirmed != true || !mounted) return;
     setState(() => _busy = true);
     try {
+      _beginStartupStages();
+      _reportStartupStage('database_reservation_started');
       await ShopBackup.reserveNewStore(_databaseFile);
+      _reportStartupStage('database_reserved');
       if (mounted) await _openShop();
     } catch (_) {
       if (mounted) {
@@ -278,6 +407,8 @@ class _ShopStartupState extends State<ShopStartup> {
           _busy = false;
         });
       }
+    } finally {
+      _endStartupStages();
     }
   }
 
@@ -453,17 +584,26 @@ class _ShopStartupState extends State<ShopStartup> {
       _busy = true;
       _message = null;
     });
+    final syntheticQa =
+        widget.runtimeScope?.configuration.isSyntheticQa == true;
+    String? qaRestoreStage;
     var removeArchive = false;
     try {
       await ShopBackup.restoreIntoEmptyDatabase(
         archive: archive,
         target: _databaseFile,
         password: _password.text,
+        edition: _backupEdition,
+        onStage: syntheticQa
+            ? (stage) {
+                qaRestoreStage = stage;
+              }
+            : null,
       );
       _password.clear();
       removeArchive = true;
       if (mounted) await _openShop();
-    } catch (_) {
+    } catch (error) {
       _password.clear();
       final targetType = await FileSystemEntity.type(
         _databaseFile.path,
@@ -477,7 +617,7 @@ class _ShopStartupState extends State<ShopStartup> {
           await _hasRestoreMarker();
       setState(() {
         _blocked = removeArchive;
-        _message = _blocked
+        final message = _blocked
             ? shopCopy(
                 _myanmar,
                 'Shop data or a recovery marker appeared during restore. Close Shop and contact support; no existing records were replaced.',
@@ -488,6 +628,9 @@ class _ShopStartupState extends State<ShopStartup> {
                 'Could not restore this file. Check the file and password, then try again.',
                 'ဤဖိုင်ကို ပြန်ယူမရပါ။ ဖိုင်နှင့် စကားဝှက်ကို စစ်ပြီး ပြန်ကြိုးစားပါ။',
               );
+        _message = syntheticQa
+            ? '$message${_syntheticRestoreDiagnostic(error, qaRestoreStage)}'
+            : message;
       });
     } finally {
       if (removeArchive) {
@@ -521,7 +664,15 @@ class _ShopStartupState extends State<ShopStartup> {
     _password.dispose();
     final database = _openedDatabase;
     _openedDatabase = null;
-    if (database != null) unawaited(_closeDatabase(database));
+    if (database != null) {
+      unawaited(
+        closeShopResourcesInOrder(
+          beforeCloseDatabase: _beforeCloseDatabase,
+          closeDatabase: () => _closeDatabase(database),
+          onFailure: _onCloseFailure,
+        ),
+      );
+    }
     final archive = _selectedArchive;
     if (archive != null) {
       unawaited(() async {
@@ -634,7 +785,7 @@ class _ShopStartupState extends State<ShopStartup> {
                           'Shop အသစ် စတင်ရန်',
                         ),
                       ),
-                    ),
+                    ).withInstalledQaIdentifier('shop.setup.start-new'),
                     const SizedBox(height: 12),
                     if (_backupRestoreAvailable)
                       OutlinedButton(
@@ -650,7 +801,7 @@ class _ShopStartupState extends State<ShopStartup> {
                                 : 'အရန်ကူးဖိုင် ပြန်ယူရန်',
                           ),
                         ),
-                      ),
+                      ).withInstalledQaIdentifier('shop.setup.restore.choose'),
                   ] else ...[
                     Text(
                       _selectedName ?? '',
@@ -672,7 +823,7 @@ class _ShopStartupState extends State<ShopStartup> {
                         ),
                         border: const OutlineInputBorder(),
                       ),
-                    ),
+                    ).withInstalledQaIdentifier('shop.setup.restore.password'),
                     const SizedBox(height: 16),
                     FilledButton(
                       onPressed: _busy ? null : _restore,
@@ -683,7 +834,7 @@ class _ShopStartupState extends State<ShopStartup> {
                           'ပြန်ယူပြီး Shop ဖွင့်ရန်',
                         ),
                       ),
-                    ),
+                    ).withInstalledQaIdentifier('shop.setup.restore.confirm'),
                     TextButton(
                       onPressed: _busy ? null : _cancelBackup,
                       child: Text(shopCopy(_myanmar, 'Cancel', 'ပယ်ဖျက်ရန်')),

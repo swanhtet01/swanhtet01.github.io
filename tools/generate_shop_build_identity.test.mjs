@@ -9,6 +9,7 @@ import { generateShopBuildIdentity } from './generate_shop_build_identity.mjs'
 const matrix = Object.freeze({
   android: {
     production: 'dev.supermega.supermega_shop',
+    local_pilot_v1: 'dev.supermega.supermega_shop.localpilot',
     synthetic_qa_v1: 'dev.supermega.supermega_shop.qa',
   },
   ios: {
@@ -21,7 +22,7 @@ const matrix = Object.freeze({
   },
 })
 
-test('all six allowlisted platform/profile identities are deterministic', async () => {
+test('all allowlisted platform/profile identities are deterministic', async () => {
   const root = await mkdtemp(join(tmpdir(), 'shop-build-identity-'))
   try {
     for (const [platform, profiles] of Object.entries(matrix)) {
@@ -44,10 +45,12 @@ test('all six allowlisted platform/profile identities are deterministic', async 
         assert.equal(await readFile(output, 'utf8'), firstSource)
         assert.match(firstSource, new RegExp(identity.replaceAll('.', '\\.'), 'u'))
         assert.match(firstSource, new RegExp(`'${profile}'`, 'u'))
-        assert.match(
-          firstSource,
-          new RegExp(`'${profile === 'synthetic_qa_v1' ? 'synthetic-qa-v1' : ''}'`, 'u'),
-        )
+        const profileId = profile === 'synthetic_qa_v1'
+          ? 'synthetic-qa-v1'
+          : profile === 'local_pilot_v1'
+            ? 'local-pilot-v1'
+            : ''
+        assert.match(firstSource, new RegExp(`'${profileId}'`, 'u'))
       }
     }
   } finally {
@@ -55,7 +58,7 @@ test('all six allowlisted platform/profile identities are deterministic', async 
   }
 })
 
-test('unknown tuples and provider-bound QA generation fail closed', async () => {
+test('unknown tuples and provider-bound offline generation fail closed', async () => {
   const root = await mkdtemp(join(tmpdir(), 'shop-build-identity-'))
   try {
     await assert.rejects(
@@ -76,21 +79,37 @@ test('unknown tuples and provider-bound QA generation fail closed', async () => 
       }),
       /shop_build_profile_unknown/u,
     )
+    for (const platform of ['ios', 'windows']) {
+      await assert.rejects(
+        generateShopBuildIdentity({
+          platform,
+          profile: 'local_pilot_v1',
+          output: join(root, `local-pilot-${platform}.dart`),
+          environment: {},
+        }),
+        /shop_build_profile_unknown/u,
+      )
+    }
     for (const name of [
       'SUPABASE_URL',
       'SUPABASE_PUBLISHABLE_KEY',
       'SHOP_API_BASE_URL',
       'SHOP_CONNECTED_ORDERS_ENABLED',
     ]) {
-      await assert.rejects(
-        generateShopBuildIdentity({
-          platform: 'android',
-          profile: 'synthetic_qa_v1',
-          output: join(root, `provider-${name}.dart`),
-          environment: { [name]: 'configured' },
-        }),
-        new RegExp(`shop_qa_provider_value_forbidden:${name}`, 'u'),
-      )
+      for (const [profile, scope] of [
+        ['local_pilot_v1', 'local_pilot'],
+        ['synthetic_qa_v1', 'qa'],
+      ]) {
+        await assert.rejects(
+          generateShopBuildIdentity({
+            platform: 'android',
+            profile,
+            output: join(root, `provider-${profile}-${name}.dart`),
+            environment: { [name]: 'configured' },
+          }),
+          new RegExp(`shop_${scope}_provider_value_forbidden:${name}`, 'u'),
+        )
+      }
     }
   } finally {
     await rm(root, { recursive: true, force: true })

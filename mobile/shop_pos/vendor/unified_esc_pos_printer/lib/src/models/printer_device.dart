@@ -76,7 +76,7 @@ class BluetoothPrinterDevice extends PrinterDevice {
   final String address;
 
   @override
-  String toString() => 'BluetoothPrinterDevice(name: $name, address: $address)';
+  String toString() => 'BluetoothPrinterDevice(paired)';
 }
 
 /// A USB serial printer.

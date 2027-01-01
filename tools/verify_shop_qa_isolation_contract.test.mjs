@@ -1,28 +1,32 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
+import { fileURLToPath } from 'node:url'
 
 import { assessShopQaIsolationContract } from './verify_shop_qa_isolation_contract.mjs'
 
 function workflowFixture() {
   const qa = '--dart-define=SHOP_RUNTIME_PROFILE=synthetic_qa_v1 --dart-define=SHOP_QA_PROFILE_ID=synthetic-qa-v1'
   const artifactSteps = (platform, artifact, checksum = `sha256sum ${artifact} > ${artifact}.sha256`) => {
-    const toolchainStep = platform === 'android' ? '' : `      - name: Record observed QA toolchain
+    const toolchainStep = `      - name: Record observed QA toolchain
         run: ${platform === 'ios'
           ? `flutter --version --machine > ${artifact}.toolchain.json`
-          : `flutter --version --machine | Set-Content -LiteralPath '${artifact}.toolchain.json' -Encoding utf8NoBOM`}
+          : platform === 'android'
+            ? `flutter --version --machine > ${artifact}.toolchain.json`
+            : `flutter --version --machine | Set-Content -LiteralPath '${artifact}.toolchain.json' -Encoding utf8NoBOM`}
 `
-    const receiptPaths = platform === 'android' ? '' : `            ${artifact}.toolchain.json
+    const receiptPaths = `            ${artifact}.toolchain.json
             ${artifact}.signing.json
+${platform === 'android' ? `            ${artifact}.identity.json
+` : ''}
 `
     return `
       - name: Hash QA artifact
         run: ${checksum}
 ${toolchainStep}
       - name: Bind QA artifact
-        run: ${platform === 'android'
-          ? `echo "source-sha=\${{ github.sha }} sha-256=$(cat ${artifact}.sha256) promotion-ineligible" > ${artifact}.manifest`
-          : `node tools/write_shop_qa_artifact_manifest.mjs --platform ${platform} --artifact ${artifact} --checksum ${artifact}.sha256 --toolchain ${artifact}.toolchain.json --signing ${artifact}.signing.json --output ${artifact}.manifest`}
+        run: node tools/write_shop_qa_artifact_manifest.mjs --platform ${platform} --artifact ${artifact} --checksum ${artifact}.sha256 --toolchain ${artifact}.toolchain.json --signing ${artifact}.signing.json${platform === 'android' ? ` --identity ${artifact}.identity.json` : ''} --output ${artifact}.manifest
       - name: Upload synthetic QA evidence
         uses: actions/upload-artifact@v4
         with:
@@ -49,8 +53,14 @@ ${receiptPaths}            ${artifact}.manifest`
           trap 'rm -f "$manifest_xml"' EXIT
           "$analyzer" manifest print app-qa-debug.apk > "$manifest_xml"
           python3 -c 'import sys, xml.etree.ElementTree as ET; android = "{http://schemas.android.com/apk/res/android}"; apps = ET.parse(sys.argv[1]).getroot().findall("application"); items = apps[0].findall("meta-data") if len(apps) == 1 else []; metadata = {item.get(android + "name"): item.get(android + "value") for item in items}; expected = {"dev.supermega.shop.qa.capabilityContract": "supermega.shop.android-qa-capabilities.v1", "dev.supermega.shop.qa.evidenceContract": "supermega.shop.synthetic-qa-evidence.v1", "dev.supermega.shop.qa.scopedEncryptedRestore": "true", "dev.supermega.shop.qa.scopedSyntheticExport": "true", "dev.supermega.shop.qa.generalExternalFileAccess": "false"}; valid = len(apps) == 1 and len(metadata) == len(items) and apps[0].get(android + "label") == "Shop QA" and all(metadata.get(key) == value for key, value in expected.items()); sys.exit(None if valid else "shop_android_qa_identity_or_capability_mismatch")' "$manifest_xml"
+          echo identity > app-qa-debug.apk.identity.json
           rm -f "$manifest_xml"
-          trap - EXIT`,
+          trap - EXIT
+      - name: Verify Android QA debug signature
+        run: |
+          apksigner="$android_sdk_root/build-tools/36.0.0/apksigner"
+          "$apksigner" verify --verbose --print-certs app-qa-debug.apk
+          echo 'Signer #1 certificate SHA-256 digest:' > app-qa-debug.apk.signing.json`,
     ios: `
       - name: Inspect iOS QA identity
         run: |
@@ -150,7 +160,7 @@ function fixture() {
     'mobile/shop_pos/lib/shop_runtime_scope.dart': "ShopRuntimeConfiguration.fromEnvironment(); Future<ShopRuntimeScope> resolveShopRuntimeScopeForStartup() async { return ShopRuntimeScope.resolve(ShopRuntimeProfile.production); } ShopRuntimeScope? requireShopRuntimeScopeOrTestSeam(ShopRuntimeScope? scope) { if (scope == null) throw StateError('shop_runtime_scope_required'); return scope; } class ShopRuntimeScope { static Future<ShopRuntimeScope> resolve(p) async { SharedPreferences.getInstance(); getApplicationSupportDirectory(); getTemporaryDirectory(); return ShopRuntimeScope(); } } synthetic-evidence sentinel shop_locale_myanmar shop_pending_picker_intent shop_receipt_printer_host_v1 shop_receipt_paper_width_v1",
     'mobile/shop_pos/lib/shop_build_identity.g.dart': 'synthetic_qa_v1 platform',
     'tools/generate_shop_build_identity.mjs': 'production synthetic_qa_v1 windows',
-    'tools/write_shop_qa_artifact_manifest.mjs': 'supermega.shop.synthetic-qa-artifact.v1 HEAD:mobile/shop_pos shop_qa_manifest_checksum_invalid shop_qa_manifest_github_sha_mismatch ios_no_codesign windows_unsigned signingEvidence.productionSigned !== false promotionEligible: false',
+    'tools/write_shop_qa_artifact_manifest.mjs': 'supermega.shop.synthetic-qa-artifact.v1 HEAD:mobile/shop_pos shop_qa_manifest_checksum_invalid shop_qa_manifest_github_sha_mismatch android_debug ios_no_codesign windows_unsigned signingEvidence.productionSigned !== false promotionEligible: false',
     'mobile/shop_pos/scripts/configure_windows_qa_runner.ps1': 'supermega_shop_qa.exe Shop QA',
     'mobile/shop_pos/ios/Runner.xcodeproj/xcshareddata/xcschemes/qa.xcscheme': '<TestAction buildConfiguration="Debug-qa"/><LaunchAction buildConfiguration="Debug-qa"/><ProfileAction buildConfiguration="Debug-qa"/><AnalyzeAction buildConfiguration="Debug-qa"/><ArchiveAction buildConfiguration="Debug-qa"/>',
     'mobile/shop_pos/ios/Runner/Info.plist': '<string>$(SHOP_DISPLAY_NAME)</string><string>$(SHOP_BUNDLE_NAME)</string>',
@@ -160,6 +170,111 @@ function fixture() {
     '.github/workflows/shop-native-ci.yml': workflowFixture(),
   }
 }
+
+function approvedAndroidRetryFixture() {
+  const sources = fixture()
+  const original = '      - name: Build Android QA\n        run: flutter build apk --debug --no-pub --flavor qa --dart-define=SHOP_RUNTIME_PROFILE=synthetic_qa_v1 --dart-define=SHOP_QA_PROFILE_ID=synthetic-qa-v1'
+  const wrapped = '      - name: Verify bounded Android QA throttle handling\n        run: python3 ../../tools/retry_shop_android_qa_build.py --self-test\n      - name: Build Android QA\n        run: python3 ../../tools/retry_shop_android_qa_build.py --build'
+  assert.ok(sources['.github/workflows/shop-native-ci.yml'].includes(original))
+  sources['.github/workflows/shop-native-ci.yml'] = sources['.github/workflows/shop-native-ci.yml'].replace(original, wrapped)
+  sources['tools/retry_shop_android_qa_build.py'] = readFileSync(new URL('./retry_shop_android_qa_build.py', import.meta.url), 'utf8')
+  return sources
+}
+
+function approvedProductionIntegrityRetryFixture() {
+  const sources = fixture()
+  const original = '      - name: Build Android production comparison\n        run: flutter build apk --debug --no-pub --flavor production'
+  const wrapped = '      - name: Verify Android sqlite3 integrity retry decision\n        run: python3 "$GITHUB_WORKSPACE/tools/run_shop_android_debug_integrity_retry_test.py" -q\n      - name: Build Android production comparison\n        run: python3 "$GITHUB_WORKSPACE/tools/run_shop_android_debug_integrity_retry.py"'
+  assert.ok(sources['.github/workflows/shop-native-ci.yml'].includes(original))
+  sources['.github/workflows/shop-native-ci.yml'] = sources['.github/workflows/shop-native-ci.yml'].replace(original, wrapped)
+  sources['tools/run_shop_android_debug_integrity_retry.py'] = readFileSync(new URL('./run_shop_android_debug_integrity_retry.py', import.meta.url), 'utf8')
+  sources['tools/run_shop_android_debug_integrity_retry_test.py'] = readFileSync(new URL('./run_shop_android_debug_integrity_retry_test.py', import.meta.url), 'utf8')
+  return sources
+}
+
+test('reviewed Android production integrity retry preserves exact source-only build admission', () => {
+  const result = assessShopQaIsolationContract({ sources: approvedProductionIntegrityRetryFixture() })
+  assert.equal(result.strictReady, true, JSON.stringify(result))
+  assert.equal(result.launchAuthorized, false)
+  assert.equal(result.artifactIdentityVerified, false)
+  assert.equal(result.installedIsolationVerified, false)
+})
+
+test('Android production integrity retry rejects altered source or missing test execution', () => {
+  for (const [name, mutate] of [
+    ['missing test command', sources => { sources['.github/workflows/shop-native-ci.yml'] = sources['.github/workflows/shop-native-ci.yml'].replace('run: python3 "$GITHUB_WORKSPACE/tools/run_shop_android_debug_integrity_retry_test.py" -q', 'run: true') }],
+    ['disabled test step', sources => { sources['.github/workflows/shop-native-ci.yml'] = sources['.github/workflows/shop-native-ci.yml'].replace('name: Verify Android sqlite3 integrity retry decision', 'name: Verify Android sqlite3 integrity retry decision\n        if: false') }],
+    ['changed build command', sources => { sources['.github/workflows/shop-native-ci.yml'] = sources['.github/workflows/shop-native-ci.yml'].replace('run_shop_android_debug_integrity_retry.py"', 'run_shop_android_debug_integrity_retry.py" --skip-build') }],
+    ['changed helper source', sources => { sources['tools/run_shop_android_debug_integrity_retry.py'] += '\n# unreviewed edit\n' }],
+    ['changed test source', sources => { sources['tools/run_shop_android_debug_integrity_retry_test.py'] += '\n# unreviewed edit\n' }],
+  ]) {
+    const sources = approvedProductionIntegrityRetryFixture()
+    mutate(sources)
+    const result = assessShopQaIsolationContract({ sources })
+    assert.equal(result.strictReady, false, `${name}: ${JSON.stringify(result)}`)
+    assert.ok(result.blockers.some(item => item.code === 'qa_build_contract_missing'), name)
+  }
+})
+
+test('a direct Android build cannot hide an invalid production retry invocation', () => {
+  const sources = approvedProductionIntegrityRetryFixture()
+  sources['tools/run_shop_android_debug_integrity_retry.py'] += '\n# unreviewed edit\n'
+  sources['.github/workflows/shop-native-ci.yml'] += '\n      - name: Extra direct Android build\n        run: flutter build apk --debug --no-pub --flavor production\n'
+  const result = assessShopQaIsolationContract({ sources })
+  assert.equal(result.strictReady, false, JSON.stringify(result))
+  assert.ok(result.blockers.some(item => item.code === 'qa_build_contract_missing'))
+})
+
+test('production integrity retry cannot run in the separate Android QA job', () => {
+  const sources = approvedProductionIntegrityRetryFixture()
+  const qaBuild = '      - name: Build Android QA\n        run: flutter build apk --debug --no-pub --flavor qa --dart-define=SHOP_RUNTIME_PROFILE=synthetic_qa_v1 --dart-define=SHOP_QA_PROFILE_ID=synthetic-qa-v1'
+  const injected = '      - name: Wrong-job integrity test\n        run: python3 "$GITHUB_WORKSPACE/tools/run_shop_android_debug_integrity_retry_test.py" -q\n      - name: Wrong-job integrity build\n        run: python3 "$GITHUB_WORKSPACE/tools/run_shop_android_debug_integrity_retry.py"\n'
+  assert.ok(sources['.github/workflows/shop-native-ci.yml'].includes(qaBuild))
+  sources['.github/workflows/shop-native-ci.yml'] = sources['.github/workflows/shop-native-ci.yml'].replace(qaBuild, injected + qaBuild)
+  const result = assessShopQaIsolationContract({ sources })
+  assert.equal(result.strictReady, false, JSON.stringify(result))
+  assert.ok(result.blockers.some(item => item.detail.includes('integrity_retry_wrong_job')))
+})
+
+test('reviewed Android QA retry helper preserves ordered source-only build admission', () => {
+  const sources = approvedAndroidRetryFixture()
+  const result = assessShopQaIsolationContract({ sources })
+  assert.equal(result.strictReady, true, JSON.stringify(result))
+  assert.equal(result.launchAuthorized, false)
+  assert.equal(result.artifactIdentityVerified, false)
+  assert.equal(result.installedIsolationVerified, false)
+})
+
+test('Android QA retry wrapper fails closed without its reviewed helper and prior self-test', () => {
+  for (const [name, mutate] of [
+    ['missing self-test', sources => { sources['.github/workflows/shop-native-ci.yml'] = sources['.github/workflows/shop-native-ci.yml'].replace('run: python3 ../../tools/retry_shop_android_qa_build.py --self-test', 'run: true') }],
+    ['disabled self-test', sources => { sources['.github/workflows/shop-native-ci.yml'] = sources['.github/workflows/shop-native-ci.yml'].replace('name: Verify bounded Android QA throttle handling', 'name: Verify bounded Android QA throttle handling\n        if: false') }],
+    ['changed build command', sources => { sources['.github/workflows/shop-native-ci.yml'] = sources['.github/workflows/shop-native-ci.yml'].replace('retry_shop_android_qa_build.py --build', 'retry_shop_android_qa_build.py --skip-build') }],
+    ['changed helper source', sources => { sources['tools/retry_shop_android_qa_build.py'] += '\n# unreviewed edit\n' }],
+  ]) {
+    const sources = approvedAndroidRetryFixture()
+    mutate(sources)
+    const result = assessShopQaIsolationContract({ sources })
+    assert.equal(result.strictReady, false, `${name}: ${JSON.stringify(result)}`)
+    assert.ok(result.blockers.some(item => item.code === 'qa_build_contract_missing'), name)
+  }
+})
+
+test('a literal Flutter build cannot mask an unreviewed or untested retry invocation', () => {
+  for (const failure of ['changed helper', 'missing self-test']) {
+    const sources = approvedAndroidRetryFixture()
+    const workflow = sources['.github/workflows/shop-native-ci.yml']
+    const wrappedBuild = '      - name: Build Android QA\n        run: python3 ../../tools/retry_shop_android_qa_build.py --build'
+    const literalBuild = '      - name: Extra literal Android QA build\n        run: flutter build apk --debug --no-pub --flavor qa --dart-define=SHOP_RUNTIME_PROFILE=synthetic_qa_v1 --dart-define=SHOP_QA_PROFILE_ID=synthetic-qa-v1'
+    assert.ok(workflow.includes(wrappedBuild))
+    sources['.github/workflows/shop-native-ci.yml'] = workflow.replace(wrappedBuild, `${wrappedBuild}\n${literalBuild}`)
+    if (failure === 'changed helper') sources['tools/retry_shop_android_qa_build.py'] += '\n# unreviewed hybrid edit\n'
+    else sources['.github/workflows/shop-native-ci.yml'] = sources['.github/workflows/shop-native-ci.yml'].replace('run: python3 ../../tools/retry_shop_android_qa_build.py --self-test', 'run: true')
+    const result = assessShopQaIsolationContract({ sources })
+    assert.equal(result.strictReady, false, `${failure}: ${JSON.stringify(result)}`)
+    assert.ok(result.blockers.some(item => item.code === 'qa_build_contract_missing'), failure)
+  }
+})
 
 test('a complete source contract remains source-only and not launch authority', () => {
   const result = assessShopQaIsolationContract({ sources: fixture() })
@@ -321,6 +436,40 @@ test('printer setup construction and every environment value type are guarded', 
   }
 })
 
+test('Bluetooth discovery suffix does not count as Wi-Fi discovery and transport still fails closed', () => {
+  const sources = fixture()
+  sources['mobile/shop_pos/lib/printer_services.dart'] += ' BluetoothPrinterDiscoveryService();'
+  sources['mobile/shop_pos/lib/printer_setup_screen.dart'] += ' BluetoothPrinterDiscoveryService();'
+  const result = assessShopQaIsolationContract({ sources })
+  assert.equal(result.fatal.some(item => item.code === 'new_unsafe_io_callsite'), false)
+  const unguarded = fixture()
+  unguarded['mobile/shop_pos/lib/printer_services.dart'] += ' BluetoothPrinterDevice(); PrinterManager();'
+  const unsafe = assessShopQaIsolationContract({ sources: unguarded })
+  assert.equal(unsafe.strictReady, false)
+  assert.ok(unsafe.blockers.some(item => item.code === 'printer_transport_guard_missing'))
+})
+
+test('audited Bluetooth factory rejects dead, removed, and delayed guards', () => {
+  const path = 'mobile/shop_pos/lib/printer_services.dart'
+  const source = readFileSync(fileURLToPath(new URL('../mobile/shop_pos/lib/printer_services.dart', import.meta.url)), 'utf8')
+  const baseline = fixture()
+  baseline[path] = source
+  assert.equal(assessShopQaIsolationContract({ sources: baseline }).blockers.some(item => item.code === 'printer_transport_guard_missing'), false)
+  const factoryGuard = /if \(device is BluetoothPrinterDevice\) \{\s*_requireAndroidBluetoothPrinter\(scope\);/
+  for (const mutated of [
+    source.replace(factoryGuard, 'if (device is BluetoothPrinterDevice) { if (false) _requireAndroidBluetoothPrinter(scope);'),
+    source.replace(factoryGuard, 'if (device is BluetoothPrinterDevice) {'),
+    source.replace('return PrinterManager();', 'final manager = PrinterManager(); _requireAndroidBluetoothPrinter(scope); return manager;'),
+  ]) {
+    assert.notEqual(mutated, source)
+    const sources = fixture()
+    sources[path] = mutated
+    const result = assessShopQaIsolationContract({ sources })
+    assert.equal(result.strictReady, false)
+    assert.ok(result.blockers.some(item => item.code === 'printer_transport_guard_missing'))
+  }
+})
+
 test('external-I/O overrides and provider values in QA commands are fatal', () => {
   const override = fixture(); override['mobile/shop_pos/lib/shop_runtime_profile.dart'] += ' ALLOW_EXTERNAL_IO'
   assert.equal(assessShopQaIsolationContract({ sources: override }).ok, false)
@@ -475,7 +624,7 @@ test('workflow tokens outside executable jobs and run blocks cannot make strict 
 })
 
 test('wrong workflow job, command order, flavor, or QA define fails closed', () => {
-  for (const mutate of [
+  for (const [mutationIndex, mutate] of [
     workflow => workflow.replace('android-qa:', 'mobile-qa:'),
     workflow => workflow.replace(
       'run: node tools/generate_shop_build_identity.mjs --platform android --profile synthetic_qa_v1\n      - name: Build Android QA',
@@ -486,14 +635,14 @@ test('wrong workflow job, command order, flavor, or QA define fails closed', () 
     workflow => workflow
       .replace('run: node tools/generate_shop_build_identity.mjs --platform android --profile synthetic_qa_v1', 'run: true')
       .replace(' --dart-define=SHOP_RUNTIME_PROFILE=synthetic_qa_v1 --dart-define=SHOP_QA_PROFILE_ID=synthetic-qa-v1', ''),
-    workflow => workflow.replace('echo "source-sha=${{ github.sha }} sha-256=$(cat app-qa-debug.apk.sha256) promotion-ineligible"', 'echo "source-sha=${{ github.sha }} sha-256 promotion-ineligible"'),
-    workflow => workflow.replace(
-      'path: |\n            app-qa-debug.apk\n            app-qa-debug.apk.sha256\n            app-qa-debug.apk.manifest',
-      'path: |\n            unrelated.apk\n            unrelated.apk.sha256\n            unrelated.apk.manifest',
-    ),
+    workflow => workflow.replace('node tools/write_shop_qa_artifact_manifest.mjs --platform android --artifact app-qa-debug.apk --checksum app-qa-debug.apk.sha256 --toolchain app-qa-debug.apk.toolchain.json --signing app-qa-debug.apk.signing.json --identity app-qa-debug.apk.identity.json --output app-qa-debug.apk.manifest', 'echo loose-android-manifest'),
+    workflow => workflow.replace('            app-qa-debug.apk.identity.json', '            unrelated.identity.json'),
     workflow => workflow.replace(/^  android-production:/m, '  android:').replace(/^  android-qa:\n    steps:\n/m, ''),
-  ]) {
-    const sources = fixture(); sources['.github/workflows/shop-native-ci.yml'] = mutate(workflowFixture())
+  ].entries()) {
+    const original = workflowFixture()
+    const mutated = mutate(original)
+    assert.notEqual(mutated, original, `mutation ${mutationIndex} must change fixture`)
+    const sources = fixture(); sources['.github/workflows/shop-native-ci.yml'] = mutated
     const result = assessShopQaIsolationContract({ sources })
     assert.equal(result.strictReady, false, JSON.stringify(result))
     assert.ok(result.blockers.some(item => item.code === 'qa_build_contract_missing'))
@@ -575,10 +724,10 @@ test('YAML environment provider values are fatal even without shell assignment s
 
 test('repository CLI reports source readiness without granting launch authority', () => {
   const script = new URL('./verify_shop_qa_isolation_contract.mjs', import.meta.url)
-  const audit = spawnSync(process.execPath, [script.pathname, '--audit'], { encoding: 'utf8' })
+  const audit = spawnSync(process.execPath, [fileURLToPath(script), '--audit'], { encoding: 'utf8' })
   assert.equal(audit.status, 0, audit.stderr)
   assert.equal(JSON.parse(audit.stdout).strictReady, true)
-  const strict = spawnSync(process.execPath, [script.pathname, '--strict'], { encoding: 'utf8' })
+  const strict = spawnSync(process.execPath, [fileURLToPath(script), '--strict'], { encoding: 'utf8' })
   assert.equal(strict.status, 0, strict.stderr)
   assert.equal(JSON.parse(strict.stdout).launchAuthorized, false)
   assert.equal(JSON.parse(strict.stdout).artifactIdentityVerified, false)

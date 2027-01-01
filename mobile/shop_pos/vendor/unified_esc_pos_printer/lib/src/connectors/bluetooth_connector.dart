@@ -3,6 +3,7 @@ import 'dart:typed_data' show Uint8List;
 
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform, kIsWeb;
+import 'package:flutter/services.dart' show PlatformException;
 
 import '../core/commands.dart';
 import '../exceptions/printer_exception.dart';
@@ -60,6 +61,7 @@ class BluetoothConnector extends PrinterConnector<BluetoothPrinterDevice> {
 
   final BluetoothPlatformChannel _platform = BluetoothPlatformChannel.instance;
   StreamSubscription<Map<String, dynamic>>? _connectionSub;
+  bool _nativeConnectionMayExist = false;
 
   static bool get _isSupportedPlatform =>
       !kIsWeb &&
@@ -75,6 +77,40 @@ class BluetoothConnector extends PrinterConnector<BluetoothPrinterDevice> {
 
   @override
   PrinterConnectionState get state => _state;
+
+  /// Returns only devices that Android or Windows reports as already bonded.
+  ///
+  /// Unlike [scan], this does not start radio discovery and therefore never
+  /// mixes unpaired discoveries into a list that an application may present as
+  /// paired. Pairing remains an operating-system action.
+  Future<List<BluetoothPrinterDevice>> pairedDevices() async {
+    if (!_isSupportedPlatform) {
+      throw const PrinterConnectionException(
+        'Classic Bluetooth (SPP) is only supported on Android and Windows. '
+        'Use BleConnector for other platforms.',
+      );
+    }
+
+    final granted = await _platform.requestBluetoothPermissions(
+      includeDiscovery: false,
+    );
+    if (!granted) {
+      throw const PrinterPermissionException(
+        'Bluetooth permissions were denied',
+      );
+    }
+
+    final bonded = await _platform.getBondedDevices();
+    return List<BluetoothPrinterDevice>.unmodifiable(
+      bonded.map((device) {
+        final address = device['address'] as String;
+        return BluetoothPrinterDevice(
+          name: (device['name'] as String?) ?? address,
+          address: address,
+        );
+      }),
+    );
+  }
 
   @override
   Stream<List<BluetoothPrinterDevice>> scan({
@@ -108,10 +144,12 @@ class BluetoothConnector extends PrinterConnector<BluetoothPrinterDevice> {
           await _platform.getBondedDevices();
 
       for (final Map<String, dynamic> d in bonded) {
-        found.add(BluetoothPrinterDevice(
-          name: (d['name'] as String?) ?? (d['address'] as String),
-          address: d['address'] as String,
-        ));
+        found.add(
+          BluetoothPrinterDevice(
+            name: (d['name'] as String?) ?? (d['address'] as String),
+            address: d['address'] as String,
+          ),
+        );
       }
 
       if (found.isNotEmpty) yield List<BluetoothPrinterDevice>.from(found);
@@ -124,15 +162,13 @@ class BluetoothConnector extends PrinterConnector<BluetoothPrinterDevice> {
     StreamSubscription<List<Map<String, dynamic>>>? discoverySub;
 
     try {
-      await _platform.startBtDiscovery(
-        timeoutMs: timeout.inMilliseconds,
-      );
-    } catch (e) {
+      await _platform.startBtDiscovery(timeoutMs: timeout.inMilliseconds);
+    } catch (_) {
       _setState(PrinterConnectionState.disconnected);
 
       if (found.isNotEmpty) return;
 
-      throw PrinterScanException('Failed to start BT discovery', cause: e);
+      throw const PrinterScanException('Failed to start BT discovery');
     }
 
     discoverySub = _platform.btDiscoveryResults.listen(
@@ -140,10 +176,12 @@ class BluetoothConnector extends PrinterConnector<BluetoothPrinterDevice> {
         for (final Map<String, dynamic> d in devices) {
           final String addr = d['address'] as String;
           if (!found.any((dev) => dev.address == addr)) {
-            found.add(BluetoothPrinterDevice(
-              name: (d['name'] as String?) ?? addr,
-              address: addr,
-            ));
+            found.add(
+              BluetoothPrinterDevice(
+                name: (d['name'] as String?) ?? addr,
+                address: addr,
+              ),
+            );
           }
         }
       },
@@ -156,10 +194,7 @@ class BluetoothConnector extends PrinterConnector<BluetoothPrinterDevice> {
     );
 
     // Race between discovery completing and timeout.
-    await Future.any([
-      discoveryDone.future,
-      Future.delayed(timeout),
-    ]);
+    await Future.any([discoveryDone.future, Future.delayed(timeout)]);
 
     await discoverySub.cancel();
 
@@ -201,7 +236,18 @@ class BluetoothConnector extends PrinterConnector<BluetoothPrinterDevice> {
     }
 
     // Request permissions (no-op on Windows)
-    final bool granted = await _platform.requestBluetoothPermissions();
+    final bool granted;
+    try {
+      granted = await _platform.requestBluetoothPermissions(
+        includeDiscovery: false,
+      );
+    } catch (_) {
+      _setState(PrinterConnectionState.error);
+      _setState(PrinterConnectionState.disconnected);
+      throw const PrinterPermissionException(
+        'Bluetooth permission request could not complete',
+      );
+    }
     if (!granted) {
       _setState(PrinterConnectionState.error);
       _setState(PrinterConnectionState.disconnected);
@@ -211,15 +257,18 @@ class BluetoothConnector extends PrinterConnector<BluetoothPrinterDevice> {
     }
 
     try {
+      // The native side may acquire its shared RFCOMM lease before a later
+      // initialization/write error reaches Dart. Remember the attempt so
+      // dispose still asks native code to release it after state becomes
+      // disconnected.
+      _nativeConnectionMayExist = true;
       await _platform.btConnect(
         address: device.address,
         timeoutMs: timeout.inMilliseconds,
       );
 
       // Send ESC @ to initialise the printer.
-      await _platform.btWrite(
-        data: Uint8List.fromList(cInit.codeUnits),
-      );
+      await _platform.btWrite(data: Uint8List.fromList(cInit.codeUnits));
 
       // Monitor for remote disconnection.
       _connectionSub = _platform.connectionStateStream
@@ -235,19 +284,25 @@ class BluetoothConnector extends PrinterConnector<BluetoothPrinterDevice> {
       });
 
       _setState(PrinterConnectionState.connected);
-    } on TimeoutException catch (e) {
+    } on TimeoutException {
       _setState(PrinterConnectionState.error);
       _setState(PrinterConnectionState.disconnected);
-      throw PrinterConnectionException(
-        'Bluetooth connection to ${device.address} timed out',
-        cause: e,
+      throw const PrinterConnectionException(
+        'Bluetooth printer connection timed out',
       );
-    } catch (e) {
+    } on PlatformException catch (error) {
       _setState(PrinterConnectionState.error);
       _setState(PrinterConnectionState.disconnected);
       throw PrinterConnectionException(
-        'Bluetooth connection to ${device.address} failed',
-        cause: e,
+        error.code == 'CONNECTION_TIMEOUT'
+            ? 'Bluetooth printer connection timed out'
+            : 'Bluetooth printer connection failed',
+      );
+    } catch (_) {
+      _setState(PrinterConnectionState.error);
+      _setState(PrinterConnectionState.disconnected);
+      throw const PrinterConnectionException(
+        'Bluetooth printer connection failed',
       );
     }
   }
@@ -272,11 +327,11 @@ class BluetoothConnector extends PrinterConnector<BluetoothPrinterDevice> {
 
       _drain.onWrite(bytes.length, writeStart, DateTime.now());
       _setState(PrinterConnectionState.connected);
-    } catch (e) {
+    } catch (_) {
       _drain.reset();
       _setState(PrinterConnectionState.error);
       _setState(PrinterConnectionState.disconnected);
-      throw PrinterWriteException('Bluetooth write failed', cause: e);
+      throw const PrinterWriteException('Bluetooth write failed');
     }
   }
 
@@ -287,7 +342,10 @@ class BluetoothConnector extends PrinterConnector<BluetoothPrinterDevice> {
 
   @override
   Future<void> disconnect() async {
-    if (_state == PrinterConnectionState.disconnected) return;
+    if (_state == PrinterConnectionState.disconnected &&
+        !_nativeConnectionMayExist) {
+      return;
+    }
 
     // Closing the socket discards data still queued in the RFCOMM buffer.
     if (_state == PrinterConnectionState.connected) {
@@ -301,6 +359,7 @@ class BluetoothConnector extends PrinterConnector<BluetoothPrinterDevice> {
 
     try {
       await _platform.btDisconnect();
+      _nativeConnectionMayExist = false;
     } finally {
       _drain.reset();
       _setState(PrinterConnectionState.disconnected);

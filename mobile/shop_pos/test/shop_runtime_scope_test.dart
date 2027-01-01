@@ -142,6 +142,231 @@ void main() {
         scope.preferences.keys.receiptPaperWidth,
         'shop_receipt_paper_width_v1',
       );
+      expect(
+        scope.preferences.keys.receiptPrinterTransport,
+        'shop_receipt_printer_transport_v1',
+      );
+      expect(
+        scope.preferences.keys.receiptBluetoothAddress,
+        'shop_receipt_bluetooth_address_v1',
+      );
+      expect(
+        scope.preferences.keys.receiptBluetoothName,
+        'shop_receipt_bluetooth_name_v1',
+      );
+    },
+  );
+
+  test(
+    'Local Pilot creates bound disjoint roots and scoped preferences',
+    () async {
+      final productionDocuments = await Directory.systemTemp.createTemp(
+        'shop-local-production-docs-',
+      );
+      final support = await Directory.systemTemp.createTemp(
+        'shop-local-support-',
+      );
+      final temporary = await Directory.systemTemp.createTemp(
+        'shop-local-temp-',
+      );
+      addTearDown(() async {
+        await productionDocuments.delete(recursive: true);
+        await support.delete(recursive: true);
+        await temporary.delete(recursive: true);
+      });
+      var productionDocumentsOpened = false;
+
+      final scope = await ShopRuntimeScope.resolve(
+        ShopRuntimeProfile.localPilot,
+        configuration: _localPilotProfile(),
+        documentsProvider: () async {
+          productionDocumentsOpened = true;
+          return productionDocuments;
+        },
+        supportProvider: () async => support,
+        temporaryProvider: () async => temporary,
+      );
+
+      expect(productionDocumentsOpened, isFalse);
+      expect(scope.documentsRoot.path, contains('local-pilot-v1'));
+      expect(scope.temporaryRoot.path, contains('local-pilot-v1'));
+      expect(scope.documentsRoot.path, isNot(productionDocuments.path));
+      expect(scope.documentsRoot.path, isNot(support.path));
+      expect(scope.temporaryRoot.path, isNot(temporary.path));
+      expect(scope.syntheticEvidenceRoot, isNull);
+      expect(
+        scope.preferences.keys.localeMyanmar,
+        'local-pilot.local-pilot-v1.shop_locale_myanmar',
+      );
+      expect(
+        scope.preferences.keys.receiptPrinterTransport,
+        'local-pilot.local-pilot-v1.shop_receipt_printer_transport_v1',
+      );
+
+      final sentinel = File(
+        '${scope.documentsRoot.path}${Platform.pathSeparator}'
+        '.supermega-shop-runtime-scope.json',
+      );
+      expect(jsonDecode(await sentinel.readAsString()), {
+        'contract': 'supermega.shop.local-pilot-isolation.v1',
+        'formatVersion': ShopRuntimeScope.isolationContractVersion,
+        'profileId': 'local-pilot-v1',
+        'platformIdentity': 'dev.supermega.supermega_shop.localpilot',
+      });
+
+      final reopened = await ShopRuntimeScope.resolve(
+        ShopRuntimeProfile.localPilot,
+        configuration: _localPilotProfile(),
+        supportProvider: () async => support,
+        temporaryProvider: () async => temporary,
+      );
+      expect(reopened.documentsRoot.path, scope.documentsRoot.path);
+      expect(reopened.temporaryRoot.path, scope.temporaryRoot.path);
+    },
+  );
+
+  test('Local Pilot rejects a wrong or missing sentinel', () async {
+    final support = await Directory.systemTemp.createTemp(
+      'shop-local-support-',
+    );
+    final temporary = await Directory.systemTemp.createTemp('shop-local-temp-');
+    addTearDown(() async {
+      await support.delete(recursive: true);
+      await temporary.delete(recursive: true);
+    });
+    final localRoot = Directory(
+      '${support.path}${Platform.pathSeparator}local-pilot-v1',
+    );
+    await localRoot.create();
+    var preferencesOpened = false;
+
+    await expectLater(
+      ShopRuntimeScope.resolve(
+        ShopRuntimeProfile.localPilot,
+        configuration: _localPilotProfile(),
+        supportProvider: () async => support,
+        temporaryProvider: () async => temporary,
+        preferencesProvider: () async {
+          preferencesOpened = true;
+          return SharedPreferences.getInstance();
+        },
+      ),
+      throwsStateError,
+    );
+    expect(preferencesOpened, isFalse);
+
+    await File(
+      '${localRoot.path}${Platform.pathSeparator}'
+      '.supermega-shop-runtime-scope.json',
+    ).writeAsString(jsonEncode({'profileId': 'production'}));
+    await expectLater(
+      ShopRuntimeScope.resolve(
+        ShopRuntimeProfile.localPilot,
+        configuration: _localPilotProfile(),
+        supportProvider: () async => support,
+        temporaryProvider: () async => temporary,
+      ),
+      throwsStateError,
+    );
+  });
+
+  test('Local Pilot rejects overlapping support and temporary roots', () async {
+    final shared = await Directory.systemTemp.createTemp('shop-local-shared-');
+    addTearDown(() => shared.delete(recursive: true));
+    var preferencesOpened = false;
+
+    await expectLater(
+      ShopRuntimeScope.resolve(
+        ShopRuntimeProfile.localPilot,
+        configuration: _localPilotProfile(),
+        supportProvider: () async => shared,
+        temporaryProvider: () async => shared,
+        preferencesProvider: () async {
+          preferencesOpened = true;
+          return SharedPreferences.getInstance();
+        },
+      ),
+      throwsStateError,
+    );
+    expect(preferencesOpened, isFalse);
+    expect(
+      await FileSystemEntity.type(
+        '${shared.path}${Platform.pathSeparator}local-pilot-v1',
+        followLinks: false,
+      ),
+      FileSystemEntityType.notFound,
+    );
+
+    final nested = Directory(
+      '${shared.path}${Platform.pathSeparator}nested-temporary',
+    );
+    await nested.create();
+    await expectLater(
+      ShopRuntimeScope.resolve(
+        ShopRuntimeProfile.localPilot,
+        configuration: _localPilotProfile(),
+        supportProvider: () async => shared,
+        temporaryProvider: () async => nested,
+      ),
+      throwsStateError,
+    );
+  });
+
+  test(
+    'Local Pilot rejects reparse roots and persistent entry links',
+    () async {
+      if (Platform.isWindows) return;
+      final support = await Directory.systemTemp.createTemp(
+        'shop-local-support-',
+      );
+      final temporary = await Directory.systemTemp.createTemp(
+        'shop-local-temp-',
+      );
+      final outside = await Directory.systemTemp.createTemp(
+        'shop-local-outside-',
+      );
+      addTearDown(() async {
+        await support.delete(recursive: true);
+        await temporary.delete(recursive: true);
+        await outside.delete(recursive: true);
+      });
+      final localPath =
+          '${support.path}${Platform.pathSeparator}local-pilot-v1';
+      await Link(localPath).create(outside.path);
+
+      await expectLater(
+        ShopRuntimeScope.resolve(
+          ShopRuntimeProfile.localPilot,
+          configuration: _localPilotProfile(),
+          supportProvider: () async => support,
+          temporaryProvider: () async => temporary,
+        ),
+        throwsStateError,
+      );
+      expect(await outside.list().toList(), isEmpty);
+
+      await Link(localPath).delete();
+      final first = await ShopRuntimeScope.resolve(
+        ShopRuntimeProfile.localPilot,
+        configuration: _localPilotProfile(),
+        supportProvider: () async => support,
+        temporaryProvider: () async => temporary,
+      );
+      final databaseName = const ['supermega', 'shop.sqlite'].join('_');
+      await Link(
+        '${first.documentsRoot.path}${Platform.pathSeparator}$databaseName',
+      ).create('${outside.path}${Platform.pathSeparator}$databaseName');
+
+      await expectLater(
+        ShopRuntimeScope.resolve(
+          ShopRuntimeProfile.localPilot,
+          configuration: _localPilotProfile(),
+          supportProvider: () async => support,
+          temporaryProvider: () async => temporary,
+        ),
+        throwsStateError,
+      );
+      expect(await outside.list().toList(), isEmpty);
     },
   );
 
@@ -171,6 +396,18 @@ void main() {
     expect(
       scope.preferences.keys.localeMyanmar,
       'qa.synthetic-qa-v1.shop_locale_myanmar',
+    );
+    expect(
+      scope.preferences.keys.receiptPrinterTransport,
+      'qa.synthetic-qa-v1.shop_receipt_printer_transport_v1',
+    );
+    expect(
+      scope.preferences.keys.receiptBluetoothAddress,
+      'qa.synthetic-qa-v1.shop_receipt_bluetooth_address_v1',
+    );
+    expect(
+      scope.preferences.keys.receiptBluetoothName,
+      'qa.synthetic-qa-v1.shop_receipt_bluetooth_name_v1',
     );
 
     final reopened = await ShopRuntimeScope.resolve(
@@ -367,6 +604,15 @@ ShopRuntimeConfiguration _productionProfile() =>
       buildIdentityProfile: 'production',
       buildIdentityQaProfile: '',
       platformIdentity: 'production-current',
+    );
+
+ShopRuntimeConfiguration _localPilotProfile() =>
+    ShopRuntimeConfiguration.resolve(
+      runtimeProfile: 'local_pilot_v1',
+      qaProfile: 'local-pilot-v1',
+      buildIdentityProfile: 'local_pilot_v1',
+      buildIdentityQaProfile: 'local-pilot-v1',
+      platformIdentity: 'dev.supermega.supermega_shop.localpilot',
     );
 
 ShopRuntimeConfiguration _qaProfile() => ShopRuntimeConfiguration.resolve(

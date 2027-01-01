@@ -25,6 +25,36 @@ void main() {
     expect(index.indexedProductCount, 3);
   });
 
+  test('Myanmar digit input finds codes without losing leading zeros', () {
+    final products = [
+      _product('tea', 'Tea ၁၀၀ g', barcode: '0012345678905'),
+      _product('rice', 'Rice', sku: 'RICE-012'),
+    ];
+    final index = ShopCatalogSearchIndex();
+
+    expect(index.search(products, '၀၀၁၂၃၄၅၆၇၈၉၀၅').single.id, 'tea');
+    expect(index.search(products, 'rice-၀၁၂').single.id, 'rice');
+    expect(index.search(products, 'Tea 100').single.id, 'tea');
+    expect(normalizeShopCodeDigits('  ၀႐၁႙-A  '), '  0019-A  ');
+  });
+
+  test('exact barcode and SKU results lead loose text matches', () {
+    final products = [
+      _product('label', 'SKU-12 case'),
+      _product('barcode', 'Tea', barcode: 'SKU-12'),
+      _product('partial', 'Rice', sku: 'X-SKU-12'),
+      _product('sku', 'Sugar', sku: 'SKU-12'),
+    ];
+    final index = ShopCatalogSearchIndex();
+
+    expect(index.search(products, 'sku-12').map((item) => item.id), [
+      'barcode',
+      'sku',
+      'label',
+      'partial',
+    ]);
+  });
+
   test('a new catalog snapshot replaces normalized search fields', () {
     final index = ShopCatalogSearchIndex();
     final first = [_product('tea', 'Milk Tea')];

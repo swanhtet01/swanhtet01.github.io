@@ -1,0 +1,71 @@
+# Reuse one exact admitted QA APK. PHASE is fixed by the guarded runner.
+# `reopen` proves the saved Burmese sale is reachable after process death and
+# creates one encrypted synthetic backup. `restore` opens that backup on a
+# cleared app profile and verifies the same receipt through the real UI.
+appId: dev.supermega.supermega_shop.qa
+name: Shop saved receipt and fresh-target recovery
+---
+- launchApp
+- runFlow:
+    when:
+      true: ${PHASE == "reopen"}
+    commands:
+      - assertVisible: '(?s)^အရောင်း\s+တဘ်\s+(?:4|၄|5|၅)\s+အနက်\s+(?:3|၃)\s+ခု$'
+      - tapOn: '(?s)^အရောင်း\s+တဘ်\s+(?:4|၄|5|၅)\s+အနက်\s+(?:3|၃)\s+ခု$'
+      - assertVisible:
+          id: shop.recent-sale.0
+      - tapOn:
+          id: shop.recent-sale.0
+      - assertVisible:
+          id: shop.saved-receipt
+      - assertVisible: '^Tea × (?:1|၁)$'
+      - assertVisible: '၂,၅၀၀ ကျပ်'
+      - back
+      - back
+      - tapOn: '(?s)^ဆက်တင်များ\s+တဘ်\s+(?:5|၅)\s+အနက်\s+(?:5|၅)\s+ခု$'
+      - scrollUntilVisible:
+          element: '(?s)^အရန်ကူးဖိုင် ထုတ်ရန်(?:\s+.*)?$'
+          direction: DOWN
+          timeout: 15000
+      - tapOn: '(?s)^အရန်ကူးဖိုင် ထုတ်ရန်(?:\s+.*)?$'
+      - tapOn:
+          id: shop.backup.password
+      - inputText: ${RESTORE_PASSWORD}
+      - tapOn:
+          id: shop.backup.password-confirm
+      - inputText: ${RESTORE_PASSWORD}
+      - hideKeyboard
+      - tapOn:
+          id: shop.backup.export
+      - extendedWaitUntil:
+          visible: 'သီးခြားစမ်းသပ်အက်ပ်အတွင်း စမ်းသပ်ပြန်လည်ရယူရေးအထောက်အထားကို သိမ်းပြီးပါပြီ။ ထုတ်လုပ်ရေးအရန်ကူးမဟုတ်ပါ။'
+          timeout: 30000
+- runFlow:
+    when:
+      true: ${PHASE == "restore"}
+    commands:
+      - assertVisible:
+          id: shop.setup.restore.choose
+      - tapOn: မြန်မာ
+      - tapOn:
+          id: shop.setup.restore.choose
+      - assertVisible:
+          id: shop.setup.restore.password
+      - tapOn:
+          id: shop.setup.restore.password
+      - inputText: ${RESTORE_PASSWORD}
+      - hideKeyboard
+      - tapOn:
+          id: shop.setup.restore.confirm
+      - extendedWaitUntil:
+          visible: '(?s)^အရောင်း\s+တဘ်\s+(?:4|၄|5|၅)\s+အနက်\s+(?:3|၃)\s+ခု$'
+          timeout: 30000
+      - tapOn: '(?s)^အရောင်း\s+တဘ်\s+(?:4|၄|5|၅)\s+အနက်\s+(?:3|၃)\s+ခု$'
+      - assertVisible:
+          id: shop.recent-sale.0
+      - tapOn:
+          id: shop.recent-sale.0
+      - assertVisible:
+          id: shop.saved-receipt
+      - assertVisible: '^Tea × (?:1|၁)$'
+      - assertVisible: '၂,၅၀၀ ကျပ်'
